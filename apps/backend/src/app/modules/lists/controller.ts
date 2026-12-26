@@ -283,7 +283,7 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
   public async getListStats(auth: IAuthKeyPayload, id: string): Promise<any> {
     const list = (await this.getOneById({ tenant_id: auth.tenant_id, id })) as any;
     if (!list) {
-      throw new TRPCError({ code: 'NOT_FOUND', message: 'List not found' });
+      throw new TRPCError({ code: 'NOT_FOUND', message: 'We couldn’t find that list. It may have been deleted.' });
     }
 
     // Sent newsletters that targeted this list — an indexed join on
@@ -427,7 +427,7 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
       if (changesIdentity) {
         throw new TRPCError({
           code: 'FORBIDDEN',
-          message: `“${existing.name}” is a built-in list — its name and rules are fixed. You can still edit its description.`,
+          message: `“${existing.name}” is a built-in list, so its name and rules can’t be changed. You can still edit its description.`,
         });
       }
     }

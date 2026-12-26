@@ -93,7 +93,10 @@ export class DonationReceiptsPageComponent implements OnInit {
       this.runs.set(runs);
       this.settingsStatus.set(status);
     },
-    onError: (err) => this.alertSvc.showError(getUserErrorMessage(err, 'Failed to load receipts')),
+    onError: (err) =>
+      this.alertSvc.showError(
+        getUserErrorMessage(err, 'We couldn’t load the receipts. Refresh the page to try again.'),
+      ),
   });
 
   protected readonly isAdmin = computed(() => {
@@ -166,7 +169,7 @@ export class DonationReceiptsPageComponent implements OnInit {
       this.alertSvc.showSuccess('Generating the PDF again — refresh in a moment to download it.');
       await this.load();
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Could not retry the PDF'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t make the PDF. Try again.'));
     } finally {
       this.retrying.set(false);
     }
@@ -189,7 +192,7 @@ export class DonationReceiptsPageComponent implements OnInit {
       `${base}.pdf`,
     ).catch((err: unknown) => {
       console.error('Download failed', err);
-      this.alertSvc.showError('Could not download the file. Check your connection and try again.');
+      this.alertSvc.showError('We couldn’t download the file. Check your connection and try again.');
     });
   }
 
@@ -217,7 +220,7 @@ export class DonationReceiptsPageComponent implements OnInit {
       this.alertSvc.showSuccess(`${year} year-end run started. You'll be notified when it completes.`);
       await this.load();
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Could not start the run'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t start the year-end run. Try again.'));
     } finally {
       this.running.set(false);
     }

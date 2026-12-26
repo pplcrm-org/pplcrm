@@ -53,7 +53,7 @@ export class StorageSettingsComponent implements OnInit {
       this.planLabel.set(this.formatPlanLabel(summary.planLabel));
       this.largestFiles.set(summary.largestFiles);
     } catch {
-      this.alerts.showError('Failed to load storage usage');
+      this.alerts.showError('We couldn’t load your storage usage. Refresh the page to try again.');
     } finally {
       end();
     }
@@ -88,7 +88,7 @@ export class StorageSettingsComponent implements OnInit {
       this.alerts.showSuccess(`"${file.filename}" deleted`);
       await this.load();
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to delete file'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t delete the file. Try again.'));
     }
   }
 }

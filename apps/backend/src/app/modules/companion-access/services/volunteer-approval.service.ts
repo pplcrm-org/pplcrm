@@ -199,7 +199,7 @@ export class VolunteerApprovalService extends CompanionAccessService {
 
   public async approveVolunteer(auth: IAuthKeyPayload, id: string): Promise<void> {
     const volunteer = await this.volunteersRepo.findById({ tenant_id: auth.tenant_id, id });
-    if (!volunteer) throw new NotFoundError('Volunteer not found.');
+    if (!volunteer) throw new NotFoundError('We couldn’t find that volunteer.');
     await this.volunteersRepo.transaction().execute(async (trx) => {
       await this.volunteersRepo.approve({ tenant_id: auth.tenant_id, id, admin_id: auth.user_id }, trx);
       // A turf-scoped QR promises "scan this and you're walking Maple with us". That
@@ -236,7 +236,7 @@ export class VolunteerApprovalService extends CompanionAccessService {
    */
   public async setVolunteerRoam(auth: IAuthKeyPayload, id: string, canRoam: boolean | null): Promise<void> {
     const volunteer = await this.volunteersRepo.findById({ tenant_id: auth.tenant_id, id });
-    if (!volunteer) throw new NotFoundError('Volunteer not found.');
+    if (!volunteer) throw new NotFoundError('We couldn’t find that volunteer.');
     await this.volunteersRepo.transaction().execute(async (trx) => {
       await this.volunteersRepo.setCanRoam(
         { tenant_id: auth.tenant_id, id, can_roam: canRoam, user_id: auth.user_id },
@@ -267,7 +267,7 @@ export class VolunteerApprovalService extends CompanionAccessService {
 
   public async revokeVolunteer(auth: IAuthKeyPayload, id: string): Promise<void> {
     const volunteer = await this.volunteersRepo.findById({ tenant_id: auth.tenant_id, id });
-    if (!volunteer) throw new NotFoundError('Volunteer not found.');
+    if (!volunteer) throw new NotFoundError('We couldn’t find that volunteer.');
     await this.volunteersRepo.transaction().execute(async (trx) => {
       await this.volunteersRepo.revoke({ tenant_id: auth.tenant_id, id, admin_id: auth.user_id }, trx);
       await this.sessionsRepo.revokeForVolunteer({ tenant_id: auth.tenant_id, volunteer_id: id }, trx);

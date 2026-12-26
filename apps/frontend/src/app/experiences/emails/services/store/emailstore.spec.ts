@@ -149,11 +149,11 @@ describe('EmailsStore.syncEmails', () => {
   });
 
   it.each([
-    ['failed', { ...google, failed: true }, 'Google sync failed. Please try again.'],
+    ['failed', { ...google, failed: true }, 'We couldn’t sync your Google mail. Try again.'],
     [
       'must be reconnected',
       { ...google, failed: true, needsReconnect: true },
-      'Google sync failed. Reconnect the account under Workspace → Email sync.',
+      'We couldn’t sync your Google mail. Reconnect the account under Workspace → Email sync.',
     ],
   ])('shows an error, not success, for a mailbox that %s', async (_what, state, message) => {
     const { store, alerts } = await sync([[{ ...google, provider: 'Microsoft' }, state]]);
@@ -164,7 +164,9 @@ describe('EmailsStore.syncEmails', () => {
 
   it('uses the outcome stored just after the sync ended, not the one from before', async () => {
     const failedLate = await sync([[google], [{ ...google, failed: true }]]);
-    expect(failedLate.alerts.showError).toHaveBeenCalledExactlyOnceWith('Google sync failed. Please try again.');
+    expect(failedLate.alerts.showError).toHaveBeenCalledExactlyOnceWith(
+      'We couldn’t sync your Google mail. Try again.',
+    );
     expect(failedLate.alerts.showSuccess).not.toHaveBeenCalled();
 
     const clearedLate = await sync([[{ ...google, failed: true }], [google]]);
@@ -177,7 +179,7 @@ describe('EmailsStore.syncEmails', () => {
       failedProviders: ['Google'],
       needsReconnect: false,
     });
-    expect(alerts.showError).toHaveBeenCalledExactlyOnceWith('Google sync failed. Please try again.');
+    expect(alerts.showError).toHaveBeenCalledExactlyOnceWith('We couldn’t sync your Google mail. Try again.');
   });
 
   it('keeps asking while the status cannot be read, and never calls that synced', async () => {

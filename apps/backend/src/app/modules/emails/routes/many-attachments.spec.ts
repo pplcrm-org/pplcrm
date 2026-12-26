@@ -83,7 +83,7 @@ describe('sending an email with many small files', () => {
   }
 
   it('control: takes 10 files', async () => {
-    expect(await send(10)).toContain('No email dispatch method configured');
+    expect(await send(10)).toContain('No mailbox is connected');
   });
 
   it('says how many files are allowed when there are 11', async () => {

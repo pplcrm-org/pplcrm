@@ -175,7 +175,7 @@ function asShown({ confirm_email_on, ...rest }: UpdateFormType): Partial<FormDet
 /** `/forms?show=donation-pages` lists the donation pages only. */
 const SHOW_DONATION_PAGES = 'donation-pages';
 
-const FORM_NOT_OPENED = 'We could not open that form. Showing your forms instead.';
+const FORM_NOT_OPENED = 'We couldn’t open that form. Showing your forms instead.';
 
 @Component({
   selector: 'pc-forms-page',
@@ -242,7 +242,8 @@ export class FormsPageComponent implements OnInit, OnDestroy {
       if (background) this.afterBackgroundRefresh(rows);
       else void this.reconcileUrlWithLoadedForms(rows);
     },
-    onError: (err) => this.alerts.showError(getUserErrorMessage(err, 'Could not load your forms. Please try again.')),
+    onError: (err) =>
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t load your forms. Refresh the page to try again.')),
   });
   protected readonly selectedId = signal<string | null>(null);
   protected readonly mode = signal<'browse' | 'edit' | 'create'>('browse');
@@ -623,7 +624,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
       this.replaceForm(this.withUnsavedEdits(updated));
       this.alerts.showSuccess(message(updated));
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'That action didn’t go through. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t make that change. Try again.'));
     } finally {
       this.mutating.set(false);
       release();
@@ -684,7 +685,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
         `Draft created from the ${this.chosenTemplate().title} template. Adjust its fields, then publish.`,
       );
     } catch (err) {
-      this.newFormError.set(getUserErrorMessage(err, 'Could not create the form. Please try again.'));
+      this.newFormError.set(getUserErrorMessage(err, 'We couldn’t create the form. Try again.'));
     } finally {
       this.creating.set(false);
       release();
@@ -864,7 +865,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
       }
     } catch (err) {
       this.keepForRetry(id, { ...save.sending, ...save.waiting });
-      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t save that change. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t save that change. Try again.'));
     } finally {
       this.saves.delete(id);
       release();
@@ -925,7 +926,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
       await this.router.navigate(this.formUrl(next), { replaceUrl: true });
       this.alerts.showSuccess(`Deleted “${form.name}”.`);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not delete the form. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t delete the form. Try again.'));
     } finally {
       release();
     }
@@ -945,7 +946,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
       await navigator.clipboard.writeText(url);
       this.alerts.showSuccess('Public link copied to your clipboard.');
     } catch {
-      this.alerts.showError('Couldn’t copy the link. Copy it manually from the address bar.');
+      this.alerts.showError('We couldn’t copy the link. Copy it manually from the address bar.');
     }
   }
 
@@ -970,7 +971,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
       await navigator.clipboard.writeText(this.embedCode());
       this.alerts.showSuccess('Embed code copied to your clipboard.');
     } catch {
-      this.alerts.showError('Couldn’t copy. Select the code and copy it manually.');
+      this.alerts.showError('We couldn’t copy the code. Select it and copy it manually.');
     }
   }
 
@@ -1085,7 +1086,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
       this.submissionsTotal.set(res.total);
       this.submissionsCursor.set(res.nextCursor);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not load responses. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t load the responses. Refresh the page to try again.'));
     } finally {
       this.submissionsLoaded.set(true);
       this.submissionsLoading.set(false);
@@ -1105,7 +1106,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
       this.submissionsTotal.set(res.total);
       this.submissionsCursor.set(res.nextCursor);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not load more responses. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t load more responses. Try again.'));
     } finally {
       this.submissionsLoadingMore.set(false);
     }

@@ -64,7 +64,7 @@ describe('ResetPasswordPage', () => {
   });
 
   it('should handle service rejection gracefully', async () => {
-    const errorMsg = 'User not found';
+    const errorMsg = 'We couldn’t find that user. They may have been deleted.';
     mockAuthSvc.sendPasswordResetEmail.mockRejectedValue(new Error(errorMsg));
 
     component.email.value.set('test@example.com');

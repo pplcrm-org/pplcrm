@@ -71,9 +71,11 @@ This distinction is load-bearing, not stylistic. The frontend treats **`UNAUTHOR
 Real example, `teams/controller.ts` (`addTeam`):
 
 ```ts
-if (volunteers.length !== volunteerIds.length) throw new BadRequestError('Volunteers must have a volunteer status');
+if (volunteers.length !== volunteerIds.length) {
+  throw new BadRequestError('We couldn’t find everyone you chose. Someone may have been deleted or merged.');
+}
 ...
-if (!created) throw new NotFoundError('Failed to create team');
+if (!created) throw new NotFoundError('We couldn’t create the team. Try again.');
 ```
 
 Raw `new TRPCError({ code, message })` belongs to the tRPC layer: the auth/permission middleware in `src/trpc.ts`, `toTRPCError`, and shared code in `lib/`. In `modules/**` and `jobs/**` throw the `AppError` subclass — it keeps controllers transport-agnostic and testable. Some controllers still have older raw ones (e.g. `settings/controller.ts`); a lint rule stops new ones, see "Raw `TRPCError`" below. `toTRPCError` passes an already-thrown `TRPCError` through untouched.

@@ -31,7 +31,7 @@ export class VerifyEmailPage implements OnInit {
 
     if (!code) {
       this.status.set('error');
-      this.errorMessage.set('Invalid or missing verification code.');
+      this.errorMessage.set('This link is incomplete. Open the full link in your verification email.');
       return;
     }
 
@@ -44,7 +44,9 @@ export class VerifyEmailPage implements OnInit {
         this.status.set('success');
       } else {
         this.status.set('error');
-        this.errorMessage.set('Verification failed. The link may be invalid.');
+        this.errorMessage.set(
+          'We couldn’t verify your email. The link may be invalid or expired. Sign in to get a new one.',
+        );
       }
     } catch (err) {
       const temporary = isTemporaryFailure(err);

@@ -69,7 +69,7 @@ export class LogInteractionWindow {
       this.close();
       this.logged.emit();
     } catch {
-      this.alertSvc.showError('Could not log the interaction. Please try again.');
+      this.alertSvc.showError('We couldn’t log the interaction. Try again.');
     } finally {
       end();
     }

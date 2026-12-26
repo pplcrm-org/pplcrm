@@ -55,7 +55,7 @@
               [required]="true"
               [formField]="form.slug"
               placeholder="e.g. annual-fundraising-dinner"
-              [error]="slugUnique() === false ? 'That address is in use. Try adding the date.' : null"
+              [error]="slugUnique() === false ? 'That page address is already in use. Try adding the date.' : null"
               (input)="onSlugInput()"
             >
               <span pc-prefix class="text-xs text-base-content/50 font-mono">/e/</span>

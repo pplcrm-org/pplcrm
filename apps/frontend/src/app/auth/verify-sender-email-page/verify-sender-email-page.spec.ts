@@ -76,7 +76,9 @@ describe('VerifySenderEmailPage', () => {
     await runInit();
 
     expect(component['status']()).toBe('error');
-    expect(component['errorMessage']()).toBe('This verification link no longer works.');
+    expect(component['errorMessage']()).toBe(
+      'This verification link no longer works. Request a new one under Workspace → Communications.',
+    );
   });
 
   const refusal = (code: string, message: string) =>

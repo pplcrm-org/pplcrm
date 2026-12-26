@@ -308,7 +308,7 @@ describe('ListsController Background Refresh', () => {
     });
   });
 
-  // Sweep records2-7: the unique index raised a raw database error, shown as "Something went wrong".
+  // Sweep records2-7: the unique index raised a raw database error, shown as 'Something went wrong'.
   it('names the problem when a list is renamed to a name already in use, and accepts its own name', async () => {
     const add = (name: string) => controller.addList({ name, object: 'people', is_dynamic: false } as any, auth);
     await add('Donors');

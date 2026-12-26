@@ -37,7 +37,7 @@ export class ResumeAccountPage extends TRPCService<any> {
       await this.auth.getCurrentUser();
       void this.router.navigate(['/']);
     } catch (err) {
-      this.errorMessage.set(getUserErrorMessage(err, 'Failed to reactivate account. Please try again.'));
+      this.errorMessage.set(getUserErrorMessage(err, 'We couldn’t reactivate your account. Try again.'));
     } finally {
       this.actionPending.set(false);
     }

@@ -208,14 +208,15 @@ export class ExportsController {
 
   public async getById(id: string, auth: IAuthKeyPayload) {
     const row = await this.repo.getById(id, auth.tenant_id);
-    if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Export not found' });
+    if (!row)
+      throw new TRPCError({ code: 'NOT_FOUND', message: 'We couldn’t find that export. It may have been deleted.' });
     return { ...row, error: row.error ? exportFailureText(row.error) : null };
   }
 
   public async deleteExport(id: string, auth: IAuthKeyPayload) {
     const row = await this.repo.getById(id, auth.tenant_id);
     if (!row) {
-      throw new TRPCError({ code: 'NOT_FOUND', message: 'Export not found' });
+      throw new TRPCError({ code: 'NOT_FOUND', message: 'We couldn’t find that export. It may have been deleted.' });
     }
 
     // SECURITY (M14): scoped by tenant but not by owner, so any editor could delete a

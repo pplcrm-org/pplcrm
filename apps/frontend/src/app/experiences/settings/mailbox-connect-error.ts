@@ -15,11 +15,11 @@ export function mailboxConnectErrorMessage(code: string, provider: MailboxProvid
     case 'invalid_state':
       return `This ${provider} sign-in expired or was started in a different browser. Click Connect to start again.`;
     case 'missing_code':
-      return `${provider} did not finish the sign-in. Please try again.`;
+      return `${provider} did not finish the sign-in. Try again.`;
     case 'provider_error':
-      return `${provider} reported a problem during sign-in. Please try again.`;
+      return `${provider} reported a problem during sign-in. Try again.`;
     case 'connection_failed':
     default:
-      return `The ${provider} mailbox could not be connected. Please try again.`;
+      return `We couldn’t connect the ${provider} mailbox. Try again.`;
   }
 }

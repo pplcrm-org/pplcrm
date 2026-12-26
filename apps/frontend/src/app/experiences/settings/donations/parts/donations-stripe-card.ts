@@ -74,7 +74,7 @@ export class DonationsStripeCardComponent {
       const { url } = await this.donationsSvc.startStripeOnboarding(this.stripeCountry());
       window.location.href = url;
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to start Stripe onboarding'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t start the Stripe setup. Try again.'));
       this.isConnectingStripe.set(false);
     }
   }
@@ -88,7 +88,7 @@ export class DonationsStripeCardComponent {
       tab.go(url);
     } catch (err) {
       tab.close();
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to open the Stripe dashboard'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t open the Stripe dashboard. Try again.'));
     } finally {
       this.isOpeningStripeDashboard.set(false);
     }
@@ -117,7 +117,7 @@ export class DonationsStripeCardComponent {
       await this.state.loadStripeStatus();
       this.alerts.showSuccess('Stripe connection removed');
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to remove Stripe connection'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t remove the Stripe connection. Try again.'));
     }
   }
 }

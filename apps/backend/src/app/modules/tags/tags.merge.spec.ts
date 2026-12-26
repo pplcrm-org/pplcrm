@@ -220,7 +220,7 @@ describe('TagsRepo.mergeTags', () => {
   it('refuses to merge a tag into itself', async () => {
     await expect(
       repo.mergeTags({ tenant_id: tenantId, source_id: sourceTagId, target_id: sourceTagId, user_id: userId }),
-    ).rejects.toThrow('Cannot merge a tag into itself.');
+    ).rejects.toThrow('Choose two different tags to merge.');
   });
 
   // Sweep findings records-5 and mail-jobs-10: automations hold the tag's id, which the merge deletes.

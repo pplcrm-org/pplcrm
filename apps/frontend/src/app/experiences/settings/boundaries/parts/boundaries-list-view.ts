@@ -101,7 +101,7 @@ export class BoundariesListViewComponent {
       }
       this.alerts.showSuccess(`${set.label} deleted.`);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not delete that map.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t delete that map. Try again.'));
     }
   }
 }

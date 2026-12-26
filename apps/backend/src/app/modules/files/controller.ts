@@ -126,7 +126,7 @@ export class FilesController extends BaseController<'files', FilesRepo> {
             logger.error({ err }, `Failed to clean up over-quota upload ${storageKey}`);
           }
           throw new ForbiddenError(
-            "This upload would exceed your plan's storage quota. Free up space or upgrade your plan to add more files.",
+            'This upload would go over your plan’s storage limit. Free up space or upgrade your plan to add more files.',
           );
         }
       }

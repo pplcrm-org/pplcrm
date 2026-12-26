@@ -218,7 +218,7 @@ export class GoogleOAuthService {
       // PreconditionFailedError (412), not a plain Error: a plain Error maps to a 500 whose
       // message production replaces with a generic string, so the client could never tell
       // "nothing connected" apart from a real failure (the sync UI's reconnect prompt was dead).
-      throw new PreconditionFailedError('No Google account connected for this campaign');
+      throw new PreconditionFailedError('No Google account is connected for this campaign.');
     }
 
     // Decrypt at the DB read boundary so the rest of this method works in plaintext.

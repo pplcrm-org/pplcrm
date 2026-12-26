@@ -270,8 +270,14 @@ describe('TurfDetailPage', () => {
   describe('a turf that does not load', () => {
     it('says it was not found when the server has no such turf for this person', async () => {
       svc.getTurfDetail.mockRejectedValue(
-        new TRPCClientError('Turf not found', {
-          result: { error: { message: 'Turf not found', code: -32004, data: { code: 'NOT_FOUND' } } },
+        new TRPCClientError('We couldn’t find that turf. It may have been retired.', {
+          result: {
+            error: {
+              message: 'We couldn’t find that turf. It may have been retired.',
+              code: -32004,
+              data: { code: 'NOT_FOUND' },
+            },
+          },
         }),
       );
       await open();

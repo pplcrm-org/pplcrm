@@ -170,14 +170,14 @@ export class ImportsController extends BaseController<'data_imports', ImportsRep
     auth: IAuthKeyPayload,
   ): Promise<{ deleted: boolean; contactsRemoved: boolean }> {
     const stats = await this.getRepo().getOneWithStats({ tenant_id: auth.tenant_id, id: input.id });
-    if (!stats) throw new NotFoundError('Import not found');
+    if (!stats) throw new NotFoundError('We couldn’t find that import. It may have been deleted.');
     // Deleting an import can delete shared people, so it follows the same rule as its downloads.
     if (!canAccessImport(stats, auth)) {
       throw new ForbiddenError('Only the person who ran this import, or an Admin or Owner, can delete it.');
     }
 
     if (stats.status === 'pending' || stats.status === 'processing') {
-      throw new BadRequestError('Cannot delete an import that is still processing.');
+      throw new BadRequestError('This import is still running. Wait until it has finished, then delete it.');
     }
 
     const wantsPeopleDeletion = Boolean(input.deletePeople || input.deleteContacts);
@@ -296,7 +296,7 @@ export class ImportsController extends BaseController<'data_imports', ImportsRep
       }
       throw new BadRequestError(
         `${count} issued donation receipt${count === 1 ? '' : 's'} belong to people from this import. ` +
-          'Cancel those receipts first — an issued receipt must keep pointing at a real donor record.',
+          'Cancel those receipts first. An issued receipt must keep pointing at a real donor record.',
       );
     }
   }

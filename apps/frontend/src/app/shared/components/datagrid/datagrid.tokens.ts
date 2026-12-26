@@ -94,7 +94,7 @@ export const DEFAULT_DATA_GRID_CONFIG: DataGridConfig = {
   messages: {
     noDeletePermission: 'You don’t have permission to delete these records.',
     editBlocked: 'This cell cannot be edited or deleted.',
-    editFailed: 'Could not edit the row. Please try again later.',
+    editFailed: 'We couldn’t save that row. Try again.',
     loadFailed: 'We couldn’t load these records. Refresh the page to try again.',
 
     deleteConfirmTitle: 'Delete selected records?',
@@ -103,7 +103,7 @@ export const DEFAULT_DATA_GRID_CONFIG: DataGridConfig = {
     deleteConfirmVariant: 'danger',
     deleteConfirmText: 'Delete',
     deleteCancelText: 'Cancel',
-    deleteNoneSelected: 'Please select at least one row to delete.',
+    deleteNoneSelected: 'Select at least one row to delete.',
     deleteSystemValues: 'Deselect the built-in records before deleting the others.',
     deleteFailed: 'We couldn’t delete the selected records.',
     deleteSuccess: 'Selected records deleted.',
@@ -113,7 +113,7 @@ export const DEFAULT_DATA_GRID_CONFIG: DataGridConfig = {
     exportIcon: 'arrow-down-tray',
     exportConfirmText: 'All matching rows',
     exportCancelText: 'Displayed rows',
-    exportFailed: 'Export failed. Please try again.',
+    exportFailed: 'We couldn’t export these records. Try again.',
     exportInProgress: 'Preparing your export. Keep this tab open until the download starts.',
     exportReady: 'Export ready. Your download should begin momentarily.',
     exportNavigateWarning: 'Keep this tab open until the download starts.',

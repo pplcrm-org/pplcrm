@@ -140,7 +140,7 @@ export class DonorGivingHistory {
         this.linkDead.emit();
         return;
       }
-      this.alerts.showError(donorErrorMessage(err, 'We could not download this document. Try again.'));
+      this.alerts.showError(donorErrorMessage(err, 'We couldn’t download this document. Try again.'));
     }
   }
 

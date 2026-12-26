@@ -133,7 +133,7 @@ export class PersonConnections {
       this.countChange.emit(this.connections().length);
       this.alertSvc.showSuccess('Connection removed');
     } catch {
-      this.alertSvc.showError('Failed to remove connection');
+      this.alertSvc.showError('We couldn’t remove the connection. Try again.');
     }
   }
 }

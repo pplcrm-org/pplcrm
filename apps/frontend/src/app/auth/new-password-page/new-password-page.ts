@@ -80,7 +80,7 @@ export class NewPasswordPage implements OnInit {
           this.alertSvc.showSuccess('Password reset. Sign in with your new password.');
           void this.router.navigateByUrl('signin');
         } catch (err) {
-          this.alertSvc.showError(getUserErrorMessage(err, 'Could not reset the password. Please try again.'));
+          this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t reset your password. Try again.'));
           // Only a dead link needs a new reset email. After any other failure (a password found in
           // a breach, no connection, too many attempts) the form stays so the user can try again.
           if (getServerErrorCode(err) === DEAD_LINK_ERROR_CODE) this.error.set(true);

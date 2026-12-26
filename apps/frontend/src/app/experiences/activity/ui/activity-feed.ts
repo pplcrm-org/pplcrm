@@ -131,7 +131,7 @@ export class ActivityFeed implements OnInit {
     effect(() => {
       const err = this.activitiesResource.error();
       if (err) {
-        this.alertSvc.showError('Failed to fetch activity logs');
+        this.alertSvc.showError('We couldn’t load the activity log. Refresh the page to try again.');
       }
     });
   }
@@ -184,11 +184,11 @@ export class ActivityFeed implements OnInit {
           `Exported ${eventCount} ${eventCount === 1 ? 'event' : 'events'} to activity-log.csv`,
         );
       } else {
-        this.alertSvc.showError('No activity data to export');
+        this.alertSvc.showError('There is no activity to export.');
       }
     } catch (err) {
       console.error('Failed to export activity feed', err);
-      this.alertSvc.showError('Failed to export activity feed');
+      this.alertSvc.showError('We couldn’t export the activity log. Try again.');
     } finally {
       this.isLoadingExport.set(false);
     }

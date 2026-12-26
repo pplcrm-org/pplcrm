@@ -212,7 +212,7 @@ export class GoLivePage implements OnInit {
       this.alerts.showSuccess('You’re on the Free plan. You can upgrade whenever you need to.');
       await this.next();
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not switch to the Free plan. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t switch to the Free plan. Try again.'));
     } finally {
       this.busy.set(false);
     }
@@ -243,7 +243,7 @@ export class GoLivePage implements OnInit {
       this.storedOrg = { email, address };
       await this.next();
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not save your organization details.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t save your organization details. Try again.'));
     } finally {
       this.busy.set(false);
     }
@@ -264,7 +264,7 @@ export class GoLivePage implements OnInit {
       await this.settings.upsert([{ key: 'communications.default_from_email', value: address }]);
       this.alerts.showSuccess(`You’ll send from ${address}.`);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not set your sending address.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t set your sending address. Try again.'));
     } finally {
       this.busy.set(false);
     }
@@ -309,7 +309,7 @@ export class GoLivePage implements OnInit {
       this.alerts.showSuccess('Demo data removed. Choose a plan to continue.');
       await this.next();
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not remove the demo data. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t remove the demo data. Try again.'));
     } finally {
       this.busy.set(false);
     }

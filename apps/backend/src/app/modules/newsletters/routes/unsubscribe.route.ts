@@ -108,7 +108,7 @@ function tryAgainPage(actionPath: string, message: string): string {
 <body>
   <div class="card">
     <h1>Something went wrong</h1>
-    <p>We could not confirm that you are unsubscribed. ${escapeHtml(message)}</p>
+    <p>We couldn’t confirm that you are unsubscribed. ${escapeHtml(message)}</p>
     <form method="GET" action="${escapeHtml(actionPath)}">
       <button type="submit">Try again</button>
     </form>

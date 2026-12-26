@@ -25,7 +25,7 @@ export class AuthLifecycleService extends AuthServiceBase {
 
   public async cancelAccountDeletion(auth: IAuthKeyPayload) {
     const user = await this.getRepo().getOneBy('id', { tenant_id: auth.tenant_id, value: auth.user_id });
-    if (!user) throw new NotFoundError('User not found');
+    if (!user) throw new NotFoundError('We couldn’t find that user. They may have been deleted.');
     const authUser = user as AuthUsersType;
 
     await this.getRepo()
@@ -62,7 +62,7 @@ export class AuthLifecycleService extends AuthServiceBase {
       .where('id', '=', auth.tenant_id)
       .executeTakeFirst();
 
-    if (!tenant) throw new NotFoundError('Tenant not found');
+    if (!tenant) throw new NotFoundError('We couldn’t find this workspace.');
     if (!tenant.deletion_scheduled_at) throw new BadRequestError('No deletion is scheduled for this account.');
     if (tenant.deletion_scheduled_at <= new Date()) {
       throw new BadRequestError('The deletion window has already passed and data has been removed.');
@@ -99,7 +99,7 @@ export class AuthLifecycleService extends AuthServiceBase {
   public async cancelTenantDeletionByToken(tenantId: string, token: string) {
     const [expiresMs, mac] = token.split('.');
     if (!expiresMs || !mac || !/^\d+$/.test(expiresMs)) {
-      throw new BadRequestError('Invalid or expired cancellation link.');
+      throw new BadRequestError('This cancellation link is invalid or has expired.');
     }
     // Verify the signature over the SAME expiry the caller presented, then check that
     // expiry — so a tampered timestamp fails the MAC and a genuine but stale one fails here.
@@ -108,10 +108,10 @@ export class AuthLifecycleService extends AuthServiceBase {
     const provided = Buffer.from(token);
     // Lengths in bytes: timingSafeEqual throws when they differ, and one character can be several bytes.
     if (provided.length !== expected.length || !timingSafeEqual(expected, provided)) {
-      throw new BadRequestError('Invalid or expired cancellation link.');
+      throw new BadRequestError('This cancellation link is invalid or has expired.');
     }
     if (Number(expiresMs) < Date.now()) {
-      throw new BadRequestError('Invalid or expired cancellation link.');
+      throw new BadRequestError('This cancellation link is invalid or has expired.');
     }
 
     const db = this.getRepo().db;
@@ -161,7 +161,7 @@ export class AuthLifecycleService extends AuthServiceBase {
       .where('id', '=', auth.tenant_id)
       .executeTakeFirst();
 
-    if (!tenant) throw new NotFoundError('Tenant not found');
+    if (!tenant) throw new NotFoundError('We couldn’t find this workspace.');
 
     return {
       deletion_scheduled_at: tenant.deletion_scheduled_at ?? null,
@@ -195,8 +195,8 @@ export class AuthLifecycleService extends AuthServiceBase {
       .where('id', '=', auth.tenant_id)
       .executeTakeFirst();
 
-    if (!tenant) throw new NotFoundError('Tenant not found');
-    if (tenant.paused_at) throw new BadRequestError('Account is already paused.');
+    if (!tenant) throw new NotFoundError('We couldn’t find this workspace.');
+    if (tenant.paused_at) throw new BadRequestError('This account is already paused.');
 
     const ownerEmail = await this.findCaller(auth);
 
@@ -243,8 +243,8 @@ export class AuthLifecycleService extends AuthServiceBase {
       .where('id', '=', auth.tenant_id)
       .executeTakeFirst();
 
-    if (!tenant) throw new NotFoundError('Tenant not found');
-    if (!tenant.paused_at) throw new BadRequestError('Account is not paused.');
+    if (!tenant) throw new NotFoundError('We couldn’t find this workspace.');
+    if (!tenant.paused_at) throw new BadRequestError('This account is not paused.');
 
     const ownerEmail = await this.findActiveOwner(auth.tenant_id);
 
@@ -275,7 +275,7 @@ export class AuthLifecycleService extends AuthServiceBase {
   public async scheduleAccountDeletion(auth: IAuthKeyPayload) {
     const repo = this.getRepo();
     const user = await repo.getOneBy('id', { tenant_id: auth.tenant_id, value: auth.user_id });
-    if (!user) throw new NotFoundError('User not found');
+    if (!user) throw new NotFoundError('We couldn’t find that user. They may have been deleted.');
     const authUser = user as AuthUsersType;
     const deletionDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 
@@ -363,7 +363,7 @@ export class AuthLifecycleService extends AuthServiceBase {
       .where('id', '=', auth.tenant_id)
       .executeTakeFirst();
 
-    if (!tenant) throw new NotFoundError('Tenant not found');
+    if (!tenant) throw new NotFoundError('We couldn’t find this workspace.');
     if (tenant.deletion_scheduled_at) throw new BadRequestError('Account deletion is already scheduled.');
 
     await assertReauthenticated(auth, 'delete-workspace', reauth);

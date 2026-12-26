@@ -81,7 +81,9 @@ describe('FilesService', () => {
 
     const file = createFakeFile('data', 'fail.txt', 'text/plain');
 
-    await expect(service.uploadFileDirectly(file)).rejects.toThrow('Upload to storage failed with status 403');
+    await expect(service.uploadFileDirectly(file)).rejects.toThrow(
+      'We couldn’t upload the file (error 403). Try again.',
+    );
     expect(mockApi.files.registerFile.mutate).not.toHaveBeenCalled();
   });
 });

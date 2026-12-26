@@ -195,7 +195,9 @@ describe('households.retryGeocoding', () => {
     const id = await addHousehold(owner);
     const other = await addTenant();
 
-    await expect(controller.retryGeocoding(id, other)).rejects.toThrow('Household not found');
+    await expect(controller.retryGeocoding(id, other)).rejects.toThrow(
+      'We couldn’t find that household. It may have been deleted or merged.',
+    );
     expect(await statusOf(owner, id)).toBe('failed');
     expect(await jobsOf(owner)).toHaveLength(0);
   });

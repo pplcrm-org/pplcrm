@@ -24,7 +24,7 @@ function addComment() {
         // Accepted for backward compatibility but IGNORED: the comment author is
         // always the authenticated session user, never a client-supplied id.
         author_id: idSchema.optional(),
-        comment: z.string().trim().min(1, 'Comment cannot be empty').max(5000, 'Comment too long'),
+        comment: z.string().trim().min(1, 'Write a comment first').max(5000, 'Comment too long'),
       }),
     )
     .mutation(({ input, ctx }) =>

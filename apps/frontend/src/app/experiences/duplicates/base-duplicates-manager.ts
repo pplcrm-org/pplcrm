@@ -167,7 +167,9 @@ export abstract class BaseDuplicateManager<T extends { id: string; created_at: s
       // A refresh behind the cards that fails leaves them in place; only a load the user is
       // waiting for has nothing to show.
       this.loadFailed.set(this.isLoading());
-      this.alertSvc.showError(`Failed to fetch ${this.getEntityName()} duplicates`);
+      this.alertSvc.showError(
+        `We couldn’t check for ${this.getEntityName()} duplicates. Refresh the page to try again.`,
+      );
     } finally {
       if (isCurrent()) this.isLoading.set(false);
     }
@@ -254,7 +256,7 @@ export abstract class BaseDuplicateManager<T extends { id: string; created_at: s
 
       await this.refreshAfterResolve();
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Merge failed'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t merge these records. Try again.'));
     }
   }
 
@@ -275,7 +277,7 @@ export abstract class BaseDuplicateManager<T extends { id: string; created_at: s
 
       await this.refreshAfterResolve();
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, "Couldn't dismiss this pair."));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t dismiss this pair. Try again.'));
     }
   }
 

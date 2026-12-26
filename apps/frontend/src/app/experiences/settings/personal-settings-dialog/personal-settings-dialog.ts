@@ -215,7 +215,7 @@ export class PersonalSettingsDialog {
       await this.saves;
       // Silent, because the message below already reports a failure.
       const current = await this.auth.getCurrentUser({ silent: true });
-      if (!current) throw new Error('The signed-in user could not be loaded');
+      if (!current) throw new Error('We couldn’t load your account. Refresh the page to try again.');
       const detail = await this.userService.getProfileById(current.id, { skipErrorHandler: true });
       if (!isCurrent()) return;
       this.user.set(detail);
@@ -235,7 +235,9 @@ export class PersonalSettingsDialog {
       // Without a user the switches are disabled. The next opening of the dialog tries again.
       this.user.set(null);
       this.loadFailed.set(true);
-      this.alerts.showError('Could not load your settings. Notification preferences are unavailable right now.');
+      this.alerts.showError(
+        'We couldn’t load your settings, so your notification preferences are not shown. Close this window and open it again.',
+      );
     } finally {
       if (isCurrent()) this.loading.set(false);
     }
@@ -277,7 +279,7 @@ export class PersonalSettingsDialog {
       if (this.lastChange.get(key) === change) {
         this.prefs.update((shown) => ({ ...shown, [key]: this.storedPrefs[key] ?? !value }));
       }
-      this.alerts.showError(getUserErrorMessage(err, 'Could not save your preference.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t save your preference. Try again.'));
     }
   }
 

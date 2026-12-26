@@ -174,7 +174,8 @@ export class TasksList implements OnInit {
       this.serverTotal.set(Number(res.count ?? rows.length));
       this.flashNewTask();
     },
-    onError: (err) => this.alerts.showError(getUserErrorMessage(err, 'Could not load tasks. Please try again.')),
+    onError: (err) =>
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t load the tasks. Refresh the page to try again.')),
   });
 
   /** The new task already highlighted, so a later refresh does not highlight it again. */
@@ -353,7 +354,7 @@ export class TasksList implements OnInit {
       this.flashCard(t.id);
     } catch (err) {
       this.tasks.update((list) => list.map((x) => (x.id === t.id ? { ...x, status: t.status } : x)));
-      this.alerts.showError(getUserErrorMessage(err, 'Could not update the task. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t update the task. Try again.'));
     } finally {
       release();
     }
@@ -370,7 +371,7 @@ export class TasksList implements OnInit {
       this.flashCard(t.id);
       this.alerts.showSuccess(`You're now assigned to "${t.name}"`);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not take the task. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t take the task. Try again.'));
     } finally {
       release();
     }
@@ -431,7 +432,7 @@ export class TasksList implements OnInit {
       await this.load();
       ids.forEach((id) => this.flashCard(id));
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not change the tasks. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t change the tasks. Try again.'));
     } finally {
       this.bulkSaving.set(false);
       release();

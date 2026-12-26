@@ -195,7 +195,7 @@ export class CompanyView {
         this.company.set(null);
         this.employeeCount.set(null);
       }
-      this.alertSvc.showError(getUserErrorMessage(err, 'Could not load the company. Please try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load the company. Refresh the page to try again.'));
     } finally {
       end();
     }
@@ -223,7 +223,7 @@ export class CompanyView {
       await this.companiesSvc.enrich(id, this.isEnriched());
       this.alertSvc.showSuccess('Enrichment queued. Fields fill in the background.');
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Could not queue enrichment. Please try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t start the enrichment. Try again.'));
     } finally {
       this.enriching.set(false);
     }
@@ -247,7 +247,7 @@ export class CompanyView {
       this.alertSvc.showSuccess('Company deleted');
       await this.router.navigate(['/companies']);
     } catch (err) {
-      const message = getUserErrorMessage(err, 'Unable to delete company');
+      const message = getUserErrorMessage(err, 'We couldn’t delete the company. Try again.');
       this.alertSvc.showError(message);
     } finally {
       end();
@@ -262,7 +262,7 @@ export class CompanyView {
         this.alertSvc.showSuccess(`${label} copied to clipboard`);
       })
       .catch(() => {
-        this.alertSvc.showError(`Failed to copy ${label}`);
+        this.alertSvc.showError('We couldn’t copy that. Select the text and copy it manually.');
       });
   }
 

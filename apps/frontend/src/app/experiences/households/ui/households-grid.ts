@@ -553,7 +553,7 @@ export class HouseholdsGrid implements OnInit {
     try {
       people = await this.personsSvc.getIdsInHouseholds(householdIds);
     } catch {
-      this.alertSvc.showError('Could not check who lives in these households, so nothing was deleted. Try again.');
+      this.alertSvc.showError('We couldn’t check who lives in these households, so nothing was deleted. Try again.');
       return 'cancelled';
     } finally {
       end?.();
@@ -587,8 +587,8 @@ export class HouseholdsGrid implements OnInit {
         // Over MAX_BULK_IDS people go in several calls, so some may already be deleted.
         this.alertSvc.showError(
           err instanceof PartialBulkError
-            ? `${err.completed} of the ${peopleCount} people were already deleted. The rest could not be deleted, so no households were deleted.`
-            : 'Failed to delete people. Aborting household deletion.',
+            ? `${err.completed} of the ${peopleCount} people were already deleted. We couldn’t delete the rest, so no households were deleted.`
+            : 'We couldn’t delete the people, so no households were deleted. Try again.',
         );
         return true;
       }
@@ -600,7 +600,9 @@ export class HouseholdsGrid implements OnInit {
       await this.householdsService.deleteMany(householdIds);
       this.alertSvc.showSuccess('Households deleted.');
     } catch {
-      this.alertSvc.showError('Failed to delete one or more households.');
+      this.alertSvc.showError(
+        'We couldn’t delete one or more of the households. Refresh the page to see which ones are left.',
+      );
     }
     return true;
   }

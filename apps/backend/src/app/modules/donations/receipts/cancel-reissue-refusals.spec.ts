@@ -343,7 +343,7 @@ describe('DonationReceiptsController — cancel/reissue refusals', () => {
     await setSetting(db, seed.tenantId, seed.userId, 'receipts.agent_name', 'Financial Agent');
 
     await expect(controller.reissueReceipt(auth(), receipt.id, 'address correction')).rejects.toThrow(
-      /regime changed since this receipt was issued/,
+      /regime of your workspace has changed since this receipt was issued/,
     );
 
     const row = await getReceiptRow(db, seed.tenantId, receipt.id);
@@ -492,8 +492,12 @@ describe('DonationReceiptsController — cancel/reissue refusals', () => {
       const receipt = await controller.issueReceipt(auth(), d1, {});
 
       const otherAuth = { tenant_id: otherSeed.tenantId, user_id: otherSeed.userId };
-      await expect(controller.cancelReceipt(otherAuth, receipt.id, 'not my receipt')).rejects.toThrow(/not found/i);
-      await expect(controller.reissueReceipt(otherAuth, receipt.id, 'not my receipt')).rejects.toThrow(/not found/i);
+      await expect(controller.cancelReceipt(otherAuth, receipt.id, 'not my receipt')).rejects.toThrow(
+        /We couldn’t find that receipt/,
+      );
+      await expect(controller.reissueReceipt(otherAuth, receipt.id, 'not my receipt')).rejects.toThrow(
+        /We couldn’t find that receipt/,
+      );
 
       const row = await getReceiptRow(db, seed.tenantId, receipt.id);
       expect(row.status).toBe('issued');
@@ -738,7 +742,9 @@ describe('DonationReceiptsController — cancel/reissue refusals', () => {
     await expect(controller.reissueReceipt(auth(), original.id)).rejects.toThrow(/reason/i);
     await setSetting(db, seed.tenantId, seed.userId, 'receipts.regime', 'political_federal');
     await setSetting(db, seed.tenantId, seed.userId, 'receipts.agent_name', 'Financial Agent');
-    await expect(controller.reissueReceipt(auth(), original.id, 'reason given')).rejects.toThrow(/regime changed/);
+    await expect(controller.reissueReceipt(auth(), original.id, 'reason given')).rejects.toThrow(
+      /regime of your workspace has changed/,
+    );
     // Restore the original regime for the successful reissue below.
     await setSetting(db, seed.tenantId, seed.userId, 'receipts.regime', 'cra_charity');
 

@@ -1162,7 +1162,7 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
 
   switch (step.kind) {
     case 'send_email': {
-      if (!person?.email) throw new StepRefusedError('Contact has no email address to send to');
+      if (!person?.email) throw new StepRefusedError('This person has no email address, so nothing was sent.');
       // An empty step must fail loudly, not fall back to a canned "this is an automated
       // message" body — a placeholder email to a real supporter damages trust.
       // Cleaned and filled in here because the delivery handler sends the payload as it is.
@@ -1174,7 +1174,7 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
       const recipient = { ...person, email: person.email, unsubscribeUrl };
       const { html, text } = renderAutomationParts(step, recipient, env.appUrl);
       if (!text && !html)
-        throw new StepRefusedError('This email step has no content — edit the step and add a message');
+        throw new StepRefusedError('This email step has no content. Edit the step and add a message.');
       // Uploaded images in this step are now in a sent email and must never be swept.
       await markNewsletterImagesSent(trx, ctx.tenantId, step.html_content);
 
@@ -1254,7 +1254,7 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
         case 'marketing':
           if (!(await hasOrganizationAddress(trx, ctx.tenantId))) {
             throw new StepRefusedError(
-              'Set your organization’s mailing address (Workspace → Organization) so marketing automation emails can send — anti-spam laws (like CAN-SPAM and CASL) require it in the footer. This email was not sent.',
+              'Set your organization’s mailing address (Workspace → Organization) so marketing automation emails can send. Anti-spam laws such as CAN-SPAM and CASL require it in the footer. This email was not sent.',
             );
           }
           break;
@@ -1330,10 +1330,10 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
     }
 
     case 'add_tag': {
-      if (!person) throw new StepRefusedError('No contact to tag');
+      if (!person) throw new StepRefusedError('There was no person to tag.');
       const tagId = str(config['tag_id']);
-      if (!tagId) throw new StepRefusedError('No tag configured for this step');
-      if (!ctx.actorId) throw new StepRefusedError('Automation has no owner to attribute the tag to');
+      if (!tagId) throw new StepRefusedError('This step has no tag. Edit the step and choose one.');
+      if (!ctx.actorId) throw new StepRefusedError('This automation has no owner, so the tag was not added.');
       // The tag may have been deleted after the step was saved. Inserting the mapping would then
       // violate the foreign key, so check first and skip the step with an honest reason.
       const tag = await trx
@@ -1342,7 +1342,7 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
         .where('tenant_id', '=', ctx.tenantId)
         .where('id', '=', tagId)
         .executeTakeFirst();
-      if (!tag) throw new SkipStepError('The configured tag no longer exists, so no tag was added');
+      if (!tag) throw new SkipStepError('The tag in this step no longer exists, so no tag was added.');
       const added = await trx
         .insertInto('map_peoples_tags')
         .values({
@@ -1377,24 +1377,29 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
     }
 
     case 'add_to_list': {
-      if (!person) throw new StepRefusedError('No contact to add to the list');
+      if (!person) throw new StepRefusedError('There was no person to add to the list.');
       const listId = str(config['list_id']);
-      if (!listId) throw new StepRefusedError('No list configured for this step');
-      if (!ctx.actorId) throw new StepRefusedError('Automation has no owner to attribute the list change to');
+      if (!listId) throw new StepRefusedError('This step has no list. Edit the step and choose one.');
+      if (!ctx.actorId) throw new StepRefusedError('This automation has no owner, so the list was not changed.');
       const list = await trx
         .selectFrom('lists')
         .select(['id', 'is_dynamic', 'object'])
         .where('tenant_id', '=', ctx.tenantId)
         .where('id', '=', listId)
         .executeTakeFirst();
-      if (!list) throw new StepRefusedError('The configured list no longer exists');
+      if (!list)
+        throw new StepRefusedError('The list in this step no longer exists. Edit the step and choose another one.');
       // Smart lists compute their own members from rules; hand-adding a row would be
       // overwritten by the next refresh. The editor only offers static people lists, but the
       // list could have been swapped out from under a saved step — refuse honestly.
       if (list.is_dynamic)
-        throw new StepRefusedError('The configured list is a smart list — add-to-list steps need a static list');
+        throw new StepRefusedError(
+          'The list in this step is a smart list, which picks its own members. Edit the step and choose a static list.',
+        );
       if (list.object !== 'people')
-        throw new StepRefusedError('The configured list is a household list — the enrolled contact is a person');
+        throw new StepRefusedError(
+          'The list in this step holds households. Edit the step and choose a list of people.',
+        );
       const already = await trx
         .selectFrom('map_lists_persons')
         .select('person_id')
@@ -1427,7 +1432,7 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
     }
 
     case 'create_task': {
-      if (!ctx.actorId) throw new StepRefusedError('Automation has no owner to assign the task to');
+      if (!ctx.actorId) throw new StepRefusedError('This automation has no owner, so the task was not created.');
       const title = str(config['task_title']) || 'Follow up';
       const contactName = person ? `${person.first_name || ''} ${person.last_name || ''}`.trim() : '';
       await trx
@@ -1455,7 +1460,8 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
     case 'notify_team': {
       const chosenUserId = str(config['notify_user_id']);
       const targetUserId = chosenUserId || ctx.actorId;
-      if (!targetUserId) throw new StepRefusedError('No team member configured to notify');
+      if (!targetUserId)
+        throw new StepRefusedError('This step has no one to notify. Edit the step and choose a teammate.');
       // The foreign key accepts a user of any workspace, so check whose user this is.
       const user = await trx
         .selectFrom('authusers')

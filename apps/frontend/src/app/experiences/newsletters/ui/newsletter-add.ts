@@ -465,7 +465,7 @@ export class NewsletterAddComponent implements OnInit {
         this.alertSvc.showInfo(`Deliverability score ${result.score} — details on the review step.`);
       }
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'We could not run the deliverability check. Try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t run the deliverability check. Try again.'));
     } finally {
       this.preflightRunning.set(false);
     }
@@ -580,7 +580,7 @@ export class NewsletterAddComponent implements OnInit {
     // The shared no-reply wording ("check before trying again") is written for one-off actions;
     // a draft save is retried on its own, so it only needs to say what happened.
     if (isServerUnreachable(err)) return 'pplCRM did not answer.';
-    return getUserErrorMessage(err, 'We could not save your draft. Try again.');
+    return getUserErrorMessage(err, 'We couldn’t save your draft. Try again.');
   }
 
   // --- Send / schedule (with preflight) -------------------------------------
@@ -616,7 +616,7 @@ export class NewsletterAddComponent implements OnInit {
     if (check.band === 'blocked') {
       this.goToStepId('review');
       this.alertSvc.showError(
-        `Deliverability score ${check.score} — fix the items flagged in the deliverability check before sending.`,
+        `Deliverability score ${check.score} is too low to send. Fix the items flagged in the deliverability check first.`,
       );
       return;
     }
@@ -624,7 +624,7 @@ export class NewsletterAddComponent implements OnInit {
     try {
       await this.waitForScheduleZone();
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'We could not schedule this newsletter. Try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t schedule this newsletter. Try again.'));
       return;
     }
 
@@ -690,7 +690,7 @@ export class NewsletterAddComponent implements OnInit {
       }
       this.close();
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'We could not send this newsletter. Try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t send this newsletter. Try again.'));
       // "Send now" first saves a draft. When the send is then refused, the newsletter has lost its schedule.
       // Without an answer it may have been sent, so nothing is said about that.
       if (scheduleCancelled && !isServerUnreachable(err)) this.alertSvc.showWarn(scheduleCancelledText(subject));
@@ -710,7 +710,7 @@ export class NewsletterAddComponent implements OnInit {
       if (this.destroyed) return;
       const row = record && typeof record === 'object' ? (record as Record<string, unknown>) : null;
       if (!row) {
-        this.alertSvc.showError('We could not find this newsletter.');
+        this.alertSvc.showError('We couldn’t find this newsletter. It may have been deleted.');
         this.close();
         return;
       }
@@ -736,7 +736,7 @@ export class NewsletterAddComponent implements OnInit {
       this.dirty.set(false);
     } catch (err) {
       if (this.destroyed) return;
-      this.alertSvc.showError(getUserErrorMessage(err, 'We could not open this draft. Try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t open this draft. Try again.'));
       this.close();
     } finally {
       end();
@@ -780,8 +780,8 @@ export class NewsletterAddComponent implements OnInit {
     const flagged = check.findings.length;
     const scoreLine =
       check.band === 'good'
-        ? `Deliverability score ${check.score} — looking good.`
-        : `Deliverability score ${check.score} — ${flagged} item${flagged === 1 ? '' : 's'} worth fixing first (see the Review & send step).`;
+        ? `Deliverability score ${check.score}. It looks good.`
+        : `Deliverability score ${check.score}. ${flagged} item${flagged === 1 ? '' : 's'} worth fixing first (see the Review & send step).`;
     const base = `You chose ${estimatedPeopleLabel(count)}. ${ONLY_SUBSCRIBED_TEXT}, so it may go to far fewer. The exact number is worked out when it sends.`;
     // Not configurable: a hard bounce suppresses the address globally (email_suppressions),
     // so a send can never include one. The old `communications.skip_bounced` lookup had no UI

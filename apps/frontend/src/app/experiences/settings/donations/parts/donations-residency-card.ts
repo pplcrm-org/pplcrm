@@ -134,7 +134,7 @@ export class DonationsResidencyCardComponent {
       this.residencyContext.update((ctx) => (ctx ? { ...ctx, residencyAcknowledged: true } : ctx));
       this.alerts.showSuccess('Residency settings confirmed. Donations are no longer paused.');
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to confirm residency settings'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t confirm the residency settings. Try again.'));
     } finally {
       this.isConfirmingResidency.set(false);
     }

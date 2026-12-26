@@ -129,7 +129,10 @@ export class CompaniesController extends BaseController<'companies', CompaniesRe
     const company = await this.getRepo().findIdInTenant({ tenant_id: auth.tenant_id, id });
 
     if (!company) {
-      throw new TRPCError({ code: 'NOT_FOUND', message: 'Company not found' });
+      throw new TRPCError({
+        code: 'NOT_FOUND',
+        message: 'We couldn’t find that company. It may have been deleted or merged.',
+      });
     }
 
     const db = this.getRepo().db;

@@ -98,7 +98,7 @@ interface PortalLinkStatus {
             </div>
           }
         } @else {
-          <p class="text-xs text-base-content/60">Could not load the link status.</p>
+          <p class="text-xs text-base-content/60">We couldn’t load the link status.</p>
           <button type="button" class="btn btn-outline btn-primary btn-xs self-start" (click)="reload()">
             Try again
           </button>
@@ -142,7 +142,7 @@ export class DonorPortalPanel {
     navigator.clipboard
       .writeText(url)
       .then(() => this.alerts.showSuccess('Link copied to clipboard'))
-      .catch(() => this.alerts.showError('Could not copy the link to the clipboard'));
+      .catch(() => this.alerts.showError('We couldn’t copy the link. Try again.'));
   }
 
   /** The demo-mode path: minting is not mail, so this stays live while Send is locked. */
@@ -156,7 +156,7 @@ export class DonorPortalPanel {
       this.copy(res.url);
       await this.load(this.personId());
     } catch {
-      this.alerts.showError('Could not create the link. Try again.');
+      this.alerts.showError('We couldn’t create the link. Try again.');
     } finally {
       this.busy.set(false);
     }
@@ -188,7 +188,7 @@ export class DonorPortalPanel {
       this.alerts.showSuccess('All giving-portal links revoked.');
       await this.load(this.personId());
     } catch {
-      this.alerts.showError('Could not revoke the links. Try again.');
+      this.alerts.showError('We couldn’t revoke the links. Try again.');
     } finally {
       this.busy.set(false);
     }
@@ -208,7 +208,7 @@ export class DonorPortalPanel {
       }
       await this.load(this.personId());
     } catch {
-      this.alerts.showError('Could not send the link. Try again.');
+      this.alerts.showError('We couldn’t send the link. Try again.');
     } finally {
       this.busy.set(false);
     }

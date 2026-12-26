@@ -176,7 +176,7 @@ describe('SettingsController Integration', () => {
     ).rejects.toThrow(
       new TRPCError({
         code: 'BAD_REQUEST',
-        message: 'Email address must be verified before it can be configured as a Reply-to Email.',
+        message: 'Verify this email address before you use it as the Reply-to address.',
       }),
     );
   });
@@ -295,7 +295,9 @@ describe('SettingsController Integration', () => {
     await controller.requestEmailVerification(auth, 'ratelimit@example.com');
 
     // Second request within a minute should fail with TOO_MANY_REQUESTS
-    await expect(controller.requestEmailVerification(auth, 'ratelimit@example.com')).rejects.toThrow(/Please wait/);
+    await expect(controller.requestEmailVerification(auth, 'ratelimit@example.com')).rejects.toThrow(
+      /^Wait \d+ seconds/,
+    );
   });
 
   it('should enforce verifyVerifiedDomain rate limit', async () => {
@@ -308,7 +310,7 @@ describe('SettingsController Integration', () => {
     await controller.verifyVerifiedDomain(auth, 'ratelimit.com');
 
     // Second check within a minute should fail with TOO_MANY_REQUESTS
-    await expect(controller.verifyVerifiedDomain(auth, 'ratelimit.com')).rejects.toThrow(/Please wait/);
+    await expect(controller.verifyVerifiedDomain(auth, 'ratelimit.com')).rejects.toThrow(/^Wait \d+ seconds/);
   });
 
   it('should cap phone verification SMS per tenant with a durable counter', async () => {
@@ -723,8 +725,8 @@ describe('SettingsController Integration', () => {
     const auth = { tenant_id: tenantId, user_id: userId } as any;
 
     // A dot would silently produce a deeper host than the checklist shows the user.
-    await expect(controller.addVerifiedDomain(auth, 'bad-label.com', 'a.b')).rejects.toThrow(/single DNS label/i);
-    await expect(controller.addVerifiedDomain(auth, 'bad-label.com', '-nope')).rejects.toThrow(/single DNS label/i);
+    await expect(controller.addVerifiedDomain(auth, 'bad-label.com', 'a.b')).rejects.toThrow(/with no dots/);
+    await expect(controller.addVerifiedDomain(auth, 'bad-label.com', '-nope')).rejects.toThrow(/with no dots/);
   });
 
   /**
@@ -826,7 +828,7 @@ describe('SettingsController Integration', () => {
 
     // Second request should fail since one exists in the 30-day window
     await expect(householdsController.recomputeAddressFingerprints(tenantId)).rejects.toThrow(
-      /Address fingerprints can only be recomputed once a month/,
+      /Addresses can be checked once a month/,
     );
   });
 

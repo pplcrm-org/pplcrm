@@ -159,7 +159,7 @@ export class UndoManager {
     const after = tagNames(to);
     for (const tag of before.filter((name) => !after.includes(name))) {
       if ((await this.grid.gridSvc.detachTag(id, tag, tagType)) === false) {
-        throw new Error('Tag removal was rejected');
+        throw new Error('We couldn’t remove that tag. Try again.');
       }
     }
     for (const tag of after.filter((name) => !before.includes(name))) {

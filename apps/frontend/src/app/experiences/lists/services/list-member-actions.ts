@@ -70,7 +70,7 @@ export function injectListMemberActions(host: ListMemberActionsHost) {
       host.grid()?.clearAllSelection();
       await host.grid()?.reloadAfterChange();
     } catch (err) {
-      alerts.showError(getUserErrorMessage(err, 'Could not change the list. Please try again.'));
+      alerts.showError(getUserErrorMessage(err, 'We couldn’t change the list. Try again.'));
     } finally {
       removing = false;
     }

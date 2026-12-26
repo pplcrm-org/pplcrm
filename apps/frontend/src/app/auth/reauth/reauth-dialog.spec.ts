@@ -94,7 +94,7 @@ describe('ReauthDialog', () => {
   });
 
   it('closes and hands any other failure to the caller', async () => {
-    const failure = serverError('Email already exists');
+    const failure = serverError('That email address is already in use.');
     const result = reauth.confirm(PROMPT, () => Promise.reject(failure));
     const outcome = expect(result).rejects.toBe(failure);
     await settle();

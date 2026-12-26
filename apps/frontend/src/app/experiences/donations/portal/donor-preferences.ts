@@ -82,7 +82,7 @@ export class DonorPreferences implements OnInit {
         this.linkDead.emit();
         return;
       }
-      this.alerts.showError(donorErrorMessage(err, 'We could not save that preference. Try again.'));
+      this.alerts.showError(donorErrorMessage(err, 'We couldn’t save that preference. Try again.'));
     } finally {
       this.busyId.set(null);
     }

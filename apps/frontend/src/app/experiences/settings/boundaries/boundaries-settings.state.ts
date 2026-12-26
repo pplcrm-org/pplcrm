@@ -255,7 +255,9 @@ export class BoundariesPageState {
     try {
       this.sets.set(await this.boundaries.listSets());
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not load your boundary maps.'));
+      this.alerts.showError(
+        getUserErrorMessage(err, 'We couldn’t load your boundary maps. Refresh the page to try again.'),
+      );
     } finally {
       this.loaded.set(true);
       end();
@@ -272,7 +274,10 @@ export class BoundariesPageState {
       this.featuresTotal.set(result.total);
       this.featuresTruncated.set(result.truncated);
     } catch (err) {
-      if (isCurrent()) this.alerts.showError(getUserErrorMessage(err, 'Could not load the areas in this map.'));
+      if (isCurrent())
+        this.alerts.showError(
+          getUserErrorMessage(err, 'We couldn’t load the areas in this map. Refresh the page to try again.'),
+        );
     } finally {
       if (isCurrent()) this.featuresLoaded.set(true);
       end();
@@ -301,7 +306,9 @@ export class BoundariesPageState {
     } catch (err) {
       // Missing households do not stop anyone drawing, so this reports and carries on.
       if (seq === this.pinRequestSeq) {
-        this.alerts.showError(getUserErrorMessage(err, 'Could not load your households for the map.'));
+        this.alerts.showError(
+          getUserErrorMessage(err, 'We couldn’t load your households for the map. Refresh the page to try again.'),
+        );
       }
     } finally {
       if (seq === this.pinRequestSeq) {
@@ -378,7 +385,7 @@ export class BoundariesPageState {
       this.validationStale.set(false);
     } catch (err) {
       if (!isCurrent()) return;
-      this.alerts.showError(getUserErrorMessage(err, 'Could not check this map against your households.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t check this map against your households. Try again.'));
     } finally {
       if (isCurrent()) this.validating.set(false);
     }
@@ -501,7 +508,7 @@ export class BoundariesPageState {
       await this.boundaries.rematch(setId);
       this.alerts.showSuccess('Re-matching queued. It reads coordinates already on file, so it costs nothing.');
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not queue the re-match.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t start matching your households again. Try again.'));
     } finally {
       this.rematching.set(false);
     }
@@ -583,7 +590,7 @@ export class BoundariesPageState {
       // A refused change would otherwise stay drawn, showing a shape the server never accepted.
       if (diverged && setId && setId === this.activeSetId()) await this.loadFeatures(setId);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not save the new shape.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t save the new shape. Try again.'));
       // The screen and the server have diverged, so re-read rather than leave a shape that is a lie.
       if (setId && setId === this.activeSetId()) await this.loadFeatures(setId);
     } finally {

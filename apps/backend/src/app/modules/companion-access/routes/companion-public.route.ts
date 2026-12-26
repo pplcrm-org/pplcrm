@@ -84,7 +84,9 @@ const companionPublicRoute: FastifyPluginCallback = (fastify, _opts, done) => {
       return reply.status(200).send(result);
     } catch (err: unknown) {
       fastify.log.error(err, 'Failed to start companion verification');
-      return reply.status(statusOf(err)).send({ error: messageOf(err, 'Unable to send a code right now.') });
+      return reply
+        .status(statusOf(err))
+        .send({ error: messageOf(err, 'We couldn’t send a code. Try again in a few minutes.') });
     }
   });
 
@@ -103,7 +105,7 @@ const companionPublicRoute: FastifyPluginCallback = (fastify, _opts, done) => {
       return reply.status(200).send(result);
     } catch (err: unknown) {
       fastify.log.error(err, 'Failed to confirm companion verification');
-      return reply.status(statusOf(err)).send({ error: messageOf(err, 'Unable to verify that code.') });
+      return reply.status(statusOf(err)).send({ error: messageOf(err, 'We couldn’t check that code. Try again.') });
     }
   });
 
@@ -137,7 +139,7 @@ const companionPublicRoute: FastifyPluginCallback = (fastify, _opts, done) => {
       return reply.status(200).send(await controller.joinStart(parsed.data, req.ip));
     } catch (err: unknown) {
       fastify.log.error(err, 'Failed to start a companion join');
-      return reply.status(statusOf(err)).send({ error: messageOf(err, 'Unable to join right now.') });
+      return reply.status(statusOf(err)).send({ error: messageOf(err, 'We couldn’t sign you up. Try again.') });
     }
   });
 
@@ -153,7 +155,7 @@ const companionPublicRoute: FastifyPluginCallback = (fastify, _opts, done) => {
       return reply.status(200).send(await controller.attachJoinCode(parsed.data.code, sessionTokenOf(req)));
     } catch (err: unknown) {
       fastify.log.error(err, 'Failed to attach a companion join code');
-      return reply.status(statusOf(err)).send({ error: messageOf(err, 'Unable to open that link right now.') });
+      return reply.status(statusOf(err)).send({ error: messageOf(err, 'We couldn’t open that link. Try again.') });
     }
   });
 
@@ -180,7 +182,7 @@ const companionPublicRoute: FastifyPluginCallback = (fastify, _opts, done) => {
       return reply.status(200).send(await controller.actOnApprovalRequest(String(token), parsed.data.decision));
     } catch (err: unknown) {
       fastify.log.error(err, 'Failed to act on a companion approval request');
-      return reply.status(statusOf(err)).send({ error: messageOf(err, 'Unable to record that decision.') });
+      return reply.status(statusOf(err)).send({ error: messageOf(err, 'We couldn’t save that decision. Try again.') });
     }
   });
 
@@ -208,7 +210,7 @@ const companionPublicRoute: FastifyPluginCallback = (fastify, _opts, done) => {
       return reply.status(200).send(await controller.decideOnOrganizerPage(String(token), parsed.data));
     } catch (err: unknown) {
       fastify.log.error(err, 'Failed to decide from a companion organizer page');
-      return reply.status(statusOf(err)).send({ error: messageOf(err, 'Unable to record that decision.') });
+      return reply.status(statusOf(err)).send({ error: messageOf(err, 'We couldn’t save that decision. Try again.') });
     }
   });
 

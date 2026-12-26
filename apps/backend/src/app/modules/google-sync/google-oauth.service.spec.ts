@@ -528,13 +528,13 @@ describe('GoogleOAuthService (integration)', () => {
       it('says nothing is connected when the mailbox was disconnected meanwhile', async () => {
         await expired();
         stubRefresh(() => ctx.trx.deleteFrom('google_oauth_tokens').where('tenant_id', '=', tenantId).execute());
-        await expect(service().getValidToken(tenantId, campaignId)).rejects.toThrow(/No Google account connected/i);
+        await expect(service().getValidToken(tenantId, campaignId)).rejects.toThrow(/No Google account is connected/i);
       });
     });
 
     it('throws when the campaign has no connected mailbox', async () => {
       const service = new GoogleOAuthService(ctx.trx as unknown as Kysely<Models>, CONFIG);
-      await expect(service.getValidToken(tenantId, campaignId)).rejects.toThrow(/No Google account connected/i);
+      await expect(service.getValidToken(tenantId, campaignId)).rejects.toThrow(/No Google account is connected/i);
     });
   });
 

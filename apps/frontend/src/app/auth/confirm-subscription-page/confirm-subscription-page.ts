@@ -44,7 +44,9 @@ export class ConfirmSubscriptionPage implements OnInit {
         this.status.set('success');
       } else {
         this.status.set('error');
-        this.errorMessage.set('Confirmation failed. The link may be invalid or expired.');
+        this.errorMessage.set(
+          'We couldn’t confirm your subscription. The link may be invalid or expired. Sign up again to get a new one.',
+        );
       }
     } catch (err) {
       const temporary = isTemporaryFailure(err);

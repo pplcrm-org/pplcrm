@@ -225,7 +225,7 @@ export const msSyncFailureHook: JobFailureHook = {
     const campaignId = String(payload.campaignId);
     const correlationId = newSupportCode();
     logger.error({ err, cause, correlationId, tenantId, campaignId }, 'MS sync permanently failed');
-    await msOAuthService(db).recordSyncError(tenantId, campaignId, `Sync failed — support code: ${correlationId}`);
+    await msOAuthService(db).recordSyncError(tenantId, campaignId, `The sync failed. Support code: ${correlationId}`);
   },
 };
 
@@ -237,6 +237,10 @@ export const googleSyncFailureHook: JobFailureHook = {
     const campaignId = String(payload.campaignId);
     const correlationId = newSupportCode();
     logger.error({ err, cause, correlationId, tenantId, campaignId }, 'Google sync permanently failed');
-    await googleOAuthService(db).recordSyncError(tenantId, campaignId, `Sync failed — support code: ${correlationId}`);
+    await googleOAuthService(db).recordSyncError(
+      tenantId,
+      campaignId,
+      `The sync failed. Support code: ${correlationId}`,
+    );
   },
 };

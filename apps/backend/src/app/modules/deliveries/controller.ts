@@ -402,7 +402,7 @@ export class DeliveriesController {
         'update'
       >,
     });
-    if (!updated) throw new NotFoundError('Request not found');
+    if (!updated) throw new NotFoundError('We couldn’t find that request. It may have been deleted.');
     return { id };
   }
 

@@ -33,7 +33,7 @@ const db = (BaseRepository as any)._db;
 
 const rand = (): string => String(Math.floor(Math.random() * 100000000) + 10000000);
 
-const SYNC_FAILED_PREFIX = 'Sync failed — support code: ';
+const SYNC_FAILED_PREFIX = 'The sync failed. Support code: ';
 
 describe('recoverStaleJobs runs the failure hook of a job whose worker died', () => {
   const worker = new BackgroundJobWorker();

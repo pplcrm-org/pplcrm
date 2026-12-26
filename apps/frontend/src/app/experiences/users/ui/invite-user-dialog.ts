@@ -120,7 +120,7 @@ export class InviteUserDialog {
       this.saved.emit();
       this.close();
     } catch (err) {
-      const message = getUserErrorMessage(err, 'Unable to send the invitation');
+      const message = getUserErrorMessage(err, 'We couldn’t send the invitation. Try again.');
       this.alerts.showError(message);
     } finally {
       this.submitting.set(false);

@@ -55,7 +55,7 @@ export class EditingController {
         // A throwing valueSetter is a failed edit, not "no change" — restore the
         // row and surface it instead of closing the editor as if it saved.
         Object.assign(row, { [key]: before[key] });
-        this.alertSvc.showError('Update failed');
+        this.alertSvc.showError('We couldn’t save that change. The old value is back.');
         return false;
       }
     } else {
@@ -70,7 +70,7 @@ export class EditingController {
       // has no snapshot of its own — calling undoMgr.undo() here pops the PREVIOUS successful
       // edit's snapshot and issues a server update reverting that unrelated change.
       if (this.shouldBlockEdit(row, key)) {
-        this.alertSvc.showError('Editing this field is blocked');
+        this.alertSvc.showError('This name is built in, so it can’t be changed.');
         Object.assign(row, { [key]: before[key] });
         return false;
       }
@@ -79,7 +79,7 @@ export class EditingController {
         await this.gridSvc.update(id, payload);
       } catch (err) {
         Object.assign(row, { [key]: before[key] });
-        this.alertSvc.showError(getUserErrorMessage(err, 'Update failed'));
+        this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t save that change. The old value is back.'));
         return false;
       }
       this.grid.updateEditedRowInCaches(id, col.field, currentValue, before[key]);
@@ -88,7 +88,7 @@ export class EditingController {
       return true;
     } catch {
       Object.assign(row, { [key]: before[key] });
-      this.alertSvc.showError('Update failed');
+      this.alertSvc.showError('We couldn’t save that change. The old value is back.');
       return false;
     }
   }

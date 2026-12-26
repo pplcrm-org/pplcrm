@@ -260,7 +260,7 @@ export class ProfilePage implements OnInit {
       this.form().reset();
       return true;
     } catch (err) {
-      const message = getUserErrorMessage(err, 'Unable to update profile');
+      const message = getUserErrorMessage(err, 'We couldn’t save your profile. Try again.');
       this.error.set(message);
       this.alerts.showError(message);
       return false;
@@ -277,7 +277,7 @@ export class ProfilePage implements OnInit {
       this.alerts.showSuccess('Email change canceled and reverted');
       await this.load();
     } catch (err) {
-      const message = getUserErrorMessage(err, 'Unable to cancel email change');
+      const message = getUserErrorMessage(err, 'We couldn’t cancel the email change. Try again.');
       this.error.set(message);
       this.alerts.showError(message);
     } finally {
@@ -367,7 +367,7 @@ export class ProfilePage implements OnInit {
       canvas.width = 128;
       canvas.height = 128;
       const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('Could not get canvas context');
+      if (!ctx) throw new Error('We couldn’t prepare that photo. Try a different one.');
 
       const containerSize = 256;
       const targetSize = 128;
@@ -391,7 +391,7 @@ export class ProfilePage implements OnInit {
 
       // Convert canvas to WebP blob (gives optimal compression and small file size)
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob((b) => resolve(b), 'image/webp', 0.85));
-      if (!blob) throw new Error('Failed to create WebP image blob');
+      if (!blob) throw new Error('We couldn’t prepare that photo. Try a different one.');
 
       const fileExt = this.cropFileName.split('.').pop() ?? 'png';
       const webpFileName = this.cropFileName.replace(new RegExp(`\\.${fileExt}$`), '') + '.webp';
@@ -401,7 +401,7 @@ export class ProfilePage implements OnInit {
       this.avatarUrl.set(this.userService.resolveAvatarUrl(data.avatar_url));
       this.alerts.showSuccess('Profile picture updated.');
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to crop/upload avatar'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t save your photo. Try again.'));
     } finally {
       this.uploadingAvatar.set(false);
     }
@@ -414,7 +414,7 @@ export class ProfilePage implements OnInit {
       this.avatarUrl.set(null);
       this.alerts.showSuccess('Profile picture removed');
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to remove avatar'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t remove your photo. Try again.'));
     } finally {
       this.uploadingAvatar.set(false);
     }
@@ -427,7 +427,7 @@ export class ProfilePage implements OnInit {
       // First ensure we have/refresh current user
       const currentUser = await this.auth.getCurrentUser();
       if (!currentUser) {
-        throw new Error('Not logged in');
+        throw new Error('We couldn’t load your account. Refresh the page to try again.');
       }
 
       const user = await this.userService.getProfileById(currentUser.id);
@@ -438,7 +438,7 @@ export class ProfilePage implements OnInit {
       this.setForm(user);
       this.form().reset();
     } catch (err) {
-      const message = getUserErrorMessage(err, 'Failed to load profile');
+      const message = getUserErrorMessage(err, 'We couldn’t load your profile. Refresh the page to try again.');
       this.error.set(message);
       this.alerts.showError(message);
     } finally {

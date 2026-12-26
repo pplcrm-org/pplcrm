@@ -627,7 +627,7 @@ export class PublicSubmissionService extends WebFormsService {
           'You unsubscribed after this link was sent to you. To get these emails again, sign up again and open the link in the new email.',
         );
       case 'nothing_to_confirm':
-        throw new BadRequestError('This link no longer matches a subscription. Please sign up again.');
+        throw new BadRequestError('This link no longer matches a subscription. Sign up again.');
       default: {
         const _exhaustive: never = outcome;
         return _exhaustive;
@@ -734,7 +734,7 @@ export class PublicSubmissionService extends WebFormsService {
     // Donation forms have slugs too (every form does) but render on the separate server-rendered
     // /api/forms/d/:slug page with the amount field — never on the /f/:slug SPA page.
     if (!form || form.form_type === 'donation' || form.form_type === 'recurring_donation') {
-      throw new NotFoundError('Form not found.');
+      throw new NotFoundError('We couldn’t find that form. It may have been deleted.');
     }
     const orgName = await publicOrgName(String(form.tenant_id));
     if (form.status !== 'published' || (await this.isClosedToVisitors(form))) {

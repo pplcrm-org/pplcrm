@@ -103,21 +103,21 @@ export class DonationsPeriodsCardComponent {
     const limit = Number(this.newPeriodLimit());
 
     if (!name) {
-      this.alerts.showError('Period name is required');
+      this.alerts.showError('Enter a name for the period.');
       return;
     }
     if (!start) {
-      this.alerts.showError('Start date is required');
+      this.alerts.showError('Enter a start date.');
       return;
     }
     if (!limit || limit <= 0) {
-      this.alerts.showError('Limit amount must be greater than 0');
+      this.alerts.showError('Enter a limit greater than 0.');
       return;
     }
 
     const endDate = this.newPeriodEndDate().trim() || null;
     if (endDate && endDate <= start) {
-      this.alerts.showError('End date must be after start date');
+      this.alerts.showError('The end date must be after the start date.');
       return;
     }
 
@@ -139,7 +139,7 @@ export class DonationsPeriodsCardComponent {
       this.showAddPeriod.set(false);
       await this.state.loadPeriods();
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to create donation period'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t create the period. Try again.'));
     } finally {
       this.isSavingPeriod.set(false);
     }
@@ -156,7 +156,7 @@ export class DonationsPeriodsCardComponent {
     } catch (err) {
       // The period did not change, so Angular sees nothing to draw: put the switch back here.
       toggle.checked = period.is_active;
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to update period'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t update the period. Try again.'));
     }
   }
 
@@ -174,7 +174,7 @@ export class DonationsPeriodsCardComponent {
       this.alerts.showSuccess('Period deleted');
       await this.state.loadPeriods();
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to delete period'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t delete the period. Try again.'));
     }
   }
 

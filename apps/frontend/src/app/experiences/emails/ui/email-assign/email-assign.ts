@@ -76,7 +76,7 @@ export class EmailAssign {
       // The user may have opened another email meanwhile; this control now shows that one's owner.
       if (this.email()?.id === email.id) this.assignedTo.set(normalizedUserId);
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'The email was not assigned. Please try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'The email was not assigned. Try again.'));
       if (this.email()?.id === email.id) this.assignedTo.set(email.assigned_to || null);
     }
   }

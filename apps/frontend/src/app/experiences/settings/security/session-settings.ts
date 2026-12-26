@@ -75,7 +75,7 @@ export class SessionSettingsComponent implements OnInit {
         })),
       );
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not load your sessions.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t load your sessions. Refresh the page to try again.'));
     } finally {
       end();
     }
@@ -97,7 +97,7 @@ export class SessionSettingsComponent implements OnInit {
       this.sessions.update((list) => list.filter((s) => s.id !== session.id));
       this.alerts.showSuccess('That device has been signed out.');
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not sign that device out.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t sign that device out. Try again.'));
       // Whatever went wrong, the list on screen may no longer match the server.
       await this.loadSessions();
     } finally {
@@ -127,7 +127,7 @@ export class SessionSettingsComponent implements OnInit {
         result.revoked === 1 ? '1 other device was signed out.' : `${result.revoked} other devices were signed out.`,
       );
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not sign the other devices out.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t sign the other devices out. Try again.'));
       await this.loadSessions();
     } finally {
       this.revokingOthers.set(false);

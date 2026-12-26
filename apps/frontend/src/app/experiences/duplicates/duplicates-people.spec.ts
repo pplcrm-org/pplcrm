@@ -103,7 +103,9 @@ describe('PeopleDuplicatesComponent', () => {
     fixture.detectChanges();
     await fixture.whenStable();
 
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith('Failed to fetch person duplicates');
+    expect(mockAlertSvc.showError).toHaveBeenCalledWith(
+      'We couldn’t check for person duplicates. Refresh the page to try again.',
+    );
     expect(component.isLoading()).toBe(false);
     expect(component.groups()).toEqual([]);
   });

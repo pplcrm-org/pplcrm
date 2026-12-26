@@ -14,7 +14,7 @@ const row = (id: string, folderId: string): ServerEmail => ({
 
 /**
  * Drafts are numbered apart from emails, so a selected draft's id must never be used as an email
- * id: doing so marked an unrelated email as read, or failed with "Email not found".
+ * id: doing so marked an unrelated email as read, or failed with 'We couldn’t find that email. It may have been deleted.'.
  */
 describe('EmailStateStore selection of drafts', () => {
   let state: EmailStateStore;

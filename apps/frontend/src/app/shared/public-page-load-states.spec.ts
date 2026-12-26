@@ -44,7 +44,11 @@ describe('public page load states', () => {
   }
 
   const status = (code: number) => (): Promise<unknown> =>
-    Promise.resolve({ ok: false, status: code, json: () => Promise.resolve({ error: 'Event not found.' }) });
+    Promise.resolve({
+      ok: false,
+      status: code,
+      json: () => Promise.resolve({ error: 'We couldn’t find that event. It may have been deleted.' }),
+    });
 
   describe.each(PAGES)('%s', (_name, page, unavailable, missing) => {
     it.each([429, 500, 502])('a %i asks the visitor to refresh', async (code) => {

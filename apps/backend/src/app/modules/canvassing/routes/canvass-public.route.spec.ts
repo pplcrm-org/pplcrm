@@ -56,7 +56,7 @@ describe('canvass-public.route error sanitization', () => {
 
     expect(res.statusCode).toBe(500);
     const body = res.json() as { error: string };
-    expect(body.error).toBe('Unable to load this turf.');
+    expect(body.error).toBe('We couldn’t load this turf. Try again.');
     expect(body.error).not.toContain('turf_knocks');
   });
 
@@ -84,7 +84,7 @@ describe('canvass-public.route error sanitization', () => {
 
     expect(res.statusCode).toBe(500);
     const body = res.json() as { error: string };
-    expect(body.error).toBe('Unable to record these results.');
+    expect(body.error).toBe('We couldn’t record these results. Try again.');
     expect(body.error).not.toContain('tenant_id');
   });
 });

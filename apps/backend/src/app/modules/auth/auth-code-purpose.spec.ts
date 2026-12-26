@@ -46,7 +46,7 @@ const PASSWORD_PROOF = { method: 'password', password: OLD_PASSWORD } as const;
 let oldPasswordHash: string;
 const NEW_PASSWORD = 'AnotherStrong1!';
 const MINUTE_MS = 60 * 1000;
-const INVALID_RESET_LINK = 'Invalid or expired password reset link.';
+const INVALID_RESET_LINK = 'This password reset link is invalid or has expired. Request a new one.';
 
 interface Seeded {
   tenantId: string;

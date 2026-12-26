@@ -320,7 +320,7 @@ export class BoundariesMapViewComponent {
       // `validationStale`.
       this.state.markValidationStale(setId);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not save that area.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t save that area. Try again.'));
     } finally {
       this.saving.set(false);
     }
@@ -392,7 +392,7 @@ export class BoundariesMapViewComponent {
       this.state.replaceFeature(updated);
       this.alerts.showSuccess(`Renamed to ${updated.name}.`);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not rename that area.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t rename that area. Try again.'));
     } finally {
       this.saving.set(false);
     }
@@ -420,7 +420,7 @@ export class BoundariesMapViewComponent {
       this.alerts.showSuccess(`${feature.name} deleted.`);
       this.state.markValidationStale(setId);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not delete that area.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t delete that area. Try again.'));
     }
   }
 

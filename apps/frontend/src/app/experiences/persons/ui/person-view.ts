@@ -600,7 +600,7 @@ export class PersonView {
       if (!isCurrent()) return;
       // The address already names this person, so the previous one must not stay on screen.
       if (this.recordId() !== id) this.clearPerson();
-      this.alertSvc.showError(getUserErrorMessage(err, 'Could not load the person. Please try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load the person. Refresh the page to try again.'));
     } finally {
       end();
     }
@@ -812,7 +812,7 @@ export class PersonView {
     if (!personId) return;
     const amountCents = dollarsToCents(this.donationAmount() ?? 0);
     if (amountCents <= 0) {
-      this.alertSvc.showError('Please specify a valid donation amount.');
+      this.alertSvc.showError('Enter a valid donation amount.');
       return;
     }
 
@@ -826,7 +826,7 @@ export class PersonView {
     const state = hh?.state?.trim() || null;
     if (!country || !state) {
       this.eligibilityError.set(
-        "Add this donor's address first — the country and province or state decide whether they may give and how much.",
+        'Add this donor’s address first. The country and province or state decide whether they may give and how much.',
       );
       return;
     }
@@ -848,7 +848,9 @@ export class PersonView {
       if (this.recordId() !== personId) return;
 
       if (!eligibility.eligible) {
-        this.eligibilityError.set(eligibility.reason || 'Donor is ineligible to donate.');
+        this.eligibilityError.set(
+          eligibility.reason || 'This person can’t give this amount under your donation rules.',
+        );
         this.isCheckingEligibility.set(false);
         return;
       }
@@ -867,10 +869,10 @@ export class PersonView {
       if (session && session.url) {
         window.location.href = session.url;
       } else {
-        this.alertSvc.showError('Failed to initialize payment gateway.');
+        this.alertSvc.showError('We couldn’t open the Stripe payment page. Try again.');
       }
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Verification check failed.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t check whether this person may give. Try again.'));
     } finally {
       this.isCheckingEligibility.set(false);
     }
@@ -899,7 +901,7 @@ export class PersonView {
       this.alertSvc.showSuccess('Person deleted');
       await this.router.navigate(['/people']);
     } catch (err) {
-      const message = getUserErrorMessage(err, 'Unable to delete person');
+      const message = getUserErrorMessage(err, 'We couldn’t delete the person. Try again.');
       this.alertSvc.showError(message);
     } finally {
       end();
@@ -914,7 +916,7 @@ export class PersonView {
         this.alertSvc.showSuccess(`${label} copied to clipboard`);
       })
       .catch(() => {
-        this.alertSvc.showError(`Failed to copy ${label}`);
+        this.alertSvc.showError('We couldn’t copy that. Select the text and copy it manually.');
       });
   }
 

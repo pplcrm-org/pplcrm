@@ -444,7 +444,7 @@ export class PersonForm implements OnInit {
       this.form().reset(); // there is nothing left to save, so leaving must not ask
       await this.router.navigate(['/people']);
     } catch (err) {
-      const message = getUserErrorMessage(err, 'Unable to delete person');
+      const message = getUserErrorMessage(err, 'We couldn’t delete the person. Try again.');
       this.alertSvc.showError(message);
     } finally {
       end();
@@ -569,7 +569,7 @@ export class PersonForm implements OnInit {
       this.closeAssignDrawer();
       this.closeAddressEntry();
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Could not assign the household. Please try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t assign the household. Try again.'));
     } finally {
       end();
       this.moving.set(false);
@@ -699,9 +699,7 @@ export class PersonForm implements OnInit {
       if (this.recordId() === id) this.person.update((p) => (p ? { ...p, household_id: null } : p));
       this.alertSvc.showInfo('The person has been removed from the household. You may select a different household');
     } catch (err) {
-      this.alertSvc.showError(
-        getUserErrorMessage(err, 'Could not remove the person from the household. Please try again.'),
-      );
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t remove the person from the household. Try again.'));
     } finally {
       end();
     }
@@ -759,7 +757,7 @@ export class PersonForm implements OnInit {
       if (this.isDuplicateEmailError(err)) {
         this.emailError.set('This email address is already used by another person.');
       } else {
-        this.alertSvc.showError(getUserErrorMessage(err, 'Could not save the person. Please try again.'));
+        this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t save the person. Try again.'));
       }
       return false;
     } finally {
@@ -816,7 +814,7 @@ export class PersonForm implements OnInit {
       this.personsSvc.triggerRefresh();
     } catch (err) {
       this.alertSvc.showError(
-        getUserErrorMessage(err, 'The person was added, but their campaign standing could not be saved.'),
+        getUserErrorMessage(err, 'The person was added, but we couldn’t save their campaign standing.'),
       );
     }
   }
@@ -847,7 +845,7 @@ export class PersonForm implements OnInit {
       this.householdResults.set(res.rows || []);
     } catch (err) {
       if (token !== this.householdFetchToken) return;
-      this.alertSvc.showError(getUserErrorMessage(err, 'Could not load households. Please try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load the households. Try again.'));
       this.householdResults.set([]);
     } finally {
       if (token === this.householdFetchToken) this.householdsLoading.set(false);
@@ -887,13 +885,15 @@ export class PersonForm implements OnInit {
         await this.updateTags();
       } catch (err) {
         if (!isCurrent()) return;
-        this.alertSvc.showError(getUserErrorMessage(err, 'Could not load the tags and issues. Please try again.'));
+        this.alertSvc.showError(
+          getUserErrorMessage(err, 'We couldn’t load the tags and issues. Refresh the page to try again.'),
+        );
       }
       if (isCurrent()) await this.loadVolunteerInfo(id);
     } catch (err) {
       if (!isCurrent()) return;
       this.loadFailed.set(true);
-      this.alertSvc.showError(getUserErrorMessage(err, 'Could not load the person. Please try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load the person. Refresh the page to try again.'));
     } finally {
       end();
     }
@@ -987,7 +987,7 @@ export class PersonForm implements OnInit {
       if (this.recordId() === id && this.isDuplicateEmailError(err)) {
         this.emailError.set('This email address is already used by another person.');
       } else {
-        this.alertSvc.showError(getUserErrorMessage(err, 'Could not save the person. Please try again.'));
+        this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t save the person. Try again.'));
       }
       return false;
     } finally {

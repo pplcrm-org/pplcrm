@@ -56,12 +56,12 @@ export class ReceiptIssuanceService extends ReceiptsService {
     opts: IssueOptions,
   ): Promise<ReceiptRow> {
     const donation = await this.donationsRepo.findDonationById(tenantId, donationId);
-    if (!donation) throw new NotFoundError('Donation not found');
+    if (!donation) throw new NotFoundError('We couldn’t find that donation. It may have been deleted.');
     if (donation.status !== 'succeeded') {
-      throw new ConflictError('Only successful gifts can be receipted — this one was refunded or disputed.');
+      throw new ConflictError('Only successful gifts can have a receipt. This one was refunded or disputed.');
     }
     if (!donation.person_id) {
-      throw new PreconditionFailedError('This gift has no donor on file — link it to a person first.');
+      throw new PreconditionFailedError('This gift has no donor on file. Link it to a person first.');
     }
 
     const campaign = await this.lookups.loadCampaignFacts(tenantId, donation.campaign_id);
@@ -73,7 +73,10 @@ export class ReceiptIssuanceService extends ReceiptsService {
     const { donor, hasAddress } = replacesCancelled
       ? await this.lookups.resolveDonorForReplacement(tenantId, donation.person_id, donation)
       : await this.lookups.resolveDonor(tenantId, donation.person_id, donation);
-    if (!donor) throw new PreconditionFailedError('This gift has no donor name on file.');
+    if (!donor)
+      throw new PreconditionFailedError(
+        'This gift has no donor name on file. Add one to the donor’s record, then issue the receipt.',
+      );
     if (!hasAddress) {
       throw new PreconditionFailedError(
         'This donor has no mailing address on file. Add one to their household, then issue the receipt.',
@@ -320,9 +323,9 @@ export class ReceiptIssuanceService extends ReceiptsService {
         if (donations.length === 0) {
           throw new ConflictError(
             excludeElectionGifts
-              ? `No receiptable gifts for ${year} — every gift is already covered, or is a candidate-campaign ` +
+              ? `There are no gifts left to receipt for ${year}. Every gift is already covered, or is a candidate-campaign ` +
                   'contribution receipted by the electoral authority.'
-              : `No un-receipted gifts for ${year} — every gift is already covered.`,
+              : `There are no gifts left to receipt for ${year}. Every gift is already covered.`,
           );
         }
 
@@ -488,8 +491,8 @@ export class ReceiptIssuanceService extends ReceiptsService {
   public async retryReceiptPdf(auth: { tenant_id: string; user_id: string }, receiptId: string): Promise<ReceiptRow> {
     const repo = this.getRepo();
     const receipt = await repo.getReceiptById(auth.tenant_id, receiptId);
-    if (!receipt) throw new NotFoundError('Receipt not found');
-    if (receipt.file_id) throw new ConflictError('This receipt already has a PDF — reload the page to download it.');
+    if (!receipt) throw new NotFoundError('We couldn’t find that receipt.');
+    if (receipt.file_id) throw new ConflictError('This receipt already has a PDF. Reload the page to download it.');
 
     await repo.db.transaction().execute(async (trx) => {
       await repo.clearRenderFailure(auth.tenant_id, receiptId, trx);
@@ -505,7 +508,7 @@ export class ReceiptIssuanceService extends ReceiptsService {
     );
 
     const updated = await repo.getReceiptById(auth.tenant_id, receiptId);
-    if (!updated) throw new NotFoundError('Receipt not found');
+    if (!updated) throw new NotFoundError('We couldn’t find that receipt.');
     return updated;
   }
 }

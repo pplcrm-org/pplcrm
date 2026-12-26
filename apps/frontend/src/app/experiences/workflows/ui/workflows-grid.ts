@@ -73,7 +73,7 @@ export class WorkflowsGridComponent implements OnInit {
       this.loaded.set(true);
     },
     onError: () => {
-      this.alertSvc.showError('Could not load your automations. Please try again.');
+      this.alertSvc.showError('We couldn’t load your automations. Refresh the page to try again.');
       this.loaded.set(true);
     },
   });
@@ -124,7 +124,7 @@ export class WorkflowsGridComponent implements OnInit {
     } catch (err) {
       this.patchRow(row.id, { status: row.status });
       // The server says which step or setting stops the automation from being turned on.
-      this.alertSvc.showError(getUserErrorMessage(err, 'Could not change the automation status. Please try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t change the automation status. Try again.'));
     } finally {
       release();
     }

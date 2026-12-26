@@ -338,7 +338,7 @@ describe('using a file', () => {
         () => new BugReportsController().report(auth, { description: 'It broke here', screenshot_file_id }),
         campaignX,
       );
-    await expect(report(files.newsletterY)).rejects.toThrow('Screenshot upload not found');
+    await expect(report(files.newsletterY)).rejects.toThrow('We couldn’t find the screenshot');
     expect((await fileRow(files.newsletterY)).entity_type).toBe('newsletter');
     await expect(report(files.editorUpload)).resolves.toHaveProperty('id');
   });

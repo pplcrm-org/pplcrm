@@ -711,7 +711,7 @@ describe('the audience of a newsletter', () => {
       const other = await seedNewsletterWorkspace();
       try {
         const id = await addNewsletter(other, {});
-        await expect(duplicate(id)).rejects.toThrow('Newsletter not found');
+        await expect(duplicate(id)).rejects.toThrow('We couldn’t find that newsletter. It may have been deleted.');
       } finally {
         await removeNewsletterWorkspace(other);
       }

@@ -56,7 +56,7 @@ export class PasskeySettingsComponent implements OnInit {
         })),
       );
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to load passkeys.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t load your passkeys. Refresh the page to try again.'));
     } finally {
       end();
     }
@@ -72,7 +72,7 @@ export class PasskeySettingsComponent implements OnInit {
       }
     } catch (err) {
       if (!(err instanceof Error && err.name === 'NotAllowedError')) {
-        this.alerts.showError(getUserErrorMessage(err, 'Failed to register passkey.'));
+        this.alerts.showError(getUserErrorMessage(err, 'We couldn’t add the passkey. Try again.'));
       }
     } finally {
       this.adding.set(false);
@@ -93,7 +93,7 @@ export class PasskeySettingsComponent implements OnInit {
       this.alerts.showSuccess('Passkey removed.');
       this.passkeys.update((list) => list.filter((p) => p.id !== passkey.id));
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to remove passkey.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t remove the passkey. Try again.'));
     }
   }
 
@@ -120,7 +120,7 @@ export class PasskeySettingsComponent implements OnInit {
         list.map((p) => (p.id === passkey.id ? { ...p, friendly_name: name, editingName: false } : p)),
       );
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to rename passkey.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t rename the passkey. Try again.'));
     }
   }
 }

@@ -75,8 +75,8 @@ A procedure throws → the client shows a toast. Every hop:
 6. **Toast** — `ErrorService.handle` (`apps/frontend/src/app/services/error.service.ts`) passes the
    message to `HeldErrors` (`libs/uxcommon/src/components/alerts/held-errors.ts`), which holds it for
    `GENERAL_ERROR_HOLD_MS` (250 ms). If the page reports the same failure with its own text in that
-   time, ONE toast appears: the page's text followed by the server's reason ("Failed to delete file.
-   Only admins can delete files."). A reason is a message with any code except
+   time, ONE toast appears: the page's text followed by the server's reason ("We couldn’t delete the
+   file. Only admins can delete files."). A last sentence such as "Try again." is left out then. A reason is a message with any code except
    `INTERNAL_SERVER_ERROR`, or a REST 4xx answer; for an internal error only the reference is added.
    If the page reports nothing, the general message appears after the 250 ms. Sibling branches handle bare
    `TRPCClientError`s and non-tRPC originals. `UNAUTHORIZED` short-circuits into a redirect

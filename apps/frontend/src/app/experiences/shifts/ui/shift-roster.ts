@@ -247,7 +247,7 @@ export class ShiftRoster {
       this.forgetTyped(row.id, 'notes');
       this.alerts.showSuccess(`${name} removed from the shift`);
     } catch (err) {
-      this.alerts.showError(`${name}: ${getUserErrorMessage(err, 'Could not remove this volunteer.')}`);
+      this.alerts.showError(`${name}: ${getUserErrorMessage(err, 'We couldn’t remove this volunteer. Try again.')}`);
     }
   }
 
@@ -304,7 +304,7 @@ export class ShiftRoster {
         done.push(row);
       } catch (err) {
         failed.push(row.before);
-        reason = getUserErrorMessage(err, 'Please try again.');
+        reason = getUserErrorMessage(err, 'Try again.');
       }
     }
     return { done, failed, reason };
@@ -346,7 +346,9 @@ export class ShiftRoster {
       this.searchedFor.set(text);
     } catch (err) {
       if (token !== this.searchToken) return;
-      this.searchError.set(getUserErrorMessage(err, 'Could not load your volunteers.'));
+      this.searchError.set(
+        getUserErrorMessage(err, 'We couldn’t load your volunteers. Refresh the page to try again.'),
+      );
     }
   }
 
@@ -364,7 +366,9 @@ export class ShiftRoster {
       this.setRoster((rows) => [...rows.filter((r) => r.id !== row.id), row].sort(byLastName));
       this.clearSearch();
     } catch (err) {
-      this.alerts.showError(`${this.nameOf(person)}: ${getUserErrorMessage(err, 'Could not add this volunteer.')}`);
+      this.alerts.showError(
+        `${this.nameOf(person)}: ${getUserErrorMessage(err, 'We couldn’t add this volunteer. Try again.')}`,
+      );
     }
   }
 
@@ -391,7 +395,9 @@ export class ShiftRoster {
     try {
       await this.write(row, change);
     } catch (err) {
-      this.alerts.showError(`${this.nameOf(row)}: ${getUserErrorMessage(err, 'Could not save this change.')}`);
+      this.alerts.showError(
+        `${this.nameOf(row)}: ${getUserErrorMessage(err, 'We couldn’t save this change. Try again.')}`,
+      );
       return false;
     }
     if (!this.destroyed) this.flash(row);

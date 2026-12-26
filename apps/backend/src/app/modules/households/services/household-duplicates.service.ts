@@ -41,9 +41,7 @@ export class HouseholdDuplicatesService extends HouseholdsServiceBase {
     const existingJob = await this.relatedRepo.findFingerprintJobSince(tenantId, oneMonthAgo);
 
     if (existingJob) {
-      throw new BadRequestError(
-        'Address fingerprints can only be recomputed once a month. A request was already submitted recently.',
-      );
+      throw new BadRequestError('Addresses can be checked once a month, and they were checked recently.');
     }
 
     await this.relatedRepo.queueFingerprintRecomputeJob(tenantId);

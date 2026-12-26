@@ -279,7 +279,7 @@ ${countries}
     if (!code) return;
     navigator.clipboard.writeText(code).then(
       () => this.alertSvc.showSuccess('Donation page snippet copied to clipboard!'),
-      () => this.alertSvc.showError('Failed to copy to clipboard.'),
+      () => this.alertSvc.showError('We couldn’t copy the code. Select it and copy it manually.'),
     );
   }
 
@@ -288,7 +288,7 @@ ${countries}
     if (!url) return;
     navigator.clipboard.writeText(url).then(
       () => this.alertSvc.showSuccess('Donation page URL copied!'),
-      () => this.alertSvc.showError('Failed to copy URL.'),
+      () => this.alertSvc.showError('We couldn’t copy the page address. Try again.'),
     );
   }
 
@@ -316,7 +316,7 @@ ${countries}
       this.alertSvc.showSuccess('Donation page deleted');
       await this.router.navigate(['/donations']);
     } catch (err) {
-      const message = getUserErrorMessage(err, 'Unable to delete donation page');
+      const message = getUserErrorMessage(err, 'We couldn’t delete the donation page. Try again.');
       this.alertSvc.showError(message);
     } finally {
       this.saving.set(false);
@@ -394,7 +394,7 @@ ${countries}
             }
           }
         } catch (err) {
-          const msg = getUserErrorMessage(err, 'An error occurred while saving.');
+          const msg = getUserErrorMessage(err, 'We couldn’t save the donation page. Try again.');
           this.error.set(msg);
           this.alertSvc.showError(msg);
         } finally {
@@ -458,7 +458,7 @@ ${countries}
     this.pageState.set('loading');
     try {
       const record = (await this.formsSvc.getById(id)) as any;
-      if (!record) throw new Error('This donation page could not be found.');
+      if (!record) throw new Error('We couldn’t find this donation page. It may have been deleted.');
       this.pageCampaignId = record.campaign_id ? String(record.campaign_id) : undefined;
       void this.loadLists();
       const fields = typeof record.fields === 'string' ? JSON.parse(record.fields) : record.fields;
@@ -483,7 +483,9 @@ ${countries}
       this.pageState.set('loaded');
     } catch (err) {
       console.error('Failed to load page details', err);
-      this.pageError.set(getUserErrorMessage(err, 'This donation page could not be loaded.'));
+      this.pageError.set(
+        getUserErrorMessage(err, 'We couldn’t load this donation page. Refresh the page to try again.'),
+      );
       this.pageState.set('failed');
     } finally {
       end();

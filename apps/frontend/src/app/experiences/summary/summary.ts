@@ -451,7 +451,7 @@ export class Summary implements OnInit {
       await this.dashboardSvc.refreshStats();
       this.snapshotRefreshPending.set(true);
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Could not queue a statistics refresh. Please try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t start refreshing the statistics. Try again.'));
     }
   }
 

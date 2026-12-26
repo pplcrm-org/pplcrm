@@ -101,7 +101,7 @@ describe('one failed request gives one message', () => {
 
   it('shows the offline message in place of the page’s own words', () => {
     fail(OFFLINE, 'replace');
-    alerts.showError('Update failed');
+    alerts.showError('We couldn’t save that change. The old value is back.');
     expect(shown()).toEqual([OFFLINE]);
   });
 
@@ -113,6 +113,20 @@ describe('one failed request gives one message', () => {
     fail(REFUSED, 'reason');
     alerts.showError('Not deleted: only admins can do this');
     expect(shown()).toEqual([`Failed to delete file. ${REFUSED}`, 'Not deleted: only admins can do this']);
+  });
+
+  it('leaves out the page’s advice to try again when the server says why it refused', () => {
+    fail(REFUSED, 'reason');
+    alerts.showError('We couldn’t delete the file. Try again in a few minutes.');
+    fail(REFUSED, 'reason');
+    alerts.showError('We couldn’t load the file. Refresh the page to try again.');
+    fail('Something went wrong. Reference: 3F2A9C1B7D4E');
+    alerts.showError('We couldn’t rename the file. Try again.');
+    expect(shown()).toEqual([
+      `We couldn’t delete the file. ${REFUSED}`,
+      `We couldn’t load the file. ${REFUSED}`,
+      'We couldn’t rename the file. Try again. Reference: 3F2A9C1B7D4E',
+    ]);
   });
 
   it('still shows the reasons when it is not known which message belongs to which failure', () => {

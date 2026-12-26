@@ -104,7 +104,7 @@ export class HomePage {
     try {
       const access = await this.session.getAccess('join', this.code());
       if (access.state === 'unreachable') {
-        this.error.set("Can't reach the server. Check your connection and try again.");
+        this.error.set('We couldn’t reach the server. Check your connection and try again.');
         return;
       }
       if (access.state === 'dead') {

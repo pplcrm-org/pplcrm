@@ -529,7 +529,7 @@ export class CampaignFormComponent implements OnInit {
       }
       return true;
     } catch (err) {
-      const message = getUserErrorMessage(err, 'Unable to save the campaign');
+      const message = getUserErrorMessage(err, 'We couldn’t save the campaign. Try again.');
       this.error.set(message);
       this.alerts.showError(message);
       return false;
@@ -697,7 +697,7 @@ export class CampaignFormComponent implements OnInit {
       this.detail.set(campaign);
       this.setForm(campaign);
     } catch (err) {
-      const message = getUserErrorMessage(err, 'Failed to load the campaign');
+      const message = getUserErrorMessage(err, 'We couldn’t load the campaign. Refresh the page to try again.');
       this.error.set(message);
       this.alerts.showError(message);
     } finally {
@@ -757,7 +757,7 @@ export class CampaignFormComponent implements OnInit {
       })
       .catch(() => {
         this.areasLoadFailed.set(true);
-        this.alerts.showError('Could not read the areas this campaign represents. Saving will leave them unchanged.');
+        this.alerts.showError('We couldn’t read the areas this campaign represents. Saving will leave them unchanged.');
       });
   }
 

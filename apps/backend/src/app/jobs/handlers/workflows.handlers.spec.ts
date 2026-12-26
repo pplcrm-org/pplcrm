@@ -457,7 +457,7 @@ describe('executeActionStep add_to_list', () => {
 
   it('refuses a household list — the enrolled contact is a person', async () => {
     const { db } = makeFakeDb({ lists: { ...STATIC_PEOPLE_LIST, object: 'households' } });
-    await expect(executeActionStep(db as any, CTX as any)).rejects.toThrow(/household list/);
+    await expect(executeActionStep(db as any, CTX as any)).rejects.toThrow(/list in this step holds households/);
   });
 
   it('fails clearly when the configured list no longer exists', async () => {

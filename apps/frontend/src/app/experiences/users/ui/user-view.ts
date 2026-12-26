@@ -244,7 +244,7 @@ export class UserViewComponent {
       this.alerts.showSuccess(`${name} now works in ${this.campaignName(campaignId)}`);
     } catch (err) {
       if (this.recordId() === id) select.value = user.campaign_id ?? '';
-      this.alerts.showError(getUserErrorMessage(err, 'Unable to update the campaign'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t change the campaign. Try again.'));
     } finally {
       this.campaignSaving.set(false);
     }
@@ -370,7 +370,7 @@ export class UserViewComponent {
       const currentId = this.id();
       untracked(() => {
         if (!currentId) {
-          this.error.set('Missing user identifier.');
+          this.error.set('We couldn’t tell which user this is. Open them again from the Users page.');
           return;
         }
         void this.load();
@@ -449,7 +449,7 @@ export class UserViewComponent {
       return true;
     } catch (err) {
       // Only a message: `error` replaces the form, and what was typed must stay in it.
-      this.alerts.showError(getUserErrorMessage(err, 'Unable to update user'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t update the user. Try again.'));
       return false;
     } finally {
       this.saving.set(false);
@@ -488,7 +488,7 @@ export class UserViewComponent {
       this.alerts.showSuccess(`Role updated. ${name} is now ${authRoleLabel(role)}`);
     } catch (err) {
       if (this.recordId() === id) select.value = previousRole ?? '';
-      this.alerts.showError(getUserErrorMessage(err, 'Unable to update the role'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t change the role. Try again.'));
     } finally {
       this.roleSaving.set(false);
     }
@@ -503,7 +503,7 @@ export class UserViewComponent {
       await this.users.adminTriggerPasswordReset(id);
       this.alerts.showSuccess(`Password reset email sent to ${email}`);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Unable to trigger password reset'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t send the password reset email. Try again.'));
     } finally {
       this.resettingPassword.set(false);
     }
@@ -518,7 +518,7 @@ export class UserViewComponent {
       await this.users.resendInvite(id);
       this.alerts.showSuccess(`Invitation email sent to ${email}`);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Unable to resend the invitation'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t resend the invitation. Try again.'));
     } finally {
       this.lifecycleBusy.set(false);
     }
@@ -544,7 +544,7 @@ export class UserViewComponent {
       this.users.triggerRefresh();
       this.alerts.showSuccess(`${name} deactivated. They can no longer sign in`);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Unable to deactivate user'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t deactivate the user. Try again.'));
     } finally {
       this.lifecycleBusy.set(false);
     }
@@ -561,7 +561,7 @@ export class UserViewComponent {
       this.users.triggerRefresh();
       this.alerts.showSuccess(`${name} reactivated. They can sign in again`);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Unable to reactivate user'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t reactivate the user. Try again.'));
     } finally {
       this.lifecycleBusy.set(false);
     }
@@ -590,7 +590,7 @@ export class UserViewComponent {
       this.alerts.showSuccess('User deleted');
       await this.router.navigate(['/users']);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Unable to delete user'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t delete the user. Try again.'));
     } finally {
       end();
     }
@@ -621,7 +621,7 @@ export class UserViewComponent {
     } catch (err) {
       if (!isCurrent()) return;
       // The address already names this user, so the previous one must not stay on screen.
-      const message = getUserErrorMessage(err, 'Failed to load user');
+      const message = getUserErrorMessage(err, 'We couldn’t load the user. Refresh the page to try again.');
       if (this.recordId() !== id) {
         this.detail.set(null);
         this.form().reset(); // nothing of the previous user is left to save

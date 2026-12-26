@@ -322,7 +322,7 @@ describe('EmailActionsStore.sendEmail', () => {
 
     expect(svc.sendEmail).toHaveBeenCalledTimes(1);
     expect(alerts.showError).toHaveBeenCalledTimes(1);
-    expect(alerts.showError).toHaveBeenCalledWith('Could not send the email. Please try again.');
+    expect(alerts.showError).toHaveBeenCalledWith('We couldn’t send the email. Try again.');
     expect(alerts.showSuccess).not.toHaveBeenCalled();
     expect(folders.refreshFolder).not.toHaveBeenCalled();
     expect(folders.refreshFolderCounts).not.toHaveBeenCalled();

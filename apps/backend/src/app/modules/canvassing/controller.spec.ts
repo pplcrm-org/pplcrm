@@ -481,7 +481,9 @@ describe('CanvassingController', () => {
     const payload = await controller.getCompanionTurf(token, session);
     expect(payload.turf_name).toBe('North of Elm');
 
-    await expect(controller.updateTurf(auth, rand(), { name: 'Nowhere' })).rejects.toThrow(/not found/i);
+    await expect(controller.updateTurf(auth, rand(), { name: 'Nowhere' })).rejects.toThrow(
+      /We couldn’t find that turf/,
+    );
   });
 
   it('puts several volunteers on one turf, each with their own working link', async () => {

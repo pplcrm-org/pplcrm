@@ -647,11 +647,11 @@ describe('SignUpPage', () => {
     walkToLastStep();
     await component.join();
 
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith('Unable to complete signup.');
+    expect(mockAlertSvc.showError).toHaveBeenCalledWith('We couldn’t create your account. Try again.');
   });
 
   it('should show error if signup throws exception', async () => {
-    const errorMsg = 'Email already exists';
+    const errorMsg = 'That email address is already in use.';
     mockAuthSvc.signUp.mockRejectedValue(new Error(errorMsg));
 
     walkToLastStep();

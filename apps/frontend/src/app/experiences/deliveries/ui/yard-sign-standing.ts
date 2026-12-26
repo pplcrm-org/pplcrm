@@ -110,7 +110,7 @@ export class YardSignStanding {
         this.alerts.showSuccess('Yard sign recorded');
       }
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not update the yard sign. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t update the yard sign. Try again.'));
     } finally {
       this.saving.set(false);
       // Read the household again: another record may have been opened while the save was running.
@@ -149,7 +149,9 @@ export class YardSignStanding {
       // the data that a failed read cannot support.
       this.request.set(null);
       this.openElsewhere.set(null);
-      this.loadError.set(getUserErrorMessage(err, 'Could not load the yard sign status.'));
+      this.loadError.set(
+        getUserErrorMessage(err, 'We couldn’t load the yard sign status. Refresh the page to try again.'),
+      );
     } finally {
       end();
     }

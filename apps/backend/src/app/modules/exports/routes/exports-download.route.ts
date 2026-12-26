@@ -21,7 +21,7 @@ const exportsDownloadRoute: FastifyPluginCallback = (fastify, _, done) => {
     const exportRecord = await exportsRepo.getById(id, authResult.auth.tenant_id);
 
     if (!exportRecord) {
-      return reply.status(404).send({ error: 'Export not found' });
+      return reply.status(404).send({ error: 'We couldn’t find that export. It may have been deleted.' });
     }
     // SECURITY: the lookup above is scoped to the tenant only, and `data_exports.id` is a
     // sequence value, so a member could walk the ids and download a colleague's CSV. The delete
@@ -31,10 +31,12 @@ const exportsDownloadRoute: FastifyPluginCallback = (fastify, _, done) => {
       return reply.status(403).send({ error: 'You can only download your own exports.' });
     }
     if (exportRecord.status !== 'completed') {
-      return reply.status(409).send({ error: 'Export is not ready yet' });
+      return reply.status(409).send({ error: 'This export is not ready yet. Try again in a minute.' });
     }
     if (!exportRecord.storage_key) {
-      return reply.status(404).send({ error: 'Export file not available' });
+      return reply
+        .status(404)
+        .send({ error: 'The file of this export is no longer available. Export again to get a new one.' });
     }
 
     try {
@@ -49,7 +51,7 @@ const exportsDownloadRoute: FastifyPluginCallback = (fastify, _, done) => {
       return reply.send(stream);
     } catch (err) {
       fastify.log.error(err);
-      return reply.status(500).send({ error: 'Failed to stream export file' });
+      return reply.status(500).send({ error: 'We couldn’t download the export. Try again.' });
     }
   });
 

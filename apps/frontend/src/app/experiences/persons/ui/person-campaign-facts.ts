@@ -262,7 +262,7 @@ export class PersonCampaignFacts {
       await this.load(this.personId());
       this.alerts.showSuccess(status === 'subscribed' ? 'Subscribed' : 'Unsubscribed');
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not update the subscription'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t change the subscription. Try again.'));
     } finally {
       this.saving.set(false);
     }
@@ -289,7 +289,7 @@ export class PersonCampaignFacts {
       if (this.personId() === personId) this.doNotContact.set(next);
       this.alerts.showSuccess(next ? 'Marked as do-not-contact' : 'Do-not-contact removed');
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not update do-not-contact'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t change the do-not-contact mark. Try again.'));
     } finally {
       this.saving.set(false);
     }
@@ -330,7 +330,7 @@ export class PersonCampaignFacts {
       }
       this.alerts.showSuccess(next ? 'Recorded as deceased' : 'Deceased mark removed');
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not update this record'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t save that change. Try again.'));
     } finally {
       this.saving.set(false);
     }
@@ -385,7 +385,7 @@ export class PersonCampaignFacts {
         target.set(previous);
         this.showSaved(control, previous);
       }
-      this.alerts.showError(getUserErrorMessage(err, `Could not update ${label}`));
+      this.alerts.showError(getUserErrorMessage(err, `We couldn’t change the ${label}. Try again.`));
     } finally {
       this.saving.set(false);
     }
@@ -407,7 +407,7 @@ export class PersonCampaignFacts {
       this.personsSvc.triggerRefresh();
       await this.load(this.personId());
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not save. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t save that change. Try again.'));
       await this.load(this.personId());
     } finally {
       this.saving.set(false);

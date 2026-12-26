@@ -539,7 +539,7 @@ export class WorkflowFormComponent implements OnInit {
    */
   protected unknownChoiceLabel(source: ChoiceSource): string {
     if (!this.pickersLoaded()) return 'Loading…';
-    if (this.failedChoices().includes(source)) return 'Could not load the choices. Reload the page to see this one.';
+    if (this.failedChoices().includes(source)) return 'We couldn’t load the choices. Reload the page to see this one.';
     const role = this.currentUser()?.role;
     return role && !isPrivilegedRole(role) && CAMPAIGN_CHOICES.includes(source)
       ? 'Not available in your campaign. Ask an administrator.'
@@ -813,7 +813,7 @@ export class WorkflowFormComponent implements OnInit {
     }
     this.form().markAsTouched();
     if (!this.form().valid()) {
-      this.alertSvc.showError('Please give the automation a name.');
+      this.alertSvc.showError('Enter a name for the automation.');
       focusFirstInvalidField(this.host.nativeElement);
       return false;
     }
@@ -895,7 +895,7 @@ export class WorkflowFormComponent implements OnInit {
               }
             }
           } catch (err) {
-            this.alertSvc.showError(getUserErrorMessage(err, 'Could not save the automation.'));
+            this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t save the automation. Try again.'));
             // Only an automation that is on refuses unfinished emails. When somebody switched it on elsewhere,
             // this page must show that, or it offers no way to pause it.
             const id = this.workflowId();
@@ -988,7 +988,7 @@ export class WorkflowFormComponent implements OnInit {
       this.alertSvc.showSuccess('Automation deleted');
       if (!this.destroyed) await this.router.navigate(['/automations']);
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Could not delete the automation.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t delete the automation. Try again.'));
     } finally {
       end();
     }
@@ -1146,7 +1146,7 @@ export class WorkflowFormComponent implements OnInit {
       this.workflowState.set('loaded');
     } catch {
       this.workflowState.set('error');
-      this.alertSvc.showError('Could not load the automation.');
+      this.alertSvc.showError('We couldn’t load the automation. Refresh the page to try again.');
     } finally {
       end();
     }
@@ -1178,7 +1178,7 @@ export class WorkflowFormComponent implements OnInit {
     } catch {
       this.steps.set([]);
       this.stepsState.set({ status: 'error' });
-      this.alertSvc.showError('Could not load the steps of this automation. Saving will leave them unchanged.');
+      this.alertSvc.showError('We couldn’t load the steps of this automation. Saving will leave them unchanged.');
     }
   }
 
@@ -1206,7 +1206,8 @@ export class WorkflowFormComponent implements OnInit {
       this.enrollmentCounts.set(counts);
       this.enrollmentPage.set(page);
     } catch {
-      if (isCurrent()) this.alertSvc.showError('Could not load the enrolled contacts.');
+      if (isCurrent())
+        this.alertSvc.showError('We couldn’t load the enrolled contacts. Refresh the page to try again.');
     } finally {
       if (isCurrent()) this.enrollmentsLoading.set(false);
     }

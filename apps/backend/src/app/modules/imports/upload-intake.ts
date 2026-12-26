@@ -71,7 +71,7 @@ export async function createUploadImport(
   // only honest byte count is the one the storage account reports.
   const sizeBytes = await args.storageService.getSizeBytes(storageKey);
   if (sizeBytes == null || sizeBytes === 0) {
-    throw new BadRequestError('The uploaded file could not be found. Upload it again before importing.');
+    throw new BadRequestError('We couldn’t find the uploaded file. Upload it again before importing.');
   }
   if (sizeBytes > MAX_IMPORT_FILE_BYTES) {
     const maxMb = Math.floor(MAX_IMPORT_FILE_BYTES / (1024 * 1024));

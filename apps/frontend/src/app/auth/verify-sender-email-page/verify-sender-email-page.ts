@@ -46,7 +46,9 @@ export class VerifySenderEmailPage implements OnInit {
         this.verifiedEmail.set(result.email || '');
       } else {
         this.status.set('error');
-        this.errorMessage.set('This verification link no longer works.');
+        this.errorMessage.set(
+          'This verification link no longer works. Request a new one under Workspace → Communications.',
+        );
       }
     } catch (err) {
       const temporary = isTemporaryFailure(err);

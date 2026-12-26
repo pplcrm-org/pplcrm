@@ -85,7 +85,7 @@ export class BillingController {
     })) as any;
 
     if (!tenant) {
-      throw new Error('Tenant not found');
+      throw new Error('We couldn’t find this workspace.');
     }
 
     // Whether a period-end cancellation is already scheduled. Read live from Stripe (we do not
@@ -143,7 +143,7 @@ export class BillingController {
       await tenantsRepo.getOneBy('id', { tenant_id: auth.tenant_id, value: auth.tenant_id }),
     );
     if (!tenant) {
-      throw new NotFoundError('Tenant not found');
+      throw new NotFoundError('We couldn’t find this workspace.');
     }
     if (
       !tenant.stripe_subscription_id ||
@@ -196,7 +196,7 @@ export class BillingController {
       }),
     );
     if (!tenant) {
-      throw new NotFoundError('Tenant not found');
+      throw new NotFoundError('We couldn’t find this workspace.');
     }
 
     const plan = getPlanDef(tenant.subscription_plan) ?? PLANS_BY_KEY.free;
@@ -230,7 +230,7 @@ export class BillingController {
     })) as any;
 
     if (!tenant) {
-      throw new NotFoundError('Tenant not found');
+      throw new NotFoundError('We couldn’t find this workspace.');
     }
 
     const frontendUrl = this.getFrontendUrl();
@@ -238,7 +238,7 @@ export class BillingController {
     const subscribers = await countEmailableSubscribers(auth.tenant_id, tenantsRepo.db);
     const quantity = bracketIndexForSubscribers(plan, subscribers);
     if (quantity === null) {
-      throw new BadRequestError('Your list is too large for this tier — contact us so we can find a plan that fits.');
+      throw new BadRequestError('Your list is too large for this plan. Contact us so we can find one that fits.');
     }
 
     if (isMockMode) {
@@ -341,13 +341,13 @@ export class BillingController {
       await tenantsRepo.getOneBy('id', { tenant_id: auth.tenant_id, value: auth.tenant_id }),
     );
     if (!tenant) {
-      throw new NotFoundError('Tenant not found');
+      throw new NotFoundError('We couldn’t find this workspace.');
     }
 
     const hasLiveSubscription =
       !!tenant.stripe_subscription_id && ['active', 'trialing', 'past_due'].includes(tenant.subscription_status ?? '');
     if (!hasLiveSubscription) {
-      throw new BadRequestError('There is no active subscription to change — choose a plan to subscribe first.');
+      throw new BadRequestError('There is no active subscription to change. Choose a plan to subscribe first.');
     }
     if (tenant.subscription_plan === plan && tenant.subscription_interval === interval) {
       throw new BadRequestError('You are already on this plan and billing interval.');
@@ -358,7 +358,7 @@ export class BillingController {
     const subscribers = await countEmailableSubscribers(auth.tenant_id, tenantsRepo.db);
     const quantity = bracketIndexForSubscribers(plan, subscribers);
     if (quantity === null) {
-      throw new BadRequestError('Your list is too large for this tier — contact us so we can find a plan that fits.');
+      throw new BadRequestError('Your list is too large for this plan. Contact us so we can find one that fits.');
     }
 
     if (isMockMode) {
@@ -375,7 +375,9 @@ export class BillingController {
     const current = await getStripe().subscriptions.retrieve(subscriptionId);
     const item = current.items.data[0];
     if (!item) {
-      throw new BadRequestError('The subscription has no line item to change — contact support.');
+      throw new BadRequestError(
+        'We couldn’t read what your subscription contains, so nothing was changed. Contact support.',
+      );
     }
 
     // Without this, a size lowered just before the renewal would reduce the credit for the old plan.
@@ -425,7 +427,7 @@ export class BillingController {
     })) as any;
 
     if (!tenant) {
-      throw new Error('Tenant not found');
+      throw new Error('We couldn’t find this workspace.');
     }
 
     const frontendUrl = this.getFrontendUrl();
@@ -469,7 +471,7 @@ export class BillingController {
       }),
     );
     if (!tenant) {
-      throw new NotFoundError('Tenant not found');
+      throw new NotFoundError('We couldn’t find this workspace.');
     }
 
     const currentPlan = tenant.subscription_plan ?? 'free';
@@ -659,7 +661,7 @@ export class BillingController {
       await tenantsRepo.getOneBy('id', { tenant_id: auth.tenant_id, value: auth.tenant_id }),
     );
     if (!tenant) {
-      throw new NotFoundError('Tenant not found');
+      throw new NotFoundError('We couldn’t find this workspace.');
     }
 
     // Downgrading away from a paid tier is a billing operation, not a preference: it has to go

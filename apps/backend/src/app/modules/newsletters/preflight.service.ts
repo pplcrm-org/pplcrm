@@ -131,7 +131,7 @@ export class NewsletterPreflightService {
 
     if (band === 'blocked') {
       throw new PreconditionFailedError(
-        `Deliverability score ${score} — fix the items flagged in the preflight check before sending.`,
+        `Deliverability score ${score} is too low to send. Fix the items flagged in the deliverability check first.`,
       );
     }
   }

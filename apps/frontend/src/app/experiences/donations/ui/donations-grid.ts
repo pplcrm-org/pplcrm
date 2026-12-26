@@ -52,7 +52,7 @@ function escapeHtml(value: string): string {
     { provide: AbstractAPIService, useExisting: DonationsService },
     provideDataGridConfig({
       messages: {
-        loadFailed: 'Failed to load donations. Please try again.',
+        loadFailed: 'We couldn’t load your donations. Refresh the page to try again.',
         entityNoun: 'gift',
         entityNounPlural: 'gifts',
         exportEntity: 'donations',
@@ -291,7 +291,7 @@ export class DonationsGridComponent implements OnInit {
     } catch (_err) {
       if (!isCurrent()) return;
       this.summaryFailed.set(true);
-      this.alertSvc.showError('Failed to load donation totals. Please try again.');
+      this.alertSvc.showError('We couldn’t load the donation totals. Refresh the page to try again.');
     } finally {
       end();
     }

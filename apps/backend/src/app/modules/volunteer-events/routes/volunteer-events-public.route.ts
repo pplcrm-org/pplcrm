@@ -71,14 +71,16 @@ const volunteerEventsPublicRoute: FastifyPluginCallback = (fastify, _, done) => 
       checkRateLimit(`public-volunteer-event:${req.ip}`, PUBLIC_READ_MAX, PUBLIC_READ_WINDOW_MS);
       const tenant = await resolveTenantFromRequest(req);
       if (!tenant) {
-        return reply.status(404).send({ error: 'Event not found.' });
+        return reply.status(404).send({ error: 'We couldn’t find that event. It may have been deleted.' });
       }
       const result = await ctrl.getPublicEventConfig(tenant.id, String(slug));
       return reply.status(200).send(result);
     } catch (err) {
       const status = getStatusFromError(err);
       if (status >= 500) fastify.log.error(err, 'Failed to load public volunteer event');
-      return reply.status(status).send({ error: status === 404 ? 'Event not found.' : EVENT_LOAD_FAILED_MESSAGE });
+      return reply.status(status).send({
+        error: status === 404 ? 'We couldn’t find that event. It may have been deleted.' : EVENT_LOAD_FAILED_MESSAGE,
+      });
     }
   });
 
@@ -99,7 +101,7 @@ const volunteerEventsPublicRoute: FastifyPluginCallback = (fastify, _, done) => 
 
         const tenant = keyTenantId ? await resolveTenantById(keyTenantId) : await resolveTenantFromRequest(req);
         if (!tenant) {
-          return reply.status(404).send({ error: 'Event not found.' });
+          return reply.status(404).send({ error: 'We couldn’t find that event. It may have been deleted.' });
         }
         await ctrl.signupVolunteerPublic(tenant.id, String(slug), req.body || {}, clientIp, {
           skipIpRateLimit: keyTenantId != null,

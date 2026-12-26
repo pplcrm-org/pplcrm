@@ -603,7 +603,7 @@ export class SettingsPage implements OnInit {
 
       this.alerts.showSuccess('Settings updated.');
     } catch (err) {
-      const message = getUserErrorMessage(err, 'Failed to save settings');
+      const message = getUserErrorMessage(err, 'We couldn’t save the settings. Try again.');
       this.alerts.showError(message);
     } finally {
       this.savingSectionId.set(null);
@@ -633,7 +633,7 @@ export class SettingsPage implements OnInit {
     const normalized = email.toLowerCase().trim();
 
     if (this.isVerifyCooldown(normalized)) {
-      this.alerts.showError('Please wait at least one minute before requesting verification again.');
+      this.alerts.showError('Wait at least one minute before you request the verification email again.');
       return;
     }
 
@@ -653,7 +653,7 @@ export class SettingsPage implements OnInit {
         `Verification email sent to ${email}. Please check your inbox (and spam folder) and click the verification link.`,
       );
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to send verification email.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t send the verification email. Try again.'));
     } finally {
       this.verifyingEmail.set(null);
     }

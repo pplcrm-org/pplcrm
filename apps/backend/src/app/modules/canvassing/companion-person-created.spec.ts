@@ -205,7 +205,7 @@ describe('a person added at the door', () => {
       .where('tenant_id', '=', w.tenantId)
       .where('workflow_id', '=', welcome)
       .execute();
-    expect(runs).toEqual([{ status: 'failed', error: 'Contact has no email address to send to' }]);
+    expect(runs).toEqual([{ status: 'failed', error: 'This person has no email address, so nothing was sent.' }]);
   });
 
   // Owner decision 2026-12-23: a person added at a household marked do not contact gets the mark too,

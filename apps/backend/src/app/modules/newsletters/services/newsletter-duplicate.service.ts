@@ -23,7 +23,7 @@ export class NewsletterDuplicateService extends NewsletterService {
    */
   public async duplicate(tenant_id: string, id: string, userId: string): Promise<{ id: string; name: string }> {
     const original = (await this.getOneById({ tenant_id, id })) as Selectable<Models['newsletters']> | undefined;
-    if (!original) throw new NotFoundError('Newsletter not found');
+    if (!original) throw new NotFoundError('We couldn’t find that newsletter. It may have been deleted.');
     if (original.resend_of_id != null) {
       throw new BadRequestError(
         'This newsletter is a resend, which leaves out the people who opened the original. A copy would go to them ' +

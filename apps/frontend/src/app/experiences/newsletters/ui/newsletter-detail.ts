@@ -554,7 +554,7 @@ export class NewsletterDetailComponent {
       this.alertSvc.showSuccess(`List "${result.name}" created with ${this.formatNumber(result.members)} people`);
       await this.openFrom(id, ['/lists', result.id]);
     } catch (err: unknown) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Failed to create the list'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t create the list. Try again.'));
     } finally {
       this.isCreatingList.set(false);
     }
@@ -580,7 +580,7 @@ export class NewsletterDetailComponent {
       this.alertSvc.showSuccess(`"${name}" is queued to send.`);
       await this.load(this.id());
     } catch (err: unknown) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Could not send the newsletter'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t send the newsletter. Try again.'));
     } finally {
       this.scheduleAction.set(null);
     }
@@ -623,7 +623,7 @@ export class NewsletterDetailComponent {
       this.alertSvc.showSuccess(`"${name}" is back in drafts`);
       await this.load(this.id());
     } catch (err: unknown) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Could not cancel the schedule'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t cancel the schedule. Try again.'));
     } finally {
       this.scheduleAction.set(null);
     }
@@ -661,7 +661,7 @@ export class NewsletterDetailComponent {
       this.alertSvc.showSuccess('Resend queued for recipients with no recorded opens or clicks.');
       await this.openFrom(id, ['/newsletters', result.id]);
     } catch (err: unknown) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Could not start the resend'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t start the resend. Try again.'));
     } finally {
       this.isResending.set(false);
     }
@@ -677,7 +677,7 @@ export class NewsletterDetailComponent {
       this.alertSvc.showSuccess(`Draft "${copy.name}" created`);
       await this.openFrom(id, ['/newsletters']);
     } catch (err: unknown) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Failed to duplicate the newsletter'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t duplicate the newsletter. Try again.'));
     } finally {
       this.isDuplicating.set(false);
     }
@@ -755,7 +755,7 @@ export class NewsletterDetailComponent {
       this.alertSvc.showSuccess(`"${file.name}" attached`);
       await this.loadAttachments(newsletterId);
     } catch (err: unknown) {
-      const fallback = 'Failed to attach file';
+      const fallback = 'We couldn’t attach the file. Try again.';
       // A plain Error comes from the file storage and has only a status number in it.
       const fromStorage = err instanceof Error && err.constructor === Error;
       this.alertSvc.showError(fromStorage ? fallback : getUserErrorMessage(err, fallback));
@@ -781,7 +781,7 @@ export class NewsletterDetailComponent {
       const newsletterId = this.id();
       if (newsletterId) await this.loadAttachments(newsletterId);
     } catch (err: unknown) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Failed to remove attachment'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t remove the attachment. Try again.'));
     }
   }
 
@@ -840,7 +840,7 @@ export class NewsletterDetailComponent {
   private async load(id: string): Promise<void> {
     const isCurrent = this.loadGuard.begin();
     if (!id) {
-      this.error.set('Newsletter not found.');
+      this.error.set('We couldn’t find this newsletter. It may have been deleted.');
       return;
     }
     const end = this.loading.begin();
@@ -848,7 +848,7 @@ export class NewsletterDetailComponent {
       const record = (await this.service.getById(id)) as MarketingEmailType | null;
       if (!isCurrent()) return; // the user has moved to another newsletter
       if (!record) {
-        this.error.set('Newsletter not found.');
+        this.error.set('We couldn’t find this newsletter. It may have been deleted.');
         return;
       }
       this.email.set(record);
@@ -861,7 +861,7 @@ export class NewsletterDetailComponent {
     } catch (err: unknown) {
       console.error(err);
       if (!isCurrent()) return;
-      this.error.set('Unable to load newsletter.');
+      this.error.set('We couldn’t load this newsletter. Refresh the page to try again.');
     } finally {
       end();
     }

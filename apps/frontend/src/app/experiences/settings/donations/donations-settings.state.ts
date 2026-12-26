@@ -146,7 +146,7 @@ export class DonationsSettingsState {
     if (params.has('stripe_connected')) {
       this.alerts.showSuccess('Stripe onboarding complete. Verifying your account status…');
     } else if (params.has('stripe_refresh')) {
-      this.alerts.showError('Stripe onboarding was interrupted — resume it below when you are ready.');
+      this.alerts.showError('Stripe setup was interrupted. You can continue it below.');
     }
 
     // The receipting hint reads the active campaign's declared office, so the context has to be
@@ -296,7 +296,7 @@ export class DonationsSettingsState {
     const limit = Number(this.donationLimit());
     if (!Number.isFinite(limit) || limit <= 0) {
       this.alerts.showError(
-        'The fallback donation limit must be at least 1.00 — it has no "no limit" option, so a cleared or zero value would refuse every donation.',
+        'The fallback donation limit must be at least 1.00. It can’t be turned off, and a blank or zero value would refuse every donation.',
       );
       return;
     }
@@ -310,7 +310,7 @@ export class DonationsSettingsState {
       await this.store(entries);
       this.alerts.showSuccess('Donation settings saved.');
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to save donations configuration'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t save the donation settings. Try again.'));
     } finally {
       this.isSaving.set(false);
     }

@@ -202,7 +202,7 @@ describe('BugReportsController Integration', () => {
           description: 'Sneaky report',
           screenshot_file_id: String(foreignFile.id),
         }),
-      ).rejects.toThrow('Screenshot upload not found');
+      ).rejects.toThrow('We couldn’t find the screenshot');
 
       const reports = await db.selectFrom('bug_reports').selectAll().where('tenant_id', '=', tenantId).execute();
       expect(reports).toHaveLength(0);

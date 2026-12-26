@@ -48,7 +48,7 @@ export class PasskeyController {
     });
 
     if (Number(deleted) === 0) {
-      throw new NotFoundError('Passkey not found.');
+      throw new NotFoundError('We couldn’t find that passkey. It may have been removed already.');
     }
     return { success: true };
   }
@@ -81,7 +81,7 @@ export class PasskeyController {
       tenant_id: auth.tenant_id,
     });
 
-    if (!user) throw new NotFoundError('User not found');
+    if (!user) throw new NotFoundError('We couldn’t find that user. They may have been deleted.');
 
     const existingPasskeys = await this.passkeysRepo.findCredentialsForUser({
       user_id: auth.user_id,
@@ -122,7 +122,7 @@ export class PasskeyController {
     });
 
     if (Number(updated) === 0) {
-      throw new NotFoundError('Passkey not found.');
+      throw new NotFoundError('We couldn’t find that passkey. It may have been removed already.');
     }
     return { success: true };
   }
@@ -135,15 +135,15 @@ export class PasskeyController {
     rememberMe?: boolean,
   ) {
     const challenge = consumeChallenge(`auth:${nonce}`);
-    if (!challenge) throw new UnauthorizedError('Authentication challenge expired. Please try again.');
+    if (!challenge) throw new UnauthorizedError('The passkey check took too long. Try again.');
 
     // Looked up in every workspace: the workspace is not known until the passkey is found.
     const passkey = await this.passkeysRepo.findByCredentialId(response.id);
 
-    if (!passkey) throw new UnauthorizedError('Passkey not recognized.');
+    if (!passkey) throw new UnauthorizedError('We don’t recognize that passkey. Sign in with your password instead.');
 
     if (!(await checkPasskeyResponse(passkey, response, challenge, false))) {
-      throw new UnauthorizedError('Passkey authentication failed.');
+      throw new UnauthorizedError('We couldn’t confirm that passkey. Try again, or sign in with your password.');
     }
 
     // Fetch the user
@@ -153,7 +153,10 @@ export class PasskeyController {
     if (user.deactivated_at) {
       throw new ForbiddenError('This account has been deactivated. Contact an administrator to restore access.');
     }
-    if (!user.verified) throw new UnauthorizedError('Email not verified.');
+    if (!user.verified)
+      throw new UnauthorizedError(
+        'Your email address is not verified yet. Check your inbox (and spam folder) for a verification link.',
+      );
 
     const tenantId = String(user.tenant_id);
     const userId = String(user.id);
@@ -180,7 +183,7 @@ export class PasskeyController {
 
   public async verifyRegistration(auth: IAuthKeyPayload, response: RegistrationResponseJSON, friendlyName?: string) {
     const challenge = consumeChallenge(registrationKey(auth));
-    if (!challenge) throw new BadRequestError('Registration challenge expired or not found. Please try again.');
+    if (!challenge) throw new BadRequestError('Adding the passkey took too long. Start again.');
 
     const verification = await verifyRegistrationResponse({
       response,
@@ -191,7 +194,7 @@ export class PasskeyController {
     });
 
     if (!verification.verified || !verification.registrationInfo) {
-      throw new BadRequestError('Passkey registration verification failed.');
+      throw new BadRequestError('We couldn’t confirm that passkey. Try adding it again.');
     }
 
     const { credential, credentialDeviceType, credentialBackedUp, aaguid } = verification.registrationInfo;

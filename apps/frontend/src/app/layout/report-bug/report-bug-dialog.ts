@@ -107,7 +107,7 @@ export class ReportBugDialog {
       this.dialogSvc.close();
       this.resetForm();
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Failed to send the report'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t send the report. Try again.'));
     } finally {
       this.submitting.set(false);
       end();

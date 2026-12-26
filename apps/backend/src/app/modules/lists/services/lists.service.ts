@@ -547,7 +547,7 @@ export class ListsService {
   public async refreshList(auth: IAuthKeyPayload, id: string): Promise<RefreshedList> {
     const list: unknown = await this.records.getOneById({ tenant_id: auth.tenant_id, id });
     if (!isRecord(list)) {
-      throw toTRPCError(new NotFoundError('List not found'));
+      throw toTRPCError(new NotFoundError('We couldn’t find that list. It may have been deleted.'));
     }
     if (!list['is_dynamic']) {
       return list;
@@ -611,7 +611,7 @@ export class ListsService {
     const raw = await this.loadOneById({ tenant_id: auth.tenant_id, id });
     const list = toListShape(raw);
     if (!list) {
-      throw toTRPCError(new NotFoundError('List not found'));
+      throw toTRPCError(new NotFoundError('We couldn’t find that list. It may have been deleted.'));
     }
 
     // Smart list: re-run the definition against live data.

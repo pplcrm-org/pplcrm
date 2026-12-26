@@ -50,7 +50,7 @@ export class FullScreenService {
       // state will be updated by the fullscreenchange listener
     } catch (e) {
       console.error('Failed to enter fullscreen:', e);
-      this.alertSvc.showError('Could not enter full screen. Your browser blocked the request.');
+      this.alertSvc.showError('We couldn’t enter full screen. Your browser blocked the request.');
     }
   }
 
@@ -72,7 +72,7 @@ export class FullScreenService {
       // state will be updated by the fullscreenchange listener
     } catch (e) {
       console.error('Failed to exit fullscreen:', e);
-      this.alertSvc.showError('Could not exit full screen.');
+      this.alertSvc.showError('We couldn’t exit full screen. Press Esc to leave it.');
     }
   }
 

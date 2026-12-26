@@ -239,7 +239,7 @@ export class NewsletterComposeState {
       );
       return true;
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'We could not load lists. Try again later.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load your lists. Try again later.'));
       return false;
     } finally {
       this.loadingLists.set(false);
@@ -285,7 +285,7 @@ export class NewsletterComposeState {
           })),
       );
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'We could not load tags. Try again later.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load your tags. Try again later.'));
     } finally {
       this.loadingTags.set(false);
     }

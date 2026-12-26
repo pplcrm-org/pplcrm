@@ -146,7 +146,9 @@ export class TasksBoard implements OnInit {
       this.loaded.set(true);
     },
     onError: (err) => {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not load the task board. Please try again.'));
+      this.alerts.showError(
+        getUserErrorMessage(err, 'We couldn’t load the task board. Refresh the page to try again.'),
+      );
       this.loaded.set(true);
     },
   });
@@ -302,7 +304,7 @@ export class TasksBoard implements OnInit {
       this.flashCard(task.id);
     } catch (err) {
       this.tasks.update((list) => list.map((t) => (t.id === task.id ? { ...t, status: prevStatus } : t)));
-      this.alerts.showError(getUserErrorMessage(err, 'Could not move the task. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t move the task. Try again.'));
     } finally {
       release();
     }
@@ -352,7 +354,7 @@ export class TasksBoard implements OnInit {
       this.flashCard(moved.id);
     } catch (err) {
       this.tasks.set(snapshot);
-      this.alerts.showError(getUserErrorMessage(err, 'Could not move the task. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t move the task. Try again.'));
     } finally {
       release();
     }
@@ -384,7 +386,7 @@ export class TasksBoard implements OnInit {
       this.flashCard(task.id);
       this.alerts.showSuccess(`You're now assigned to "${task.name}"`);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not take the task. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t take the task. Try again.'));
     } finally {
       release();
     }

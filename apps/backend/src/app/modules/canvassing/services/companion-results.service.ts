@@ -221,7 +221,7 @@ export class CompanionResultsService extends CanvassingService {
         acks.push({
           op_id: op.op_id,
           status: 'rejected',
-          error: publicMessageOf(err, 'Could not record this result.'),
+          error: publicMessageOf(err, 'We couldn’t record this result.'),
         });
       }
     }
@@ -433,7 +433,7 @@ export class CompanionResultsService extends CanvassingService {
             });
             if (result === 'none') {
               throw new BadRequestError(
-                'This door is no longer on your outing — the office may have cancelled its request. Nothing was recorded; check with your organizer.',
+                'This door is no longer on your outing. The office may have cancelled its request. Nothing was recorded, so check with your organizer.',
               );
             }
             if (result === 'delivered') {
@@ -546,7 +546,7 @@ export class CompanionResultsService extends CanvassingService {
           .returning('id')
           .executeTakeFirst();
         const personId = String(created?.id ?? '');
-        if (!personId) throw new BadRequestError('Could not add this person.');
+        if (!personId) throw new BadRequestError('We couldn’t add this person. Try again.');
         const tagId = await this.attachTagInTrx(trx, tenant_id, personId, ADDED_AT_DOOR_TAG, actor);
         await logActivity('person', personId, { created_at_door: true });
         const about = { tenantId: tenant_id, personId, origin: 'canvassing' } as const;

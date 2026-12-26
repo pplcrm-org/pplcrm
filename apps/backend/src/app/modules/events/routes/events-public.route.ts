@@ -59,7 +59,7 @@ const eventsPublicRoute: FastifyPluginCallback = (fastify, _, done) => {
 
       const tenant = await resolveTenantFromRequest(req);
       if (!tenant) {
-        return reply.status(404).send({ error: 'Event not found.' });
+        return reply.status(404).send({ error: 'We couldn’t find that event. It may have been deleted.' });
       }
       const result = await ctrl.getPublicEventConfig(tenant.id, String(slug));
       return reply.status(200).send(result);
@@ -67,7 +67,9 @@ const eventsPublicRoute: FastifyPluginCallback = (fastify, _, done) => {
       const status = getStatusFromError(err);
       // Never leak internal detail on a public endpoint; NOT_FOUND is the only expected miss.
       if (status >= 500) fastify.log.error(err, 'Failed to load public event');
-      return reply.status(status).send({ error: status === 404 ? 'Event not found.' : EVENT_LOAD_FAILED_MESSAGE });
+      return reply.status(status).send({
+        error: status === 404 ? 'We couldn’t find that event. It may have been deleted.' : EVENT_LOAD_FAILED_MESSAGE,
+      });
     }
   });
 
@@ -86,7 +88,7 @@ const eventsPublicRoute: FastifyPluginCallback = (fastify, _, done) => {
 
       const tenant = keyTenantId ? await resolveTenantById(keyTenantId) : await resolveTenantFromRequest(req);
       if (!tenant) {
-        return reply.status(404).send({ error: 'Event not found.' });
+        return reply.status(404).send({ error: 'We couldn’t find that event. It may have been deleted.' });
       }
       await ctrl.rsvpPublic(tenant.id, String(slug), req.body || {}, clientIp, {
         skipIpRateLimit: keyTenantId != null,

@@ -114,7 +114,7 @@ export class CancelDeletionPage extends TRPCService<any> implements OnInit, OnDe
       await this.auth.getCurrentUser();
       void this.router.navigate(['/']);
     } catch (err) {
-      this.errorMessage.set(getUserErrorMessage(err, 'Failed to cancel deletion. Please try again.'));
+      this.errorMessage.set(getUserErrorMessage(err, 'We couldn’t cancel the deletion. Try again.'));
     } finally {
       this.actionPending.set(false);
     }

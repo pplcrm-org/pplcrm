@@ -320,7 +320,7 @@ export class VolunteerEventsRepo extends BaseRepository<'volunteer_events'> {
       .where('id', '=', input.event_id)
       .forNoKeyUpdate()
       .executeTakeFirst();
-    if (!event) throw new NotFoundError('Event not found.');
+    if (!event) throw new NotFoundError('We couldn’t find that event. It may have been deleted.');
     return { ...event, id: String(event.id) };
   }
 

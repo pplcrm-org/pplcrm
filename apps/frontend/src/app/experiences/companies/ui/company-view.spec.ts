@@ -171,7 +171,7 @@ describe('CompanyView', () => {
     component['copyToClipboard']('555-0100', 'Phone');
     await new Promise((r) => setTimeout(r, 0));
 
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith('Failed to copy Phone');
+    expect(mockAlertSvc.showError).toHaveBeenCalledWith('We couldn’t copy that. Select the text and copy it manually.');
   });
 
   it('should do nothing when copying an empty value', () => {

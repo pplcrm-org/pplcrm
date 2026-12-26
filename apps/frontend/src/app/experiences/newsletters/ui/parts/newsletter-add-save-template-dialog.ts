@@ -73,7 +73,7 @@ export class NewsletterAddSaveTemplateDialogComponent {
       this.saveTemplateOpen.set(false);
       this.alertSvc.showSuccess('Template saved');
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'We could not save this template. Try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t save this template. Try again.'));
     } finally {
       this.savingTemplate.set(false);
     }

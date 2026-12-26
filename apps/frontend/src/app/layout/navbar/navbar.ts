@@ -264,7 +264,7 @@ export class Navbar implements OnDestroy {
       // Only when the user opened the panel — the same call also runs from init and from the
       // background poll, which must stay quiet (see initNotifications/refreshCount).
       if (notifyOnError && isCurrent()) {
-        this.alerts.showError(getUserErrorMessage(err, 'Could not load your notifications.'));
+        this.alerts.showError(getUserErrorMessage(err, 'We couldn’t load your notifications. Try again.'));
       }
     } finally {
       if (isCurrent()) this.isLoadingMore.set(false);
@@ -331,7 +331,8 @@ export class Navbar implements OnDestroy {
       }
     } catch (err) {
       console.error('Failed to load more notifications', err);
-      if (isCurrent()) this.alerts.showError(getUserErrorMessage(err, 'Could not load more notifications.'));
+      if (isCurrent())
+        this.alerts.showError(getUserErrorMessage(err, 'We couldn’t load more notifications. Try again.'));
     } finally {
       if (isCurrent()) this.isLoadingMore.set(false);
     }
@@ -346,7 +347,7 @@ export class Navbar implements OnDestroy {
       } catch (err) {
         // The row stays visibly unread, which would otherwise look like the click did nothing.
         console.error('Failed to mark notification read', err);
-        this.alerts.showError(getUserErrorMessage(err, 'Could not mark that notification as read.'));
+        this.alerts.showError(getUserErrorMessage(err, 'We couldn’t mark that notification as read. Try again.'));
       }
     }
     if (notif.link) {
@@ -363,7 +364,7 @@ export class Navbar implements OnDestroy {
     } catch (err) {
       // Without this the dots just stay put and "Mark all read" looks like a dead button.
       console.error('Failed to mark all read', err);
-      this.alerts.showError(getUserErrorMessage(err, 'Could not mark your notifications as read.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t mark your notifications as read. Try again.'));
     }
   }
 

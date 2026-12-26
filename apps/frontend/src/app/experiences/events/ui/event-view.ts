@@ -212,7 +212,7 @@ export class EventViewComponent {
       if (!isCurrent()) return;
       // The address already names this record, so the previous one must not stay on screen.
       if (this.recordId() !== id) this.event.set(null);
-      this.alertSvc.showError(getUserErrorMessage(err, 'Could not load the event. Please try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load the event. Refresh the page to try again.'));
     } finally {
       end();
     }
@@ -229,7 +229,7 @@ export class EventViewComponent {
       if (this.recordId() === id) this.event.update((event) => ({ ...event, is_published: true }));
       this.alertSvc.showSuccess('Published. People can register on the RSVP page now.');
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Could not publish the event. Please try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t publish the event. Try again.'));
     } finally {
       this.publishing.set(false);
     }
@@ -258,7 +258,7 @@ export class EventViewComponent {
       this.alertSvc.showSuccess('Event deleted');
       await this.router.navigate(['/events']);
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Unable to delete event'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t delete the event. Try again.'));
     } finally {
       end();
     }
@@ -337,7 +337,7 @@ export class EventViewComponent {
     if (!eventId) return;
     const personId = this.selectedPersonId();
     if (!personId) {
-      this.alertSvc.showError('Please select a person to register.');
+      this.alertSvc.showError('Choose a person to register.');
       return;
     }
     this.addingRegistration.set(true);
@@ -358,7 +358,7 @@ export class EventViewComponent {
       this.clearRegistrationForm();
       await this.reloadRegistrations();
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Failed to add registration'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t add the registration. Try again.'));
     } finally {
       this.addingRegistration.set(false);
     }
@@ -401,7 +401,7 @@ export class EventViewComponent {
       await this.reloadRegistrations();
       return true;
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Failed to check in'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t check this person in. Try again.'));
       return false;
     }
   }
@@ -425,7 +425,7 @@ export class EventViewComponent {
       await this.reloadRegistrations();
       return true;
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Failed to update status'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t update the status. Try again.'));
       return false;
     }
   }
@@ -443,7 +443,7 @@ export class EventViewComponent {
       this.alertSvc.showSuccess('Registration removed');
       await this.reloadRegistrations();
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Failed to remove registration'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t remove the registration. Try again.'));
     }
   }
 

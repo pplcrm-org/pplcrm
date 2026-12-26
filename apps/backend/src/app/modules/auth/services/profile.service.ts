@@ -64,12 +64,12 @@ export class AuthProfileService extends AuthServiceBase {
     const repo = this.getRepo();
     const user = await repo.getOneBy('id', { tenant_id: auth.tenant_id, value: auth.user_id });
     if (!user) {
-      throw new NotFoundError('User not found');
+      throw new NotFoundError('We couldn’t find that user. They may have been deleted.');
     }
     const authUser = user as AuthUsersType;
 
     if (!authUser.previous_email) {
-      throw new BadRequestError('No email change in progress.');
+      throw new BadRequestError('There is no email change in progress.');
     }
 
     const previousEmail = authUser.previous_email;
@@ -306,7 +306,7 @@ export class AuthProfileService extends AuthServiceBase {
     }
 
     const existing = await this.getRepo().getOneBy('id', { tenant_id: auth.tenant_id, value: String(id) });
-    if (!existing) throw new NotFoundError('User not found');
+    if (!existing) throw new NotFoundError('We couldn’t find that user. They may have been deleted.');
     const existingUser = existing as AuthUsersType;
     // The stored id, not the submitted one: "007" finds user 7 but would not compare equal to it, and
     // the rules about your own account below depend on that comparison.
@@ -412,7 +412,7 @@ export class AuthProfileService extends AuthServiceBase {
         const other = await this.getRepo().getByEmail(nextEmail, { columns: ['id'] });
         const otherUser = other as AuthUsersType | undefined;
         if (otherUser && String(otherUser.id) !== userId) {
-          throw new ConflictError('Email already exists');
+          throw new ConflictError('That email address is already in use.');
         }
         row['email'] = nextEmail;
         row['verified'] = false;
@@ -573,12 +573,12 @@ export class AuthProfileService extends AuthServiceBase {
     const { dataBase64, mimeType, filename } = input;
 
     if (!AVATAR_ALLOWED_TYPES.includes(mimeType)) {
-      throw new BadRequestError(`Unsupported image type. Allowed: ${AVATAR_ALLOWED_TYPES.join(', ')}`);
+      throw new BadRequestError('That image type can’t be used. Choose a JPEG, PNG, GIF or WebP image.');
     }
 
     const buffer = Buffer.from(dataBase64, 'base64');
     if (buffer.length > AVATAR_MAX_BYTES) {
-      throw new BadRequestError('File too large. Maximum size is 5 MB.');
+      throw new BadRequestError('That file is too large. Choose an image of 5 MB or less.');
     }
 
     const storageFileUUID = randomUUID();

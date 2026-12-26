@@ -135,7 +135,7 @@ export class PersonTasks {
       this.alerts.showSuccess(status === 'done' ? `"${task.name}" is done` : `"${task.name}" is open again`);
       this.changed.emit();
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not update the task. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t update the task. Try again.'));
     } finally {
       this.savingId.set(null);
     }

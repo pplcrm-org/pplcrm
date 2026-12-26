@@ -139,7 +139,7 @@ describe('PersonalSettingsDialog when the user record does not load', () => {
 
     await vi.waitFor(() => {
       fixture.detectChanges();
-      expect(fixture.nativeElement.textContent).toContain("Couldn't load your settings");
+      expect(fixture.nativeElement.textContent).toContain('We couldn’t load your settings');
     });
     expect(switches().every((box) => box.disabled)).toBe(true);
     // A failure must not start another request by itself.
@@ -156,7 +156,7 @@ describe('PersonalSettingsDialog when the user record does not load', () => {
     });
 
     expect(auth.getCurrentUser).toHaveBeenCalledTimes(2);
-    expect(fixture.nativeElement.textContent).not.toContain("Couldn't load your settings");
+    expect(fixture.nativeElement.textContent).not.toContain('We couldn’t load your settings');
     switches()[0]?.click();
     await vi.waitFor(() => expect(users.updateUserProfile).toHaveBeenCalledTimes(1));
   });

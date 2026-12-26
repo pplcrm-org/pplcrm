@@ -31,13 +31,13 @@ export class TeamsController extends BaseController<'teams', TeamsRepo> {
       await this.ensureVolunteerStatus(auth.tenant_id, volunteerIds, auth.user_id, trx);
       const volunteers = await this.fetchVolunteers(auth.tenant_id, volunteerIds, trx);
       if (volunteers.length !== volunteerIds.length) {
-        throw new BadRequestError('Volunteers must have a volunteer status');
+        throw new BadRequestError('We couldn’t find everyone you chose. Someone may have been deleted or merged.');
       }
 
       const captainId = input.team_captain_id ? String(input.team_captain_id) : null;
       if (captainId) {
         const captain = volunteers.find((v) => v.id === captainId);
-        if (!captain) throw new BadRequestError('Team captain must have a volunteer status');
+        if (!captain) throw new BadRequestError('The team captain must be a person with a volunteer status.');
       }
 
       const row = {
@@ -51,7 +51,7 @@ export class TeamsController extends BaseController<'teams', TeamsRepo> {
       } as OperationDataType<'teams', 'insert'>;
 
       const created = await repo.add({ row }, trx);
-      if (!created) throw new NotFoundError('Failed to create team');
+      if (!created) throw new NotFoundError('We couldn’t create the team. Try again.');
 
       if (volunteerIds.length) {
         await this.mapRepo.replaceVolunteers(
@@ -130,7 +130,7 @@ export class TeamsController extends BaseController<'teams', TeamsRepo> {
   public async getById(auth: IAuthKeyPayload, id: string) {
     const team = (await this.getRepo().getOneBy('id', { tenant_id: auth.tenant_id, value: id })) as
       Selectable<Models['teams']> | undefined;
-    if (!team) throw new NotFoundError('Team not found');
+    if (!team) throw new NotFoundError('We couldn’t find that team. It may have been deleted.');
 
     const volunteerIds = await this.mapRepo.getVolunteerIds({ tenant_id: auth.tenant_id, team_id: id });
     const volunteers = await this.fetchVolunteers(auth.tenant_id, volunteerIds);
@@ -163,7 +163,7 @@ export class TeamsController extends BaseController<'teams', TeamsRepo> {
   public async updateTeam(auth: IAuthKeyPayload, id: string, input: UpdateTeamType) {
     const existing = (await this.getRepo().getOneBy('id', { tenant_id: auth.tenant_id, value: id })) as
       Selectable<Models['teams']> | undefined;
-    if (!existing) throw new NotFoundError('Team not found');
+    if (!existing) throw new NotFoundError('We couldn’t find that team. It may have been deleted.');
 
     const row: Record<string, unknown> = {};
     if (input.name !== undefined) row['name'] = input.name;
@@ -206,12 +206,12 @@ export class TeamsController extends BaseController<'teams', TeamsRepo> {
       await this.ensureVolunteerStatus(auth.tenant_id, volunteerIds, auth.user_id, trx);
       const volunteers = await this.fetchVolunteers(auth.tenant_id, volunteerIds, trx);
       if (volunteers.length !== volunteerIds.length) {
-        throw new BadRequestError('Volunteers must have a volunteer status');
+        throw new BadRequestError('We couldn’t find everyone you chose. Someone may have been deleted or merged.');
       }
 
       if (targetCaptainId) {
         const captain = volunteers.find((v) => v.id === String(targetCaptainId));
-        if (!captain) throw new BadRequestError('Team captain must have a volunteer status');
+        if (!captain) throw new BadRequestError('The team captain must be a person with a volunteer status.');
       }
 
       if (input.volunteer_ids !== undefined || input.team_captain_id !== undefined) {

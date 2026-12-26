@@ -251,7 +251,7 @@ export class TaskView {
       if (!isCurrent()) return; // superseded — do not land stale data
       if (!t) {
         this.replaceTask(null);
-        this.alertSvc.showError('Task not found.');
+        this.alertSvc.showError('We couldn’t find this task. It may have been deleted.');
         return;
       }
       if (this.recordId() === id) this.task.set(t);
@@ -277,7 +277,7 @@ export class TaskView {
       if (!isCurrent()) return;
       // The address already names this task, so the previous one must not stay on screen.
       if (this.recordId() !== id) this.replaceTask(null);
-      this.alertSvc.showError(getUserErrorMessage(err, 'Could not load the task. Please try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load the task. Refresh the page to try again.'));
     } finally {
       end();
     }
@@ -335,7 +335,7 @@ export class TaskView {
       this.refreshActivities();
       return true;
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Could not update the task. Please try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t update the task. Try again.'));
       return false;
     }
   }
@@ -435,7 +435,7 @@ export class TaskView {
       await this.loadSubtasks();
       this.refreshActivities();
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Could not add subtask. Please try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t add the subtask. Try again.'));
     } finally {
       this.adding.delete('subtask');
       end();
@@ -458,7 +458,7 @@ export class TaskView {
       );
       if (saved) this.refreshActivities();
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Could not reorder subtasks. Please try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t reorder the subtasks. Try again.'));
     }
   }
 
@@ -472,7 +472,7 @@ export class TaskView {
       );
     } catch (err) {
       checkbox.checked = !isDone;
-      this.alertSvc.showError(getUserErrorMessage(err, 'Could not update the subtask. Please try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t update the subtask. Try again.'));
       end();
       return;
     }
@@ -480,7 +480,9 @@ export class TaskView {
       await this.loadSubtasks();
       this.refreshActivities();
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Could not reload the subtasks. Please refresh the page.'));
+      this.alertSvc.showError(
+        getUserErrorMessage(err, 'We couldn’t reload the subtasks. Refresh the page to try again.'),
+      );
     } finally {
       end();
     }
@@ -501,7 +503,7 @@ export class TaskView {
       await Promise.all([this.loadComments(), this.loadAttachments(), this.loadSubtasks()]);
       this.refreshActivities();
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Could not add comment. Please try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t add the comment. Try again.'));
     } finally {
       this.adding.delete('comment');
       end();
@@ -526,7 +528,7 @@ export class TaskView {
       await this.loadAttachments();
       this.refreshActivities();
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Could not add attachment. Please try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t add the attachment. Try again.'));
     } finally {
       this.adding.delete('attachment');
       end();

@@ -422,7 +422,7 @@ export class PersonsService {
     if (!person) {
       throw new TRPCError({
         code: 'NOT_FOUND',
-        message: 'Person not found',
+        message: 'We couldn’t find that person. They may have been deleted or merged.',
       });
     }
 

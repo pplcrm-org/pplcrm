@@ -6,10 +6,14 @@ export const GENERAL_ERROR_HOLD_MS = 250;
 /** The support reference that an unexpected error ends with (`withSupportReference` in the CRM). */
 export const REFERENCE_AT_END = /Reference: ([A-Za-z0-9_-]{8,64})$/;
 
+/** Advice that is wrong when the server refused the request, at the end of a page's message. */
+const RETRY_ADVICE_AT_END = /(?<=[.!?…”"])\s+(?:Please )?(?:try|refresh|reload|check your connection)\b[^.!?]*[.!?]?$/i;
+
 /**
  * What happens to a general message when the page reports the same failure in its own words:
  * - `generic`: it is dropped, except that a support reference in it is added to the page's words.
- * - `reason`: the server says why, so it is added to the page's words.
+ * - `reason`: the server says why, so it is added to the page's words. A last sentence of the page
+ *   that says to try again is left out: the same request would be refused again.
  * - `replace`: it is shown in place of the page's words (no connection, or a change that may or may
  *   not have been saved).
  */
@@ -129,6 +133,7 @@ function referenceOf(text: string): string | undefined {
 /** The one text for a failure that the page reports in its own words. */
 function combined(failure: HeldFailure, pageText: string): string {
   if (failure.kind === 'replace') return failure.text;
+  if (failure.kind === 'reason') pageText = pageText.replace(RETRY_ADVICE_AT_END, '');
   const addition = failure.kind === 'reason' ? failure.text : REFERENCE_AT_END.exec(failure.text)?.[0];
   if (!addition || contains(pageText, addition)) return pageText;
   if (contains(addition, pageText)) return addition;

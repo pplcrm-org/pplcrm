@@ -159,7 +159,7 @@ describe('NewsletterDetailComponent', () => {
     fixture.detectChanges();
     await fixture.whenStable();
 
-    expect(component['error']()).toBe('Newsletter not found.');
+    expect(component['error']()).toBe('We couldn’t find this newsletter. It may have been deleted.');
   });
 
   it('should set an error when loading fails', async () => {
@@ -168,7 +168,7 @@ describe('NewsletterDetailComponent', () => {
     fixture.detectChanges();
     await fixture.whenStable();
 
-    expect(component['error']()).toBe('Unable to load newsletter.');
+    expect(component['error']()).toBe('We couldn’t load this newsletter. Refresh the page to try again.');
   });
 
   it('should describe the send with date and sender', () => {

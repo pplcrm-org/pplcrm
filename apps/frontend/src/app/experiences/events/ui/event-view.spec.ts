@@ -339,7 +339,7 @@ describe('EventViewComponent', () => {
 
       await component['addRegistration']();
 
-      expect(mockAlertSvc.showError).toHaveBeenCalledWith('Please select a person to register.');
+      expect(mockAlertSvc.showError).toHaveBeenCalledWith('Choose a person to register.');
       expect(mockEventsSvc.addRegistration).not.toHaveBeenCalled();
     });
 

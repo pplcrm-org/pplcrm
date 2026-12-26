@@ -210,7 +210,7 @@ export class CompanionSettingsDialog implements OnInit {
     } catch (err) {
       // The server's own sentence matters here: saving these settings is admin-or-owner, and
       // "Try again" is false for an editor who can never succeed (§3, fail specifically).
-      this.alerts.showError(getUserErrorMessage(err, 'Could not save settings. Try again'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t save the settings. Try again.'));
     } finally {
       this.saving.set(false);
     }
@@ -230,7 +230,9 @@ export class CompanionSettingsDialog implements OnInit {
       this.loaded.set(true);
     } catch (err) {
       // The server's own sentence says why, for example that the selected campaign is archived.
-      this.alerts.showError(getUserErrorMessage(err, 'Could not load settings'));
+      this.alerts.showError(
+        getUserErrorMessage(err, 'We couldn’t load the settings. Close this window and open it again.'),
+      );
       this.closed.emit();
     }
   }

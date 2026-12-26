@@ -256,7 +256,7 @@ describe('FilesController', () => {
         },
         auth,
       ),
-    ).rejects.toThrow(/storage quota/i);
+    ).rejects.toThrow(/plan’s storage limit/);
 
     // The rejected blob is deleted from storage, and nothing is recorded.
     expect(deleteSpy).toHaveBeenCalledWith(`uploads/${tenantId}/huge.zip`);
@@ -279,7 +279,7 @@ describe('FilesController', () => {
         { filename: 'sneaky.zip', uploadHandle: handleFor(`uploads/${tenantId}/sneaky.zip`) },
         auth,
       ),
-    ).rejects.toThrow(/storage quota/i);
+    ).rejects.toThrow(/plan’s storage limit/);
 
     expect(deleteSpy).toHaveBeenCalledWith(`uploads/${tenantId}/sneaky.zip`);
     const rows = await db.selectFrom('files').selectAll().where('tenant_id', '=', tenantId).execute();

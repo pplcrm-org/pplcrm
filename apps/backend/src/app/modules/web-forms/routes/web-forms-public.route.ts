@@ -563,13 +563,13 @@ const webFormsPublicRoute: FastifyPluginCallback = (fastify, _, done) => {
 
       const tenant = await resolveTenantFromRequest(req);
       if (!tenant) {
-        return reply.status(404).send({ error: 'Form not found.' });
+        return reply.status(404).send({ error: 'We couldn’t find that form. It may have been deleted.' });
       }
       const result = await webFormsController.getPublicFormBySlug(String(slug), tenant.id);
       return reply.status(200).send(result);
     } catch (err) {
       const statusCode = httpStatusOf(err) ?? 404;
-      return reply.status(statusCode).send({ error: 'Form not found.' });
+      return reply.status(statusCode).send({ error: 'We couldn’t find that form. It may have been deleted.' });
     }
   });
 

@@ -29,7 +29,7 @@ function serverAuthoredTRPCError(message: string, code = 'UNAUTHORIZED', httpSta
  * keeping the original underneath as `cause`. This mirrors what reaches the sign-in page.
  */
 function reWrappedError(inner: unknown): TRPCClientError<never> {
-  const outer = new TRPCClientError('Please check your email and password and try again.');
+  const outer = new TRPCClientError('Check your email and password, then try again.');
   (outer as unknown as { cause: unknown }).cause = inner;
   return outer;
 }
@@ -114,7 +114,7 @@ describe('getUserErrorMessage', () => {
     const server = serverAuthoredTRPCError(FALLBACK, 'INTERNAL_SERVER_ERROR', 500);
     Object.assign(server.data as object, { requestId: '3F2A9C1B7D4E' });
     const linked = new ApiError(`${FALLBACK}. Reference: 3F2A9C1B7D4E`, server);
-    const page = 'Could not save the household. Please try again.';
+    const page = 'We couldn’t save the household. Try again.';
     for (const error of [server, linked, reWrappedError(linked)]) {
       expect(getUserErrorMessage(error, page)).toBe(`${page} Reference: 3F2A9C1B7D4E`);
     }
@@ -172,8 +172,8 @@ describe('getUserErrorMessage', () => {
   it('shows the server message for a re-wrapped 401, not the unreachable copy', () => {
     // tRPC re-wraps the errorLink's error into a data-less outer TRPCClientError; the server-
     // authored 401 survives as its cause. This is exactly a wrong-password sign-in.
-    const err = reWrappedError(serverAuthoredTRPCError('Please check your email and password and try again.'));
-    expect(getUserErrorMessage(err, FALLBACK)).toBe('Please check your email and password and try again.');
+    const err = reWrappedError(serverAuthoredTRPCError('Check your email and password, then try again.'));
+    expect(getUserErrorMessage(err, FALLBACK)).toBe('Check your email and password, then try again.');
   });
 });
 
@@ -183,18 +183,16 @@ describe('isServerUnreachable', () => {
   });
 
   it('is false when a server-authored error is present directly', () => {
-    expect(isServerUnreachable(serverAuthoredTRPCError('Please check your email and password and try again.'))).toBe(
-      false,
-    );
+    expect(isServerUnreachable(serverAuthoredTRPCError('Check your email and password, then try again.'))).toBe(false);
   });
 
   it('is false when the server-authored error survives under a re-wrapping outer error', () => {
-    const err = reWrappedError(serverAuthoredTRPCError('Please check your email and password and try again.'));
+    const err = reWrappedError(serverAuthoredTRPCError('Check your email and password, then try again.'));
     expect(isServerUnreachable(err)).toBe(false);
   });
 
   it('is false when the server error is wrapped in an ApiError (errorLink output)', () => {
-    const err = new ApiError('Please check your email and password and try again.', serverAuthoredTRPCError('bad'));
+    const err = new ApiError('Check your email and password, then try again.', serverAuthoredTRPCError('bad'));
     expect(isServerUnreachable(err)).toBe(false);
   });
 

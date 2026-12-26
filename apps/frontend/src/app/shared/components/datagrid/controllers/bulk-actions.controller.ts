@@ -55,13 +55,13 @@ export class BulkActionsController {
     const mergeFn = svc.merge || svc.mergePersons || svc.mergeCompanies || svc.mergeHouseholds;
 
     if (!mergeFn) {
-      this.alertSvc.showError('Merging is not supported for this data grid.');
+      this.alertSvc.showError('These records can’t be merged here.');
       return;
     }
 
     const selectedRows = this.grid.getSelectedRows();
     if (selectedRows.length !== 2) {
-      this.alertSvc.showError('Please select exactly 2 rows to merge.');
+      this.alertSvc.showError('Select exactly 2 rows to merge.');
       return;
     }
 
@@ -125,7 +125,7 @@ export class BulkActionsController {
       } else if (typeof svc.mergeHouseholds === 'function') {
         await svc.mergeHouseholds(primaryChoice.target.id, primaryChoice.source.id);
       } else {
-        throw new Error('No merge service method available');
+        throw new Error('These records can’t be merged here.');
       }
 
       this.alertSvc.showSuccess(`Merged into "${targetName}"`);
@@ -134,7 +134,7 @@ export class BulkActionsController {
       await this.grid.reloadAfterChange();
     } catch (err) {
       console.error(err);
-      this.alertSvc.showError(getUserErrorMessage(err, 'Merge failed'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t merge these records. Try again.'));
     } finally {
       end();
     }
@@ -281,7 +281,7 @@ export class BulkActionsController {
         this.alertSvc.showInfo(`Selected ${ids.length} row(s)`);
       }
     } catch {
-      this.alertSvc.showError('Failed to select all rows');
+      this.alertSvc.showError('We couldn’t select all rows. Try again.');
     }
   }
 

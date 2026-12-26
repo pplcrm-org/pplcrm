@@ -56,6 +56,6 @@ describe('DataGridActionsService.doExportCsv — displayed rows', () => {
       throw new Error('no blob');
     });
     await run([['Jane', []]]);
-    expect(alertSvc.showError).toHaveBeenCalledWith('Export failed. Please try again.');
+    expect(alertSvc.showError).toHaveBeenCalledWith('We couldn’t export these records. Try again.');
   });
 });

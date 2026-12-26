@@ -100,7 +100,7 @@ type TabId = 'list' | 'map' | 'me';
       } @else if (store.loadError() && !store.payload()) {
         <div class="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-3 p-6 text-center">
           <pc-icon name="exclamation-triangle" [size]="8" class="text-warning"></pc-icon>
-          <h1 class="text-lg font-semibold">Couldn't load your turf</h1>
+          <h1 class="text-lg font-semibold">We couldn’t load your turf</h1>
           <p class="text-base-content/70">{{ store.loadError() }}</p>
           @if (!store.online()) {
             <p class="font-medium" role="status">{{ noSignal() }}</p>

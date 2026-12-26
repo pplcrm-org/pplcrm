@@ -56,7 +56,7 @@ export class GeocodeRetry {
       // The page may show another household by now, which keeps its own status.
       if (this.householdId() === id) this.queued.emit(result);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not look up the address again. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t look up the address again. Try again in a minute.'));
     } finally {
       this.sending.set(false);
     }

@@ -140,8 +140,8 @@ describe('zapier REST hooks endpoints', () => {
       return res.json().error;
     };
     // This workspace has no staff, so a request that passes the checks stops there.
-    expect(await answer('4'.repeat(PHONE_MAX_LENGTH))).toBe('Tenant has no admin user configured');
-    expect(await answer('4'.repeat(PHONE_MAX_LENGTH + 1))).not.toBe('Tenant has no admin user configured');
+    expect(await answer('4'.repeat(PHONE_MAX_LENGTH))).toBe('This workspace has no admin user');
+    expect(await answer('4'.repeat(PHONE_MAX_LENGTH + 1))).not.toBe('This workspace has no admin user');
     await app.close();
   });
 

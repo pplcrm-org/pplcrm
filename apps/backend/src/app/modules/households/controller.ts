@@ -214,7 +214,7 @@ export class HouseholdsController extends BaseController<'households', Household
         }
 
         const current = await this.getRepo().findGeocodingStatus(trx, tenant_id, id);
-        if (!current) throw new NotFoundError('Household not found');
+        if (!current) throw new NotFoundError('We couldn’t find that household. It may have been deleted or merged.');
         return current.geocoding_status;
       });
 

@@ -175,7 +175,7 @@ export class ApiKeysSettingsComponent implements OnInit {
       this.alerts.showSuccess('API key copied to clipboard');
     } catch {
       // Clipboard access can be denied outright; the key is on screen either way.
-      this.alerts.showError('Could not copy the key — select it and copy manually');
+      this.alerts.showError('We couldn’t copy the key. Select it and copy it manually.');
     }
   }
 

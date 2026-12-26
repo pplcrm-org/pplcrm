@@ -132,7 +132,7 @@ describe('WorkflowFormComponent save guard for unloaded steps', () => {
     expect(component['stepsState']()).toEqual({ status: 'error' });
     expect(component['steps']()).toHaveLength(0);
     expect(alertSvc.showError).toHaveBeenCalledWith(
-      'Could not load the steps of this automation. Saving will leave them unchanged.',
+      'We couldn’t load the steps of this automation. Saving will leave them unchanged.',
     );
 
     await expect(component['save']()).resolves.toBe(true);

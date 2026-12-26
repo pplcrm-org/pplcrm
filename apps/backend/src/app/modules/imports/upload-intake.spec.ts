@@ -104,13 +104,13 @@ describe('createUploadImport size + mapping checks', () => {
     const { args } = baseArgs();
     const { storage } = makeStorage(null);
     args.storageService = storage;
-    await expect(createUploadImport(args)).rejects.toThrow(/could not be found/i);
+    await expect(createUploadImport(args)).rejects.toThrow(/couldn’t find the uploaded file/);
   });
 
   it('refuses an empty upload', async () => {
     const { args } = baseArgs();
     args.storageService = makeStorage(0).storage;
-    await expect(createUploadImport(args)).rejects.toThrow(/could not be found|empty/i);
+    await expect(createUploadImport(args)).rejects.toThrow(/couldn’t find the uploaded file|empty/i);
   });
 
   it('refuses a file over the import size cap, using the real size from storage', async () => {

@@ -155,7 +155,7 @@ describe('PersonView donation amount to cents', () => {
   it('refuses an amount that rounds to no cents, and sends nothing', async () => {
     await typeAmountAndSubmit('0.004');
 
-    expect(TestBed.inject(AlertService).showError).toHaveBeenCalledWith('Please specify a valid donation amount.');
+    expect(TestBed.inject(AlertService).showError).toHaveBeenCalledWith('Enter a valid donation amount.');
     expect(donationsSvc.checkEligibility).not.toHaveBeenCalled();
   });
 

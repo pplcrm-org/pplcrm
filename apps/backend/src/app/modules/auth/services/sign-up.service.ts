@@ -181,7 +181,7 @@ export class AuthSignUpService extends AuthServiceBase {
     // with a mailbox it keeps; verification links also die with a temporary inbox anyway.
     if (isDisposableEmail(email)) {
       throw new BadRequestError(
-        'Temporary or disposable email addresses cannot be used to sign up. Please use your organization or personal mailbox.',
+        'Temporary or disposable email addresses cannot be used to sign up. Use your organization or personal mailbox.',
       );
     }
 

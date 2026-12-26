@@ -145,7 +145,7 @@ export class PhoneVerification implements OnInit {
       this.code.set('');
       this.alerts.showSuccess(`We texted a verification code to ${result.phone}.`);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not send the code.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t send the code. Try again.'));
     } finally {
       this.busy.set(false);
     }
@@ -164,7 +164,7 @@ export class PhoneVerification implements OnInit {
       await this.load();
       this.verified.emit();
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not verify the code.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t check the code. Try again.'));
     } finally {
       this.busy.set(false);
     }

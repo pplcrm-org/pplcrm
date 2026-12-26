@@ -110,7 +110,9 @@ export class TaskAddComponent implements OnInit {
         });
       }
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Could not load teammates and teams. Please try again.'));
+      this.alertSvc.showError(
+        getUserErrorMessage(err, 'We couldn’t load teammates and teams. Refresh the page to try again.'),
+      );
     } finally {
       end();
     }
@@ -172,7 +174,7 @@ export class TaskAddComponent implements OnInit {
       }
       return true;
     } catch (err) {
-      const msg = getUserErrorMessage(err, 'Unable to create task');
+      const msg = getUserErrorMessage(err, 'We couldn’t create the task. Try again.');
       this.error.set(msg);
       this.alertSvc.showError(msg);
       return false;

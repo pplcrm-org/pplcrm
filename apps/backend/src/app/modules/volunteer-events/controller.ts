@@ -74,12 +74,12 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
     if (existing) {
       throw new TRPCError({
         code: 'BAD_REQUEST',
-        message: 'This URL slug is already in use. Please choose a different one.',
+        message: 'That page address is already in use. Try adding the date.',
       });
     }
 
     if (payload.start_time && payload.end_time && new Date(payload.end_time) <= new Date(payload.start_time)) {
-      throw new TRPCError({ code: 'BAD_REQUEST', message: 'End date & time must be after the start date & time.' });
+      throw new TRPCError({ code: 'BAD_REQUEST', message: 'The end date and time must be after the start.' });
     }
 
     const row = {
@@ -130,13 +130,13 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
       if (existing) {
         throw new TRPCError({
           code: 'BAD_REQUEST',
-          message: 'This URL slug is already in use. Please choose a different one.',
+          message: 'That page address is already in use. Try adding the date.',
         });
       }
     }
 
     if (payload.start_time && payload.end_time && new Date(payload.end_time) <= new Date(payload.start_time)) {
-      throw new TRPCError({ code: 'BAD_REQUEST', message: 'End date & time must be after the start date & time.' });
+      throw new TRPCError({ code: 'BAD_REQUEST', message: 'The end date and time must be after the start.' });
     }
 
     // `fields` is a jsonb column but modeled as `string[]`; pull it out of the raw payload
@@ -510,7 +510,7 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
   public async getPublicEventConfig(tenantId: string, slug: string) {
     const event = await this.getEventPublic(tenantId, slug);
     if (!event) {
-      throw new TRPCError({ code: 'NOT_FOUND', message: 'Event not found.' });
+      throw new TRPCError({ code: 'NOT_FOUND', message: 'We couldn’t find that event. It may have been deleted.' });
     }
 
     const [orgName, timeZone] = await Promise.all([publicOrgName(tenantId), publicWorkspaceTimeZone(tenantId)]);
@@ -599,7 +599,7 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
     if (!event) {
       throw new TRPCError({
         code: 'NOT_FOUND',
-        message: 'Event not found.',
+        message: 'We couldn’t find that event. It may have been deleted.',
       });
     }
 

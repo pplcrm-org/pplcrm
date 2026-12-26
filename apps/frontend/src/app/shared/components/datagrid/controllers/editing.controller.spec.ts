@@ -144,7 +144,7 @@ describe('EditingController', () => {
 
       expect(row['name']).toBe('System tag');
       expect(fakeGrid.undoMgr.undo).not.toHaveBeenCalled(); // same regression guard as above
-      expect(mockAlerts.showError).toHaveBeenCalledWith('Editing this field is blocked');
+      expect(mockAlerts.showError).toHaveBeenCalledWith('This name is built in, so it can’t be changed.');
       expect(mockApi.update).not.toHaveBeenCalled();
     });
 
@@ -189,7 +189,7 @@ describe('EditingController', () => {
       await expect(controller.commitSingleCell(row, col, 'Bob')).resolves.toBe(false);
 
       expect(row['name']).toBe('Alice'); // partial mutation rolled back
-      expect(mockAlerts.showError).toHaveBeenCalledWith('Update failed');
+      expect(mockAlerts.showError).toHaveBeenCalledWith('We couldn’t save that change. The old value is back.');
       expect(mockApi.update).not.toHaveBeenCalled();
     });
   });

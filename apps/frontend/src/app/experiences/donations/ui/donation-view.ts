@@ -182,7 +182,7 @@ export class DonationViewComponent {
     const reason = await this.dialogs.prompt({
       title: `Cancel receipt ${receipt.receipt_number}?`,
       message:
-        'The receipt is kept (marked cancelled) — tax rules require cancelled receipts to be ' +
+        'The receipt is kept and marked cancelled, because tax rules require cancelled receipts to be ' +
         'retained. Give a short reason; it is recorded on the receipt.',
       inputPlaceholder: 'e.g. Wrong donor address',
       confirmText: 'Cancel receipt',
@@ -262,7 +262,7 @@ export class DonationViewComponent {
       filename,
     ).catch((err: unknown) => {
       console.error('Download failed', err);
-      this.alertSvc.showError('Could not download the file. Check your connection and try again.');
+      this.alertSvc.showError('We couldn’t download the file. Check your connection and try again.');
     });
   }
 
@@ -273,7 +273,7 @@ export class DonationViewComponent {
       await action();
       await this.load(this.id());
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Something went wrong'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t make that change. Try again.'));
     } finally {
       this.acting.set(false);
     }
@@ -295,7 +295,7 @@ export class DonationViewComponent {
       }
     } catch (err) {
       if (!isCurrent()) return;
-      this.alertSvc.showError(getUserErrorMessage(err, 'Failed to load this gift'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load this gift. Refresh the page to try again.'));
       void this.router.navigate(['/donations']);
     } finally {
       end();

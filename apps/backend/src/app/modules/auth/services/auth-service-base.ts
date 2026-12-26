@@ -96,7 +96,7 @@ export abstract class AuthServiceBase {
     const user = (await this.getRepo().getByEmail(email)) as AuthUsersType;
 
     if (!user) {
-      throw new NotFoundError('User not found');
+      throw new NotFoundError('We couldn’t find that user. They may have been deleted.');
     }
     return user;
   }
@@ -175,7 +175,7 @@ export abstract class AuthServiceBase {
   protected async verifyUserDoesNotExist(email: string) {
     const exists = await this.getRepo().existsByEmail(email);
     if (exists) {
-      throw new ConflictError('This email already exists. Did you want to sign in?');
+      throw new ConflictError('An account with this email already exists. Did you want to sign in?');
     }
   }
 }

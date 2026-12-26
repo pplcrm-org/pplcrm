@@ -146,7 +146,7 @@ export class CompanionTurfService extends CanvassingService {
     const volunteerPersonId = String(assignment.volunteer_person_id);
 
     const turf = await this.turfsRepo().getTurfCore({ tenant_id, id: turf_id });
-    if (!turf) throw new NotFoundError('Turf not found');
+    if (!turf) throw new NotFoundError('We couldn’t find that turf. It may have been retired.');
 
     const [doorRows, state, campaign, canvasserName, volunteerId, claims] = await Promise.all([
       this.turfHouseholds.getDoors({ tenant_id, turf_id }),
@@ -463,7 +463,7 @@ export class CompanionTurfService extends CanvassingService {
     }
 
     const turf = await this.turfsRepo().getTurfCore({ tenant_id, id: turfId });
-    if (!turf) throw new NotFoundError('Turf not found');
+    if (!turf) throw new NotFoundError('We couldn’t find that turf. It may have been retired.');
     refuseRetired(turf.status);
 
     // Same campaign guard as the picker, so a guessed turf id cannot reach further

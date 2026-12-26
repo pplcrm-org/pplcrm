@@ -78,7 +78,7 @@ export class TagsController extends BaseController<'tags', TagsRepo> {
         new_name: newName,
         user_id: auth.user_id,
       });
-      if (!updated) throw new NotFoundError('Tag not found.');
+      if (!updated) throw new NotFoundError('We couldn’t find that tag. It may have been deleted or merged.');
       return updated;
     } catch (err) {
       if ((err as { code?: string })?.code === '23505') {

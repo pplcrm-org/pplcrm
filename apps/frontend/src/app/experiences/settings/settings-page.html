@@ -251,7 +251,7 @@
               } @if (section.form[field.controlName]().invalid() && section.form[field.controlName]().touched()) {
               <p class="text-xs text-error font-medium flex items-center gap-1 mt-0.5">
                 <pc-icon name="exclamation-circle"></pc-icon>
-                {{ section.form[field.controlName]().errors()?.[0]?.message || 'Please provide a valid value.' }}
+                {{ section.form[field.controlName]().errors()?.[0]?.message || 'Check this value.' }}
               </p>
               }
             </div>

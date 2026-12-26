@@ -65,7 +65,7 @@ export class DetailItem {
         this.alertSvc.showSuccess(`${this.label()} copied to clipboard`);
       })
       .catch(() => {
-        this.alertSvc.showError(`Failed to copy ${this.label()}`);
+        this.alertSvc.showError('We couldn’t copy that. Select the text and copy it manually.');
       });
   }
 }

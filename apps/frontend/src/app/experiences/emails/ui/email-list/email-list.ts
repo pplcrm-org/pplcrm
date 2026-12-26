@@ -416,9 +416,7 @@ export class EmailList {
     try {
       await this.printer.print(email);
     } catch (err) {
-      this.alertSvc.showError(
-        getUserErrorMessage(err, 'This email could not be loaded for printing. Please try again.'),
-      );
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load this email for printing. Try again.'));
     }
   }
 
@@ -467,7 +465,7 @@ export class EmailList {
     try {
       await this.store.toggleEmailReadStatus(email.id, !email.is_read);
     } catch (_e) {
-      this.alertSvc.showError('Failed to update read status');
+      this.alertSvc.showError('We couldn’t change whether this email is marked as read. Try again.');
     }
   }
 
@@ -478,7 +476,7 @@ export class EmailList {
     try {
       await this.store.toggleEmailFavoriteStatus(email.id, !email.is_favourite);
     } catch (_e) {
-      this.alertSvc.showError('Failed to update favorite status');
+      this.alertSvc.showError('We couldn’t change the favorite mark. Try again.');
     }
   }
 
@@ -491,7 +489,7 @@ export class EmailList {
     try {
       await this.store.updateEmailStatus(email.id, newStatus);
     } catch (_e) {
-      this.alertSvc.showError('Failed to update email status');
+      this.alertSvc.showError('We couldn’t change the status of this email. Try again.');
     }
   }
 
@@ -521,7 +519,7 @@ export class EmailList {
       await this.store.moveToFolder(email.id, ALL_FOLDERS.INBOX);
       this.alertSvc.showSuccess('Email moved to Inbox');
     } catch (_e) {
-      this.alertSvc.showError('Failed to move email to Inbox');
+      this.alertSvc.showError('We couldn’t move this email to the Inbox. Try again.');
     }
   }
 
@@ -533,7 +531,7 @@ export class EmailList {
       await this.store.moveToFolder(email.id, ALL_FOLDERS.SPAM);
       this.alertSvc.showSuccess('Email marked as spam');
     } catch (_e) {
-      this.alertSvc.showError('Failed to mark email as spam');
+      this.alertSvc.showError('We couldn’t mark this email as spam. Try again.');
     }
   }
 }

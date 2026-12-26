@@ -33,7 +33,7 @@ export class BugReportsController extends BaseController<'bug_reports', BugRepor
         reader: currentFileReader(auth),
       });
       if (!file) {
-        throw new BadRequestError('Screenshot upload not found. Remove it and try again.');
+        throw new BadRequestError('We couldn’t find the screenshot. Remove it and try again.');
       }
       if (!file.mime_type?.startsWith('image/')) {
         throw new BadRequestError('The screenshot must be an image.');

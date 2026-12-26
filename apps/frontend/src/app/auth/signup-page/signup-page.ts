@@ -668,10 +668,10 @@ export class SignUpPage {
               queryParams: { verificationPending: 'true', email: user.email },
             });
           } else {
-            this.alertSvc.showError('Unable to complete signup.');
+            this.alertSvc.showError('We couldn’t create your account. Try again.');
           }
         } catch (err) {
-          this.alertSvc.showError(getUserErrorMessage(err, 'Could not complete the signup. Please try again.'));
+          this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t create your account. Try again.'));
           this.botCheck()?.reset();
           if (!this.botCheckKey()) void this.loadBotCheckKey();
         } finally {

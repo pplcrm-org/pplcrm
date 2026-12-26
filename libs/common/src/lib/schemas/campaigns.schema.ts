@@ -201,7 +201,7 @@ function checkOfficeFields(value: CampaignOfficeFields, ctx: z.RefinementCtx): v
       ctx.addIssue({
         code: 'custom',
         path: ['seat_type'],
-        message: `There are no at-large seats at this level of government — every seat is contested in a ${seat}. Pick a ${seat} instead.`,
+        message: `There are no at-large seats at this level of government. Every seat is contested in a ${seat}. Pick a ${seat} instead.`,
       });
     }
     if (!isBlank(value.seat_name)) {

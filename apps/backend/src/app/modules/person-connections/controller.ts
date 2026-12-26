@@ -57,7 +57,10 @@ export class PersonConnectionsController extends BaseController<'person_connecti
     const connection = await this.getRepo().findEndpoints({ tenant_id: auth.tenant_id, id });
 
     if (!connection) {
-      throw new TRPCError({ code: 'NOT_FOUND', message: 'Connection not found.' });
+      throw new TRPCError({
+        code: 'NOT_FOUND',
+        message: 'We couldn’t find that connection. It may have been removed already.',
+      });
     }
 
     await this.delete(auth.tenant_id, id, auth.user_id);

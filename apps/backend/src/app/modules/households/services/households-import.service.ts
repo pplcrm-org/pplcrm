@@ -132,7 +132,7 @@ export class HouseholdsImportService extends HouseholdsServiceBase {
   /** The named campaign, once it is known to be this workspace's own and not archived (Campaigns §15). */
   private async assertCampaignWritable(tenant_id: string, campaign_id: string): Promise<string> {
     const campaign = await this.relatedRepo.findCampaignStatus(tenant_id, campaign_id);
-    if (!campaign) throw new NotFoundError('Campaign not found');
+    if (!campaign) throw new NotFoundError('We couldn’t find that campaign.');
     if (campaign.status === 'archived') {
       throw new BadRequestError('This campaign is archived and read-only. Unarchive it to make changes.');
     }

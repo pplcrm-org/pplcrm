@@ -181,7 +181,7 @@ export class HouseholdForm {
     const end = this._loading.begin();
     try {
       if (!address || !address.street1) {
-        this.alertSvc.showError('Please select the correct address from the list or leave it blank');
+        this.alertSvc.showError('Choose the correct address from the list, or leave it blank.');
         return;
       }
       this.payload.update((prev) => ({ ...prev, ...addressFieldsFrom(address) }));
@@ -285,7 +285,7 @@ export class HouseholdForm {
       this.form().reset(); // there is nothing left to save, so leaving must not ask
       await this.router.navigate(['/households']);
     } catch (err) {
-      const message = getUserErrorMessage(err, 'Unable to delete household');
+      const message = getUserErrorMessage(err, 'We couldn’t delete the household. Try again.');
       this.alertSvc.showError(message);
     } finally {
       end();
@@ -338,7 +338,7 @@ export class HouseholdForm {
         else if (!stayPut) await this.router.navigate(['/households', result.id]);
         return true;
       } catch (err: unknown) {
-        this.alertSvc.showError(getUserErrorMessage(err, 'Could not add the household. Please try again.'));
+        this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t add the household. Try again.'));
         return false;
       } finally {
         end();
@@ -398,14 +398,18 @@ export class HouseholdForm {
         await this.getTags(id, isCurrent);
       } catch (err) {
         if (!isCurrent()) return;
-        this.alertSvc.showError(getUserErrorMessage(err, 'Could not load the tags and issues. Please try again.'));
+        this.alertSvc.showError(
+          getUserErrorMessage(err, 'We couldn’t load the tags and issues. Refresh the page to try again.'),
+        );
       }
       const people = await this.householdsSvc.getPeopleCount(id).catch(() => 0);
       if (isCurrent()) this.peopleCount.set(people);
     } catch (err) {
       if (!isCurrent()) return;
       this.loadFailed.set(true);
-      this.alertSvc.showError(getUserErrorMessage(err, 'Could not load the household. Please try again.'));
+      this.alertSvc.showError(
+        getUserErrorMessage(err, 'We couldn’t load the household. Refresh the page to try again.'),
+      );
     } finally {
       end();
     }
@@ -444,7 +448,7 @@ export class HouseholdForm {
       done?.();
       return true;
     } catch (err: unknown) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Could not save the household. Please try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t save the household. Try again.'));
       return false;
     } finally {
       end();

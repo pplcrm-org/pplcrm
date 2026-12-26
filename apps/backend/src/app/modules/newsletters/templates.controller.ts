@@ -66,7 +66,7 @@ export class NewsletterTemplatesController extends BaseController<'newsletter_te
 
   private async mustGetTemplate(tenant_id: string, id: string) {
     const template = await this.getRepo().getOneById({ tenant_id, id });
-    if (!template) throw new NotFoundError('Template not found');
+    if (!template) throw new NotFoundError('We couldn’t find that template. It may have been deleted.');
     return template;
   }
 }

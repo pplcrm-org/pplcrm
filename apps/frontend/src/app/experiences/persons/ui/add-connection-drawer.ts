@@ -348,7 +348,7 @@ export class AddConnectionDrawer {
         this.alertSvc.showError('A connection of this type already exists between these contacts.');
       } else {
         // Every other failure used to be swallowed, so the Save click just did nothing.
-        this.alertSvc.showError(getUserErrorMessage(err, 'Could not add the connection. Please try again.'));
+        this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t add the connection. Try again.'));
       }
     } finally {
       if (isSameForm()) this.isSaving.set(false);

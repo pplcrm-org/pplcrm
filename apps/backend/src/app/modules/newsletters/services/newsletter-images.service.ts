@@ -48,7 +48,7 @@ export class NewsletterImagesService {
     // The image gets a public address, so only a file this caller may open can become one.
     const reader = currentFileReader(auth);
     const file = await this.repo.findFile({ tenant_id, file_id: input.fileId, reader });
-    if (!file) throw new NotFoundError('That upload could not be found. Upload the image again.');
+    if (!file) throw new NotFoundError('We couldn’t find that upload. Upload the image again.');
 
     let newsletterId: string | null = null;
     if (input.newsletterId != null) {
@@ -59,7 +59,7 @@ export class NewsletterImagesService {
           campaign_pin: reader.campaign_pin,
         }))
       ) {
-        throw new NotFoundError('That newsletter could not be found.');
+        throw new NotFoundError('We couldn’t find that newsletter. It may have been deleted.');
       }
       newsletterId = input.newsletterId;
     }
@@ -70,7 +70,7 @@ export class NewsletterImagesService {
 
     const sizeBytes = (await this.storage.getSizeBytes(file.storage_key)) ?? file.size_bytes;
     if (sizeBytes == null || sizeBytes <= 0) {
-      throw new BadRequestError('That upload could not be read. Upload the image again.');
+      throw new BadRequestError('We couldn’t read that upload. Upload the image again.');
     }
     if (sizeBytes > NEWSLETTER_IMAGE_MAX_BYTES) {
       throw new BadRequestError(newsletterImageSizeRefusal(file.filename, sizeBytes));

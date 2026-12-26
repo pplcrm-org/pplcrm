@@ -214,7 +214,7 @@ export class DonationsController extends BaseController<'donations', DonationsRe
     if (official) {
       throw new BadRequestError(
         'This gift is covered by an official tax receipt or year-end statement, which must be retained. ' +
-          'Reverse or refund the gift instead — that cancels its receipts and keeps the paper trail.',
+          'Reverse or refund the gift instead. That cancels its receipts and keeps the record.',
       );
     }
 
@@ -247,7 +247,7 @@ export class DonationsController extends BaseController<'donations', DonationsRe
     const pinned = pinnedCampaignId();
     const row = await this.getRepo().findDetailRow(tenantId, donationId, pinned);
     if (!row) {
-      throw new TRPCError({ code: 'NOT_FOUND', message: 'Donation not found' });
+      throw new TRPCError({ code: 'NOT_FOUND', message: 'We couldn’t find that donation. It may have been deleted.' });
     }
     const [withState] = await this.getRepo().withReceiptState(tenantId, [row]);
     return withState;
@@ -329,7 +329,7 @@ export class DonationsController extends BaseController<'donations', DonationsRe
     const pledge = await this.pledgesRepo.findPledgeById(tenantId, pledgeId);
 
     if (!pledge) {
-      throw new TRPCError({ code: 'NOT_FOUND', message: 'Pledge not found.' });
+      throw new TRPCError({ code: 'NOT_FOUND', message: 'We couldn’t find that pledge.' });
     }
 
     // Cancel in Stripe if there's a real subscription — on the tenant's connected account.
@@ -517,18 +517,21 @@ export class DonationsController extends BaseController<'donations', DonationsRe
     if (sessionId.startsWith('cs_mock_')) {
       throw new TRPCError({
         code: 'BAD_REQUEST',
-        message: 'Mock sessions must be confirmed via the confirmMockDonation endpoint.',
+        message: 'This is a test payment. Confirm it on the test payment page.',
       });
     }
 
     const accountId = await getConnectedAccountId(tenantId);
     if (isMockMode || !accountId) {
-      throw new PreconditionFailedError('Stripe is not connected for this tenant.');
+      throw new PreconditionFailedError('Connect your Stripe account under Workspace → Donations first.');
     }
 
     const session = await getStripe().checkout.sessions.retrieve(sessionId, {}, { stripeAccount: accountId });
     if (session.payment_status !== 'paid') {
-      throw new TRPCError({ code: 'BAD_REQUEST', message: 'Session has not been paid.' });
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: 'Stripe has not confirmed this payment yet. Wait a minute, then try again.',
+      });
     }
 
     const personId = await this.service.resolvePaidDonor(tenantId, String(session.metadata?.['personId']));
@@ -669,7 +672,7 @@ export class DonationsController extends BaseController<'donations', DonationsRe
     // Zod enforces the shape; this guards direct callers. No gift without a mailing address —
     // official receipts must print one.
     if (!address?.street || !address.city || !address.state || !address.zip || !address.country) {
-      throw new BadRequestError('Enter the donor’s mailing address — receipts need it.');
+      throw new BadRequestError('Enter the donor’s mailing address. Receipts need it.');
     }
 
     return this.recordSuccessfulDonation(

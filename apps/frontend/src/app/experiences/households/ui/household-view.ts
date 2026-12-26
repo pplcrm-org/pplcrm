@@ -329,7 +329,9 @@ export class HouseholdView {
         this.household.set(null);
         this.clearHeaderFacts();
       }
-      this.alertSvc.showError(getUserErrorMessage(err, 'Could not load the household. Please try again.'));
+      this.alertSvc.showError(
+        getUserErrorMessage(err, 'We couldn’t load the household. Refresh the page to try again.'),
+      );
     } finally {
       end();
     }
@@ -407,7 +409,7 @@ export class HouseholdView {
       this.alertSvc.showSuccess('Household deleted');
       await this.router.navigate(['/households']);
     } catch (err) {
-      const message = getUserErrorMessage(err, 'Unable to delete household');
+      const message = getUserErrorMessage(err, 'We couldn’t delete the household. Try again.');
       this.alertSvc.showError(message);
     } finally {
       end();
