@@ -251,7 +251,7 @@ export class BoundariesPageState {
   }
 
   public async loadSets(): Promise<void> {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       this.sets.set(await this.boundaries.listSets());
     } catch (err) {
@@ -260,13 +260,12 @@ export class BoundariesPageState {
       );
     } finally {
       this.loaded.set(true);
-      end();
     }
   }
 
   private async loadFeatures(setId: string): Promise<void> {
     const isCurrent = this.featuresGuard.begin();
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const result = await this.boundaries.listFeatures(setId);
       if (!isCurrent()) return;
@@ -280,7 +279,6 @@ export class BoundariesPageState {
         );
     } finally {
       if (isCurrent()) this.featuresLoaded.set(true);
-      end();
     }
   }
 

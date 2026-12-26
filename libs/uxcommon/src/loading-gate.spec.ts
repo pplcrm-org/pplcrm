@@ -75,4 +75,20 @@ describe('createLoadingGate', () => {
     vi.advanceTimersByTime(300);
     expect(gate.visible()).toBe(false);
   });
+
+  it('ends a `using` operation when the block is left, by return or by throw', async () => {
+    const gate = createLoadingGate();
+    const run = async (work: () => Promise<void>): Promise<void> => {
+      using _ = gate.begin();
+      await work();
+    };
+
+    const done = run(() => Promise.resolve());
+    expect(gate.active()).toBe(true);
+    await done;
+    expect(gate.active()).toBe(false);
+
+    await expect(run(() => Promise.reject(new Error('no')))).rejects.toThrow('no');
+    expect(gate.active()).toBe(false);
+  });
 });

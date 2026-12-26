@@ -342,7 +342,7 @@ export class ListForm implements OnInit {
     const id = this.id();
     if (!id) return;
     this.loadState.set('loading');
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const list = (await this.listsSvc.getById(id, QUIET)) as any;
       if (list) {
@@ -368,8 +368,6 @@ export class ListForm implements OnInit {
     } catch (err) {
       this.loadState.set('error');
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load this list. Refresh the page to try again.'));
-    } finally {
-      end();
     }
   }
 
@@ -576,7 +574,7 @@ export class ListForm implements OnInit {
     }
 
     this.saving.set(true);
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     let savePromise;
 
     if (this.isNew()) {
@@ -619,7 +617,6 @@ export class ListForm implements OnInit {
       );
       return false;
     } finally {
-      end();
       this.saving.set(false);
     }
   }
@@ -656,7 +653,7 @@ export class ListForm implements OnInit {
     });
     if (!confirmed) return;
 
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.listsSvc.delete(id);
       this.listsRefresh.trigger();
@@ -665,8 +662,6 @@ export class ListForm implements OnInit {
       await this.router.navigate(['/lists']);
     } catch (err) {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t delete the list. Try again.'));
-    } finally {
-      end();
     }
   }
 

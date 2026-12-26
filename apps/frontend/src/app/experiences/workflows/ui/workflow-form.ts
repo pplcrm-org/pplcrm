@@ -978,7 +978,7 @@ export class WorkflowFormComponent implements OnInit {
       confirmText: 'Delete',
     });
     if (!confirmed) return;
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.workflowsSvc.delete(id);
       // Nothing is left to save, so leaving must not ask.
@@ -989,8 +989,6 @@ export class WorkflowFormComponent implements OnInit {
       if (!this.destroyed) await this.router.navigate(['/automations']);
     } catch (err) {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t delete the automation. Try again.'));
-    } finally {
-      end();
     }
   }
 
@@ -1009,15 +1007,13 @@ export class WorkflowFormComponent implements OnInit {
       cancelText: 'Keep it running',
     });
     if (!confirmed) return;
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.workflowsSvc.cancelEnrollment(enrollmentId);
       this.alertSvc.showSuccess('Stopped for this person');
       void this.loadEnrollments();
     } catch {
       this.alertSvc.showError('We couldn’t stop the automation for this person.');
-    } finally {
-      end();
     }
   }
 
@@ -1104,7 +1100,7 @@ export class WorkflowFormComponent implements OnInit {
     const id = this.workflowId();
     if (!id) return;
     this.workflowState.set('loading');
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const record = await this.workflowsSvc.getById(id);
       if (!record) throw new Error('The automation did not arrive.');
@@ -1147,8 +1143,6 @@ export class WorkflowFormComponent implements OnInit {
     } catch {
       this.workflowState.set('error');
       this.alertSvc.showError('We couldn’t load the automation. Refresh the page to try again.');
-    } finally {
-      end();
     }
   }
 

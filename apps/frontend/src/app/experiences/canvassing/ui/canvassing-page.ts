@@ -439,7 +439,7 @@ export class CanvassingPage implements OnInit {
   }
 
   protected async loadTurfs(): Promise<void> {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     this.loadFailed.set(false);
     try {
       const [turfs, summary, today] = await Promise.all([
@@ -454,13 +454,11 @@ export class CanvassingPage implements OnInit {
     } catch (err) {
       this.loadFailed.set(true);
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t load canvassing. Refresh the page to try again.'));
-    } finally {
-      end();
     }
   }
 
   protected async loadReport(): Promise<void> {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     const range = { range: this.reportRange(), from: null, to: null };
     // A pan still waiting out its timer belongs to the range being replaced, so it is dropped here.
     this.cancelCoverageRefresh();
@@ -484,8 +482,6 @@ export class CanvassingPage implements OnInit {
       this.alerts.showError(
         getUserErrorMessage(err, 'We couldn’t load the field report. Refresh the page to try again.'),
       );
-    } finally {
-      end();
     }
   }
 
@@ -739,15 +735,13 @@ export class CanvassingPage implements OnInit {
     });
     if (!ok) return;
 
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const res = await this.svc.refreshFromList(t.id);
       this.alerts.showSuccess(isDelivery ? poolRefreshResultMessage(res) : refreshResultMessage(universeName, res));
       await this.loadTurfs();
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t refresh the turf. Try again.'));
-    } finally {
-      end();
     }
   }
 
@@ -759,15 +753,13 @@ export class CanvassingPage implements OnInit {
       return;
     }
 
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.svc.updateTurf(t.id, { name: intent.name });
       this.alerts.showSuccess(renameResultMessage(t.name, intent.name));
       await this.loadTurfs();
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t rename the turf. Try again.'));
-    } finally {
-      end();
     }
   }
 
@@ -778,15 +770,13 @@ export class CanvassingPage implements OnInit {
       confirmText: 'Retire turf',
     });
     if (!ok) return;
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.svc.retire(t.id);
       this.alerts.showSuccess('Turf retired.');
       await this.loadTurfs();
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t retire the turf. Try again.'));
-    } finally {
-      end();
     }
   }
 

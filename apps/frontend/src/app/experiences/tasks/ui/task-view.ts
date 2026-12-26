@@ -238,7 +238,7 @@ export class TaskView {
   // Load task and its children
   private async load(id: string) {
     const isCurrent = this._requestGuard.begin();
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       // Users and teams are workspace-wide reference data, and record navigation (prev/next)
       // reuses this component instance — so they are fetched once and kept, not refetched on
@@ -278,8 +278,6 @@ export class TaskView {
       // The address already names this task, so the previous one must not stay on screen.
       if (this.recordId() !== id) this.replaceTask(null);
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load the task. Refresh the page to try again.'));
-    } finally {
-      end();
     }
   }
 
@@ -426,7 +424,7 @@ export class TaskView {
     const name = typed.trim();
     if (!id || !name || this.adding.has('subtask')) return;
     this.adding.add('subtask');
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.tasks.api.tasks.addSubtask.mutate({ task_id: id, name }, QUIET);
       // The person may have moved to another task while this was saving; leave that one alone.
@@ -438,7 +436,6 @@ export class TaskView {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t add the subtask. Try again.'));
     } finally {
       this.adding.delete('subtask');
-      end();
     }
   }
 
@@ -495,7 +492,7 @@ export class TaskView {
     const plain = typed.trim();
     if (!id || !plain || this.adding.has('comment')) return;
     this.adding.add('comment');
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.tasks.api.tasks.addComment.mutate({ task_id: id, comment: plain }, QUIET);
       if (this.recordId() !== id) return;
@@ -506,7 +503,6 @@ export class TaskView {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t add the comment. Try again.'));
     } finally {
       this.adding.delete('comment');
-      end();
     }
   }
 
@@ -519,7 +515,7 @@ export class TaskView {
     const url = typedUrl.trim();
     if (!id || !name || this.adding.has('attachment')) return;
     this.adding.add('attachment');
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.tasks.api.tasks.addAttachment.mutate({ task_id: id, filename: name, url: url || undefined }, QUIET);
       if (this.recordId() !== id) return;
@@ -531,7 +527,6 @@ export class TaskView {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t add the attachment. Try again.'));
     } finally {
       this.adding.delete('attachment');
-      end();
     }
   }
 
@@ -592,7 +587,7 @@ export class TaskView {
     });
 
     if (confirmed) {
-      const end = this._loading.begin();
+      using _ = this._loading.begin();
       try {
         const deleted = await this.tasks.delete(id);
         if (deleted) {
@@ -606,8 +601,6 @@ export class TaskView {
         }
       } catch (err) {
         this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t delete this task.'));
-      } finally {
-        end();
       }
     }
   }

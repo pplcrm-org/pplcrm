@@ -183,7 +183,7 @@ export class DeliveriesRequests implements OnInit {
   private async applyStatus(status: 'approved' | 'declined'): Promise<void> {
     const ids = Array.from(this.selected());
     if (ids.length === 0) return;
-    const end = this.loading.begin();
+    using _ = this.loading.begin();
     try {
       await this.svc.setStatus(ids, status);
       this.alerts.showSuccess(
@@ -193,15 +193,13 @@ export class DeliveriesRequests implements OnInit {
       await this.reload();
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t update the requests. Try again.'));
-    } finally {
-      end();
     }
   }
 
   protected async reload(): Promise<void> {
     const isCurrent = this.reloadGuard.begin();
     this.loadFailed.set(false);
-    const end = this.loading.begin();
+    using _ = this.loading.begin();
     try {
       const [list, counts, ready] = await Promise.all([
         this.svc.getAll({ filterModel: { status: { value: this.activeTab() } } }),
@@ -218,8 +216,6 @@ export class DeliveriesRequests implements OnInit {
       if (!isCurrent()) return;
       this.loadFailed.set(!this.loaded());
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t load the requests. Refresh the page to try again.'));
-    } finally {
-      end();
     }
   }
 }

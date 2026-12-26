@@ -18,7 +18,12 @@ function stubGate(state: { visible?: boolean; loaded?: boolean } = {}): StubGate
   const visible = signal(state.visible ?? false);
   const loaded = signal(state.loaded ?? false);
   const active = signal(false);
-  return { visible, loaded, active, begin: () => () => undefined };
+  return {
+    visible,
+    loaded,
+    active,
+    begin: () => Object.assign(() => undefined, { [Symbol.dispose]: () => undefined }),
+  };
 }
 
 @Component({

@@ -242,7 +242,7 @@ ${
 
   protected async loadAllData(id: string) {
     const isCurrent = this._requestGuard.begin();
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       // 1. Load Form details
       const record = await this.formsSvc.getById(id, QUIET);
@@ -270,8 +270,6 @@ ${
       // The address already names this record, so the previous one must not stay on screen.
       if (this.recordId() !== id) this.formRecord.set(null);
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load the form. Refresh the page to try again.'));
-    } finally {
-      end();
     }
   }
 
@@ -294,7 +292,7 @@ ${
       confirmText: 'Delete',
     });
     if (!confirmed) return;
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       // Guarded verb: refuses anything but a zero-response draft (unlike the generic CRUD delete).
       await this.formsSvc.deleteDraft(id);
@@ -303,8 +301,6 @@ ${
       await this.router.navigate([backRoute]);
     } catch (err) {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t delete the form. Try again.'));
-    } finally {
-      end();
     }
   }
 

@@ -579,7 +579,7 @@ export class UserViewComponent {
       confirmText: 'Delete user',
     });
     if (!confirmed) return;
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const success = await this.users.delete(id);
       if (!success) {
@@ -591,8 +591,6 @@ export class UserViewComponent {
       await this.router.navigate(['/users']);
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t delete the user. Try again.'));
-    } finally {
-      end();
     }
   }
 
@@ -609,7 +607,7 @@ export class UserViewComponent {
   private async load(keepEdits = false) {
     const id = this.id();
     const isCurrent = this._requestGuard.begin();
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     this.error.set(null);
     try {
       const [user] = await Promise.all([this.users.getById(id, QUIET), this.campaignContext.ensureLoaded()]);
@@ -628,8 +626,6 @@ export class UserViewComponent {
         this.error.set(message); // takes the place of the form, so not while this user is on screen
       }
       this.alerts.showError(message);
-    } finally {
-      end();
     }
   }
 

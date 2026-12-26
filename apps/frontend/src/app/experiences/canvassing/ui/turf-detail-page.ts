@@ -404,7 +404,7 @@ export class TurfDetailPage {
   protected async load(): Promise<void> {
     const isCurrent = this.loadGuard.begin();
     const id = this.id();
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     this.loadFailure.set(null);
     try {
       const detail = await this.svc.getTurfDetail(id);
@@ -415,8 +415,6 @@ export class TurfDetailPage {
       if (this.detail()?.id !== id) this.detail.set(null);
       this.loadFailure.set(getServerErrorCode(err) === 'NOT_FOUND' ? 'missing' : 'failed');
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t load this turf.'));
-    } finally {
-      end();
     }
   }
 
@@ -475,15 +473,13 @@ export class TurfDetailPage {
     });
     if (!ok) return;
 
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const res = await this.svc.refreshFromList(detail.id);
       this.alerts.showSuccess(isDelivery ? poolRefreshResultMessage(res) : refreshResultMessage(listName, res));
       await this.load();
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t refresh the turf. Try again.'));
-    } finally {
-      end();
     }
   }
 
@@ -502,15 +498,13 @@ export class TurfDetailPage {
       return;
     }
 
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.svc.updateTurf(d.id, { name: intent.name });
       this.alerts.showSuccess(renameResultMessage(d.name, intent.name));
       await this.load();
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t rename the turf. Try again.'));
-    } finally {
-      end();
     }
   }
 

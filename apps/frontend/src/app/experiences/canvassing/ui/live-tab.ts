@@ -345,7 +345,7 @@ export class CanvassLiveTab {
   }
 
   private async load(): Promise<void> {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const data = await this.service.getLive();
       // Freeze row order: new shifts append; existing rows keep their first-seen slot.
@@ -360,8 +360,6 @@ export class CanvassLiveTab {
       if (turfId) this.fetchDoors(turfId);
     } catch {
       this.loadFailed.set(true);
-    } finally {
-      end();
     }
   }
 

@@ -58,7 +58,7 @@ export class LogInteractionWindow {
     const target = this.target;
     // `saving` turns on only after a short delay, so a double click gets past the disabled button.
     if (!option || !target || this._loading.active()) return;
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.activitySvc.logInteraction({
         ...target,
@@ -70,8 +70,6 @@ export class LogInteractionWindow {
       this.logged.emit();
     } catch {
       this.alertSvc.showError('We couldn’t log the interaction. Try again.');
-    } finally {
-      end();
     }
   }
 }

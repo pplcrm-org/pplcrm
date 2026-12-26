@@ -37,7 +37,7 @@ describe('FetchController', () => {
     totalCountAll = signal(0);
 
     fakeGrid = {
-      _loading: { begin: () => () => undefined },
+      _loading: { begin: () => Object.assign(() => undefined, { [Symbol.dispose]: () => undefined }) },
       searchTerm: () => '',
       selectedTags: () => [],
       selectedIssues: () => [],

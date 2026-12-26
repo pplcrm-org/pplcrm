@@ -93,7 +93,7 @@ export class CampaignsSettingsComponent implements OnInit {
   }
 
   private async load(): Promise<void> {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const [rows] = await Promise.all([this.campaignsSvc.getSwitcherList(), this.context.ensureLoaded()]);
       this.campaigns.set(rows);
@@ -101,7 +101,6 @@ export class CampaignsSettingsComponent implements OnInit {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t load the campaigns. Refresh the page to try again.'));
     } finally {
       this.loaded.set(true);
-      end();
     }
   }
 }

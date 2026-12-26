@@ -248,14 +248,12 @@ export class VolunteerAccessPage implements OnInit {
   }
 
   private async refresh(): Promise<void> {
-    const end = this.loading.begin();
+    using _ = this.loading.begin();
     try {
       this.rows.set(await this.svc.getAll());
       this.loaded.set(true);
     } catch {
       this.alerts.showError('We couldn’t load the volunteers. Refresh the page to try again.');
-    } finally {
-      end();
     }
   }
 }
