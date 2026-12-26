@@ -502,13 +502,15 @@ describe('MsOAuthService (integration)', () => {
       it('says nothing is connected when the mailbox was disconnected meanwhile', async () => {
         await expired();
         stubRefresh(() => ctx.trx.deleteFrom('ms_oauth_tokens').where('tenant_id', '=', tenantId).execute());
-        await expect(service().getValidToken(tenantId, campaignId)).rejects.toThrow(/No Microsoft account connected/i);
+        await expect(service().getValidToken(tenantId, campaignId)).rejects.toThrow(
+          /No Microsoft account is connected/i,
+        );
       });
     });
 
     it('throws when the campaign has no connected mailbox', async () => {
       const service = new MsOAuthService(ctx.trx as unknown as Kysely<Models>, CONFIG);
-      await expect(service.getValidToken(tenantId, campaignId)).rejects.toThrow(/No Microsoft account connected/i);
+      await expect(service.getValidToken(tenantId, campaignId)).rejects.toThrow(/No Microsoft account is connected/i);
     });
   });
 

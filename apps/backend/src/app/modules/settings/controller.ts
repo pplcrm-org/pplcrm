@@ -138,7 +138,7 @@ export class SettingsController extends BaseController<'settings', SettingsRepo>
         if (val && !verifiedEmails.includes(val)) {
           throw new TRPCError({
             code: 'BAD_REQUEST',
-            message: 'Email address must be verified before it can be configured as a Reply-to Email.',
+            message: 'Verify this email address before you use it as the Reply-to address.',
           });
         }
       }

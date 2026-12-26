@@ -675,10 +675,10 @@ describe('ImportWizard', () => {
 
     await component['runImport']();
 
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith(expect.stringContaining('status 403'));
+    expect(mockAlertSvc.showError).toHaveBeenCalledWith(expect.stringContaining('error 403'));
     expect(mockPersonsSvc.import).not.toHaveBeenCalled();
     expect(component['run']()).toEqual(
-      expect.objectContaining({ status: 'error', message: expect.stringContaining('status 403') }),
+      expect.objectContaining({ status: 'error', message: expect.stringContaining('error 403') }),
     );
   });
 

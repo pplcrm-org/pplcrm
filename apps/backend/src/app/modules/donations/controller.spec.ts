@@ -300,7 +300,7 @@ describe('DonationsController Unit & Integration', () => {
 
         it('is refused for a campaign of another workspace', async () => {
           const other = await createTestSeed(db);
-          await expect(room(other.campaignId)).rejects.toThrow('Campaign not found');
+          await expect(room(other.campaignId)).rejects.toThrow('We couldn’t find that campaign.');
           await cleanTenant(db, other.tenantId, other.personId);
         });
       });

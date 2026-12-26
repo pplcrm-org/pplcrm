@@ -7,7 +7,7 @@ import { readSendResponse } from './emails-service';
  * A refusal thrown in the send route is answered in the JSend "fail" shape. The composer
  * must show its reason too (A07-4).
  */
-const FALLBACK = 'Could not send the email. Please try again.';
+const FALLBACK = 'We couldn’t send the email. Try again.';
 const REASON = 'The "bcc" field must be a list of up to 100 email addresses.';
 
 async function shown(status: number, body: object): Promise<string> {

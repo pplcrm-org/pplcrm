@@ -183,7 +183,7 @@ export class CampaignsRepo extends BaseRepository<'campaigns'> {
       .$if(lock === 'share', (qb) => qb.forShare())
       .$if(lock === 'update', (qb) => qb.forNoKeyUpdate())
       .executeTakeFirst();
-    if (!row) throw new NotFoundError('Campaign not found');
+    if (!row) throw new NotFoundError('We couldn’t find that campaign.');
     return row.status;
   }
 

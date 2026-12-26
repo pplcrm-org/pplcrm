@@ -153,7 +153,7 @@ const canvassPublicRoute: FastifyPluginCallback = (fastify, _opts, done) => {
       return reply.status(200).send(turf);
     } catch (err: unknown) {
       fastify.log.error(err);
-      return reply.status(statusOf(err)).send({ error: messageOf(err, 'Unable to load this turf.') });
+      return reply.status(statusOf(err)).send({ error: messageOf(err, 'We couldn’t load this turf. Try again.') });
     }
   });
 
@@ -171,7 +171,9 @@ const canvassPublicRoute: FastifyPluginCallback = (fastify, _opts, done) => {
       return reply.status(200).send({ acks: parsed.mergeAcks(result.acks) });
     } catch (err: unknown) {
       fastify.log.error(err);
-      return reply.status(statusOf(err)).send({ error: messageOf(err, 'Unable to record these results.') });
+      return reply
+        .status(statusOf(err))
+        .send({ error: messageOf(err, 'We couldn’t record these results. Try again.') });
     }
   });
 
@@ -188,7 +190,7 @@ const canvassPublicRoute: FastifyPluginCallback = (fastify, _opts, done) => {
       return reply.status(200).send(await controller.getMyTurfs(sessionTokenOf(req)));
     } catch (err: unknown) {
       fastify.log.error(err);
-      return reply.status(statusOf(err)).send({ error: messageOf(err, 'Unable to load your turfs.') });
+      return reply.status(statusOf(err)).send({ error: messageOf(err, 'We couldn’t load your turfs. Try again.') });
     }
   });
 
@@ -205,7 +207,7 @@ const canvassPublicRoute: FastifyPluginCallback = (fastify, _opts, done) => {
       return reply.status(200).send(await controller.claimTurf(sessionTokenOf(req), turfId.trim()));
     } catch (err: unknown) {
       fastify.log.error(err);
-      return reply.status(statusOf(err)).send({ error: messageOf(err, 'Unable to start on that turf.') });
+      return reply.status(statusOf(err)).send({ error: messageOf(err, 'We couldn’t start on that turf. Try again.') });
     }
   });
 
@@ -217,7 +219,7 @@ const canvassPublicRoute: FastifyPluginCallback = (fastify, _opts, done) => {
       return reply.status(200).send(turf);
     } catch (err: unknown) {
       fastify.log.error(err);
-      return reply.status(statusOf(err)).send({ error: messageOf(err, 'Unable to load this turf.') });
+      return reply.status(statusOf(err)).send({ error: messageOf(err, 'We couldn’t load this turf. Try again.') });
     }
   });
 
@@ -234,7 +236,7 @@ const canvassPublicRoute: FastifyPluginCallback = (fastify, _opts, done) => {
       return reply.status(200).send(await controller.claimSegment(sessionTokenOf(req), String(turfId), parsed.data));
     } catch (err: unknown) {
       fastify.log.error(err);
-      return reply.status(statusOf(err)).send({ error: messageOf(err, 'Unable to update your street.') });
+      return reply.status(statusOf(err)).send({ error: messageOf(err, 'We couldn’t update your street. Try again.') });
     }
   });
 
@@ -252,7 +254,9 @@ const canvassPublicRoute: FastifyPluginCallback = (fastify, _opts, done) => {
         .send(await controller.postLocationPing(sessionTokenOf(req), String(turfId), parsed.data));
     } catch (err: unknown) {
       fastify.log.error(err);
-      return reply.status(statusOf(err)).send({ error: messageOf(err, 'Unable to record your location.') });
+      return reply
+        .status(statusOf(err))
+        .send({ error: messageOf(err, 'We couldn’t record your location. Try again.') });
     }
   });
 
@@ -264,7 +268,7 @@ const canvassPublicRoute: FastifyPluginCallback = (fastify, _opts, done) => {
       return reply.status(200).send(await controller.finishCompanionShift(sessionTokenOf(req)));
     } catch (err: unknown) {
       fastify.log.error(err);
-      return reply.status(statusOf(err)).send({ error: messageOf(err, 'Unable to end your shift.') });
+      return reply.status(statusOf(err)).send({ error: messageOf(err, 'We couldn’t end your shift. Try again.') });
     }
   });
 
@@ -280,7 +284,9 @@ const canvassPublicRoute: FastifyPluginCallback = (fastify, _opts, done) => {
       return reply.status(200).send({ acks: parsed.mergeAcks(result.acks) });
     } catch (err: unknown) {
       fastify.log.error(err);
-      return reply.status(statusOf(err)).send({ error: messageOf(err, 'Unable to record these results.') });
+      return reply
+        .status(statusOf(err))
+        .send({ error: messageOf(err, 'We couldn’t record these results. Try again.') });
     }
   });
 

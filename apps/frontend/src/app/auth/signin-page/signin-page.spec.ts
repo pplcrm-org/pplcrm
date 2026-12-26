@@ -139,7 +139,7 @@ describe('SignInPage', () => {
 
     expect(mockTokenSvc.clearAll).toHaveBeenCalled();
     expect(component.passwordForm().invalid()).toBe(true);
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith('Please enter your password.');
+    expect(mockAlertSvc.showError).toHaveBeenCalledWith('Enter your password.');
     expect(mockAuthSvc.signIn).not.toHaveBeenCalled();
   });
 
@@ -149,7 +149,9 @@ describe('SignInPage', () => {
 
     await component.signIn();
 
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith('Password must be at least 8 characters.');
+    expect(mockAlertSvc.showError).toHaveBeenCalledWith(
+      'Check your password. Every pplCRM password has at least 8 characters.',
+    );
     expect(mockAuthSvc.signIn).not.toHaveBeenCalled();
   });
 
@@ -166,7 +168,7 @@ describe('SignInPage', () => {
 
     await component.continueWithEmail();
 
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith('Please enter a valid email address.');
+    expect(mockAlertSvc.showError).toHaveBeenCalledWith('Enter a valid email address.');
     expect(mockAuthSvc.checkEmail).not.toHaveBeenCalled();
   });
 
@@ -337,7 +339,9 @@ describe('SignInPage', () => {
 
       await component.signInWithPasskey();
 
-      expect(mockAlertSvc.showError).toHaveBeenCalledWith('Passkey authentication failed. Please try again.');
+      expect(mockAlertSvc.showError).toHaveBeenCalledWith(
+        'We couldn’t sign you in with that passkey. Try again, or enter your password.',
+      );
       // Still on the passkey step, where "Use password instead" remains available.
       expect(component['step']()).toBe('passkey');
     });

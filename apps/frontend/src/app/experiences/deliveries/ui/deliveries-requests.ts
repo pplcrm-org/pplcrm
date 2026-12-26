@@ -202,7 +202,7 @@ export class DeliveriesRequests implements OnInit {
       this.selected.update((now) => new Set([...now].filter((id) => !ids.includes(id))));
       await this.reload();
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not update the requests'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t update the requests. Try again.'));
     } finally {
       end();
     }
@@ -227,7 +227,7 @@ export class DeliveriesRequests implements OnInit {
     } catch (err) {
       if (!isCurrent()) return;
       this.loadFailed.set(!this.loaded());
-      this.alerts.showError(getUserErrorMessage(err, 'Could not load requests'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t load the requests. Refresh the page to try again.'));
     } finally {
       end();
     }

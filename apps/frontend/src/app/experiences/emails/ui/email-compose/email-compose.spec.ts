@@ -699,7 +699,7 @@ describe('ComposeEmailComponent with the real store: a send followed by a folder
     expect(svc.sendEmail).toHaveBeenCalledTimes(1);
     expect(finished).not.toHaveBeenCalled();
     expect(alerts.showError).toHaveBeenCalledTimes(1);
-    expect(alerts.showError).toHaveBeenCalledWith('Could not send the email. Please try again.');
+    expect(alerts.showError).toHaveBeenCalledWith('We couldn’t send the email. Try again.');
     expect(alerts.showSuccess).not.toHaveBeenCalled();
     expect(folders.refreshFolder).not.toHaveBeenCalled();
     expect(component.payload()).toEqual(written);

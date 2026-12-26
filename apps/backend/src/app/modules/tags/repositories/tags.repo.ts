@@ -562,7 +562,7 @@ export class TagsRepo extends BaseRepository<'tags'> {
     user_id: string;
   }): Promise<Selectable<Models['tags']> | undefined> {
     if (input.source_id === input.target_id) {
-      throw new BadRequestError('Cannot merge a tag into itself.');
+      throw new BadRequestError('Choose two different tags to merge.');
     }
 
     return this.transaction().execute(async (trx) => {
@@ -588,7 +588,7 @@ export class TagsRepo extends BaseRepository<'tags'> {
         throw new NotFoundError(TAG_GONE_MESSAGE);
       }
       if (source.type !== target.type) {
-        throw new BadRequestError('Cannot merge a tag into an issue (or vice versa).');
+        throw new BadRequestError('A tag and an issue can’t be merged with each other.');
       }
       if (!source.deletable) {
         throw new BadRequestError('This tag is protected and cannot be merged away.');

@@ -44,7 +44,7 @@ export class TurfAssignmentService extends CanvassingService {
     input: AssignTurfType,
   ): Promise<{ token: string; sent: VolunteerLinkSendResult }> {
     const turf = await this.turfsRepo().getTurfCore({ tenant_id: auth.tenant_id, id: input.turf_id });
-    if (!turf) throw new NotFoundError('Turf not found');
+    if (!turf) throw new NotFoundError('We couldn’t find that turf. It may have been retired.');
     refuseRetired(turf.status);
     // A link into an archived campaign does not open, so none is sent.
     if (turf.campaign_id != null) {
@@ -158,7 +158,7 @@ export class TurfAssignmentService extends CanvassingService {
   /** The active roster for one turf — who is walking it right now. */
   public async getTurfCanvassers(auth: IAuthKeyPayload, turfId: string): Promise<TurfCanvasser[]> {
     const turf = await this.turfsRepo().getTurfCore({ tenant_id: auth.tenant_id, id: turfId });
-    if (!turf) throw new NotFoundError('Turf not found');
+    if (!turf) throw new NotFoundError('We couldn’t find that turf. It may have been retired.');
     const byTurf = await this.assignments.canvassersByTurf({ tenant_id: auth.tenant_id, turf_id: turfId });
     return byTurf.get(turfId) ?? [];
   }
@@ -174,7 +174,7 @@ export class TurfAssignmentService extends CanvassingService {
     input: { turf_id: string; volunteer_person_id: string },
   ): Promise<void> {
     const turf = await this.turfsRepo().getTurfCore({ tenant_id: auth.tenant_id, id: input.turf_id });
-    if (!turf) throw new NotFoundError('Turf not found');
+    if (!turf) throw new NotFoundError('We couldn’t find that turf. It may have been retired.');
 
     const roster = await this.assignments.canvassersByTurf({
       tenant_id: auth.tenant_id,
@@ -206,7 +206,7 @@ export class TurfAssignmentService extends CanvassingService {
 
   public async retireTurf(auth: IAuthKeyPayload, turfId: string): Promise<void> {
     const turf = await this.turfsRepo().getTurfCore({ tenant_id: auth.tenant_id, id: turfId });
-    if (!turf) throw new NotFoundError('Turf not found');
+    if (!turf) throw new NotFoundError('We couldn’t find that turf. It may have been retired.');
     await this.turfsRepo()
       .transaction()
       .execute(async (trx) => {
@@ -269,7 +269,7 @@ export class TurfAssignmentService extends CanvassingService {
 
   public async updateTurf(auth: IAuthKeyPayload, id: string, input: UpdateTurfType): Promise<void> {
     const turf = await this.turfsRepo().getTurfCore({ tenant_id: auth.tenant_id, id });
-    if (!turf) throw new NotFoundError('Turf not found');
+    if (!turf) throw new NotFoundError('We couldn’t find that turf. It may have been retired.');
 
     const row = {
       ...(input.name != null ? { name: input.name } : {}),

@@ -17,7 +17,7 @@ const PER_USER_LIMIT = 10;
 const PER_ADDRESS_LIMIT = 30;
 
 export const OAUTH_CALLBACK_LIMIT_MESSAGE =
-  'Too many attempts to connect a mailbox. Please wait a few minutes, then start again under Workspace → Email sync.';
+  'Too many attempts to connect a mailbox. Wait a few minutes, then start again under Workspace → Email sync.';
 
 export type OAuthCallbackProvider = 'google' | 'ms';
 

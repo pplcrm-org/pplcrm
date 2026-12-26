@@ -150,7 +150,7 @@ describe('EventFormComponent', () => {
     await component['save']();
 
     expect(mockAlertSvc.showError).toHaveBeenCalledWith(
-      'The event cannot end before it starts, please check the dates and times again.',
+      'The event can’t end before it starts. Check the dates and times.',
     );
     expect(mockEventsFrontendSvc.add).not.toHaveBeenCalled();
   });
@@ -164,7 +164,7 @@ describe('EventFormComponent', () => {
 
     await component['save']();
 
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith('That address is in use. Try adding the date.');
+    expect(mockAlertSvc.showError).toHaveBeenCalledWith('That page address is already in use. Try adding the date.');
     expect(mockEventsFrontendSvc.add).not.toHaveBeenCalled();
   });
 
@@ -431,7 +431,7 @@ describe('EventFormComponent', () => {
       typeTicket({ name: '   ' });
       await component['saveTicket']();
 
-      expect(mockAlertSvc.showError).toHaveBeenCalledWith('Ticket type name is required');
+      expect(mockAlertSvc.showError).toHaveBeenCalledWith('Enter a name for the ticket type.');
       expect(mockEventsSvc.addTicketType).not.toHaveBeenCalled();
     });
 

@@ -325,7 +325,7 @@ export class DonorPortalController {
     const accountId = await getConnectedAccountId(tenantId);
     if (!accountId) {
       throw new PreconditionFailedError(
-        'This monthly gift could not be stopped automatically. Please contact the organization directly.',
+        'We couldn’t stop this monthly gift automatically. Contact the organization directly.',
       );
     }
     try {
@@ -430,12 +430,17 @@ export class DonorPortalController {
     const sub = await stripe.subscriptions.retrieve(subscriptionId, {}, { stripeAccount: accountId });
     const item = sub.items?.data?.[0];
     const currency = item?.price?.currency ?? 'cad';
-    if (!item) throw new PreconditionFailedError('The subscription could not be loaded from the payment provider.');
+    if (!item)
+      throw new PreconditionFailedError(
+        'We couldn’t load the monthly gift from the payment provider. Try again in a minute.',
+      );
     // Subscription-item price_data requires the existing product id; checkout's inline
     // price_data created one, so a live pledge always has it.
     const productId = typeof item.price?.product === 'string' ? item.price.product : item.price?.product?.id;
     if (!productId) {
-      throw new PreconditionFailedError('The subscription could not be loaded from the payment provider.');
+      throw new PreconditionFailedError(
+        'We couldn’t load the monthly gift from the payment provider. Try again in a minute.',
+      );
     }
     return () =>
       stripe.subscriptions.update(
@@ -495,7 +500,8 @@ export class DonorPortalController {
       },
       { stripeAccount: accountId },
     );
-    if (!session.url) throw new PreconditionFailedError('The payment provider did not return a page to open.');
+    if (!session.url)
+      throw new PreconditionFailedError('The payment provider did not return a page to open. Try again.');
     return { url: session.url };
   }
 
@@ -522,17 +528,17 @@ export class DonorPortalController {
       session.metadata?.['tenantId'] !== link.tenant_id ||
       !pledgeId
     ) {
-      throw new BadRequestError('This card update could not be verified.');
+      throw new BadRequestError('We couldn’t confirm this card update.');
     }
     const pledge = await this.ownedPledge(link, pledgeId);
     if (!pledge) return null;
     if (!pledge.stripe_customer_id || !pledge.stripe_subscription_id) return null;
     const setupIntentId = typeof session.setup_intent === 'string' ? session.setup_intent : session.setup_intent?.id;
-    if (!setupIntentId) throw new BadRequestError('This card update could not be verified.');
+    if (!setupIntentId) throw new BadRequestError('We couldn’t confirm this card update.');
     const setupIntent = await stripe.setupIntents.retrieve(setupIntentId, {}, { stripeAccount: accountId });
     const paymentMethod =
       typeof setupIntent.payment_method === 'string' ? setupIntent.payment_method : setupIntent.payment_method?.id;
-    if (!paymentMethod) throw new BadRequestError('This card update could not be verified.');
+    if (!paymentMethod) throw new BadRequestError('We couldn’t confirm this card update.');
 
     // Idempotent: re-confirming sets the same payment method again.
     await stripe.subscriptions.update(
@@ -640,7 +646,7 @@ export class DonorPortalController {
       // household" naturally reuses that household's row.
       const created = (await households.addHousehold(payload as never, auth)) as { id?: unknown };
       const newId = created?.id ? String(created.id) : null;
-      if (!newId) throw new BadRequestError('The address could not be saved.');
+      if (!newId) throw new BadRequestError('We couldn’t save the address. Try again.');
       await this.repo.movePersonToHousehold({
         tenant_id: link.tenant_id,
         person_id: link.person_id,

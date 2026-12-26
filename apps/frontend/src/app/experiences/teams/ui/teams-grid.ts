@@ -43,7 +43,7 @@ export class TeamsGridComponent implements OnInit {
       this.loaded.set(true);
     },
     onError: () => {
-      this.alerts.showError('Could not load teams');
+      this.alerts.showError('We couldn’t load your teams. Refresh the page to try again.');
       this.loaded.set(true);
     },
   });

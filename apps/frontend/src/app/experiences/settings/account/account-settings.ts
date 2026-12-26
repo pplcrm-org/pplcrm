@@ -50,7 +50,9 @@ export class AccountSettingsComponent extends TRPCService<any> implements OnInit
         paused_at: data.paused_at ? new Date(data.paused_at) : null,
       });
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to load account status.'));
+      this.alerts.showError(
+        getUserErrorMessage(err, 'We couldn’t load your account status. Refresh the page to try again.'),
+      );
     } finally {
       end();
     }
@@ -75,7 +77,7 @@ export class AccountSettingsComponent extends TRPCService<any> implements OnInit
       const result = await this.auth.signOut();
       if (result.status === 'still-signed-in') this.actionPending.set(false);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to pause account.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t pause your account. Try again.'));
       this.actionPending.set(false);
     }
   }
@@ -96,7 +98,7 @@ export class AccountSettingsComponent extends TRPCService<any> implements OnInit
       await this.loadStatus();
       this.alerts.showSuccess('Account reactivated. Welcome back!');
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to reactivate account.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t reactivate your account. Try again.'));
     } finally {
       this.actionPending.set(false);
     }
@@ -130,7 +132,7 @@ export class AccountSettingsComponent extends TRPCService<any> implements OnInit
     });
     if (!typed || typed.trim() !== 'DELETE') {
       if (typed !== null) {
-        this.alerts.showError('You must type DELETE exactly to confirm. Account deletion was cancelled.');
+        this.alerts.showError('Type DELETE exactly to confirm. Nothing was deleted.');
       }
       return;
     }
@@ -156,7 +158,7 @@ export class AccountSettingsComponent extends TRPCService<any> implements OnInit
       const result = await this.auth.signOut();
       if (result.status === 'still-signed-in') this.actionPending.set(false);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to schedule account deletion.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t schedule the account deletion. Try again.'));
       this.actionPending.set(false);
     }
   }
@@ -177,7 +179,7 @@ export class AccountSettingsComponent extends TRPCService<any> implements OnInit
       await this.loadStatus();
       this.alerts.showSuccess('Account deletion cancelled. Your data is safe.');
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to cancel deletion.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t cancel the deletion. Try again.'));
     } finally {
       this.actionPending.set(false);
     }

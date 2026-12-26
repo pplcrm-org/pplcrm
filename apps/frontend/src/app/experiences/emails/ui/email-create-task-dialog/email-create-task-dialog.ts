@@ -158,7 +158,7 @@ export class EmailCreateTaskDialog {
       );
       this.close();
     } catch (err) {
-      const msg = getUserErrorMessage(err, 'Unable to create task');
+      const msg = getUserErrorMessage(err, 'We couldn’t create the task. Try again.');
       this.error.set(msg);
       this.alertSvc.showError(msg);
     } finally {

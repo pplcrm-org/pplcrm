@@ -80,7 +80,7 @@ export class NewsletterAddContentStepComponent {
     const raw = this.regularPayload();
     const to = this.authSvc.getUser()?.email;
     if (!to) {
-      this.alertSvc.showError('We could not find your email address for the test send.');
+      this.alertSvc.showError('We couldn’t find your email address for the test send.');
       return;
     }
     const subject = raw.subject || 'Your newsletter';
@@ -97,7 +97,7 @@ export class NewsletterAddContentStepComponent {
       });
       this.alertSvc.showSuccess(`Sent a test of "${subject}" to ${to}`);
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'We could not send the test email. Try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t send the test email. Try again.'));
     } finally {
       this.sendingTest.set(false);
     }

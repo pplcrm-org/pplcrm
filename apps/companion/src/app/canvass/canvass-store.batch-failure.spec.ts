@@ -344,7 +344,7 @@ describe('CanvassStore sync, batch-level rejection', () => {
         expect(persistedIds(BLOCKED_KEY)).toEqual([first]);
         expect(store.unsyncedCount()).toBe(1);
         expect(showError).toHaveBeenCalledWith(
-          'Couldn\'t sync "Refused · 218 Alder St": You are not on this turf. It is kept under Sync in the Me tab.',
+          'We couldn’t sync "Refused · 218 Alder St": You are not on this turf. It is kept under Sync in the Me tab.',
         );
         // The pass finished: nothing is left that a retry on its own would send.
         expect(store.syncStatus()).toBe('idle');

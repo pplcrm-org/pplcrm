@@ -164,7 +164,7 @@ export class AddToListDialog implements OnInit {
       this.listsSvc.triggerRefresh();
       added = true;
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not change the list. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t change the list. Try again.'));
     } finally {
       this.saving.set(false);
     }
@@ -208,7 +208,9 @@ export class AddToListDialog implements OnInit {
       if (this.lists().length === 0) this.choice.set(NEW_LIST);
       this.loading.set(false);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not load your lists. Please try again.'));
+      this.alerts.showError(
+        getUserErrorMessage(err, 'We couldn’t load your lists. Close this window and open it again.'),
+      );
       if (isOnPage()) this.done.emit(false);
     }
   }

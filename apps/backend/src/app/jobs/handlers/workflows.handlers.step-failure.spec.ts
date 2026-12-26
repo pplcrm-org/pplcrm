@@ -220,7 +220,7 @@ describe('handleProcessDripWorkflows — a step that fails with a SQL error', ()
     ]);
     // The database's text ("invalid input syntax for type bigint") is for the log only.
     expect(runs[0]?.error).toBe(AUTOMATION_STEP_FAILED_MESSAGE);
-    expect(runs[1]?.error).toMatch(/tag no longer exists/);
+    expect(runs[1]?.error).toMatch(/tag in this step no longer exists/);
 
     const enrollment = await ctx.trx
       .selectFrom('workflow_enrollments')

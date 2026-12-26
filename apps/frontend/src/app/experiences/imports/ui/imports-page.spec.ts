@@ -184,7 +184,9 @@ describe('ImportsPage', () => {
     component = fixture.componentInstance;
     await fixture.whenStable();
 
-    expect(component['error']()).toBe('Failed to load imports. Reference: 3F2A9C1B7D4E');
+    expect(component['error']()).toBe(
+      'We couldn’t load your imports. Refresh the page to try again. Reference: 3F2A9C1B7D4E',
+    );
   });
 
   it('should compute the this-year summary sentence counts', async () => {
@@ -534,7 +536,9 @@ describe('ImportsPage', () => {
 
       await component['downloadExportJob'](expiredJob as never);
 
-      expect(mockAlertSvc.showError).toHaveBeenCalledWith('This export has expired (30+ days old).');
+      expect(mockAlertSvc.showError).toHaveBeenCalledWith(
+        'This export has expired. Exports are kept for 30 days. Export again to get a new file.',
+      );
     });
 
     it('should not delete an export job when the confirmation dialog is dismissed', async () => {
@@ -557,7 +561,7 @@ describe('ImportsPage', () => {
 
       await component['deleteExportJob'](baseExportJob as never);
 
-      expect(mockAlertSvc.showError).toHaveBeenCalledWith('Failed to delete export. Please try again.');
+      expect(mockAlertSvc.showError).toHaveBeenCalledWith('We couldn’t delete the export. Try again.');
     });
 
     // Downloading and deleting an export are limited to the member who requested it plus

@@ -42,7 +42,7 @@ const QUIET = { skipErrorHandler: true };
 /** How long the rules must stay unchanged before the matching people are counted. */
 const COUNT_TYPING_PAUSE_MS = 400;
 
-const COUNT_FAILED = 'The matches could not be counted.';
+const COUNT_FAILED = 'We couldn’t count the matches.';
 
 @Component({
   selector: 'pc-household-filter-grid',
@@ -367,7 +367,7 @@ export class ListForm implements OnInit {
       this.loadState.set(list ? 'loaded' : 'error');
     } catch (err) {
       this.loadState.set('error');
-      this.alertSvc.showError(getUserErrorMessage(err, 'Failed to load list details'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load this list. Refresh the page to try again.'));
     } finally {
       end();
     }
@@ -611,7 +611,12 @@ export class ListForm implements OnInit {
       }
       return true;
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, this.isNew() ? 'Failed to add list' : 'Failed to update list'));
+      this.alertSvc.showError(
+        getUserErrorMessage(
+          err,
+          this.isNew() ? 'We couldn’t add the list. Try again.' : 'We couldn’t update the list. Try again.',
+        ),
+      );
       return false;
     } finally {
       end();
@@ -659,7 +664,7 @@ export class ListForm implements OnInit {
       this.alertSvc.showSuccess('List deleted');
       await this.router.navigate(['/lists']);
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Unable to delete list'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t delete the list. Try again.'));
     } finally {
       end();
     }

@@ -99,7 +99,7 @@ export class DonorLinkRequestPage {
           'This page could not tell which organization you give to. Use the link from one of their emails.',
         );
       } else {
-        this.error.set(donorErrorMessage(err, 'Could not reach the server. Check your connection and try again.'));
+        this.error.set(donorErrorMessage(err, 'We couldn’t reach the server. Check your connection and try again.'));
       }
     } finally {
       this.submitting.set(false);

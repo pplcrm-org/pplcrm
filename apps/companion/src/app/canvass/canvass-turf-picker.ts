@@ -112,7 +112,7 @@ import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
         }
       } @else {
         <div class="flex flex-col items-center gap-2 rounded-lg border border-base-300 bg-base-100 p-6 text-center">
-          <p class="text-base-content/70">Couldn't load your turfs. Check your connection.</p>
+          <p class="text-base-content/70">We couldn’t load your turfs. Check your connection.</p>
           <button type="button" class="btn btn-outline btn-primary" (click)="reload()">Try again</button>
         </div>
       }

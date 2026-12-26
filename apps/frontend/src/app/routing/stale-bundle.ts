@@ -26,8 +26,7 @@ import { documentLocation, loadDocument } from './session-end';
  */
 
 /** Shown when the app could not load a page's code and a hard reload was not available. */
-export const STALE_BUNDLE_MESSAGE =
-  'That page could not be loaded. Refresh the page to pick up the latest version of the app.';
+export const STALE_BUNDLE_MESSAGE = 'We couldn’t load that page. Refresh to get the latest version of the app.';
 
 /** How the engines word a failed dynamic `import()`, lowercased. */
 const STALE_BUNDLE_MESSAGES = [

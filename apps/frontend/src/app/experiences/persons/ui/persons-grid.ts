@@ -573,7 +573,7 @@ export class PersonsGrid implements OnInit {
             await this.personsService.deleteMany(ids.slice(deleted), true, true);
             this.alertSvc.showSuccess(deleteSuccessMessageFor(this.config.messages, ids.length));
           } catch (forceErr) {
-            const forceErrMsg = getUserErrorMessage(forceErr, 'Delete failed');
+            const forceErrMsg = getUserErrorMessage(forceErr, 'We couldn’t delete the selected people. Try again.');
             this.alertSvc.showError(
               partialDeletePrefix(deleted + deletedBeforeFailure(forceErr), ids.length) + forceErrMsg,
             );

@@ -148,7 +148,7 @@ export class JoinCodePanel {
       this.alerts.showSuccess('Link created');
     } catch (err) {
       // A refusal must reach them as the server wrote it, not as a "Try again" that can never work (§3).
-      this.alerts.showError(getUserErrorMessage(err, 'Could not create a link. Try again'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t create a link. Try again.'));
     } finally {
       this.busy.set(false);
     }
@@ -169,7 +169,7 @@ export class JoinCodePanel {
     try {
       this.rows.set(await this.svc.getForCampaign(undefined, this.campaignId()));
     } catch {
-      this.alerts.showError('Could not load join links. Refresh to try again');
+      this.alerts.showError('We couldn’t load the join links. Refresh the page to try again.');
     } finally {
       this.loading.set(false);
     }

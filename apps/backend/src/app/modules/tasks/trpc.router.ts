@@ -86,7 +86,7 @@ export const TasksRouter = router({
     .input(
       z.object({
         task_id: idSchema,
-        comment: z.string().trim().min(1, 'Comment cannot be empty').max(5000, 'Comment too long'),
+        comment: z.string().trim().min(1, 'Write a comment first').max(5000, 'Comment too long'),
       }),
     )
     .mutation(({ input, ctx }) =>

@@ -84,13 +84,13 @@ export class AuthSessionService extends AuthServiceBase {
       }
 
       if (session.expires_at && session.expires_at < now) {
-        throw new UnauthorizedError('Session has expired. Please sign in again.');
+        throw new UnauthorizedError('Your session has expired. Sign in again.');
       }
 
       if (session.last_used_at) {
         const idleMs = now.getTime() - session.last_used_at.getTime();
         if (idleMs > IDLE_TIMEOUT_MS) {
-          throw new UnauthorizedError('Session timed out due to inactivity. Please sign in again.');
+          throw new UnauthorizedError('You were signed out because you were inactive. Sign in again.');
         }
       }
 
@@ -192,7 +192,7 @@ export class AuthSessionService extends AuthServiceBase {
 
     if (!user.verified) {
       throw new ForbiddenError(
-        'Your email address is not verified yet. Please check your inbox (and spam folder) for a verification link.',
+        'Your email address is not verified yet. Check your inbox (and spam folder) for a verification link.',
       );
     }
 
@@ -343,7 +343,7 @@ export class AuthSessionService extends AuthServiceBase {
     // challenge already has a null stored code and hits the same failure below.)
     const user = await this.getUserByEmailOrNull(email.toLowerCase());
     if (!user) {
-      throw new BadRequestError('Invalid verification code.');
+      throw new BadRequestError('That code is not correct. Check it and try again.');
     }
 
     // The OTP is stored hashed; hash the input and compare with a timing-safe
@@ -367,9 +367,9 @@ export class AuthSessionService extends AuthServiceBase {
           limit: MAX_2FA_ATTEMPTS,
         }));
       if (cancelled) {
-        throw new BadRequestError('Too many incorrect codes. Please sign in again to get a new code.');
+        throw new BadRequestError('Too many incorrect codes. Sign in again to get a new code.');
       }
-      throw new BadRequestError('Invalid verification code.');
+      throw new BadRequestError('That code is not correct. Check it and try again.');
     }
 
     if (user.deactivated_at) {
@@ -378,12 +378,12 @@ export class AuthSessionService extends AuthServiceBase {
 
     if (!user.verified) {
       throw new ForbiddenError(
-        'Your email address is not verified yet. Please check your inbox (and spam folder) for a verification link.',
+        'Your email address is not verified yet. Check your inbox (and spam folder) for a verification link.',
       );
     }
 
     if (!user.two_factor_expires_at || (user.two_factor_expires_at as unknown as Date).getTime() < Date.now()) {
-      throw new BadRequestError('Verification code has expired. Please log in again.');
+      throw new BadRequestError('That code has expired. Sign in again to get a new one.');
     }
 
     // Attempts at the same moment were all compared with the code above. Only one may use it, and none
@@ -393,9 +393,10 @@ export class AuthSessionService extends AuthServiceBase {
       tenant_id: String(user.tenant_id),
       code_hash: storedCode,
     });
-    if (!consumed) throw new BadRequestError('Invalid verification code.');
+    if (!consumed) throw new BadRequestError('That code is not correct. Check it and try again.');
 
-    if (!(await this.restoreScheduledAccount(user))) throw new BadRequestError('Invalid verification code.');
+    if (!(await this.restoreScheduledAccount(user)))
+      throw new BadRequestError('That code is not correct. Check it and try again.');
 
     // Same suspension and beta gate as signIn — 2FA is the second half of a sign-in, and this is
     // where that path actually mints the session.

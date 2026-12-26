@@ -136,7 +136,7 @@ export class SenderVerificationService extends SettingsService {
     if (lastRequest && now - lastRequest < 60000) {
       const remainingSeconds = Math.ceil((60000 - (now - lastRequest)) / 1000);
       throw new TooManyRequestsError(
-        `Please wait ${remainingSeconds} seconds before requesting verification again for this email.`,
+        `Wait ${remainingSeconds} seconds before you request another verification email for this address.`,
       );
     }
 
@@ -144,9 +144,7 @@ export class SenderVerificationService extends SettingsService {
     let tenantRequests = tenantVerificationTimestamps.get(auth.tenant_id) || [];
     tenantRequests = tenantRequests.filter((t) => now - t < 60000);
     if (tenantRequests.length >= 5) {
-      throw new TooManyRequestsError(
-        'Rate limit exceeded. You can only request up to 5 verification emails per minute across your campaign.',
-      );
+      throw new TooManyRequestsError('Too many verification emails were requested. Wait a minute, then try again.');
     }
 
     const key = process.env['SHARED_SECRET'] || env.sharedSecret;
@@ -204,7 +202,8 @@ export class SenderVerificationService extends SettingsService {
       ignoreExpiration: false,
     });
 
-    const invalidToken = () => new BadRequestError('Invalid or expired verification token.');
+    const invalidToken = () =>
+      new BadRequestError('This verification link is invalid or has expired. Request a new one.');
     let payload;
     try {
       payload = await verifier(token);
@@ -214,7 +213,7 @@ export class SenderVerificationService extends SettingsService {
 
     try {
       if (!payload || payload.purpose !== 'verify-sender-email' || !payload.tenant_id || !payload.email) {
-        throw new BadRequestError('Invalid verification token.');
+        throw new BadRequestError('This verification link is not valid. Request a new one.');
       }
 
       const tenantId = String(payload.tenant_id);

@@ -223,7 +223,7 @@ describe('FormsPageComponent — field reorder', () => {
       [
         'does not say that a form is gone when it cannot ask',
         null,
-        'We could not open that form. Showing your forms instead.',
+        'We couldn’t open that form. Showing your forms instead.',
       ],
     ])('%s', async (_what, stored, message) => {
       const context = TestBed.inject(CampaignContextService);
@@ -298,7 +298,9 @@ describe('FormsPageComponent — field reorder', () => {
       await (component as any).flushPatch();
 
       expect(mockFormsSvc.updateLive).toHaveBeenCalledExactlyOnceWith('form-1', { name: 'New name' });
-      expect((TestBed.inject(AlertService) as any).showError).toHaveBeenCalledWith('Redirect URL must be a valid URL');
+      expect((TestBed.inject(AlertService) as any).showError).toHaveBeenCalledWith(
+        'Enter a full redirect address, such as https://example.org/thanks',
+      );
       expect((component as any).selected().redirect_url).toBe('not an address');
       expect((component as any).pendingPatch).toEqual({ redirect_url: 'not an address' });
     });

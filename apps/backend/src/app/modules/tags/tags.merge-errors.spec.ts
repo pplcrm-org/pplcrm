@@ -25,7 +25,10 @@ describe('TagsController.mergeTags errors', () => {
   });
 
   it('keeps the messages written for people', async () => {
-    await expect(merge('1', '1')).rejects.toMatchObject({ status: 400, message: 'Cannot merge a tag into itself.' });
+    await expect(merge('1', '1')).rejects.toMatchObject({
+      status: 400,
+      message: 'Choose two different tags to merge.',
+    });
     vi.spyOn(logger, 'error').mockImplementation(() => undefined);
     vi.spyOn(TagsRepo.prototype, 'mergeTags').mockRejectedValue(Object.assign(new Error('x'), { code: '57014' }));
     await expect(merge()).rejects.toMatchObject({ status: 400, message: STATEMENT_TIMEOUT_MESSAGE });

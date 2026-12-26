@@ -119,7 +119,7 @@ export class PledgesGridComponent implements OnInit {
       this.alertSvc.showSuccess('Pledge cancelled.');
       await this.load();
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Failed to cancel pledge.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t cancel the pledge. Try again.'));
     } finally {
       this.cancelling.set(null);
       release();

@@ -137,7 +137,7 @@ describe('ShiftFormComponent', () => {
 
     await component['save']();
 
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith('That address is in use. Try adding the date.');
+    expect(mockAlertSvc.showError).toHaveBeenCalledWith('That page address is already in use. Try adding the date.');
     expect(mockShiftsSvc.add).not.toHaveBeenCalled();
   });
 

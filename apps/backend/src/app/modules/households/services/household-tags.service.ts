@@ -8,7 +8,7 @@ export class HouseholdTagsService extends HouseholdsServiceBase {
   public async attachTag(household_id: string, name: string, type: 'tag' | 'issue' = 'tag', auth: IAuthKeyPayload) {
     const placeholders = await this.getRepo().getPlaceholderIds(auth.tenant_id, [household_id]);
     if (placeholders.has(household_id)) {
-      throw new ForbiddenError('Cannot attach tags to the placeholder household.');
+      throw new ForbiddenError('Tags can’t be added to the placeholder household.');
     }
 
     const randomHexColor = () =>
@@ -115,7 +115,7 @@ export class HouseholdTagsService extends HouseholdsServiceBase {
   ) {
     const placeholders = await this.getRepo().getPlaceholderIds(tenant_id, [household_id]);
     if (placeholders.has(household_id)) {
-      throw new ForbiddenError('Cannot detach tags from the placeholder household.');
+      throw new ForbiddenError('Tags can’t be removed from the placeholder household.');
     }
 
     const tag = await this.tagsRepo.getIdByName({ tenant_id, name: tag_name, type });

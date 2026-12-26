@@ -100,7 +100,7 @@ export class UsersPageComponent implements OnInit {
       this.seatUsage.set(seats);
       this.loaded.set(true);
     },
-    onError: () => this.alerts.showError('Unable to load users. Try refreshing the page'),
+    onError: () => this.alerts.showError('We couldn’t load the users. Refresh the page to try again.'),
   });
 
   /** Row that just saved a role change — drives the one-shot saved flash. */
@@ -274,7 +274,7 @@ export class UsersPageComponent implements OnInit {
       this.alerts.showSuccess(`${this.displayName(row)} now works in ${this.campaignName(campaignId)}`);
     } catch (err) {
       select.value = row.campaign_id ?? '';
-      const message = getUserErrorMessage(err, 'Unable to update the campaign');
+      const message = getUserErrorMessage(err, 'We couldn’t change the campaign. Try again.');
       this.alerts.showError(message);
     } finally {
       this.savingIds.update((ids) => {
@@ -302,7 +302,7 @@ export class UsersPageComponent implements OnInit {
       this.alerts.showSuccess(`Role updated. ${this.displayName(row)} is now ${this.roleLabel(role)}`);
     } catch (err) {
       select.value = row.role ?? '';
-      const message = getUserErrorMessage(err, 'Unable to update the role');
+      const message = getUserErrorMessage(err, 'We couldn’t change the role. Try again.');
       this.alerts.showError(message);
     } finally {
       this.savingIds.update((ids) => {

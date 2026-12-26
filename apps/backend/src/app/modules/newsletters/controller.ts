@@ -236,7 +236,7 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
       const status = (await loadCurrent())?.['status'];
       if (status === 'queuing' || status === 'sending' || status === 'sent') {
         throw new BadRequestError(
-          'This newsletter is already sending or has been sent — its content can no longer be edited.',
+          'This newsletter is being sent or has been sent, so its content can no longer be edited.',
         );
       }
     }

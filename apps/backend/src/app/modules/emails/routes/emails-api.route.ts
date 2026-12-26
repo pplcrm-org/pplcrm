@@ -81,7 +81,7 @@ function isDeadlineAbort(err: unknown): boolean {
 }
 
 const UNCONFIRMED_SEND_MESSAGE =
-  'We could not confirm that your email was sent. It may have gone through. Check your Sent folder before trying again.';
+  'We couldn’t confirm that your email was sent. It may have gone through. Check your Sent folder before trying again.';
 
 /**
  * What the error message says about the copy kept in Drafts. Drafts hold text only, so when the
@@ -802,7 +802,7 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
     // mail and the mailbox it is dispatched through both belong to it.
     const requestedCampaignId = fields.campaignId ? String(fields.campaignId) : null;
     if (!requestedCampaignId) {
-      return reply.status(400).send({ status: 'error', message: 'Missing campaign context.' });
+      return reply.status(400).send({ status: 'error', message: 'Choose a campaign first.' });
     }
 
     // Campaigns §15 — Editors/Viewers are pinned to their admin-assigned campaign
@@ -876,7 +876,7 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
         message: answerTarget
           ? 'The campaign that this email belongs to has no connected mailbox, so your message was not sent. ' +
             'An Admin or Owner can select that campaign and connect a mailbox under Email sync in the workspace settings.'
-          : 'No email dispatch method configured. Please connect a Microsoft or Google account.',
+          : 'No mailbox is connected, so your message was not sent. Connect a Google or Microsoft account under Email sync in the workspace settings.',
       });
     }
 
@@ -1250,7 +1250,7 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
       answering: parseJsonField(fields['answering'], 'answering'),
     });
     if (!parsed.success) {
-      throw new BadRequestError(parsed.error.issues[0]?.message ?? 'The draft could not be read.');
+      throw new BadRequestError(parsed.error.issues[0]?.message ?? 'We couldn’t read the draft. Try again.');
     }
     const draft = parsed.data;
 
@@ -1295,7 +1295,7 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
         .executeTakeFirst();
 
       if (!attachment) {
-        return reply.status(404).send({ error: 'Attachment not found' });
+        return reply.status(404).send({ error: 'We couldn’t find that attachment.' });
       }
 
       // Synced attachments are recorded without their payload; the first download fetches it.
@@ -1317,7 +1317,7 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
         .executeTakeFirst();
 
       if (!file) {
-        return reply.status(404).send({ error: 'File not found' });
+        return reply.status(404).send({ error: 'We couldn’t find that file. It may have been deleted.' });
       }
 
       try {
@@ -1330,7 +1330,7 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
         return reply.send(buffer);
       } catch (_err) {
         fastify.log.error(_err);
-        return reply.status(500).send({ error: 'Failed to download attachment' });
+        return reply.status(500).send({ error: 'We couldn’t download the attachment. Try again.' });
       }
     },
   );
@@ -1359,7 +1359,7 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
         .executeTakeFirst();
 
       if (!attachment) {
-        return reply.status(404).send({ error: 'Inline attachment not found' });
+        return reply.status(404).send({ error: 'We couldn’t find that attachment.' });
       }
 
       // Inline images are materialized on first view, same as any other attachment — which is why
@@ -1378,7 +1378,7 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
         .executeTakeFirst();
 
       if (!file) {
-        return reply.status(404).send({ error: 'File not found' });
+        return reply.status(404).send({ error: 'We couldn’t find that file. It may have been deleted.' });
       }
 
       try {
@@ -1398,7 +1398,7 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
         return reply.send(buffer);
       } catch (_err) {
         fastify.log.error(_err);
-        return reply.status(500).send({ error: 'Failed to load inline image' });
+        return reply.status(500).send({ error: 'We couldn’t load this image.' });
       }
     },
   );

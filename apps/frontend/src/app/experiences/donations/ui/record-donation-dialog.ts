@@ -443,7 +443,7 @@ export class RecordDonationDialog {
       if (another) this.prepareNextGift();
       else this.close();
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Failed to record donation'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t record the donation. Try again.'));
     } finally {
       this.submitting.set(false);
       end();
@@ -482,7 +482,7 @@ export class RecordDonationDialog {
       this.recordLists.reload('persons');
       return id;
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Could not add the person. Please try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t add the person. Try again.'));
       return null;
     }
   }

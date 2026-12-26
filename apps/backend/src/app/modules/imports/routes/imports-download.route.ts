@@ -28,7 +28,7 @@ const importsDownloadRoute: FastifyPluginCallback = (fastify, _, done) => {
     const importRecord = await importsRepo.getOneWithStats({ tenant_id: authResult.auth.tenant_id, id });
 
     if (!importRecord) {
-      return reply.status(404).send({ error: 'Import not found' });
+      return reply.status(404).send({ error: 'We couldn’t find that import. It may have been deleted.' });
     }
     // SECURITY: the lookup above is scoped to the tenant only, and `data_imports.id` is a sequence
     // value, so a member could walk the ids and download every contact list the workspace has ever
@@ -48,7 +48,7 @@ const importsDownloadRoute: FastifyPluginCallback = (fastify, _, done) => {
       return reply.send(buffer);
     } catch (err) {
       fastify.log.error(err);
-      return reply.status(500).send({ error: 'Failed to stream the original import file' });
+      return reply.status(500).send({ error: 'We couldn’t download the original file. Try again.' });
     }
   });
 
@@ -62,7 +62,7 @@ const importsDownloadRoute: FastifyPluginCallback = (fastify, _, done) => {
     const importRecord = await importsRepo.getOneWithStats({ tenant_id: authResult.auth.tenant_id, id });
 
     if (!importRecord) {
-      return reply.status(404).send({ error: 'Import not found' });
+      return reply.status(404).send({ error: 'We couldn’t find that import. It may have been deleted.' });
     }
     // Same rule as the source download above: the skipped-rows CSV carries the email address of
     // every row that did not load, which is the same contact data by another route.
@@ -70,7 +70,7 @@ const importsDownloadRoute: FastifyPluginCallback = (fastify, _, done) => {
       return reply.status(403).send({ error: 'You can only download your own imports.' });
     }
     if (!importRecord.skip_reasons.length) {
-      return reply.status(404).send({ error: 'No skipped rows recorded for this import.' });
+      return reply.status(404).send({ error: 'This import has no skipped rows.' });
     }
 
     const skipped = importRecord.skip_reasons.map((row) => ({ ...row, reason: importSkipReasonText(row.reason) }));

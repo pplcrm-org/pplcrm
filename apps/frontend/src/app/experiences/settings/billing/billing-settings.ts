@@ -231,8 +231,8 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
     if (this.details()?.cancelAtPeriodEnd) {
       const endsAt = this.details()?.endsAt;
       return endsAt
-        ? `Already scheduled — this workspace moves to Free on ${this.dates.format(endsAt, 'compact')}.`
-        : 'Already scheduled — this workspace moves to Free at the end of the paid period.';
+        ? `Already scheduled. This workspace moves to Free on ${this.dates.format(endsAt, 'compact')}.`
+        : 'Already scheduled. This workspace moves to Free at the end of the paid period.';
     }
     return null;
   }
@@ -378,7 +378,10 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
       await this.auth.getCurrentUser().catch(() => undefined);
     } catch (err) {
       console.error(err);
-      const message = getUserErrorMessage(err, 'Failed to load subscription details.');
+      const message = getUserErrorMessage(
+        err,
+        'We couldn’t load your subscription details. Refresh the page to try again.',
+      );
       this.loadError.set(message);
       this.alerts.showError(message);
     } finally {
@@ -475,10 +478,10 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
       if (res?.url) {
         this.redirectTo(res.url);
       } else {
-        throw new Error('No redirect URL returned from billing engine.');
+        throw new Error('Stripe did not return a page to open. Try again.');
       }
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Checkout failed. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t open the Stripe payment page. Try again.'));
       this.pendingPlan.set(null);
     }
   }
@@ -594,7 +597,7 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
       this.alerts.showSuccess(`You’re on ${plan.name} (${interval === 'year' ? 'annual' : 'monthly'} billing) now.`);
       await this.loadBilling();
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not switch plans. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t switch plans. Try again.'));
     } finally {
       this.pendingPlan.set(null);
     }
@@ -684,7 +687,7 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
       this.alerts.showSuccess('You’re on the Free plan. You can upgrade whenever you need to.');
       await this.loadBilling();
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not switch to the Free plan. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t switch to the Free plan. Try again.'));
     } finally {
       this.pendingPlan.set(null);
     }
@@ -726,7 +729,7 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
       }
       await this.loadBilling();
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not cancel the subscription. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t cancel the subscription. Try again.'));
     } finally {
       this.cancelPending.set(false);
     }
@@ -740,7 +743,7 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
       this.alerts.showSuccess('Your subscription will keep renewing as before.');
       await this.loadBilling();
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not resume the subscription. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t resume the subscription. Try again.'));
     } finally {
       this.cancelPending.set(false);
     }
@@ -770,10 +773,10 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
       if (res?.url) {
         this.redirectTo(res.url);
       } else {
-        throw new Error('No redirect URL returned from billing portal.');
+        throw new Error('Stripe did not return a page to open. Try again.');
       }
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not open billing portal.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t open the Stripe billing page. Try again.'));
       this.portalPending.set(false);
     }
   }
@@ -799,7 +802,7 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
       this.alerts.showSuccess(`Success! [Mock Mode] activated your "${plan.toUpperCase()}" plan.`);
       await this.loadBilling();
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Mock plan activation failed.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t activate the test plan. Try again.'));
     } finally {
       end();
       this.clearQueryParams();
@@ -820,7 +823,7 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
       this.alerts.showSuccess('Mock subscription has been canceled.');
       await this.loadBilling();
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t cancel the plan.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t cancel the plan. Try again.'));
     } finally {
       end();
     }

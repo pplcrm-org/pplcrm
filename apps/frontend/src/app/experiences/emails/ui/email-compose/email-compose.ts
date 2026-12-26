@@ -468,7 +468,7 @@ export class ComposeEmailComponent {
       await this.saveDraft();
     } catch (e) {
       console.error('Failed to save draft', e);
-      this.alerts.showError(getUserErrorMessage(e, 'We couldn’t save your draft. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(e, 'We couldn’t save your draft. Try again.'));
     }
   }
 

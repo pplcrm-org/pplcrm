@@ -105,7 +105,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
     author_role?: string | null,
   ) {
     if (!comment?.trim()) {
-      throw new BadRequestError('Comment cannot be empty');
+      throw new BadRequestError('Write a comment first.');
     }
     await this.assertInboxCampaignScope(tenant_id, author_id, author_role, email_id);
     try {
@@ -244,7 +244,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
     try {
       const updated = await this.getRepo().assignEmail(tenant_id, id, user_id);
 
-      if (!updated) throw new NotFoundError('Email not found');
+      if (!updated) throw new NotFoundError('We couldn’t find that email. It may have been deleted.');
 
       // --- Log activity ---
       if (actor_id) {
@@ -429,7 +429,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
       // Scope by the comment's OWN email, not the client-supplied email_id — otherwise a pinned
       // user could pass an in-scope email_id alongside an out-of-scope comment_id.
       const comment = await this.commentsRepo.findEmailAndAuthorOfComment(tenant_id, comment_id);
-      if (!comment) throw new NotFoundError('Comment not found');
+      if (!comment) throw new NotFoundError('We couldn’t find that comment. It may have been deleted already.');
       await this.assertInboxCampaignScope(tenant_id, user_id, role, String(comment.email_id));
       // A comment is removed by the person who wrote it. Admins and owners may also remove one,
       // so an unwanted comment can be taken down after its author has left.
@@ -437,7 +437,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
         throw new ForbiddenError('You can only delete your own comments.');
       }
       const deleted = await this.commentsRepo.delete({ tenant_id, id: comment_id /*, email_id */ });
-      if (!deleted) throw new NotFoundError('Comment not found');
+      if (!deleted) throw new NotFoundError('We couldn’t find that comment. It may have been deleted already.');
       return deleted;
     } catch (err) {
       if (err instanceof AppError) throw err;
@@ -450,7 +450,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
     await assertDraftInCampaign(this.getRepo().db, { tenant_id, pin, id });
     try {
       const deleted = await this.draftsRepo.deleteOwnDraft(tenant_id, user_id, id);
-      if (!deleted) throw new NotFoundError('Draft not found');
+      if (!deleted) throw new NotFoundError('We couldn’t find that draft. It may have been deleted or sent.');
       return deleted;
     } catch (err) {
       if (err instanceof AppError) throw err;
@@ -598,7 +598,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
     await assertDraftInCampaign(this.getRepo().db, { tenant_id, pin, id: value });
     try {
       const draft = await this.draftsRepo.getOwnDraft(tenant_id, user_id, value);
-      if (!draft) throw new NotFoundError('Draft not found');
+      if (!draft) throw new NotFoundError('We couldn’t find that draft. It may have been deleted or sent.');
       return {
         id: draft.id,
         campaign_id: String(draft.campaign_id),
@@ -640,10 +640,10 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
 
       // No draft fallback: drafts are numbered apart from emails, so a draft with this id is a
       // different record. Drafts load through getDraft.
-      throw new NotFoundError('Failed to fetch email body');
+      throw new NotFoundError('We couldn’t load this email. It may have been deleted.');
     } catch (err) {
       if (err instanceof AppError) throw err;
-      throw new InternalError('Failed to fetch email body', undefined, { cause: err });
+      throw new InternalError('We couldn’t load this email. It may have been deleted.', undefined, { cause: err });
     }
   }
 
@@ -673,10 +673,10 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
     await this.assertInboxCampaignScope(tenant_id, user_id, role, email_id);
     try {
       const email = await this.getRepo().findSenderAddress(tenant_id, email_id);
-      if (!email) throw new NotFoundError('Email not found');
+      if (!email) throw new NotFoundError('We couldn’t find that email. It may have been deleted.');
 
       const sender_email = (email.from_email ?? '').trim().toLowerCase();
-      if (!sender_email) throw new BadRequestError('This email has no sender address');
+      if (!sender_email) throw new BadRequestError('This email has no sender address.');
 
       if (show) await this.imageSendersRepo.allow(tenant_id, user_id, sender_email);
       else await this.imageSendersRepo.remove(tenant_id, user_id, sender_email);
@@ -721,7 +721,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
       }
 
       // No draft fallback, for the same reason as getEmailBody: drafts load through getDraft.
-      throw new NotFoundError('Email not found');
+      throw new NotFoundError('We couldn’t find that email. It may have been deleted.');
     } catch (err) {
       if (err instanceof AppError) throw err;
       throw new InternalError('Failed to fetch email header', undefined, { cause: err });
@@ -842,7 +842,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
       // Trash moves record provenance (email_trash) so restore works; other moves clear it.
       const updated = await this.getRepo().moveToFolder(tenant_id, id, folder_id);
 
-      if (!updated) throw new NotFoundError('Email not found');
+      if (!updated) throw new NotFoundError('We couldn’t find that email. It may have been deleted.');
 
       // --- Log activity ---
       if (actor_id) {
@@ -897,7 +897,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
       }
       const saved = await this.draftsRepo.saveDraft(tenant_id, campaignId, user_id, draft);
       // An update that matched nothing: the draft was deleted, or it is someone else's.
-      if (!saved && draft.id) throw new NotFoundError('Draft not found');
+      if (!saved && draft.id) throw new NotFoundError('We couldn’t find that draft. It may have been deleted or sent.');
       if (!saved) throw new InternalError('Failed to save draft');
       return saved;
     } catch (err) {
@@ -912,7 +912,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
     }
     try {
       const stored = await this.getRepo().setFavourite(tenant_id, id, favourite);
-      if (stored === undefined) throw new NotFoundError('Email not found');
+      if (stored === undefined) throw new NotFoundError('We couldn’t find that email. It may have been deleted.');
       this.logEmailActivity(tenant_id, user_id, 'update', [id], { is_favourite: stored });
       return stored;
     } catch (err) {
@@ -925,7 +925,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
     await assertMailInCampaign(this.getRepo().db, { tenant_id, pin: pinnedCampaignId(), id });
     try {
       const updated = await this.getRepo().setStatus(tenant_id, id, status);
-      if (!updated) throw new NotFoundError('Email not found');
+      if (!updated) throw new NotFoundError('We couldn’t find that email. It may have been deleted.');
 
       // --- Log activity ---
       if (actor_id) {
@@ -971,7 +971,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
     await assertMailInCampaign(this.getRepo().db, { tenant_id, pin: pinnedCampaignId(), id: email_id });
     try {
       const email = await this.getRepo().getOneBy('id', { tenant_id, value: email_id });
-      if (!email) throw new NotFoundError('Email not found');
+      if (!email) throw new NotFoundError('We couldn’t find that email. It may have been deleted.');
 
       await this.getRepo().upsertReadState({ tenant_id, user_id, email_id, is_read });
 

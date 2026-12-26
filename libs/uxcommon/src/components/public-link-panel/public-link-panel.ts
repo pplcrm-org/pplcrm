@@ -24,6 +24,6 @@ export class PublicLinkPanel {
       .then(() => {
         this.alertSvc.showSuccess('Link copied');
       })
-      .catch((_e) => this.alertSvc.showError('Could not copy link to clipboard'));
+      .catch((_e) => this.alertSvc.showError('We couldn’t copy the link. Select it and copy it manually.'));
   }
 }

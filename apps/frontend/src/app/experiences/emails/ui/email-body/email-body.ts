@@ -209,7 +209,7 @@ export class EmailBody {
       if (typeof cached === 'undefined') {
         this.store.loadEmailWithHeaders(id).catch((err) => {
           console.error('Failed to load email data:', err);
-          this.alerts.showError('Failed to load email data. Please try again later.');
+          this.alerts.showError('We couldn’t load this email. Refresh the page to try again.');
         });
       }
     });
@@ -230,7 +230,7 @@ export class EmailBody {
     try {
       await this.images.setAlwaysShow(id, show);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t save your image choice. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t save your image choice. Try again.'));
     } finally {
       this.saving.set(false);
     }

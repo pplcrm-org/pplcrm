@@ -104,7 +104,7 @@ describe('NewsletterPreflightService', () => {
         html_content: PHISHY_HTML,
         plain_text_content: null,
       }),
-    ).rejects.toThrow(/Deliverability score \d+ — fix the items flagged/);
+    ).rejects.toThrow(/Deliverability score \d+ is too low to send/);
   });
 
   it('assertNewsletterContentSendable honors a cached pass, backfills the id, and skips spamcheck', async () => {

@@ -146,7 +146,7 @@ export class NewPersonInline implements OnInit {
       this.recordLists.reload('persons');
       this.added.emit({ id: String(created.id), ...person });
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not add the person. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t add the person. Try again.'));
     } finally {
       this.saving.set(false);
     }

@@ -8,7 +8,7 @@ import { prepareNewsletterImage, type ImageCodec, browserImageCodec } from './ne
 
 export type ImageUploadResult = { ok: true; url: string } | { ok: false; message: string };
 
-const UPLOAD_FAILED = 'The image could not be uploaded. Check your connection and try again.';
+const UPLOAD_FAILED = 'We couldn’t upload the image. Check your connection and try again.';
 
 /**
  * Upload one picked file as a newsletter image: prepare it in the browser (type check, resize,

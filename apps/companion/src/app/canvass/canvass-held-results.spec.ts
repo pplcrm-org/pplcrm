@@ -135,7 +135,7 @@ describe('CanvassPage with unsent results and no turf', () => {
     server = 'removed';
     await store.refresh(true);
     await settle();
-    expect(text()).toContain("Couldn't load your turf");
+    expect(text()).toContain('We couldn’t load your turf');
     expect(text()).toContain("1 result couldn't sync. It is still on this phone.");
     expect(text()).toContain('Refused · 10 Alder St');
     expect(text()).toContain('You are not on this turf.');
@@ -151,7 +151,7 @@ describe('CanvassPage with unsent results and no turf', () => {
     server = 'busy';
     await store.refresh(true);
     await settle();
-    expect(text()).toContain("Couldn't load your turf");
+    expect(text()).toContain('We couldn’t load your turf');
     expect(text()).toContain('1 result is waiting to be sent.');
   });
 
@@ -181,7 +181,7 @@ describe('CanvassPage with unsent results and no turf', () => {
 
     // A link to a turf that is gone names nobody, so nothing is shown there.
     await open('link-two', 'session-three');
-    expect(text()).toContain("Couldn't load your turf");
+    expect(text()).toContain('We couldn’t load your turf');
     expect(text()).not.toContain('10 Alder St');
     expect(store.storedResultCount()).toBe(1);
   });

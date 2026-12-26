@@ -87,7 +87,7 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
     if (!isSafeRedirectUrl(value)) {
       throw new TRPCError({
         code: 'BAD_REQUEST',
-        message: 'Redirect URL must start with http:// or https://',
+        message: 'The redirect address must start with http:// or https://.',
       });
     }
     return value.trim();
@@ -130,7 +130,7 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
     if (!existing) {
       throw new TRPCError({
         code: 'NOT_FOUND',
-        message: 'Web form not found.',
+        message: 'We couldn’t find that form. It may have been deleted.',
       });
     }
 
@@ -154,7 +154,7 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
     if (rawPayload['form_type'] !== undefined && rawPayload['form_type'] !== existing.form_type) {
       throw new TRPCError({
         code: 'BAD_REQUEST',
-        message: 'Form type cannot be changed after the form has been created.',
+        message: 'The type of a form can’t be changed after the form has been created.',
       });
     }
 
@@ -180,7 +180,7 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
   public async getFormForEdit(id: string, tenantId: string) {
     const form = await this.getRepo().getOneById({ id, tenant_id: tenantId });
     if (!form) {
-      throw new TRPCError({ code: 'NOT_FOUND', message: 'Form not found.' });
+      throw new TRPCError({ code: 'NOT_FOUND', message: 'We couldn’t find that form. It may have been deleted.' });
     }
     return normalizeForm(form);
   }
@@ -240,7 +240,7 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
   public async updateFormLive(id: string, patch: UpdateFormType, auth: IAuthKeyPayload) {
     const existing = await this.getRepo().getOneById({ id, tenant_id: auth.tenant_id });
     if (!existing) {
-      throw new TRPCError({ code: 'NOT_FOUND', message: 'Form not found.' });
+      throw new TRPCError({ code: 'NOT_FOUND', message: 'We couldn’t find that form. It may have been deleted.' });
     }
 
     const row: OperationDataType<'web_forms', 'update'> = { updatedby_id: auth.user_id, updated_at: new Date() };
@@ -360,7 +360,7 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
     const existing = (await this.getRepo().getOneById({ id, tenant_id: auth.tenant_id })) as
       { status?: string } | undefined;
     if (!existing) {
-      throw new TRPCError({ code: 'NOT_FOUND', message: 'Form not found.' });
+      throw new TRPCError({ code: 'NOT_FOUND', message: 'We couldn’t find that form. It may have been deleted.' });
     }
     const count = await this.getRepo().countSubmissions(auth.tenant_id, id);
     if (existing.status !== 'draft' || count > 0) {
@@ -403,7 +403,7 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
   ) {
     const existing = await this.getRepo().getOneById({ id, tenant_id: auth.tenant_id });
     if (!existing) {
-      throw new TRPCError({ code: 'NOT_FOUND', message: 'Form not found.' });
+      throw new TRPCError({ code: 'NOT_FOUND', message: 'We couldn’t find that form. It may have been deleted.' });
     }
     const updated = await this.update({
       tenant_id: auth.tenant_id,

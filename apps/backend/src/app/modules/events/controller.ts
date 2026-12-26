@@ -61,7 +61,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     if (existing) {
       throw new TRPCError({
         code: 'BAD_REQUEST',
-        message: 'This URL slug is already in use. Please choose a different one.',
+        message: 'That page address is already in use. Try adding the date.',
       });
     }
 
@@ -98,7 +98,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
       return await this.add(row);
     } catch (err) {
       if (err instanceof Error && err.message.includes('events_end_after_start_check')) {
-        throw new TRPCError({ code: 'BAD_REQUEST', message: 'End date & time must be after the start date & time.' });
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'The end date and time must be after the start.' });
       }
       throw err;
     }
@@ -121,7 +121,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
   public async getPublicEventConfig(tenantId: string, slug: string) {
     const event = await this.getEventBySlug(tenantId, slug);
     if (!event) {
-      throw new TRPCError({ code: 'NOT_FOUND', message: 'Event not found.' });
+      throw new TRPCError({ code: 'NOT_FOUND', message: 'We couldn’t find that event. It may have been deleted.' });
     }
 
     if (await this.isCampaignArchived(event)) {
@@ -226,7 +226,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
       if (existing) {
         throw new TRPCError({
           code: 'BAD_REQUEST',
-          message: 'This URL slug is already in use. Please choose a different one.',
+          message: 'That page address is already in use. Try adding the date.',
         });
       }
     }
@@ -244,7 +244,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
       result = await this.update({ tenant_id: auth.tenant_id, id, row });
     } catch (err) {
       if (err instanceof Error && err.message.includes('events_end_after_start_check')) {
-        throw new TRPCError({ code: 'BAD_REQUEST', message: 'End date & time must be after the start date & time.' });
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'The end date and time must be after the start.' });
       }
       throw err;
     }
@@ -717,7 +717,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
 
     const event = await this.getEventBySlug(tenantId, slug);
     if (!event) {
-      throw new TRPCError({ code: 'NOT_FOUND', message: 'Event not found.' });
+      throw new TRPCError({ code: 'NOT_FOUND', message: 'We couldn’t find that event. It may have been deleted.' });
     }
     await this.assertRegistrationOpen(event);
     if (!opts?.skipIpRateLimit) await checkSignupLimit('event-rsvp', tenantId, clientIp);

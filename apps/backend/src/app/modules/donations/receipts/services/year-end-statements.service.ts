@@ -219,7 +219,7 @@ export class YearEndStatementsService extends ReceiptsService {
 
   public async getStatementRun(tenantId: string, runId: string) {
     const run = await this.getRepo().findStatementRun(tenantId, runId);
-    if (!run) throw new NotFoundError('Statement run not found');
+    if (!run) throw new NotFoundError('We couldn’t find that statement run.');
     return run;
   }
 

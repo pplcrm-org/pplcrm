@@ -194,7 +194,7 @@ export class OrganizerPage implements OnInit {
       this.payload.set(await this.session.decideOnOrganizerPage(this.token(), person.volunteer_id, decision));
     } catch (err: unknown) {
       if (isLinkRefused(err)) this.payload.set({ state: 'dead' });
-      else this.error.set(`Couldn't save that for ${person.name}. Check your connection and try again.`);
+      else this.error.set(`We couldn’t save that for ${person.name}. Check your connection and try again.`);
     } finally {
       this.busyId.set(null);
     }

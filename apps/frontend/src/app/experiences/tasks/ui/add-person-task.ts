@@ -115,7 +115,7 @@ export class AddPersonTask {
       this.close();
       this.added.emit(target.id);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not create the task. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t create the task. Try again.'));
     } finally {
       this.saving.set(false);
     }

@@ -53,7 +53,7 @@ const MAX_FILTER_DEPTH = 10;
 const INSERT_CHUNK_SIZE = 1000;
 
 /** Shown to a user limited to one campaign who names a record they cannot reach (§15). */
-export const OUTSIDE_CAMPAIGN_MESSAGE = 'We could not find that record in your campaign.';
+export const OUTSIDE_CAMPAIGN_MESSAGE = 'We couldn’t find that record in your campaign.';
 
 /** Shown when an update matches no row, so nothing was saved. */
 export const RECORD_GONE_MESSAGE =

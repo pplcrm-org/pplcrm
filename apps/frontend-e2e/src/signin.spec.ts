@@ -57,7 +57,7 @@ test.describe('Authentication', () => {
 
       // Stays on the email step; the alert toast carries the message. The toast's own label contains
       // "email", so the field is found by its role: getByLabel('Email') matches both.
-      await expect(page.getByRole('alert')).toContainText('Please enter a valid email address.');
+      await expect(page.getByRole('alert')).toContainText('Enter a valid email address.');
       await expect(page.getByRole('textbox', { name: 'Email' })).toBeVisible();
       await expect(page.getByLabel('Password')).toHaveCount(0);
     });

@@ -22,7 +22,7 @@ export const COMPANY_LOOKUPS_PER_TENANT_PER_DAY = 200;
 export const SWEEP_LOOKUPS_PER_TENANT_PER_DAY = 100;
 
 const PLAN_REFUSAL = `Google company lookup requires the ${PLANS_BY_KEY[COMPANY_LOOKUP_MIN_PLAN].name} plan or higher. Upgrade on the Billing page to unlock it.`;
-const LIMIT_REFUSAL = `This workspace has used its ${COMPANY_LOOKUPS_PER_TENANT_PER_DAY} Google company lookups for today. Please try again tomorrow.`;
+const LIMIT_REFUSAL = `This workspace has used its ${COMPANY_LOOKUPS_PER_TENANT_PER_DAY} Google company lookups for today. Try again tomorrow.`;
 
 /** Durable-limiter key counting one tenant's lookups. */
 function lookupLimitKey(tenantId: string): string {

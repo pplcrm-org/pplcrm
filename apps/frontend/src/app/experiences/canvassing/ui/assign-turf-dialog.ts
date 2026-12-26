@@ -68,7 +68,7 @@ interface ManualLink {
         } @else if (rosterError()) {
           <div class="flex flex-col items-center gap-2 rounded-box border border-dashed border-base-300 p-6">
             <pc-icon name="exclamation-triangle" [size]="6" />
-            <p class="text-xs text-base-content/60">Could not load the roster — try again</p>
+            <p class="text-xs text-base-content/60">We couldn’t load the roster. Try again.</p>
             <button type="button" class="btn btn-outline btn-primary btn-xs cursor-pointer" (click)="loadRoster()">
               Try again
             </button>
@@ -304,7 +304,7 @@ export class AssignTurfDialog implements OnInit {
       this.alerts.showSuccess(`Removed ${c.name} from this turf.`);
       await this.loadRoster();
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to remove the canvasser.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t remove the canvasser. Try again.'));
     } finally {
       this.busyPersonId.set(null);
     }
@@ -313,7 +313,7 @@ export class AssignTurfDialog implements OnInit {
   protected rosterSentence(): string {
     const count = this.roster().length;
     if (this.loadingRoster()) return 'Loading the roster…';
-    if (this.rosterError()) return 'Could not load the roster.';
+    if (this.rosterError()) return 'We couldn’t load the roster.';
     if (count === 0) return 'No canvassers yet. Anyone you add gets their own personal link.';
     return count === 1 ? '1 canvasser walking this turf' : `${count} canvassers walking this turf`;
   }

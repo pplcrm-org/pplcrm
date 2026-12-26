@@ -132,7 +132,7 @@ export class AddFromListDialog implements OnInit {
       this.alerts.showSuccess(this.resultMessage(res));
       if (isOnPage()) this.done.emit(res.created);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not create the requests.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t create the requests. Try again.'));
       if (this.closedWhileSaving && isOnPage()) this.done.emit(0);
     } finally {
       this.saving.set(false);
@@ -151,7 +151,7 @@ export class AddFromListDialog implements OnInit {
     if (res.skipped_open > 0) parts.push(`${res.skipped_open.toLocaleString()} already had one open`);
     if (res.skipped_barred > 0) parts.push(`${res.skipped_barred.toLocaleString()} skipped for do-not-contact`);
     let message = `${parts.join(' · ')}.`;
-    if (res.capped) message += ' The list was larger than one batch allows — run this again for the rest.';
+    if (res.capped) message += ' The list was larger than one batch allows. Run this again for the rest.';
     return message;
   }
 
@@ -172,7 +172,9 @@ export class AddFromListDialog implements OnInit {
         }),
       );
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to load lists.'));
+      this.alerts.showError(
+        getUserErrorMessage(err, 'We couldn’t load your lists. Close this window and open it again.'),
+      );
     }
   }
 }

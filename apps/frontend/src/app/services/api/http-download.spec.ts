@@ -73,7 +73,7 @@ describe('downloading a file with the sign-in token', () => {
 
   it('gives up after one renewal when the server refuses the new token too', async () => {
     accepted = null;
-    await expect(downloadWithAuthHeader(URL_OF_FILE, tokens, 'receipt.pdf')).rejects.toThrow('status 401');
+    await expect(downloadWithAuthHeader(URL_OF_FILE, tokens, 'receipt.pdf')).rejects.toThrow('error 401');
     expect(sent).toHaveLength(2);
     expect(renewals).toBe(1);
     expect(saved).toEqual([]);
@@ -82,7 +82,7 @@ describe('downloading a file with the sign-in token', () => {
   it('does not send the request again when the session has ended', async () => {
     accepted = null;
     renewed = null;
-    await expect(downloadWithAuthHeader(URL_OF_FILE, tokens, 'receipt.pdf')).rejects.toThrow('status 401');
+    await expect(downloadWithAuthHeader(URL_OF_FILE, tokens, 'receipt.pdf')).rejects.toThrow('error 401');
     expect(sent).toHaveLength(1);
     expect(renewals).toBe(1);
   });
@@ -102,7 +102,7 @@ describe('downloading a file with the sign-in token', () => {
 
   it.each([403, 404, 500])('does not renew or repeat after status %i', async (status) => {
     globalThis.fetch = vi.fn(() => Promise.resolve(new Response('', { status })));
-    await expect(downloadWithAuthHeader(URL_OF_FILE, tokens, 'receipt.pdf')).rejects.toThrow(`status ${status}`);
+    await expect(downloadWithAuthHeader(URL_OF_FILE, tokens, 'receipt.pdf')).rejects.toThrow(`error ${status}`);
     expect(globalThis.fetch).toHaveBeenCalledTimes(1);
   });
 });

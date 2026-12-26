@@ -213,7 +213,7 @@ describe('WorkflowsController Integration', () => {
 
     await expect(controller.enrollPerson(tenantId, '999999999', workflowId, userId)).rejects.toMatchObject({
       code: 'NOT_FOUND',
-      message: 'Person not found.',
+      message: 'We couldn’t find that person. They may have been deleted or merged.',
     });
   });
 
@@ -222,7 +222,7 @@ describe('WorkflowsController Integration', () => {
 
     await expect(controller.enrollPerson(tenantId, personId, '999999999', userId)).rejects.toMatchObject({
       code: 'NOT_FOUND',
-      message: 'Workflow not found.',
+      message: 'We couldn’t find that automation. It may have been deleted.',
     });
   });
 
@@ -235,7 +235,7 @@ describe('WorkflowsController Integration', () => {
 
     await expect(controller.enrollPerson(tenantId, personId, workflowId, userId)).rejects.toMatchObject({
       code: 'BAD_REQUEST',
-      message: 'This person is already enrolled in this workflow.',
+      message: 'This person is already enrolled in this automation.',
     });
   });
 
@@ -251,7 +251,7 @@ describe('WorkflowsController Integration', () => {
     const refused = attempts.filter((a): a is PromiseRejectedResult => a.status === 'rejected');
     expect(refused).toHaveLength(4);
     for (const { reason } of refused) {
-      expect(reason).toMatchObject({ message: 'This person is already enrolled in this workflow.' });
+      expect(reason).toMatchObject({ message: 'This person is already enrolled in this automation.' });
     }
     const active = await db
       .selectFrom('workflow_enrollments')
@@ -268,7 +268,7 @@ describe('WorkflowsController Integration', () => {
 
     await expect(controller.enrollPerson(tenantId, personId, workflowId, userId)).rejects.toMatchObject({
       code: 'BAD_REQUEST',
-      message: 'This workflow does not have any steps yet.',
+      message: 'This automation has no steps yet. Add a step first.',
     });
   });
 
@@ -380,7 +380,7 @@ describe('WorkflowsController Integration', () => {
   it('should throw NOT_FOUND from saveSteps when the workflow does not exist', async () => {
     await expect(controller.saveSteps(tenantId, '999999999', [], userId)).rejects.toMatchObject({
       code: 'NOT_FOUND',
-      message: 'Workflow not found.',
+      message: 'We couldn’t find that automation. It may have been deleted.',
     });
   });
 
@@ -511,7 +511,7 @@ describe('WorkflowsController Integration', () => {
   it('should throw NOT_FOUND when cancelling a missing enrollment', async () => {
     await expect(controller.cancelEnrollment(tenantId, '999999999', userId)).rejects.toMatchObject({
       code: 'NOT_FOUND',
-      message: 'Enrollment not found.',
+      message: 'We couldn’t find that person in this automation.',
     });
   });
 
@@ -533,7 +533,7 @@ describe('WorkflowsController Integration', () => {
 
     await expect(controller.cancelEnrollment(tenantId, enrollmentId, userId)).rejects.toMatchObject({
       code: 'BAD_REQUEST',
-      message: 'Only active enrollments can be cancelled.',
+      message: 'This person has already left or finished the automation.',
     });
   });
 

@@ -60,7 +60,8 @@ export class TagsAdmin implements OnInit {
     changed: () => this.tagsSvc.refreshCount(),
     fetch: () => this.tagsSvc.getAdminList('tag'),
     apply: (rows) => this.rows.set(rows),
-    onError: (err) => this.alertSvc.showError(getUserErrorMessage(err, "Couldn't load tags.")),
+    onError: (err) =>
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load the tags. Refresh the page to try again.')),
   });
 
   protected readonly unusedRows = computed(() => this.rows().filter((r) => this.isUnused(r)));

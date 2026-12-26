@@ -194,7 +194,7 @@ describe('what a workspace API key can reach', () => {
         ask('POST', '/persons/upsert', ours.key, { email: ours.ownEmail, first_name });
       expect(await change('Refused')).toMatchObject({
         status: 500,
-        body: { error: 'Tenant has no admin user configured' },
+        body: { error: 'This workspace has no admin user' },
       });
 
       const active = String(BigInt(closed) + 1n);

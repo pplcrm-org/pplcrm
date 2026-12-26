@@ -204,7 +204,7 @@ describe('events public route (/api/event-pages)', () => {
     it('returns 404 with a fixed message for an unknown slug (no internal detail)', async () => {
       const res = await get('no-such-event', seed.tenantSlug);
       expect(res.statusCode).toBe(404);
-      expect(res.json()).toEqual({ error: 'Event not found.' });
+      expect(res.json()).toEqual({ error: 'We couldn’t find that event. It may have been deleted.' });
     });
 
     it('returns 404 for an unknown tenant and when no tenant is given', async () => {
@@ -216,14 +216,14 @@ describe('events public route (/api/event-pages)', () => {
         remoteAddress: nextIp(),
       });
       expect(noTenant.statusCode).toBe(404);
-      expect(noTenant.json()).toEqual({ error: 'Event not found.' });
+      expect(noTenant.json()).toEqual({ error: 'We couldn’t find that event. It may have been deleted.' });
     });
 
     it('does not serve an unpublished (draft or withdrawn) event', async () => {
       await addEvent(seed.tenantId, seed.userId, seed.campaignId, { slug: 'draft-event', is_published: false });
       const res = await get('draft-event', seed.tenantSlug);
       expect(res.statusCode).toBe(404);
-      expect(res.json()).toEqual({ error: 'Event not found.' });
+      expect(res.json()).toEqual({ error: 'We couldn’t find that event. It may have been deleted.' });
     });
 
     // X1:FE-05: the page shows the times on the workspace's clock, like the emails.

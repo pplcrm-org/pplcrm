@@ -110,7 +110,7 @@ export class NewsletterAddTemplateStepComponent {
       this.savedTemplates.update((list) => list.filter((t) => t.id !== template.id));
       this.alertSvc.showSuccess(`Deleted template "${template.name}"`);
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'We could not delete this template. Try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t delete this template. Try again.'));
     }
   }
 }

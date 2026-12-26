@@ -219,7 +219,9 @@ export class CutTurfsDialog implements OnInit {
         }),
       );
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to load lists.'));
+      this.alerts.showError(
+        getUserErrorMessage(err, 'We couldn’t load your lists. Close this window and open it again.'),
+      );
     } finally {
       end();
     }
@@ -297,7 +299,7 @@ export class CutTurfsDialog implements OnInit {
       await this.refreshPreview();
     } catch (err) {
       if (!isCurrent()) return;
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to prepare that universe.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t find the doors for that choice. Try again.'));
     } finally {
       if (isCurrent()) this.resolving.set(false);
     }
@@ -346,7 +348,7 @@ export class CutTurfsDialog implements OnInit {
       if (isCurrent()) this.preview.set(preview);
     } catch (err) {
       if (!isCurrent()) return;
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to preview cut.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t preview the turfs. Try again.'));
       this.preview.set(null);
     } finally {
       if (isCurrent()) this.previewing.set(false);
@@ -367,7 +369,7 @@ export class CutTurfsDialog implements OnInit {
       });
       if (isOnPage()) this.done.emit(res);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to cut turfs.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t cut the turfs. Try again.'));
       if (this.closedWhileSaving && isOnPage()) this.done.emit(null);
     } finally {
       this.saving.set(false);

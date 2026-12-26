@@ -111,7 +111,7 @@ export class DemoModeCard {
       this.exited.emit();
     } catch (err) {
       // The backend's refusal is user-facing copy — show it.
-      this.alerts.showError(getUserErrorMessage(err, 'Could not remove the demo data. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t remove the demo data. Try again.'));
     } finally {
       end();
     }

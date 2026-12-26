@@ -223,7 +223,7 @@ describe('Duplicates review endpoints — tenant safety', () => {
 
       await expect(
         personsService.mergePersons({ target_id: a.targetId, source_id: b.sourceId }, a.auth as any),
-      ).rejects.toThrow('Target or Source person not found');
+      ).rejects.toThrow('One of these two people no longer exists');
 
       // The never-leak assertion: the foreign person still exists, byte-for-byte unchanged.
       const foreignAfter = await personRow(b.tenantId, b.sourceId);
@@ -247,7 +247,7 @@ describe('Duplicates review endpoints — tenant safety', () => {
 
       await expect(
         personsService.mergePersons({ target_id: a.targetId, source_id: b.sourceId }, b.auth as any),
-      ).rejects.toThrow('Target or Source person not found');
+      ).rejects.toThrow('One of these two people no longer exists');
 
       // The foreign target is untouched and the caller's own source person was NOT consumed.
       expect(await personRow(a.tenantId, a.targetId)).toEqual(foreignBefore);

@@ -129,7 +129,7 @@ export class DonorPledgeCard {
       this.statusOverride.set('cancelled');
       this.alerts.showSuccess('Your monthly gift is cancelled.');
     } catch (err) {
-      this.fail(err, 'We could not cancel your monthly gift. Try again.');
+      this.fail(err, 'We couldn’t cancel your monthly gift. Try again.');
     } finally {
       this.busy.set(false);
     }
@@ -158,7 +158,7 @@ export class DonorPledgeCard {
       this.amountOverride.set(res.monthly_amount_cents);
       this.alerts.showSuccess(`Your monthly gift is now ${this.money(res.monthly_amount_cents)}.`);
     } catch (err) {
-      this.fail(err, 'We could not change the amount. Try again.');
+      this.fail(err, 'We couldn’t change the amount. Try again.');
     } finally {
       this.busy.set(false);
     }
@@ -176,9 +176,9 @@ export class DonorPledgeCard {
         window.location.href = redirect;
         return;
       }
-      this.alerts.showError('We could not open the card update page. Try again.');
+      this.alerts.showError('We couldn’t open the card update page. Try again.');
     } catch (err) {
-      this.fail(err, 'We could not open the card update page. Try again.');
+      this.fail(err, 'We couldn’t open the card update page. Try again.');
     } finally {
       this.busy.set(false);
     }

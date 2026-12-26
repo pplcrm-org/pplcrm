@@ -76,7 +76,9 @@
     <!-- The load failure is toasted once (§AlertService), but the matrix stays open in the
            dialog until closed — repeat it inline so it's still visible after the toast fades. -->
     @if (loadFailed()) {
-    <p class="mt-1 text-xs text-error">Couldn't load your settings. Notification preferences are unavailable.</p>
+    <p class="mt-1 text-xs text-error">
+      We couldn’t load your settings, so your notification preferences are not shown.
+    </p>
     }
     <!-- A text preference that is on with no number on file does nothing. Say so here, next to
            the switch, and point at the one page that fixes it (§3 guide, don't error). -->

@@ -20,7 +20,7 @@ export async function downloadWithAuthHeader(url: string, tokenSvc: TokenService
     if (renewed) res = await fetchWithToken(url, renewed);
   }
   if (!res.ok) {
-    throw new Error(`Download failed with status ${res.status}`);
+    throw new Error(`We couldn’t download the file (error ${res.status}). Try again.`);
   }
   saveBlob(await res.blob(), filename);
 }

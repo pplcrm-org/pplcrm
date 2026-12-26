@@ -94,7 +94,7 @@ export class DonorPortalPage implements OnInit {
     } catch (err) {
       // A dead link surfaces on the summary load right after; anything else is worth a toast.
       if (!isDeadLinkError(err)) {
-        this.alerts.showError(donorErrorMessage(err, 'We could not confirm your card update. Try again.'));
+        this.alerts.showError(donorErrorMessage(err, 'We couldn’t confirm your card update. Try again.'));
       }
     }
 

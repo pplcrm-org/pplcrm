@@ -450,7 +450,7 @@ export class CompanionGate implements OnInit {
       this.sentTo.set(result.masked);
       this.startCooldown();
     } catch (err: unknown) {
-      this.error.set(err instanceof CompanionApiError ? err.message : 'Could not sign you up. Try again.');
+      this.error.set(err instanceof CompanionApiError ? err.message : 'We couldn’t sign you up. Try again.');
     } finally {
       this.sending.set(false);
     }
@@ -482,7 +482,7 @@ export class CompanionGate implements OnInit {
       this.sentTo.set(masked);
       this.startCooldown();
     } catch (err: unknown) {
-      this.error.set(err instanceof CompanionApiError ? err.message : 'Could not send a code. Try again.');
+      this.error.set(err instanceof CompanionApiError ? err.message : 'We couldn’t send a code. Try again.');
     } finally {
       this.sending.set(false);
     }

@@ -375,7 +375,7 @@ describe('HouseholdsGrid', () => {
     await component['confirmDelete']([{ id: '4081', persons_count: 2, is_placeholder: false }]);
 
     expect(mockAlertSvc.showError).toHaveBeenCalledWith(
-      '1 of the 2 people were already deleted. The rest could not be deleted, so no households were deleted.',
+      '1 of the 2 people were already deleted. We couldn’t delete the rest, so no households were deleted.',
     );
     expect(mockHouseholdsSvc.deleteMany).not.toHaveBeenCalled();
   });
@@ -386,7 +386,9 @@ describe('HouseholdsGrid', () => {
 
     await component['confirmDelete']([{ id: '4081', persons_count: 2, is_placeholder: false }]);
 
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith('Failed to delete people. Aborting household deletion.');
+    expect(mockAlertSvc.showError).toHaveBeenCalledWith(
+      'We couldn’t delete the people, so no households were deleted. Try again.',
+    );
     expect(mockHouseholdsSvc.deleteMany).not.toHaveBeenCalled();
   });
 
@@ -526,7 +528,7 @@ describe('HouseholdsGrid', () => {
     const result = await component['confirmDelete']([{ id: '4081', persons_count: 2 }]);
     expect(result).toBe('cancelled');
     expect(mockAlertSvc.showError).toHaveBeenCalledWith(
-      'Could not check who lives in these households, so nothing was deleted. Try again.',
+      'We couldn’t check who lives in these households, so nothing was deleted. Try again.',
     );
     expect(mockDialogSvc.choose).not.toHaveBeenCalled();
     expect(mockHouseholdsSvc.deleteMany).not.toHaveBeenCalled();

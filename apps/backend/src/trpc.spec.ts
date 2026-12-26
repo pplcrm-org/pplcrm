@@ -232,9 +232,12 @@ describe('errorFormatter: sign-in collapse', () => {
   });
 
   it('does NOT collapse NOT_FOUND on other paths', () => {
-    const error = new TRPCError({ code: 'NOT_FOUND', message: 'Person not found' });
+    const error = new TRPCError({
+      code: 'NOT_FOUND',
+      message: 'We couldn’t find that person. They may have been deleted or merged.',
+    });
     const out = errorFormatter({ shape: shapeFor(error, 'persons.getById'), error });
-    expect(out.message).toBe('Person not found');
+    expect(out.message).toBe('We couldn’t find that person. They may have been deleted or merged.');
   });
 });
 

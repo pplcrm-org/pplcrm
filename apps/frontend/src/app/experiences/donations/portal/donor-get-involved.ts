@@ -112,7 +112,7 @@ export class DonorGetInvolved implements OnInit {
         this.linkDead.emit();
         return;
       }
-      this.alerts.showError(donorErrorMessage(err, 'We could not request a yard sign. Try again.'));
+      this.alerts.showError(donorErrorMessage(err, 'We couldn’t request a yard sign. Try again.'));
     } finally {
       this.busy.set(false);
     }
@@ -129,7 +129,7 @@ export class DonorGetInvolved implements OnInit {
         this.linkDead.emit();
         return;
       }
-      this.alerts.showError(donorErrorMessage(err, 'We could not save that. Try again.'));
+      this.alerts.showError(donorErrorMessage(err, 'We couldn’t save that. Try again.'));
     } finally {
       this.busy.set(false);
     }

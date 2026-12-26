@@ -327,7 +327,7 @@ describe('web-forms public route (/api/forms)', () => {
     it('404s for an unknown slug and for an unknown tenant', async () => {
       const missingSlug = await getForm('no-such-form', seed.tenantSlug);
       expect(missingSlug.statusCode).toBe(404);
-      expect(missingSlug.json()).toEqual({ error: 'Form not found.' });
+      expect(missingSlug.json()).toEqual({ error: 'We couldn’t find that form. It may have been deleted.' });
 
       const missingTenant = await getForm(seed.publishedSlug, `nope${rand()}`);
       expect(missingTenant.statusCode).toBe(404);

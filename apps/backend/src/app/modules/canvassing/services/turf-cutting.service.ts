@@ -273,7 +273,7 @@ export class TurfCuttingService extends CanvassingService {
         } as OperationDataType<'turfs', 'insert'>;
         const created = await repo.add({ row }, trx);
         const turfId = created?.id != null ? String(created.id) : '';
-        if (!turfId) throw new NotFoundError('Failed to create turf');
+        if (!turfId) throw new NotFoundError('We couldn’t create the turf. Try again.');
         // addDoors stores walk_order from the order it is handed: the walker's street
         // sweep as the engine produced it, or a driving sequence for a drive turf.
         let householdIds = travel === 'drive' ? this.orderClusterForDrive(cluster, geoById) : cluster.households;
@@ -356,7 +356,7 @@ export class TurfCuttingService extends CanvassingService {
    */
   public async refreshFromList(auth: IAuthKeyPayload, turfId: string): Promise<TurfRefreshResult> {
     const turf = await this.turfsRepo().getTurfCore({ tenant_id: auth.tenant_id, id: turfId });
-    if (!turf) throw new NotFoundError('Turf not found');
+    if (!turf) throw new NotFoundError('We couldn’t find that turf. It may have been retired.');
     refuseRetired(turf.status);
     // A delivery turf's universe is the request pool, never a list. Without this branch a
     // null list_id would read as the "Everyone" universe below and pour every located

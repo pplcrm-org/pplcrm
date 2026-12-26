@@ -154,7 +154,7 @@ export class AccessSessionService extends CompanionAccessService {
     // check — otherwise a suspended tenant keeps emitting outbound SMS/email here.
     const org = await this.relatedRepo.findTenantSuspension(link.tenant_id);
     if (org?.suspended_at) {
-      throw new ForbiddenError('This organization is temporarily unavailable. Please contact your organizer.');
+      throw new ForbiddenError('This organization is temporarily unavailable. Contact your organizer.');
     }
 
     const person = await this.lookups.personContacts(link.tenant_id, link.volunteer_person_id);

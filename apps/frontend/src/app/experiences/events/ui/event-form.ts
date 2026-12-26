@@ -275,7 +275,7 @@ export class EventFormComponent implements OnInit {
       this.form().reset();
       await this.router.navigate(['/events']);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to delete event'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t delete the event. Try again.'));
     } finally {
       this.saving.set(false);
     }
@@ -297,7 +297,7 @@ export class EventFormComponent implements OnInit {
         ),
       );
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to reorder ticket types'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t change the order of the ticket types. Try again.'));
     }
   }
 
@@ -314,7 +314,7 @@ export class EventFormComponent implements OnInit {
       this.alerts.showSuccess('Ticket type deleted');
       await this.loadTicketTypes();
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to delete ticket type'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t delete the ticket type. Try again.'));
     }
   }
 
@@ -328,7 +328,7 @@ export class EventFormComponent implements OnInit {
       await this.times.waitForZone();
       return true;
     } catch (err) {
-      this.error.set(getUserErrorMessage(err, 'Failed to load the time zone'));
+      this.error.set(getUserErrorMessage(err, 'We couldn’t load the time zone. Refresh the page to try again.'));
       this.alerts.showError(this.error()!);
       return false;
     }
@@ -365,7 +365,7 @@ export class EventFormComponent implements OnInit {
       this.stored = start && end ? this.values(start, end) : null;
       await this.loadTicketTypes();
     } catch (err) {
-      this.error.set(getUserErrorMessage(err, 'Failed to load event'));
+      this.error.set(getUserErrorMessage(err, 'We couldn’t load the event. Refresh the page to try again.'));
       this.alerts.showError(this.error()!);
     }
   }
@@ -421,7 +421,7 @@ export class EventFormComponent implements OnInit {
     }
 
     if (this.endBeforeStartError()) {
-      this.alerts.showError('The event cannot end before it starts, please check the dates and times again.');
+      this.alerts.showError('The event can’t end before it starts. Check the dates and times.');
       focusFirstInvalidField(this.host.nativeElement);
       return false;
     }
@@ -443,7 +443,7 @@ export class EventFormComponent implements OnInit {
     }
 
     if (this.slugUnique() === false) {
-      this.alerts.showError('That address is in use. Try adding the date.');
+      this.alerts.showError('That page address is already in use. Try adding the date.');
       focusFirstInvalidField(this.host.nativeElement);
       return false;
     }
@@ -484,7 +484,7 @@ export class EventFormComponent implements OnInit {
       }
       return true;
     } catch (err) {
-      this.error.set(getUserErrorMessage(err, 'Failed to save event'));
+      this.error.set(getUserErrorMessage(err, 'We couldn’t save the event. Try again.'));
       this.alerts.showError(this.error()!);
       return false;
     } finally {
@@ -498,7 +498,7 @@ export class EventFormComponent implements OnInit {
     if (!draft || this.savingTicket()) return false;
     const price_cents = priceToCents(draft.price);
     if (!draft.name.trim()) {
-      this.alerts.showError('Ticket type name is required');
+      this.alerts.showError('Enter a name for the ticket type.');
       return false;
     }
     if (price_cents === null) {
@@ -528,7 +528,7 @@ export class EventFormComponent implements OnInit {
       await this.loadTicketTypes();
       return true;
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to save the ticket type'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t save the ticket type. Try again.'));
       return false;
     } finally {
       this.savingTicket.set(false);

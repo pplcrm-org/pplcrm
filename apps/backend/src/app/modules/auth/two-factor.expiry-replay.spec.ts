@@ -151,13 +151,17 @@ describe('two-factor sign-in code: expiry, replay, attempt limit', () => {
     await controller.verify2FA(u.email, OTP);
     expect((await userRow(u.userId)).two_factor_code).toBeNull();
 
-    await expect(controller.verify2FA(u.email, OTP)).rejects.toThrow('Invalid verification code.');
+    await expect(controller.verify2FA(u.email, OTP)).rejects.toThrow(
+      'That code is not correct. Check it and try again.',
+    );
     expect(await sessionCount(u.userId)).toBe(1);
   });
 
   it('a wrong code does not consume the right one: the right code still works afterwards', async () => {
     const u = await seedUser({ twoFactorCode: OTP, twoFactorExpiresAt: new Date(Date.now() + 5 * MINUTE_MS) });
-    await expect(controller.verify2FA(u.email, '000000')).rejects.toThrow('Invalid verification code.');
+    await expect(controller.verify2FA(u.email, '000000')).rejects.toThrow(
+      'That code is not correct. Check it and try again.',
+    );
 
     const afterWrong = await userRow(u.userId);
     expect(afterWrong.two_factor_code).toBe(hashToken(OTP));
@@ -171,7 +175,9 @@ describe('two-factor sign-in code: expiry, replay, attempt limit', () => {
   it(`the ${MAX_2FA_ATTEMPTS}th wrong guess invalidates the code; the right code is refused afterwards`, async () => {
     const u = await seedUser({ twoFactorCode: OTP, twoFactorExpiresAt: new Date(Date.now() + 5 * MINUTE_MS) });
     for (let i = 1; i < MAX_2FA_ATTEMPTS; i += 1) {
-      await expect(controller.verify2FA(u.email, '000000')).rejects.toThrow('Invalid verification code.');
+      await expect(controller.verify2FA(u.email, '000000')).rejects.toThrow(
+        'That code is not correct. Check it and try again.',
+      );
     }
     // still valid after 4 wrong guesses
     expect((await userRow(u.userId)).two_factor_code).toBe(hashToken(OTP));
@@ -181,14 +187,18 @@ describe('two-factor sign-in code: expiry, replay, attempt limit', () => {
     expect(locked.two_factor_code).toBeNull();
     expect(locked.two_factor_expires_at).toBeNull();
 
-    await expect(controller.verify2FA(u.email, OTP)).rejects.toThrow('Invalid verification code.');
+    await expect(controller.verify2FA(u.email, OTP)).rejects.toThrow(
+      'That code is not correct. Check it and try again.',
+    );
     expect(await sessionCount(u.userId)).toBe(0);
   });
 
   it('four wrong guesses followed by the right code still succeeds (limit is not hit early)', async () => {
     const u = await seedUser({ twoFactorCode: OTP, twoFactorExpiresAt: new Date(Date.now() + 5 * MINUTE_MS) });
     for (let i = 1; i < MAX_2FA_ATTEMPTS; i += 1) {
-      await expect(controller.verify2FA(u.email, '000000')).rejects.toThrow('Invalid verification code.');
+      await expect(controller.verify2FA(u.email, '000000')).rejects.toThrow(
+        'That code is not correct. Check it and try again.',
+      );
     }
     const tokens = await controller.verify2FA(u.email, OTP);
     expect('auth_token' in tokens).toBe(true);
@@ -283,7 +293,7 @@ describe('password-reset code: expiry, replay, session invalidation', () => {
     const afterFirst = (await userRow(u.userId)).password;
 
     await expect(controller.resetPassword('Different2Strong!', RESET_CODE)).rejects.toThrow(
-      'Invalid or expired password reset link.',
+      'This password reset link is invalid or has expired. Request a new one.',
     );
     expect((await userRow(u.userId)).password).toBe(afterFirst);
   });

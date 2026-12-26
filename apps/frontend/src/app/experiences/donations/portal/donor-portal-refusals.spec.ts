@@ -88,7 +88,7 @@ describe('refused requests on the giving page', () => {
   ])('asks the donor to try again when %s', async (_name, status, body) => {
     const host = pledgeCard();
     expect(await shownAfter(status, body, () => press(host, 'Change amount'))).toBe(
-      'We could not change the amount. Try again.',
+      'We couldn’t change the amount. Try again.',
     );
   });
 

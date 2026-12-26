@@ -88,7 +88,7 @@ export class NewsletterReportService extends NewsletterService {
    */
   public async getReport(tenant_id: string, id: string): Promise<NewsletterReportType> {
     const newsletter = (await this.getOneById({ tenant_id, id })) as Record<string, unknown> | undefined;
-    if (!newsletter) throw new NotFoundError('Newsletter not found');
+    if (!newsletter) throw new NotFoundError('We couldn’t find that newsletter. It may have been deleted.');
 
     const byEmail = await this.loadEngagementByEmail(tenant_id, id);
     const { bounceEntries, bounceRows, mostEngaged } = await this.loadBouncesAndMostEngaged(tenant_id, byEmail);
@@ -129,7 +129,7 @@ export class NewsletterReportService extends NewsletterService {
   public async createClickersList(auth: IAuthKeyPayload, id: string): Promise<CreateClickersListResultType> {
     const tenant_id = auth.tenant_id;
     const newsletter = (await this.getOneById({ tenant_id, id })) as Record<string, unknown> | undefined;
-    if (!newsletter) throw new NotFoundError('Newsletter not found');
+    if (!newsletter) throw new NotFoundError('We couldn’t find that newsletter. It may have been deleted.');
 
     const rawClickers = await this.eventsRepo.findClickerEmails({ tenant_id, newsletter_id: id });
     const rolledUpClickers = await this.eventsRepo.findRolledUpClickerEmails({ tenant_id, newsletter_id: id });
@@ -166,7 +166,7 @@ export class NewsletterReportService extends NewsletterService {
       }
     }
     // Unreachable — the loop either returns or rethrows on its last attempt.
-    throw new BadRequestError('Could not find a free list name.');
+    throw new BadRequestError('We couldn’t find a free name for the list.');
   }
 
   /**

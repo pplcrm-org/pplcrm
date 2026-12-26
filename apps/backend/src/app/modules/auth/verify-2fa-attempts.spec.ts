@@ -57,7 +57,7 @@ describe('verify2FA attempt cap', () => {
   it('increments the attempt counter on a wrong code', async () => {
     const controller = await setup(0);
     await expect(controller.verify2FA(`cap-${userId}@example.com`, '000000')).rejects.toThrow(
-      'Invalid verification code.',
+      'That code is not correct. Check it and try again.',
     );
     expect(await stored()).toMatchObject({ two_factor_code: hashToken('111111'), two_factor_attempts: 1 });
   });
@@ -73,7 +73,7 @@ describe('verify2FA attempt cap', () => {
   it('answers an account that has no code like a wrong code, and counts nothing', async () => {
     const controller = await setup(0, null);
     await expect(controller.verify2FA(`cap-${userId}@example.com`, '000000')).rejects.toThrow(
-      'Invalid verification code.',
+      'That code is not correct. Check it and try again.',
     );
     expect(await stored()).toMatchObject({ two_factor_code: null, two_factor_attempts: 0 });
   });

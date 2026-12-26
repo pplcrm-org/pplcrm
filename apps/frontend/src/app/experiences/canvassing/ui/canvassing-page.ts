@@ -453,7 +453,7 @@ export class CanvassingPage implements OnInit {
       this.loaded.set(true);
     } catch (err) {
       this.loadFailed.set(true);
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to load canvassing.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t load canvassing. Refresh the page to try again.'));
     } finally {
       end();
     }
@@ -481,7 +481,9 @@ export class CanvassingPage implements OnInit {
       this.frameCoverageMap();
     } catch (err) {
       if (seq !== this.coverageSeq) return;
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to load field report.'));
+      this.alerts.showError(
+        getUserErrorMessage(err, 'We couldn’t load the field report. Refresh the page to try again.'),
+      );
     } finally {
       end();
     }
@@ -596,7 +598,9 @@ export class CanvassingPage implements OnInit {
       this.applyCoverage(coverage);
     } catch (err) {
       if (seq === this.coverageSeq) {
-        this.alerts.showError(getUserErrorMessage(err, 'Failed to load coverage.'));
+        this.alerts.showError(
+          getUserErrorMessage(err, 'We couldn’t load the coverage figures. Refresh the page to try again.'),
+        );
       }
     } finally {
       if (seq === this.coverageSeq) this.coverageRefreshing.set(false);
@@ -741,7 +745,7 @@ export class CanvassingPage implements OnInit {
       this.alerts.showSuccess(isDelivery ? poolRefreshResultMessage(res) : refreshResultMessage(universeName, res));
       await this.loadTurfs();
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to refresh turf.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t refresh the turf. Try again.'));
     } finally {
       end();
     }
@@ -761,7 +765,7 @@ export class CanvassingPage implements OnInit {
       this.alerts.showSuccess(renameResultMessage(t.name, intent.name));
       await this.loadTurfs();
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to rename turf.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t rename the turf. Try again.'));
     } finally {
       end();
     }
@@ -780,7 +784,7 @@ export class CanvassingPage implements OnInit {
       this.alerts.showSuccess('Turf retired.');
       await this.loadTurfs();
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to retire turf.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t retire the turf. Try again.'));
     } finally {
       end();
     }
@@ -796,7 +800,7 @@ export class CanvassingPage implements OnInit {
       saveCsvText(filename, content);
       this.alerts.showSuccess('Report exported: doors, conversations and responses by team and by day (CSV).');
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to export report.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t export the report. Try again.'));
     }
   }
 

@@ -452,7 +452,7 @@ export class TurfDetailPage {
         'Join link copied. Anyone who opens it can sign up for this turf. An admin or owner still has to approve them.',
       );
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t get the join link. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t get the join link. Try again.'));
     } finally {
       this.copyingJoinLink.set(false);
     }
@@ -483,7 +483,7 @@ export class TurfDetailPage {
       this.alerts.showSuccess(isDelivery ? poolRefreshResultMessage(res) : refreshResultMessage(listName, res));
       await this.load();
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to refresh turf.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t refresh the turf. Try again.'));
     } finally {
       end();
     }
@@ -510,7 +510,7 @@ export class TurfDetailPage {
       this.alerts.showSuccess(renameResultMessage(d.name, intent.name));
       await this.load();
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to rename turf.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t rename the turf. Try again.'));
     } finally {
       end();
     }
@@ -530,7 +530,7 @@ export class TurfDetailPage {
       this.alerts.showSuccess('Turf retired.');
       await this.router.navigate(['/canvassing']);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to retire turf.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t retire the turf. Try again.'));
     }
   }
 }

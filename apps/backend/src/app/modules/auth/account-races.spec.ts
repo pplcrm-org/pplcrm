@@ -441,7 +441,7 @@ describe('account actions at the same moment', () => {
       for (let i = 0; i < LIMIT; i += 1) await guess(wrong(i));
       // The row as this attempt read it, before the wrong ones were counted.
       vi.spyOn(AuthUsersRepo.prototype, 'getByEmail').mockResolvedValue(stale);
-      expect(await guess(CODE)).toBe('Invalid verification code.');
+      expect(await guess(CODE)).toBe('That code is not correct. Check it and try again.');
     });
 
     it('the right code entered twice at once signs in once', async () => {

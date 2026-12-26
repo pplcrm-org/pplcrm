@@ -439,7 +439,7 @@ describe('canvassing with no signal', () => {
       const loading = store.load(TOKEN);
       await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
       await loading;
-      expect(store.loadError()).toContain('Could not load your turf');
+      expect(store.loadError()).toContain('We couldn’t load your turf');
 
       server.state = 'up';
       await vi.advanceTimersByTimeAsync(FIRST_RETRY_MS);

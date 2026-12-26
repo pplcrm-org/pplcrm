@@ -146,7 +146,7 @@ describe('TeamViewComponent', () => {
     fixture.detectChanges();
     await fixture.whenStable();
 
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith('Could not load the team. Please try again.');
+    expect(mockAlertSvc.showError).toHaveBeenCalledWith('We couldn’t load the team. Refresh the page to try again.');
   });
 
   it('should compute breadcrumbs using the team name once loaded', async () => {
@@ -311,7 +311,7 @@ describe('TeamViewComponent', () => {
 
       await component['deleteTeam']();
 
-      expect(mockAlertSvc.showError).toHaveBeenCalledWith('Unable to delete team');
+      expect(mockAlertSvc.showError).toHaveBeenCalledWith('We couldn’t delete the team. Try again.');
     });
 
     it('shows the server’s reason when it refuses', async () => {

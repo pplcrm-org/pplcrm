@@ -455,7 +455,7 @@ export class TurfWalkSheet {
       this.turfLoaded.emit(detail);
       await this.loadQr(detail);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to load this turf.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t load this turf. Refresh the page to try again.'));
     } finally {
       this.read.set(true);
       end();

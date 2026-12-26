@@ -63,7 +63,7 @@ export class TurfReadsService extends CanvassingService {
   public async getTurfDetail(auth: IAuthKeyPayload, turfId: string): Promise<TurfDetail> {
     const tenant_id = auth.tenant_id;
     const row = await this.turfsRepo().getTurfRow({ tenant_id, id: turfId });
-    if (!row) throw new NotFoundError('Turf not found');
+    if (!row) throw new NotFoundError('We couldn’t find that turf. It may have been retired.');
 
     const [doorRows, activity, surveys, roster, work, campaign, boundaryContext] = await Promise.all([
       this.turfHouseholds.getDoors({ tenant_id, turf_id: turfId }),

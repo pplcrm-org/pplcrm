@@ -36,7 +36,7 @@ export class GoogleSyncSettings extends TRPCService<unknown> implements OnInit {
 
   private campaignId(): string {
     const id = this.target()?.id;
-    if (!id) throw new Error('No active campaign selected');
+    if (!id) throw new Error('Choose a campaign first.');
     return id;
   }
 
@@ -107,7 +107,7 @@ export class GoogleSyncSettings extends TRPCService<unknown> implements OnInit {
       const result = await this.api.googleSync.getAuthUrl.query({ campaignId: this.campaignId(), returnTo });
       window.location.href = result.url;
     } catch {
-      this.connectError.set('Failed to initiate Google sign-in. Please try again.');
+      this.connectError.set('We couldn’t open the Google sign-in page. Try again.');
       this.isConnecting.set(false);
     }
   }
@@ -119,7 +119,7 @@ export class GoogleSyncSettings extends TRPCService<unknown> implements OnInit {
       await this.api.googleSync.syncNow.mutate({ campaignId: this.campaignId() });
       await this.loadStatus();
     } catch {
-      this.alertSvc.showError('Sync failed. Please try reconnecting your account.');
+      this.alertSvc.showError('We couldn’t start the sync. Try again in a few minutes.');
       this.isSyncing.set(false);
     }
   }
@@ -142,7 +142,7 @@ export class GoogleSyncSettings extends TRPCService<unknown> implements OnInit {
       await this.api.googleSync.syncNow.mutate({ campaignId });
       await this.loadStatus();
     } catch {
-      this.alertSvc.showError('Failed to start re-sync. Please try again.');
+      this.alertSvc.showError('We couldn’t start the re-sync. Try again.');
       this.isSyncing.set(false);
     }
   }
@@ -169,7 +169,7 @@ export class GoogleSyncSettings extends TRPCService<unknown> implements OnInit {
       this.lastSyncResult.set(null);
       this.alertSvc.showSuccess('Google Suite account disconnected.');
     } catch {
-      this.alertSvc.showError('Failed to disconnect. Please try again.');
+      this.alertSvc.showError('We couldn’t disconnect the mailbox. Try again.');
     }
   }
 
@@ -220,9 +220,13 @@ export class GoogleSyncSettings extends TRPCService<unknown> implements OnInit {
         this.isSyncing.set(false);
         this.stopPollingStatus();
         if (s?.needsReconnect) {
-          this.alertSvc.showError('This Google Suite mailbox must be reconnected.');
+          this.alertSvc.showError(
+            'Google no longer gives pplCRM access to this mailbox. Reconnect it to receive new email here.',
+          );
         } else if (s?.lastSyncError) {
-          this.alertSvc.showError('Google Suite mailbox sync finished with errors.');
+          this.alertSvc.showError(
+            'The Google mailbox sync had errors, so some email may be missing. Try again in a few minutes.',
+          );
         } else {
           this.alertSvc.showSuccess('Google Suite mailbox sync completed.');
         }
@@ -236,7 +240,7 @@ export class GoogleSyncSettings extends TRPCService<unknown> implements OnInit {
       if (this.pollFailures >= MAX_POLL_FAILURES) {
         this.stopPollingStatus();
         this.isSyncing.set(false);
-        this.alertSvc.showError('The sync status could not be checked. Reload the page to see it.');
+        this.alertSvc.showError('We couldn’t check the sync status. Reload the page to see it.');
       }
     }
   }

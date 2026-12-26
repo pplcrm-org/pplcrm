@@ -111,7 +111,7 @@ describe('PersonsGrid', () => {
               deleteConfirmText: 'Delete',
               deleteCancelText: 'Cancel',
               deleteSuccess: 'Deleted successfully',
-              deleteFailed: 'Delete failed',
+              deleteFailed: 'We couldn’t delete the selected people. Try again.',
             },
           },
         },

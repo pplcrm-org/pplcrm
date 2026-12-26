@@ -98,7 +98,9 @@ describe('CompanyDuplicatesComponent', () => {
     fixture.detectChanges();
     await fixture.whenStable();
 
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith('Failed to fetch company duplicates');
+    expect(mockAlertSvc.showError).toHaveBeenCalledWith(
+      'We couldn’t check for company duplicates. Refresh the page to try again.',
+    );
     expect(component.isLoading()).toBe(false);
   });
 });

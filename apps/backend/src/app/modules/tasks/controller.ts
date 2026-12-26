@@ -388,7 +388,8 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
       const existing = await repo.findForReorder({ tenant_id: auth.tenant_id, ids: allIds }, trx);
       const byId = new Map(existing.map((r) => [String(r.id), r]));
       for (const id of allIds) {
-        if (!byId.has(String(id))) throw new NotFoundError('One or more tasks were not found');
+        if (!byId.has(String(id)))
+          throw new NotFoundError('We couldn’t find one or more of these tasks. They may have been deleted.');
       }
 
       let updated = 0;

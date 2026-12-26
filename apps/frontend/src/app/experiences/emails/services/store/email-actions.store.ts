@@ -175,12 +175,12 @@ export class EmailActionsStore {
     try {
       restored = await this.svc.restoreFromTrash([key]);
     } catch (e) {
-      this.alerts.showError(getUserErrorMessage(e, 'Could not restore the email. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(e, 'We couldn’t restore the email. Try again.'));
       throw e;
     }
     if (restored === 0) {
       // Nothing moved, so the row stays. Not a rejection: the message has been shown.
-      this.alerts.showError('The email could not be restored. Refresh the folder to see where it is now.');
+      this.alerts.showError('We couldn’t restore the email. Refresh the folder to see where it is now.');
       return;
     }
     this.state.removeEmail(key); // Remove from current state as it's no longer in Trash
@@ -293,7 +293,7 @@ export class EmailActionsStore {
       await this.svc.setStatus(key, status);
     } catch (e) {
       if (change) this.state.settleChange(change, false);
-      this.alerts.showError(getUserErrorMessage(e, 'The email is still marked done. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(e, 'The email is still marked done. Try again.'));
       return;
     }
     if (change) this.state.settleChange(change, true);
@@ -315,7 +315,7 @@ export class EmailActionsStore {
     try {
       await this.svc.moveToFolder(key, folderId);
     } catch (e) {
-      this.alerts.showError(getUserErrorMessage(e, 'Could not move the email. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(e, 'We couldn’t move the email. Try again.'));
       throw e;
     }
     this.state.removeEmail(key);
@@ -392,7 +392,7 @@ export class EmailActionsStore {
 
   /** Shows why a send failed and, when the route kept the text in a draft, reloads Drafts. */
   private reportSendFailure(e: unknown, input: ComposePayload): void {
-    this.alerts.showError(getUserErrorMessage(e, 'Could not send the email. Please try again.'));
+    this.alerts.showError(getUserErrorMessage(e, 'We couldn’t send the email. Try again.'));
     // The route kept the text in a draft: show it in the Drafts count (and list, when open).
     if (draftIdOfSendError(e)) {
       if (!input.draftId) this.sayWhereDraftIs(input.campaignId);

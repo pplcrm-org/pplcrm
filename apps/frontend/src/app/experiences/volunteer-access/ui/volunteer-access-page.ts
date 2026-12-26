@@ -116,7 +116,7 @@ export class VolunteerAccessPage implements OnInit {
       this.flash(row.id);
       await this.refreshAll();
     } catch {
-      this.alerts.showError('Could not approve. Try again');
+      this.alerts.showError('We couldn’t approve that volunteer. Try again.');
     } finally {
       this.busyId.set(null);
     }
@@ -141,7 +141,7 @@ export class VolunteerAccessPage implements OnInit {
       this.alerts.showSuccess(`Declined ${this.displayName(row)}. You can approve them later`);
       await this.refreshAll();
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not decline. Try again'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t decline that volunteer. Try again.'));
     } finally {
       this.busyId.set(null);
     }
@@ -178,7 +178,7 @@ export class VolunteerAccessPage implements OnInit {
       this.flash(row.id);
       await this.refresh();
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not change turf access. Try again'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t change turf access. Try again.'));
       await this.refresh();
       // Re-reading the rows is not enough: when the row comes back unchanged Angular has no
       // reason to touch the DOM, so the refused choice would sit there looking saved. Put
@@ -217,7 +217,7 @@ export class VolunteerAccessPage implements OnInit {
       this.alerts.showSuccess(`Revoked ${this.displayName(row)}. Their devices are signed out`);
       await this.refreshAll();
     } catch {
-      this.alerts.showError('Could not revoke. Try again');
+      this.alerts.showError('We couldn’t revoke that access. Try again.');
     } finally {
       this.busyId.set(null);
     }
@@ -254,7 +254,7 @@ export class VolunteerAccessPage implements OnInit {
       this.rows.set(await this.svc.getAll());
       this.loaded.set(true);
     } catch {
-      this.alerts.showError('Could not load volunteers. Refresh to try again');
+      this.alerts.showError('We couldn’t load the volunteers. Refresh the page to try again.');
     } finally {
       end();
     }

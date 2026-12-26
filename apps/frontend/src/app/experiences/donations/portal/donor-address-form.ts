@@ -104,7 +104,7 @@ export class DonorAddressForm implements OnInit {
         this.linkDead.emit();
         return;
       }
-      this.alerts.showError(donorErrorMessage(err, 'We could not save your address. Try again.'));
+      this.alerts.showError(donorErrorMessage(err, 'We couldn’t save your address. Try again.'));
     } finally {
       this.saving.set(false);
     }

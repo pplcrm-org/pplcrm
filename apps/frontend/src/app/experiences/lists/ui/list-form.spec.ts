@@ -406,13 +406,13 @@ describe('ListForm', () => {
       form.rulesRoot.set(ottawa());
       form.goto(3);
       await counted();
-      expect(pageText()).toContain('could not be counted');
+      expect(pageText()).toContain('We couldn’t count the matches');
 
       form.next();
       await settle();
       expect(fixture.nativeElement.querySelector('input[placeholder="List name"]')).not.toBeNull();
       await counted();
-      expect(pageText()).toContain('could not be counted');
+      expect(pageText()).toContain('We couldn’t count the matches');
       expect(button(/Create static list/)?.textContent?.trim()).toBe('Create static list');
 
       persons.getAll.mockResolvedValue({ rows: [], count: 12 });

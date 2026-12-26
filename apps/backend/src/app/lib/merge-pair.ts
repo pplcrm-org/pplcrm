@@ -45,7 +45,7 @@ export function pickMergePair<R extends { id: unknown }>(
   const source = byId(source_id);
   if (!target || !source) {
     throw new NotFoundError(
-      `Target or Source ${noun} not found. It may have been merged or deleted already. Reload the page and try again.`,
+      `One of these two ${MERGEABLE_NOUNS[noun]} no longer exists. It may have been merged or deleted already. Reload the page and try again.`,
     );
   }
   return { target, source };

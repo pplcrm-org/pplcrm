@@ -50,7 +50,7 @@ export class AuthUserAdminService extends AuthServiceBase {
 
     const repo = this.getRepo();
     const user = await repo.getOneBy('id', { tenant_id: auth.tenant_id, value: targetId });
-    if (!user) throw new NotFoundError('User not found');
+    if (!user) throw new NotFoundError('We couldn’t find that user. They may have been deleted.');
     const authUser = user as AuthUsersType;
 
     if (callerRole === 'admin' && effectiveAuthRole(authUser) === 'owner') {
@@ -109,12 +109,12 @@ export class AuthUserAdminService extends AuthServiceBase {
     const targetId = String(userId);
     const repo = this.getRepo();
     const user = await repo.getOneBy('id', { tenant_id: auth.tenant_id, value: targetId });
-    if (!user) throw new NotFoundError('User not found');
+    if (!user) throw new NotFoundError('We couldn’t find that user. They may have been deleted.');
     const authUser = user as AuthUsersType;
 
     // A tombstoned row is not an account — its identity is gone; clearing deactivated_at would
     // resurrect a credential-less shell. The grid hides tombstones, so guard the endpoint too.
-    if (authUser.deleted_at) throw new NotFoundError('User not found');
+    if (authUser.deleted_at) throw new NotFoundError('We couldn’t find that user. They may have been deleted.');
     if (callerRole === 'admin' && effectiveAuthRole(authUser) === 'owner') {
       throw new ForbiddenError('Admins cannot reactivate owner accounts.');
     }
@@ -133,7 +133,8 @@ export class AuthUserAdminService extends AuthServiceBase {
         // The daily job can erase the account after it was read above.
         .where('deleted_at', 'is', null)
         .executeTakeFirst();
-      if (Number(reactivated.numUpdatedRows) === 0) throw new NotFoundError('User not found');
+      if (Number(reactivated.numUpdatedRows) === 0)
+        throw new NotFoundError('We couldn’t find that user. They may have been deleted.');
 
       await this.userActivity.log(
         {
@@ -172,7 +173,7 @@ export class AuthUserAdminService extends AuthServiceBase {
 
     const repo = this.getRepo();
     const user = await repo.getOneBy('id', { tenant_id: auth.tenant_id, value: String(userId) });
-    if (!user) throw new NotFoundError('User not found');
+    if (!user) throw new NotFoundError('We couldn’t find that user. They may have been deleted.');
     const authUser = user as AuthUsersType;
 
     if (callerRole === 'admin' && effectiveAuthRole(authUser) === 'owner') {
@@ -242,7 +243,7 @@ export class AuthUserAdminService extends AuthServiceBase {
     }
 
     const user = await this.getRepo().getOneBy('id', { tenant_id: auth.tenant_id, value: userId });
-    if (!user) throw new NotFoundError('User not found');
+    if (!user) throw new NotFoundError('We couldn’t find that user. They may have been deleted.');
     const authUser = user as AuthUsersType;
 
     if (callerRole === 'admin' && effectiveAuthRole(authUser) === 'owner') {
@@ -293,9 +294,9 @@ export class AuthUserAdminService extends AuthServiceBase {
 
     const repo = this.getRepo();
     const user = await repo.getOneBy('id', { tenant_id: auth.tenant_id, value: userIdToDelete });
-    if (!user) throw new NotFoundError('User not found');
+    if (!user) throw new NotFoundError('We couldn’t find that user. They may have been deleted.');
     const authUser = user as AuthUsersType;
-    if (authUser.deleted_at) throw new NotFoundError('User not found');
+    if (authUser.deleted_at) throw new NotFoundError('We couldn’t find that user. They may have been deleted.');
 
     if (callerRole === 'admin' && effectiveAuthRole(authUser) === 'owner') {
       throw new ForbiddenError('Admins cannot delete owner accounts.');
@@ -440,7 +441,7 @@ export class AuthUserAdminService extends AuthServiceBase {
     if (successor) {
       await trx.updateTable('authusers').set({ role: 'owner' }).where('id', '=', successor.id).execute();
     } else {
-      throw new BadRequestError('The system must have at least one owner.');
+      throw new BadRequestError('A workspace needs at least one owner. Make someone else an owner first.');
     }
   }
 
@@ -493,7 +494,7 @@ export class AuthUserAdminService extends AuthServiceBase {
       .select(['subscription_plan', 'subscription_quantity'])
       .where('id', '=', auth.tenant_id)
       .executeTakeFirst();
-    if (!tenant) throw new NotFoundError('Tenant not found');
+    if (!tenant) throw new NotFoundError('We couldn’t find this workspace.');
 
     const plan = (tenant.subscription_plan as string | null) || 'free';
     const limits = getPlanLimits(plan, tenant.subscription_quantity ?? 1);
@@ -521,7 +522,7 @@ export class AuthUserAdminService extends AuthServiceBase {
     }
 
     const record = await this.getRepo().getOneBy('id', { tenant_id: auth.tenant_id, value: id });
-    if (!record) throw new NotFoundError('User not found');
+    if (!record) throw new NotFoundError('We couldn’t find that user. They may have been deleted.');
     const authUser = record as AuthUsersType;
     const profile = (await this.profiles.getOneByAuthId(String(authUser.id))) as Models['profiles'] | undefined;
     const stats = await this.buildUserStats(auth, String(authUser.id));
@@ -747,7 +748,7 @@ export class AuthUserAdminService extends AuthServiceBase {
       .where('tenant_id', '=', tenant_id)
       .where('id', '=', campaign_id)
       .executeTakeFirst();
-    if (!campaign) throw new NotFoundError('Campaign not found');
+    if (!campaign) throw new NotFoundError('We couldn’t find that campaign.');
     if (campaign.status === 'archived') {
       throw new BadRequestError('Users cannot be assigned to an archived campaign.');
     }

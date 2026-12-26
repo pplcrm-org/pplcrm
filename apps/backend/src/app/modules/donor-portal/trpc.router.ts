@@ -22,7 +22,7 @@ const personInput = z.object({ personId: idSchema });
 
 async function personOrThrow(tenantId: string, personId: string) {
   const person = await repo.findPersonForLink(tenantId, personId);
-  if (!person) throw new NotFoundError('Person not found.');
+  if (!person) throw new NotFoundError('We couldn’t find that person. They may have been deleted or merged.');
   return person;
 }
 

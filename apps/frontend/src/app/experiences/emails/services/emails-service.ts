@@ -29,8 +29,8 @@ function sendFailureMessage(status: number): string {
     return 'The email was not sent: its attachments are too large. Remove some attachments and try again.';
   }
   if (status === HTTP_UNAUTHORIZED) return 'The email was not sent because your session has ended. Sign in again.';
-  if (status >= 500) return 'The email was not sent because the server did not respond properly. Please try again.';
-  return `The email was not sent (error ${status}). Please try again.`;
+  if (status >= 500) return 'The email was not sent because the server did not respond properly. Try again.';
+  return `The email was not sent (error ${status}). Try again.`;
 }
 
 /** The same for a draft that could not be saved. */
@@ -39,8 +39,8 @@ function draftFailureMessage(status: number): string {
     return 'The draft was not saved: the message is too large. Remove some pictures and try again.';
   }
   if (status === HTTP_UNAUTHORIZED) return 'The draft was not saved because your session has ended. Sign in again.';
-  if (status >= 500) return 'The draft was not saved because the server did not respond properly. Please try again.';
-  return `The draft was not saved (error ${status}). Please try again.`;
+  if (status >= 500) return 'The draft was not saved because the server did not respond properly. Try again.';
+  return `The draft was not saved (error ${status}). Try again.`;
 }
 
 function parseJsonOrNull(text: string): unknown {
@@ -132,7 +132,7 @@ export class EmailsService extends TRPCService<'emails' | 'email_list'> {
   private async campaignId(): Promise<string> {
     await this.campaignContext.ensureLoaded();
     const id = this.campaignContext.activeCampaignId();
-    if (!id) throw new Error('No active campaign selected');
+    if (!id) throw new Error('Choose a campaign first.');
     return id;
   }
   /**

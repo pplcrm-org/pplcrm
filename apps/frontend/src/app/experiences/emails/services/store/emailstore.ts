@@ -356,8 +356,8 @@ export class EmailsStore {
         // A provider that was connected failed to sync — never show the success toast for
         // that (this store used to say "Inbox synced. No new emails" over a failed sync).
         this.alerts.showError(
-          `${failedProviders.join(' and ')} sync failed. ` +
-            (needsReconnect ? 'Reconnect the account under Workspace → Email sync.' : 'Please try again.'),
+          `We couldn’t sync your ${failedProviders.join(' and ')} mail. ` +
+            (needsReconnect ? 'Reconnect the account under Workspace → Email sync.' : 'Try again.'),
         );
       } else if (!finished) {
         // The wait ran out while the mailbox was still syncing: say so instead of "synced".
@@ -396,7 +396,7 @@ export class EmailsStore {
           void this.router.navigate(['/workspace', 'email-sync']);
         }
       } else {
-        this.alerts.showError(getUserErrorMessage(e, 'Sync failed. Please try again.'));
+        this.alerts.showError(getUserErrorMessage(e, 'We couldn’t sync your mail. Try again.'));
       }
       return null;
     } finally {

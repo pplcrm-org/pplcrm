@@ -204,7 +204,7 @@ describe('editing an automation that uses records of a campaign that is not sele
   it('says that the choices could not be loaded when their request failed', async () => {
     formsFail = true;
     expect((await open('web_form_submitted', '21')).shown()).toEqual([
-      'Could not load the choices. Reload the page to see this one.',
+      'We couldn’t load the choices. Reload the page to see this one.',
     ]);
   });
 

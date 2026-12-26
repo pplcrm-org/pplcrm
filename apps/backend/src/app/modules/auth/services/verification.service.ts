@@ -75,7 +75,7 @@ export class AuthVerificationService extends AuthServiceBase {
       .executeTakeFirst();
 
     if (!user) {
-      throw new PreconditionFailedError('Invalid or expired password reset link.');
+      throw new PreconditionFailedError('This password reset link is invalid or has expired. Request a new one.');
     }
 
     // Check if the code is valid. An unverified user is activating an invitation — that link
@@ -83,7 +83,7 @@ export class AuthVerificationService extends AuthServiceBase {
     const msec = await this.getCodeAge(code, 'password-reset');
     if (user.verified) {
       if (msec > PASSWORD_RESET_CODE_MAX_AGE_MS) {
-        throw new PreconditionFailedError('The code is expired. Please request a new code');
+        throw new PreconditionFailedError('That code has expired. Request a new one.');
       }
     } else if (msec > INVITE_ACTIVATION_MAX_AGE_MS) {
       throw new PreconditionFailedError('This invitation has expired. Ask an administrator to send a new one.');
@@ -121,7 +121,7 @@ export class AuthVerificationService extends AuthServiceBase {
         const result = await this.getRepo().updatePassword(password, code, trx);
         if (result.numUpdatedRows === BigInt(0)) {
           // Another request used the code after the lookup above.
-          throw new PreconditionFailedError('Invalid or expired password reset link.');
+          throw new PreconditionFailedError('This password reset link is invalid or has expired. Request a new one.');
         }
 
         // The code was mailed to the new address of a pending email change, so it confirms that address
@@ -209,7 +209,7 @@ export class AuthVerificationService extends AuthServiceBase {
     const msec = await this.getCodeAge(code, 'email-verify');
     // 24 hours in milliseconds for verification links
     if (msec > 24 * 60 * 60 * 1000) {
-      throw new BadRequestError('The verification link has expired. Please request a new one.');
+      throw new BadRequestError('This verification link has expired. Request a new one.');
     }
 
     const repo = this.getRepo();
@@ -220,7 +220,7 @@ export class AuthVerificationService extends AuthServiceBase {
       .executeTakeFirst();
 
     if (!user) {
-      throw new BadRequestError('Invalid or expired verification link.');
+      throw new BadRequestError('This verification link is invalid or has expired. Request a new one.');
     }
 
     await repo.transaction().execute(async (trx) => {
@@ -259,7 +259,7 @@ export class AuthVerificationService extends AuthServiceBase {
       throw new PreconditionFailedError(
         purpose === 'email-verify'
           ? 'This verification link is not valid. It may have been used already.'
-          : 'Invalid password reset code',
+          : 'This password reset link is not valid. Request a new one.',
       );
     }
     const thenTimestamp = (data.password_reset_code_created_at || new Date().toString()) as string;
@@ -275,13 +275,11 @@ export class AuthVerificationService extends AuthServiceBase {
       throw new BadRequestError(`Use at least ${MIN_PASSWORD_LENGTH} characters for your password.`);
     }
     if (COMMON_PASSWORDS.has(password.toLowerCase())) {
-      throw new BadRequestError('This password is too common. Please choose a different password.');
+      throw new BadRequestError('This password is too common. Choose a different password.');
     }
     const count = await getPwnedCount(password);
     if (count > 0) {
-      throw new BadRequestError(
-        'This password has appeared in a known data breach. Please choose a different password.',
-      );
+      throw new BadRequestError('This password has appeared in a known data breach. Choose a different password.');
     }
   }
 }

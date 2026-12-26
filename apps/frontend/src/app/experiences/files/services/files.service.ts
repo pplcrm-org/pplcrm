@@ -136,7 +136,7 @@ export class FilesService extends AbstractAPIService<'files', any> {
     });
 
     if (!res.ok) {
-      throw new Error(`Upload to storage failed with status ${res.status}`);
+      throw new Error(`We couldn’t upload the file (error ${res.status}). Try again.`);
     }
 
     return await this.registerFile(

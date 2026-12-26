@@ -79,7 +79,7 @@ export class ReauthDialog {
       await request.attempt(proof);
     } catch (err) {
       if (getServerErrorReason(err) === REAUTH_FAILED_REASON && !this.closedWhileBusy) {
-        this.error.set(getUserErrorMessage(err, 'We could not confirm it is you. Try again.'));
+        this.error.set(getUserErrorMessage(err, 'We couldn’t confirm it’s you. Try again.'));
         this.clearPassword();
       } else {
         request.fail(err);

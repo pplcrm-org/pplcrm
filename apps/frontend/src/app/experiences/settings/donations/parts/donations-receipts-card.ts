@@ -119,7 +119,7 @@ export class DonationsReceiptsCardComponent {
       this.receiptSignatureFileId.set(String(registered?.id ?? ''));
       this.alerts.showSuccess('Signature uploaded. Save the configuration to apply it.');
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to upload the signature'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t upload the signature. Try again.'));
     } finally {
       this.uploadingSignature.set(false);
     }

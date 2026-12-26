@@ -265,7 +265,7 @@ describe('ErrorService', () => {
   });
 
   describe('when the page reports the same failure in its own words', () => {
-    /** The real messages: what the person reads after the page has said "Failed to delete file". */
+    /** The real messages: what the person reads after the page has said that the file was not deleted. */
     function shownFor(code: string, httpStatus: number, message: string): string[] {
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
@@ -279,7 +279,7 @@ describe('ErrorService', () => {
       TestBed.inject(ErrorService).handle(
         new ApiError(message, TRPCClientError.from({ error: { message, code: -32000, data } } as any)),
       );
-      alerts.showError('Failed to delete file');
+      alerts.showError('We couldn’t delete the file. Try again.');
       vi.advanceTimersByTime(GENERAL_ERROR_HOLD_MS);
       return alerts.getAlerts().map((a) => a.text);
     }
@@ -290,11 +290,11 @@ describe('ErrorService', () => {
       ['CONFLICT', 409],
     ])('gives one message with the server’s reason for %s', (code, status) => {
       const reason = 'Only admins can delete files.';
-      expect(shownFor(code, status, reason)).toEqual([`Failed to delete file. ${reason}`]);
+      expect(shownFor(code, status, reason)).toEqual([`We couldn’t delete the file. ${reason}`]);
     });
 
     it('leaves out the general text of an unexpected server error', () => {
-      expect(shownFor('INTERNAL_SERVER_ERROR', 500, FALLBACK)).toEqual(['Failed to delete file']);
+      expect(shownFor('INTERNAL_SERVER_ERROR', 500, FALLBACK)).toEqual(['We couldn’t delete the file. Try again.']);
     });
   });
 });

@@ -83,7 +83,7 @@ export class EmailSelectionStore {
 
   /** @param name the assignee as the message names them ("you", "Ana"); unused when unassigning. */
   public assign(userId: string | null, name: string): Promise<void> {
-    return this.act('The emails were not assigned. Please try again.', async (ids) => {
+    return this.act('The emails were not assigned. Try again.', async (ids) => {
       const changed = await this.svc.assignMany(ids, userId);
       this.settle(changed, { assigned_to: userId ?? undefined });
       if (changed.length === 0) {
@@ -97,7 +97,7 @@ export class EmailSelectionStore {
   }
 
   public setStatus(status: EmailStatus): Promise<void> {
-    return this.act('The emails were not changed. Please try again.', async (ids) => {
+    return this.act('The emails were not changed. Try again.', async (ids) => {
       const changed = await this.svc.setStatusMany(ids, status);
       this.settle(changed, { status });
       if (changed.length === 0) return;
@@ -116,7 +116,7 @@ export class EmailSelectionStore {
     const asked = this.ids();
     if (permanent && !(await this.confirmDeleteForever(asked))) return;
     await this.act(
-      'The emails were not deleted. Please try again.',
+      'The emails were not deleted. Try again.',
       async (ids) => {
         await this.svc.deleteMany(ids, permanent);
         this.forget(ids);
@@ -134,7 +134,7 @@ export class EmailSelectionStore {
   }
 
   public restore(): Promise<void> {
-    return this.act('The emails were not restored. Please try again.', async (ids) => {
+    return this.act('The emails were not restored. Try again.', async (ids) => {
       const restored = await this.svc.restoreFromTrash(ids);
       this.forget(ids);
       if (restored < ids.length) {
@@ -165,13 +165,13 @@ export class EmailSelectionStore {
   }
 
   private async undoStatus(ids: string[], status: EmailStatus): Promise<void> {
-    await this.undo('The emails were not changed back. Please try again.', async () => {
+    await this.undo('The emails were not changed back. Try again.', async () => {
       this.settle(await this.svc.setStatusMany(ids, status), { status });
     });
   }
 
   private async undoDelete(ids: string[]): Promise<void> {
-    await this.undo('The emails are still in Trash. Please try again.', async () => {
+    await this.undo('The emails are still in Trash. Try again.', async () => {
       await this.svc.restoreFromTrash(ids);
       this.forget(ids);
     });

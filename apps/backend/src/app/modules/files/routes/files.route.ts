@@ -61,7 +61,7 @@ const filesRoute: FastifyPluginCallback = (fastify, _, done) => {
       .executeTakeFirst();
 
     if (!file) {
-      return reply.status(404).send({ error: 'File not found' });
+      return reply.status(404).send({ error: 'We couldn’t find that file. It may have been deleted.' });
     }
 
     try {
@@ -76,7 +76,7 @@ const filesRoute: FastifyPluginCallback = (fastify, _, done) => {
       return reply.send(stream);
     } catch (err) {
       fastify.log.error(err);
-      return reply.status(500).send({ error: 'Failed to download file' });
+      return reply.status(500).send({ error: 'We couldn’t download the file. Try again.' });
     }
   });
 

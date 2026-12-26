@@ -152,7 +152,7 @@ export class TeamViewComponent {
       if (!isCurrent()) return;
       // The address already names this record, so the previous one must not stay on screen.
       if (this.recordId() !== id) this.team.set(null);
-      this.alertSvc.showError(getUserErrorMessage(err, 'Could not load the team. Please try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load the team. Refresh the page to try again.'));
     } finally {
       end();
     }
@@ -180,7 +180,7 @@ export class TeamViewComponent {
       this.alertSvc.showSuccess('Team deleted');
       await this.router.navigate(['/teams']);
     } catch (err) {
-      const message = getUserErrorMessage(err, 'Unable to delete team');
+      const message = getUserErrorMessage(err, 'We couldn’t delete the team. Try again.');
       this.alertSvc.showError(message);
     } finally {
       end();

@@ -248,7 +248,7 @@ export class JoinLinkCard {
   protected async allowMore(): Promise<void> {
     this.raising.set(true);
     try {
-      await this.change('Could not change the limit. Try again', async () => {
+      await this.change('We couldn’t change the limit. Try again.', async () => {
         const link = await this.svc.raiseLimit(this.link().id, this.link().max_uses);
         this.updated.emit(link);
         this.alerts.showSuccess(`This link now accepts ${link.max_uses} volunteers`);
@@ -263,7 +263,7 @@ export class JoinLinkCard {
       await navigator.clipboard.writeText(this.link().url);
       this.alerts.showSuccess('Join link copied');
     } catch {
-      this.alerts.showError('Could not copy the link');
+      this.alerts.showError('We couldn’t copy the link. Try again.');
     }
   }
 
@@ -276,7 +276,7 @@ export class JoinLinkCard {
     });
     const label = typed?.trim();
     if (!label || label === this.name()) return;
-    await this.change('Could not rename the link. Try again', async () => {
+    await this.change('We couldn’t rename the link. Try again.', async () => {
       this.updated.emit(await this.svc.update(this.link().id, { label }));
       this.alerts.showSuccess('Link renamed');
     });
@@ -294,7 +294,7 @@ export class JoinLinkCard {
       confirmText: 'Rotate code',
     });
     if (!confirmed) return;
-    await this.change('Could not rotate the code. Try again', async () => {
+    await this.change('We couldn’t rotate the code. Try again.', async () => {
       await this.svc.rotate(this.link().id);
       this.stale.emit();
       this.alerts.showSuccess('New code created. Reprint anything with the old one on it');
@@ -309,7 +309,7 @@ export class JoinLinkCard {
       confirmText: 'Turn off',
     });
     if (!confirmed) return;
-    await this.change('Could not turn off the link. Try again', async () => {
+    await this.change('We couldn’t turn off the link. Try again.', async () => {
       await this.svc.revoke(this.link().id);
       this.stale.emit();
       this.alerts.showSuccess('Link turned off');
@@ -322,7 +322,7 @@ export class JoinLinkCard {
    */
   protected async sendToPhone(): Promise<void> {
     this.phoneSend.set(null);
-    await this.change('Could not send that. Try again', async () => {
+    await this.change('We couldn’t send that. Try again.', async () => {
       this.phoneSend.set(await this.svc.sendToMyPhone(this.link().id));
     });
   }

@@ -630,7 +630,7 @@ describe('mergeHouseholds moves everything that names the source household', () 
       const turf = await addTurf('Cross Turf');
       const knockId = await addKnock(turf, source, 'conversation', 'Still ours');
 
-      await expect(merge(target, source, otherSeed)).rejects.toThrow(/not found/i);
+      await expect(merge(target, source, otherSeed)).rejects.toThrow(/no longer exists/);
 
       const stillThere = await db
         .selectFrom('households')

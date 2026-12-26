@@ -48,7 +48,7 @@ export function injectRecordTagSaver(record: TaggedRecord): RecordTagSaver {
         names(type).set(change === 'attachTag' ? others : [...others, name]);
       }
       const verb = change === 'attachTag' ? 'add' : 'remove';
-      alerts.showError(getUserErrorMessage(err, `Could not ${verb} the ${type} "${name}". Please try again.`));
+      alerts.showError(getUserErrorMessage(err, `We couldn’t ${verb} the ${type} "${name}". Try again.`));
       return false;
     }
     record.service.triggerRefresh();

@@ -33,7 +33,7 @@ export class MailboxReconnectRequiredError extends PreconditionFailedError {
 /** Access could not be renewed for a reason that may pass, so the same request may work later. */
 export function renewalFailedError(provider: MailboxProvider): PreconditionFailedError {
   return new PreconditionFailedError(
-    `${ACCOUNT_LABEL[provider]} did not renew access to this mailbox. Please try again in a few minutes.`,
+    `${ACCOUNT_LABEL[provider]} did not renew access to this mailbox. Try again in a few minutes.`,
   );
 }
 

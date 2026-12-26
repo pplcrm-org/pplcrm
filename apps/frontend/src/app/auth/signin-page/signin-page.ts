@@ -200,7 +200,7 @@ export class SignInPage implements OnInit, OnDestroy {
       onInvalid: () => {
         const f = this.emailForm.email();
         const hasRequired = f.errors().some((e) => e.kind === 'required');
-        this.alertSvc.showError(hasRequired ? 'Email is required.' : 'Please enter a valid email address.');
+        this.alertSvc.showError(hasRequired ? 'Email is required.' : 'Enter a valid email address.');
       },
     });
   }
@@ -213,7 +213,8 @@ export class SignInPage implements OnInit, OnDestroy {
         this.step.set('password');
         return;
       }
-      if (!result.user) throw new Error('Passkey authentication failed. Please try again.');
+      if (!result.user)
+        throw new Error('We couldn’t sign you in with that passkey. Try again, or enter your password.');
     } catch (err) {
       if (err instanceof Error && err.name === 'NotAllowedError') {
         this.step.set('password');
@@ -275,7 +276,9 @@ export class SignInPage implements OnInit, OnDestroy {
         const f = this.passwordForm.password();
         const hasMinLength = f.errors().some((e) => e.kind === 'minLength');
         this.alertSvc.showError(
-          hasMinLength ? 'Password must be at least 8 characters.' : 'Please enter your password.',
+          hasMinLength
+            ? 'Check your password. Every pplCRM password has at least 8 characters.'
+            : 'Enter your password.',
         );
       },
     });
@@ -330,7 +333,7 @@ export class SignInPage implements OnInit, OnDestroy {
       this.suppressNavigation.set(false);
     } catch (err) {
       if (!(err instanceof Error && err.name === 'NotAllowedError')) {
-        this.alertSvc.showError(getUserErrorMessage(err, 'Failed to set up the passkey. Please try again.'));
+        this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t set up the passkey. Try again.'));
       }
       this.suppressNavigation.set(false);
     } finally {
@@ -370,7 +373,7 @@ export class SignInPage implements OnInit, OnDestroy {
       if (retryAfterSec) {
         this.startResendCooldown(retryAfterSec);
       } else {
-        this.alertSvc.showError(getUserErrorMessage(err, 'Could not send the verification email. Please try again.'));
+        this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t send the verification email. Try again.'));
       }
     } finally {
       this.resending.set(false);
@@ -420,7 +423,7 @@ export class SignInPage implements OnInit, OnDestroy {
 
   private handleError(err: unknown, emailVal?: string) {
     const tRPCData = getTRPCData(err);
-    const message = getUserErrorMessage(err, 'Something went wrong, please try again');
+    const message = getUserErrorMessage(err, 'We couldn’t sign you in. Try again.');
     const retryAfterSec =
       (typeof tRPCData?.['retryAfterSec'] === 'number' ? tRPCData['retryAfterSec'] : undefined) ??
       this.parseRetryAfterSec(message);

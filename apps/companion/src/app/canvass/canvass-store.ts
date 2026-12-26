@@ -116,8 +116,8 @@ export { classifyResultsResponse } from './canvass-results-response';
 const MAX_SEND_AGE_MS = 50 * 24 * 60 * 60 * 1000;
 const TOO_OLD_REASON =
   'This result is more than 50 days old, so pplCRM cannot check whether it already has it. Tell your organizer what you recorded.';
-const LOAD_FAILED = 'Could not load your turf. Check your connection and try again.';
-const OPEN_FAILED = 'Could not open that turf. Check your connection and try again.';
+const LOAD_FAILED = 'We couldn’t load your turf. Check your connection and try again.';
+const OPEN_FAILED = 'We couldn’t open that turf. Check your connection and try again.';
 const TURF_LOST = 'You are not on this turf any more. Choose another turf, or ask your organizer.';
 const TURF_TOO_OLD = 'The copy of your turf on this phone is more than 24 hours old. Connect to load it again.';
 /** What a result says when the person it was recorded against can never be identified. */
@@ -618,7 +618,7 @@ export class CanvassStore {
       if (!this.mayWork()) return;
       this.openFailed(
         null,
-        'Could not load your turfs. Check your connection and try again.',
+        'We couldn’t load your turfs. Check your connection and try again.',
         () => this.bootstrapFromSession(preferredTurfId, true),
         preferredTurfId,
       );
@@ -690,7 +690,7 @@ export class CanvassStore {
   /** Start on a turf nobody assigned them. Returns the error message on refusal. */
   public async claimTurf(turfId: string): Promise<string | null> {
     const reply = await this.send('/api/canvass/claim', { method: 'POST', json: { turf_id: turfId } });
-    if (reply == null) return 'Could not start on that turf. Check your connection.';
+    if (reply == null) return 'We couldn’t start on that turf. Check your connection and try again.';
     // 403 here is "not allowed to roam", which the gate must not treat as a dead
     // session — only 401 sends them back through verification.
     if (reply.status === HTTP_UNAUTHORIZED) {
@@ -701,10 +701,10 @@ export class CanvassStore {
       const fallback =
         reply.status === HTTP_FORBIDDEN
           ? 'Your organizer assigns turfs for this campaign.'
-          : 'Could not start on that turf.';
+          : 'We couldn’t start on that turf. Try again.';
       return this.serverMessage(reply.body) ?? fallback;
     }
-    return (await this.switchTurf(turfId)) ? null : 'Could not open that turf.';
+    return (await this.switchTurf(turfId)) ? null : 'We couldn’t open that turf. Try again.';
   }
 
   /**
@@ -1272,7 +1272,7 @@ export class CanvassStore {
         if (entry.op.type === 'person_create' && entry.temp_person_id != null) {
           this.blockOpsReferencing(entry.temp_person_id, waitsForPerson(entry.op.payload.name), true);
         }
-        this.alerts.showError(`Couldn't sync "${entry.label}": ${reason} ${this.keptNote(1)}`);
+        this.alerts.showError(`We couldn’t sync "${entry.label}": ${reason} ${this.keptNote(1)}`);
       } else if (entry.op.type === 'person_create' && entry.temp_person_id != null) {
         // `applied` and `duplicate` both mean the person exists on the server. With an
         // id we can finish the job; without one (an op applied before the ledger kept
@@ -1408,8 +1408,8 @@ export class CanvassStore {
     if (!first) return;
     this.alerts.showError(
       entries.length === 1
-        ? `Couldn't sync “${first.label}”. ${this.keptNote(1)}`
-        : `${entries.length} results couldn't be synced. ${this.keptNote(entries.length)}`,
+        ? `We couldn’t sync “${first.label}”. ${this.keptNote(1)}`
+        : `We couldn’t sync ${entries.length} results. ${this.keptNote(entries.length)}`,
     );
   }
 
@@ -1592,8 +1592,8 @@ export class CanvassStore {
     const first = moving[0];
     this.alerts.showError(
       moving.length === 1 && first
-        ? `Couldn't sync "${first.label}": ${reason} ${this.keptNote(1)}`
-        : `${moving.length} results couldn't be synced: ${reason} ${this.keptNote(moving.length)}`,
+        ? `We couldn’t sync "${first.label}": ${reason} ${this.keptNote(1)}`
+        : `We couldn’t sync ${moving.length} results: ${reason} ${this.keptNote(moving.length)}`,
     );
   }
 

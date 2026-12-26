@@ -220,7 +220,7 @@ export class ShiftFormComponent implements OnInit {
       this.form().reset();
       await this.router.navigate(['/shifts']);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Failed to delete the shift'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t delete the shift. Try again.'));
     } finally {
       this.saving.set(false);
     }
@@ -232,7 +232,7 @@ export class ShiftFormComponent implements OnInit {
       await this.times.waitForZone();
       return true;
     } catch (err) {
-      this.error.set(getUserErrorMessage(err, 'Failed to load the time zone'));
+      this.error.set(getUserErrorMessage(err, 'We couldn’t load the time zone. Refresh the page to try again.'));
       this.alerts.showError(this.error()!);
       return false;
     }
@@ -290,7 +290,7 @@ export class ShiftFormComponent implements OnInit {
       const [start, end] = [this.times.start(), this.times.end()];
       this.stored = start && end ? this.values(start, end) : null;
     } catch (err) {
-      this.error.set(getUserErrorMessage(err, 'Failed to load the shift'));
+      this.error.set(getUserErrorMessage(err, 'We couldn’t load the shift. Refresh the page to try again.'));
       this.alerts.showError(this.error()!);
     }
   }
@@ -361,7 +361,7 @@ export class ShiftFormComponent implements OnInit {
     }
 
     if (this.slugUnique() === false) {
-      this.alerts.showError('That address is in use. Try adding the date.');
+      this.alerts.showError('That page address is already in use. Try adding the date.');
       focusFirstInvalidField(this.host.nativeElement);
       return false;
     }
@@ -400,7 +400,7 @@ export class ShiftFormComponent implements OnInit {
       }
       return true;
     } catch (err) {
-      this.error.set(getUserErrorMessage(err, 'Failed to save the shift'));
+      this.error.set(getUserErrorMessage(err, 'We couldn’t save the shift. Try again.'));
       this.alerts.showError(this.error()!);
       return false;
     } finally {

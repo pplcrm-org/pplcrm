@@ -62,7 +62,7 @@ export class BoundariesDrawNewViewComponent {
       await this.state.openMap(created);
       this.state.drawing.set(true);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not create the map.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t create the map. Try again.'));
     } finally {
       this.saving.set(false);
     }

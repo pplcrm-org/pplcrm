@@ -133,7 +133,7 @@ describe('tag cells in the grid', () => {
     expect(row()['tags']).toEqual(['a']);
     expect(grid.undoMgr.getUndoSize()).toBe(0);
     expect(grid['flashedCells']().size).toBe(0);
-    expect(alerts.showError).toHaveBeenCalledWith('Failed to update tags');
+    expect(alerts.showError).toHaveBeenCalledWith('We couldn’t update the tags. Try again.');
   });
 
   // frontend-b-7: the end of a slow save closed whichever cell was being edited by then.

@@ -482,7 +482,7 @@ export class ImportWizard {
       this.rawRows.set(preview ? rows.slice(0, PREVIEW_ROW_LIMIT) : rows);
       this.mapping.set(autoMapHeaders(this.config(), headers));
     } catch {
-      this.alerts.showError('Failed to read that file. Make sure it is a CSV export.');
+      this.alerts.showError('We couldn’t read that file. Check that it is a CSV file, then try again.');
       this.fileName.set(null);
       this.sourceFile = null;
     } finally {
@@ -503,7 +503,7 @@ export class ImportWizard {
       return (
         `That file has ${rowCount.toLocaleString()} rows and imports on the ${PLANS_BY_KEY.free.name} plan are ` +
         `capped at ${limit.toLocaleString()} rows per file. The ${PLANS_BY_KEY.grassroots.name} plan raises this ` +
-        `to ${paidLimit.toLocaleString()} rows per file — or split the file and import the parts one at a time.`
+        `to ${paidLimit.toLocaleString()} rows per file. You can also split the file and import the parts one at a time.`
       );
     }
     return (
@@ -528,7 +528,8 @@ export class ImportWizard {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result);
-      reader.onerror = () => reject(reader.error ?? new Error('Failed to read file'));
+      reader.onerror = () =>
+        reject(reader.error ?? new Error('We couldn’t read that file. Check that it is a CSV file, then try again.'));
       start(reader);
     });
   }
@@ -579,12 +580,12 @@ export class ImportWizard {
         if (data.type === 'result') {
           resolve({ headers: data.headers ?? [], rows: data.rows ?? [] });
         } else {
-          reject(new Error(data.message || 'Failed to parse CSV'));
+          reject(new Error(data.message || 'We couldn’t read that file. Check that it is a CSV file, then try again.'));
         }
       };
       worker.onerror = () => {
         worker.terminate();
-        reject(new Error('Failed to parse CSV'));
+        reject(new Error('We couldn’t read that file. Check that it is a CSV file, then try again.'));
       };
       worker.postMessage({ type: 'parse', text });
     });
@@ -716,7 +717,7 @@ export class ImportWizard {
         this.run.set({ status: 'no_answer' });
         return;
       }
-      const message = getUserErrorMessage(err, 'The import could not be started.');
+      const message = getUserErrorMessage(err, 'We couldn’t start the import. Try again.');
       this.run.set({ status: 'error', message });
     }
   }
@@ -735,7 +736,7 @@ export class ImportWizard {
       body: file,
     });
     if (!response.ok) {
-      const message = `Uploading the file failed (status ${response.status}). Check your connection and try again.`;
+      const message = `We couldn’t upload the file (error ${response.status}). Check your connection and try again.`;
       this.alerts.showError(message);
       throw new Error(message);
     }
@@ -871,7 +872,7 @@ export class ImportWizard {
         return;
       }
       if (record?.status === 'failed') {
-        this.run.set({ status: 'error', message: record.errorMessage || 'The import failed.' });
+        this.run.set({ status: 'error', message: record.errorMessage || 'We couldn’t finish the import. Try again.' });
         return;
       }
       if (record && record.rowCount > 0) {

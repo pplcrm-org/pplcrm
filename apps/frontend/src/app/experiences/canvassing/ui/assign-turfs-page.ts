@@ -286,7 +286,7 @@ export class AssignTurfsPage implements OnInit {
       if (this.hasChoices()) this.step.set('review');
       else this.alerts.showInfo('The people you chose are no longer in People.');
     } catch {
-      this.alerts.showError('The contact details could not be checked. Nothing was sent.');
+      this.alerts.showError('We couldn’t check the contact details, so nothing was sent. Try again.');
     } finally {
       this.checking.set(false);
     }

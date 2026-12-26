@@ -54,8 +54,7 @@ export function mintApprovalToken(): { token: string; tokenHash: string } {
   return { token, tokenHash: hashToken(token) };
 }
 
-const TENANT_SUSPENDED_MESSAGE =
-  'This account has been suspended. Please contact support if you believe this is an error.';
+const TENANT_SUSPENDED_MESSAGE = 'This account has been suspended. Contact support if you believe this is a mistake.';
 
 /**
  * Refuse to issue a session for a workspace that is suspended, or that has not been let into the

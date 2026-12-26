@@ -134,7 +134,7 @@ export class ReceiptPdfService extends ReceiptsService {
   public async buildPdfForReceipt(tenantId: string, receipt: ReceiptRow): Promise<Buffer> {
     const spec = receipt.regime ? RECEIPT_REGIMES[receipt.regime as ReceiptRegimeId] : undefined;
     if (!spec) {
-      throw new BadRequestError(`Receipt ${receipt.id} has no receipting regime and cannot be drawn as a tax receipt.`);
+      throw new BadRequestError('This receipt has no receipting regime, so it can’t be made as a tax receipt.');
     }
     const settings = await this.settings.loadSettings(tenantId);
     const issuer = (

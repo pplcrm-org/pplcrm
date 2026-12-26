@@ -106,7 +106,7 @@ export class EmailPersonRail {
       await this.store.refreshEmailHeader(e.id);
       this.alertSvc.showSuccess(`Added ${e.from_email} to your contacts.`);
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Unable to add contact'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t add the contact. Try again.'));
     } finally {
       this.addingToContacts.set(false);
     }

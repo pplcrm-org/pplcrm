@@ -173,7 +173,7 @@ const zapierInboundRoute: FastifyPluginCallback = (fastify, _opts, done) => {
       const db = (await import('../../lib/base.repo')).BaseRepository.dbInstance;
       const auth = await resolveAuth(tenantId, db);
       if (!auth) {
-        return reply.code(500).send({ error: 'Tenant has no admin user configured' });
+        return reply.code(500).send({ error: 'This workspace has no admin user' });
       }
 
       const findExisting = () =>
@@ -221,7 +221,7 @@ const zapierInboundRoute: FastifyPluginCallback = (fastify, _opts, done) => {
       const db = (await import('../../lib/base.repo')).BaseRepository.dbInstance;
       const auth = await resolveAuth(tenantId, db);
       if (!auth) {
-        return reply.code(500).send({ error: 'Tenant has no admin user configured' });
+        return reply.code(500).send({ error: 'This workspace has no admin user' });
       }
 
       const person = await db
@@ -258,7 +258,7 @@ const zapierInboundRoute: FastifyPluginCallback = (fastify, _opts, done) => {
       const db = (await import('../../lib/base.repo')).BaseRepository.dbInstance;
       const auth = await resolveAuth(tenantId, db);
       if (!auth) {
-        return reply.code(500).send({ error: 'Tenant has no admin user configured' });
+        return reply.code(500).send({ error: 'This workspace has no admin user' });
       }
 
       const person = await db

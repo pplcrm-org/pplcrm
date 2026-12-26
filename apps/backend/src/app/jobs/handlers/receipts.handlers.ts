@@ -480,11 +480,11 @@ function deliveryErrorText(err: unknown): string {
 function blockedRunMessage(err: TransactionalSendBlockedError): string {
   switch (err.reason) {
     case 'suspended':
-      return 'Workspace is suspended — statements cannot be emailed.';
+      return 'This workspace is suspended, so statements cannot be emailed.';
     case 'demo_mode':
-      return 'Demo data is still loaded, so donors cannot be emailed. Remove the demo data, then rerun.';
+      return 'Demo data is still loaded, so donors cannot be emailed. Remove the demo data, then run the year again.';
     default:
-      return 'Sending is paused for this workspace — resolve the pause, then rerun.';
+      return 'Sending is paused for this workspace. Resolve the pause, then run the year again.';
   }
 }
 
@@ -623,8 +623,8 @@ export async function handleRunYearEndStatements(
     await updateRunCounters(db, tenantId, job.run_id, {
       status: 'failed',
       error: tenant.suspended_at
-        ? 'Workspace is suspended — statements cannot be emailed.'
-        : 'Sending is paused for this workspace — resolve the pause, then rerun.',
+        ? 'This workspace is suspended, so statements cannot be emailed.'
+        : 'Sending is paused for this workspace. Resolve the pause, then run the year again.',
     });
     return;
   }

@@ -168,20 +168,20 @@ export class NewsletterSendService extends NewsletterService {
     await assertNotDemoMode(this.getRepo().db, tenant_id);
     const newsletter = (await this.getOneById({ tenant_id, id })) as Record<string, unknown> | undefined;
     if (!newsletter) {
-      throw new NotFoundError('Newsletter not found');
+      throw new NotFoundError('We couldn’t find that newsletter. It may have been deleted.');
     }
     if (onlyIfDueAt) {
       const sendDate = newsletter['send_date'];
       const isDue = sendDate != null && new Date(sendDate as Date | string) <= onlyIfDueAt;
       if (newsletter['status'] !== 'scheduled' || !isDue) {
-        throw new ConflictError('This newsletter is no longer due to be sent');
+        throw new ConflictError('This newsletter is no longer due to be sent.');
       }
     }
     if (newsletter['status'] === 'sent' || newsletter['status'] === 'queuing' || newsletter['status'] === 'sending') {
-      throw new BadRequestError('Newsletter has already been sent or is currently sending');
+      throw new BadRequestError('This newsletter has already been sent or is being sent now.');
     }
     if (newsletter['status'] === 'archived') {
-      throw new BadRequestError('This newsletter is archived, so it cannot be sent');
+      throw new BadRequestError('This newsletter is archived, so it cannot be sent.');
     }
     const campaign = { tenant_id, campaign_id: String(newsletter['campaign_id']) };
     await this.campaignsRepo.assertWritable(campaign);
@@ -232,7 +232,9 @@ export class NewsletterSendService extends NewsletterService {
 
     // A resume with nobody left is allowed: the job finds no one to mail and marks it sent.
     if (recipientsToMail === 0 && resumeCursor === null) {
-      throw new BadRequestError('No recipients found for the selected lists or tags');
+      throw new BadRequestError(
+        'No one can be emailed in the lists and tags you chose. Choose others, then try again.',
+      );
     }
     const totalRecipients = resumeCursor === null ? recipientsToMail : resumeOffset + recipientsToMail;
 
@@ -322,8 +324,8 @@ export class NewsletterSendService extends NewsletterService {
       // read and the conditional update.
       throw new ConflictError(
         onlyIfDueAt
-          ? 'This newsletter is no longer due to be sent'
-          : 'Newsletter has already been sent, is currently sending or is archived',
+          ? 'This newsletter is no longer due to be sent.'
+          : 'This newsletter has already been sent, is being sent now or is archived.',
       );
     }
 
@@ -356,9 +358,9 @@ export class NewsletterSendService extends NewsletterService {
    * cancellation — there is no queued job to hunt down. */
   public async cancelSchedule(tenant_id: string, id: string, userId: string): Promise<void> {
     const newsletter = (await this.getOneById({ tenant_id, id })) as Record<string, unknown> | undefined;
-    if (!newsletter) throw new NotFoundError('Newsletter not found');
+    if (!newsletter) throw new NotFoundError('We couldn’t find that newsletter. It may have been deleted.');
     if (newsletter['status'] !== 'scheduled') {
-      throw new BadRequestError('This newsletter is not scheduled');
+      throw new BadRequestError('This newsletter is not scheduled.');
     }
     await this.update({
       tenant_id,
@@ -392,24 +394,24 @@ export class NewsletterSendService extends NewsletterService {
   ): Promise<{ id: string }> {
     await assertNotDemoMode(this.getRepo().db, tenant_id);
     const original = (await this.getOneById({ tenant_id, id })) as Record<string, unknown> | undefined;
-    if (!original) throw new NotFoundError('Newsletter not found');
+    if (!original) throw new NotFoundError('We couldn’t find that newsletter. It may have been deleted.');
     if (original['status'] !== 'sent') {
-      throw new BadRequestError('Only a sent newsletter can be resent to non-openers');
+      throw new BadRequestError('Only a sent newsletter can be resent to non-openers.');
     }
     if (original['resend_of_id'] != null) {
-      throw new BadRequestError('This newsletter is already a resend; it cannot be resent again');
+      throw new BadRequestError('This newsletter is already a resend, so it cannot be resent again.');
     }
 
     const trimmedSubject = subject.trim();
-    if (!trimmedSubject) throw new BadRequestError('Give the resend a subject line');
+    if (!trimmedSubject) throw new BadRequestError('Give the resend a subject line.');
     const originalSubject = typeof original['subject'] === 'string' ? original['subject'].trim() : '';
     if (trimmedSubject.toLowerCase() === originalSubject.toLowerCase()) {
-      throw new BadRequestError('Change the subject line: a resend with the same subject mostly earns unsubscribes');
+      throw new BadRequestError('Change the subject line first. The same subject mostly earns unsubscribes.');
     }
 
     const existing = await this.getRepo().findResendOf({ tenant_id, id });
     if (existing) {
-      throw new BadRequestError('This newsletter was already resent to non-openers once, which is the limit');
+      throw new BadRequestError('This newsletter was already resent to non-openers once, which is the limit.');
     }
 
     // Count the real audience first (original's audience minus engagers) so an "everyone
@@ -470,7 +472,7 @@ export class NewsletterSendService extends NewsletterService {
       createdby_id: userId,
       updatedby_id: userId,
     } as OperationDataType<'newsletters', 'insert'>)) as Record<string, unknown> | undefined;
-    if (!resend?.['id']) throw new BadRequestError('Could not create the resend');
+    if (!resend?.['id']) throw new BadRequestError('We couldn’t create the resend. Try again.');
     const resendId = String(resend['id']);
 
     await this.userActivity.log({
@@ -543,7 +545,7 @@ export class NewsletterSendService extends NewsletterService {
     // sends the signed-in user's address, so this rejects no legitimate call.
     const caller = await this.getRepo().findUserEmail({ tenant_id, user_id: auth.user_id });
     if (!caller?.email) {
-      throw new NotFoundError('We could not find your account email address for the test send.');
+      throw new NotFoundError('We couldn’t find your account email address for the test send.');
     }
     if (input.to.toLowerCase().trim() !== caller.email.toLowerCase().trim()) {
       throw new ForbiddenError(

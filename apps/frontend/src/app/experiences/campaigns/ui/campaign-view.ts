@@ -215,7 +215,7 @@ export class CampaignViewComponent {
       await this.context.setActive(this.id());
       this.alerts.showSuccess(`Now working in ${this.name()}`);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not switch campaign. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t switch campaign. Try again.'));
     }
   }
 
@@ -249,7 +249,7 @@ export class CampaignViewComponent {
         `Carried over ${r.support_copied ?? 0} support level(s) and ${r.subscriptions_copied ?? 0} subscription(s)`,
       );
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Carry-over failed. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t carry over from that campaign. Try again.'));
     } finally {
       this.carryRunning.set(false);
     }
@@ -276,7 +276,7 @@ export class CampaignViewComponent {
         stopped > 0 ? `Campaign archived. ${newsletterCount(stopped)} returned to draft.` : 'Campaign archived',
       );
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Unable to archive the campaign'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t archive the campaign. Try again.'));
     } finally {
       end();
     }
@@ -288,7 +288,7 @@ export class CampaignViewComponent {
     try {
       return (await this.campaignsSvc.getArchivePreview(id)).scheduled_newsletters;
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not check what archiving would stop. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t check what archiving would stop. Try again.'));
       return null;
     } finally {
       end();
@@ -302,7 +302,7 @@ export class CampaignViewComponent {
       await Promise.all([this.load(this.id()), this.refreshCampaignContext()]);
       this.alerts.showSuccess('Campaign unarchived');
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Unable to unarchive the campaign'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t unarchive the campaign. Try again.'));
     } finally {
       end();
     }
@@ -328,7 +328,7 @@ export class CampaignViewComponent {
       if (!isCurrent()) return;
       this.campaign.set((data ?? null) as Record<string, unknown> | null);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not load the campaign. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t load the campaign. Refresh the page to try again.'));
     } finally {
       end();
     }

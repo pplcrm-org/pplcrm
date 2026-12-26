@@ -91,6 +91,17 @@ user guess is a design defect. In order of preference:
    owned by `pplcrm-trpc-backend`/`pplcrm-debugging`); the frontend's job is to translate the
    sanitized failure into "what should I do now".
 
+   The wording of a failure, in the frontend and the backend:
+   - Start with "We couldn’t" and name the thing: "We couldn’t save the event." Never "Failed to …",
+     "Could not …", "Unable to …", "Update failed" or "Something went wrong" on its own.
+   - Then the next step: "Try again." for an action, "Refresh the page to try again." for a page that
+     did not load. Do not advise a refresh where typed text would be lost. If the server refuses,
+     the shared code replaces this sentence with the server's reason (`held-errors.ts`).
+   - A record that is gone: "We couldn’t find that list. It may have been deleted."
+   - Wrong input: say what to enter ("Enter a start date."), not what is wrong ("Start date is required").
+   - Use the words on the screen: "workspace" not "tenant", "page address" not "URL slug", "map" not
+     "boundary set", "automation" not "workflow". No ids. No "please". End with a full stop.
+
 Error/confirm copy rule: **specific enough to earn the interruption**. "Leave without saving?
 Your changes to Amira Hassan (email and mobile phone) are not saved yet." Vague warnings train
 users to ignore dialogs.

@@ -123,8 +123,9 @@ export class ListView implements OnDestroy {
     try {
       this.loading.set(true);
 
-      const list = (await this.lists.getById(id, QUIET)) as ListsType;
+      const list = (await this.lists.getById(id, QUIET)) as ListsType | undefined;
       if (!isCurrent()) return; // the user has moved to another list
+      if (!list) throw new Error('We couldn’t find this list. It may have been deleted.');
       this.listData.set(list);
       this.object.set(list.object as 'people' | 'households');
 
@@ -138,7 +139,8 @@ export class ListView implements OnDestroy {
       if (!isCurrent()) return;
       this.stats.set(statsData);
     } catch (e) {
-      if (isCurrent()) this.alerts.showError(getUserErrorMessage(e, 'Failed to load list details'));
+      if (isCurrent())
+        this.alerts.showError(getUserErrorMessage(e, 'We couldn’t load this list. Refresh the page to try again.'));
     } finally {
       if (isCurrent()) this.loading.set(false);
     }
@@ -166,7 +168,7 @@ export class ListView implements OnDestroy {
       this.alerts.showSuccess('Refreshing this list. New members appear shortly.');
       this.pollRefreshStatus();
     } catch (e) {
-      this.alerts.showError(getUserErrorMessage(e, 'Could not refresh the list. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(e, 'We couldn’t refresh the list. Try again.'));
       this.refreshing.set(false);
     }
   }
@@ -205,7 +207,7 @@ export class ListView implements OnDestroy {
       }
       this.stopPolling();
       if (list.status === 'failed') {
-        this.alerts.showError('List refresh failed in background');
+        this.alerts.showError('We couldn’t refresh the list. Try again.');
       } else {
         this.alerts.showSuccess('List refreshed.');
       }
@@ -254,7 +256,7 @@ export class ListView implements OnDestroy {
       this.alerts.showSuccess('List deleted');
       await this.router.navigate(['/lists']);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Unable to delete list'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t delete the list. Try again.'));
     } finally {
       this.loading.set(false);
     }

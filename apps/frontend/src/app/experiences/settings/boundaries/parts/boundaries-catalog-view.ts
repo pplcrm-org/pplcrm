@@ -151,7 +151,7 @@ export class BoundariesCatalogViewComponent {
       await this.state.loadSets();
       this.state.mode.set('list');
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not add that map.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t add that map. Try again.'));
     } finally {
       this.saving.set(false);
       end();

@@ -179,8 +179,8 @@ export class VerifiedDomainsService extends SettingsService {
     const label = normalizeDnsLabel(value);
     if (!isValidDnsLabel(label)) {
       throw new BadRequestError(
-        'A link subdomain must be a single DNS label: lowercase letters, numbers and hyphens, ' +
-          'not starting or ending with a hyphen.',
+        'The link subdomain can have only lowercase letters, numbers and hyphens, with no dots, ' +
+          'and it can’t start or end with a hyphen.',
       );
     }
     return label;
@@ -208,13 +208,13 @@ export class VerifiedDomainsService extends SettingsService {
       key: 'communications.verified_domains',
     });
     if (!row || !Array.isArray(row.value)) {
-      throw new NotFoundError('Domain configuration not found.');
+      throw new NotFoundError('We couldn’t find that domain. It may have been removed.');
     }
 
     const currentList = row.value as unknown as VerifiedDomainEntry[];
     const domainEntry = currentList.find((d) => d.domain === domainVal);
     if (!domainEntry) {
-      throw new NotFoundError(`Domain ${domainVal} not found in verified domains list.`);
+      throw new NotFoundError(`We couldn’t find ${domainVal} among your domains. It may have been removed.`);
     }
 
     const currentLabel = domainEntry.linkSubdomain ?? DEFAULT_LINK_SUBDOMAIN;
@@ -236,7 +236,7 @@ export class VerifiedDomainsService extends SettingsService {
       .execute((trx) =>
         this.changeDomainList(auth, trx, (current) => {
           if (!current.some((d) => d.domain === domainVal)) {
-            throw new NotFoundError(`Domain ${domainVal} not found in verified domains list.`);
+            throw new NotFoundError(`We couldn’t find ${domainVal} among your domains. It may have been removed.`);
           }
           return current.map((d) =>
             d.domain === domainVal
@@ -287,16 +287,14 @@ export class VerifiedDomainsService extends SettingsService {
     const lastRequest = domainVerificationTimestamps.get(rateLimitKey);
     if (lastRequest && now - lastRequest < 60000) {
       const remainingSeconds = Math.ceil((60000 - (now - lastRequest)) / 1000);
-      throw new TooManyRequestsError(`Please wait ${remainingSeconds} seconds before verifying this domain again.`);
+      throw new TooManyRequestsError(`Wait ${remainingSeconds} seconds before you verify this domain again.`);
     }
 
     // 2. Tenant-wide domain verification limit: max 5 checks per minute
     let tenantRequests = tenantDomainVerificationTimestamps.get(auth.tenant_id) || [];
     tenantRequests = tenantRequests.filter((t) => now - t < 60000);
     if (tenantRequests.length >= 5) {
-      throw new TooManyRequestsError(
-        'Rate limit exceeded. You can only verify up to 5 domains per minute across your campaign.',
-      );
+      throw new TooManyRequestsError('You can verify up to 5 domains in a minute. Wait a minute, then try again.');
     }
 
     const row = await this.getRepo().getByKey({
@@ -305,14 +303,14 @@ export class VerifiedDomainsService extends SettingsService {
     });
 
     if (!row || !Array.isArray(row.value)) {
-      throw new NotFoundError('Domain configuration not found.');
+      throw new NotFoundError('We couldn’t find that domain. It may have been removed.');
     }
 
     const currentList = row.value as unknown as VerifiedDomainEntry[];
     const domainEntry = currentList.find((d) => d.domain === domainVal);
 
     if (!domainEntry) {
-      throw new NotFoundError(`Domain ${domainVal} not found in verified domains list.`);
+      throw new NotFoundError(`We couldn’t find ${domainVal} among your domains. It may have been removed.`);
     }
 
     // Record timestamps if validation can proceed
@@ -433,7 +431,8 @@ export class VerifiedDomainsService extends SettingsService {
       }
       const { updated } = await this.changeDomainList(auth, trx, (current) => {
         const entry = current.find((d) => d.domain === domainVal);
-        if (!entry) throw new NotFoundError(`Domain ${domainVal} not found in verified domains list.`);
+        if (!entry)
+          throw new NotFoundError(`We couldn’t find ${domainVal} among your domains. It may have been removed.`);
         // Its SendGrid records were replaced during the check, so these results are about the old ones.
         const isSameRecords =
           entry.domainAuthId === domainEntry.domainAuthId && entry.linkBrandingId === domainEntry.linkBrandingId;
@@ -453,14 +452,14 @@ export class VerifiedDomainsService extends SettingsService {
     });
 
     if (!row || !Array.isArray(row.value)) {
-      throw new NotFoundError('Domain configuration not found.');
+      throw new NotFoundError('We couldn’t find that domain. It may have been removed.');
     }
 
     const currentList = row.value as unknown as VerifiedDomainEntry[];
     const domainEntry = currentList.find((d) => d.domain === domainVal);
 
     if (!domainEntry) {
-      throw new NotFoundError(`Domain ${domainVal} not found in verified domains list.`);
+      throw new NotFoundError(`We couldn’t find ${domainVal} among your domains. It may have been removed.`);
     }
 
     // Resolve credentials the same way add/verify do, so the delete reaches the SendGrid

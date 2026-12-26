@@ -101,7 +101,9 @@ test.describe('Core journeys (real backend)', () => {
     await expect(page.getByRole('heading', { name: 'East Ward update' })).toBeVisible({ timeout: 60_000 });
 
     await page.goto(`/newsletters/${otherId}`);
-    await expect(page.getByText('Newsletter not found.')).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText('We couldn’t find this newsletter. It may have been deleted.')).toBeVisible({
+      timeout: 60_000,
+    });
     await expect(page.getByText('Office update')).toHaveCount(0);
 
     await page.goto('/users');

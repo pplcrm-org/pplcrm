@@ -163,7 +163,7 @@ export interface IToken {
  * sign-in cannot be used to probe which emails have accounts. Shared by the
  * backend error formatter and the frontend so the copy never drifts.
  */
-export const GENERIC_SIGNIN_ERROR = 'Please check your email and password and try again.';
+export const GENERIC_SIGNIN_ERROR = 'Check your email and password, then try again.';
 
 /**
  * Machine-readable marker on the 403 thrown when a tenant is not approved for the beta.
@@ -364,7 +364,7 @@ function checkSignUpOffice(
       ctx.addIssue({
         code: 'custom',
         path: ['seat_type'],
-        message: `There are no at-large seats at this level of government — every seat is contested in a ${seat}.`,
+        message: `There are no at-large seats at this level of government. Every seat is contested in a ${seat}.`,
       });
     }
     if (value.seat_name != null && value.seat_name.trim().length > 0) {

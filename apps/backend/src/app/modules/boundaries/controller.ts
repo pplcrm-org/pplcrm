@@ -382,7 +382,7 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
       } as OperationDataType<'boundary_sets', 'insert'>;
 
       const inserted = await repo.add({ row }, trx);
-      if (!inserted) throw new NotFoundError('Failed to create the boundary set');
+      if (!inserted) throw new NotFoundError('We couldn’t create the map. Try again.');
       return inserted;
     });
 
@@ -439,7 +439,7 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
       } as OperationDataType<'boundary_sets', 'insert'>;
 
       const inserted = await repo.add({ row }, trx);
-      if (!inserted) throw new NotFoundError('Failed to add the published map');
+      if (!inserted) throw new NotFoundError('We couldn’t add that map. Try again.');
 
       // Transactional outbox, exactly as the upload path does it: the match job is queued inside
       // the transaction that created the row, so a rolled-back add leaves no job pointing at a set
@@ -493,7 +493,7 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
       } as OperationDataType<'boundary_sets', 'insert'>;
 
       const inserted = await repo.add({ row }, trx);
-      if (!inserted) throw new NotFoundError('Failed to create the boundary set');
+      if (!inserted) throw new NotFoundError('We couldn’t create the map. Try again.');
       const setId = String(inserted.id);
 
       const featureRows = parsed.map(
@@ -549,7 +549,7 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
       const existing = await this.featuresRepo.countForSet(auth.tenant_id, setId, trx);
       if (existing >= BOUNDARY_MAX_FEATURES_PER_SET) {
         throw new BadRequestError(
-          `A boundary set may hold at most ${BOUNDARY_MAX_FEATURES_PER_SET.toLocaleString()} areas. Split this map across more than one set.`,
+          `A map can hold at most ${BOUNDARY_MAX_FEATURES_PER_SET.toLocaleString()} areas. Split this one into more than one map.`,
         );
       }
 
@@ -565,7 +565,7 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
       } as OperationDataType<'boundary_features', 'insert'>;
 
       const inserted = await this.featuresRepo.add({ row }, trx);
-      if (!inserted) throw new NotFoundError('Failed to save the area');
+      if (!inserted) throw new NotFoundError('We couldn’t save the area. Try again.');
 
       await this.getRepo().touch(auth.tenant_id, setId, existing + 1, trx);
       // Settle delay: area saves arrive in bursts while a map is being drawn; see the constant.
@@ -590,7 +590,7 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
     input: UpdateBoundaryFeatureType,
   ): Promise<BoundaryFeatureRowType> {
     const existing = await this.featuresRepo.findById(auth.tenant_id, featureId);
-    if (!existing) throw new NotFoundError('Area not found');
+    if (!existing) throw new NotFoundError('We couldn’t find that area. It may have been deleted.');
     const setId = String(existing.set_id);
     await this.requireEditableSet(auth.tenant_id, setId);
 
@@ -599,8 +599,8 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
       // Read again under a lock, and only the fields that were sent are written: a rename and a new
       // outline of one area can be saved at the same time, and neither may put the other's old value back.
       const before = await this.featuresRepo.lockById(auth.tenant_id, featureId, trx);
-      if (!before) throw new NotFoundError('Area not found');
-      const geometry = input.geometry ?? this.readStoredGeometry(before.geometry, featureId);
+      if (!before) throw new NotFoundError('We couldn’t find that area. It may have been deleted.');
+      const geometry = input.geometry ?? this.readStoredGeometry(before.geometry);
       const from = { name: before.name, code: before.code };
       const to = { name: input.name ?? from.name, code: input.code === undefined ? from.code : input.code };
 
@@ -648,7 +648,7 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
 
   public async deleteFeature(auth: IAuthKeyPayload, featureId: string): Promise<boolean> {
     const existing = await this.featuresRepo.findById(auth.tenant_id, featureId);
-    if (!existing) throw new NotFoundError('Area not found');
+    if (!existing) throw new NotFoundError('We couldn’t find that area. It may have been deleted.');
     const setId = String(existing.set_id);
     await this.requireEditableSet(auth.tenant_id, setId);
 
@@ -767,7 +767,7 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
 
   private async requireSet(tenantId: string, setId: string) {
     const set = await this.getRepo().findById(tenantId, setId);
-    if (!set) throw new NotFoundError('Boundary set not found');
+    if (!set) throw new NotFoundError('We couldn’t find that map. It may have been deleted.');
     return set;
   }
 
@@ -775,7 +775,7 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
     const set = await this.requireSet(tenantId, setId);
     if (set.source !== 'upload' && set.source !== 'drawn') {
       throw new BadRequestError(
-        'This map cannot be edited area by area. Bundled maps are versioned as a whole, and imported districts have no polygons — they arrive already assigned on each row of the import.',
+        'The areas of this map can’t be edited one by one. A published map changes only as a whole, and districts that came with an import have no outline to edit.',
       );
     }
     return set;
@@ -785,7 +785,7 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
     const held = await this.getRepo().countForTenant(tenantId);
     if (held >= BOUNDARY_MAX_SETS_PER_TENANT) {
       throw new BadRequestError(
-        `A workspace may hold at most ${BOUNDARY_MAX_SETS_PER_TENANT} boundary sets. Delete one you no longer use before adding another.`,
+        `A workspace can have at most ${BOUNDARY_MAX_SETS_PER_TENANT} maps. Delete one you no longer use before you add another.`,
       );
     }
   }
@@ -793,7 +793,7 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
   private async setRowOf(tenantId: string, setId: string): Promise<BoundarySetRowType> {
     const rows = await this.listSetRows(tenantId);
     const found = rows.find((row) => row.id === setId);
-    if (!found) throw new NotFoundError('Boundary set not found');
+    if (!found) throw new NotFoundError('We couldn’t find that map. It may have been deleted.');
     return found;
   }
 
@@ -807,14 +807,14 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
       const candidate = `${base}-${suffix}`;
       if (!taken.has(candidate)) return candidate;
     }
-    throw new BadRequestError('A boundary set with this name already exists. Give the new one a different name.');
+    throw new BadRequestError('You already have a map with this name. Choose a different name.');
   }
 
-  private readStoredGeometry(value: unknown, featureId: string): BoundaryGeometryType {
+  private readStoredGeometry(value: unknown): BoundaryGeometryType {
     const parsed = boundaryGeometrySchema.safeParse(value);
     if (!parsed.success) {
       throw new BadRequestError(
-        `The stored outline for area ${featureId} could not be read, so it cannot be renamed without also redrawing it.`,
+        'We couldn’t read the outline of this area, so it can’t be renamed unless you also redraw it.',
       );
     }
     return parsed.data;
@@ -830,11 +830,11 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
    */
   private async readUploadedFile(tenantId: string, fileId: string): Promise<unknown> {
     const file = await this.getRepo().findUploadedFile(tenantId, fileId);
-    if (!file) throw new NotFoundError('Uploaded file not found');
+    if (!file) throw new NotFoundError('We couldn’t find the uploaded file. Upload it again.');
 
     if (file.size_bytes != null && file.size_bytes > BOUNDARY_UPLOAD_MAX_BYTES) {
       throw new BadRequestError(
-        `A boundary file may be at most ${BOUNDARY_UPLOAD_MAX_LABEL}. This one is ${(file.size_bytes / (1024 * 1024)).toFixed(1)} MB. Simplify the geometry or split the file.`,
+        `A map file can be at most ${BOUNDARY_UPLOAD_MAX_LABEL}. This one is ${(file.size_bytes / (1024 * 1024)).toFixed(1)} MB. Simplify the outlines or split the file.`,
       );
     }
 
@@ -843,12 +843,12 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
       buffer = await this.storage.download(file.storage_key);
     } catch (err) {
       logger.error({ err, fileId }, 'Failed to download boundary upload from storage');
-      throw new BadRequestError('The uploaded file could not be read. Upload it again.');
+      throw new BadRequestError('We couldn’t read the uploaded file. Upload it again.');
     }
 
     if (buffer.byteLength > BOUNDARY_UPLOAD_MAX_BYTES) {
       throw new BadRequestError(
-        `A boundary file may be at most ${BOUNDARY_UPLOAD_MAX_LABEL}. Simplify the geometry or split the file.`,
+        `A map file can be at most ${BOUNDARY_UPLOAD_MAX_LABEL}. Simplify the outlines or split the file.`,
       );
     }
 
@@ -884,7 +884,7 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
     }
     if (collection.features.length > BOUNDARY_MAX_FEATURES_PER_SET) {
       throw new BadRequestError(
-        `A boundary set may hold at most ${BOUNDARY_MAX_FEATURES_PER_SET.toLocaleString()} areas; this file has ${collection.features.length.toLocaleString()}. Split it across more than one set — for example one file per region.`,
+        `A map can hold at most ${BOUNDARY_MAX_FEATURES_PER_SET.toLocaleString()} areas, and this file has ${collection.features.length.toLocaleString()}. Split it into more than one file, for example one for each region.`,
       );
     }
 
@@ -915,7 +915,7 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
       const vertices = countBoundaryVertices(geometry.data);
       if (vertices > BOUNDARY_MAX_VERTICES_PER_FEATURE) {
         throw new BadRequestError(
-          `One area in that file has ${vertices.toLocaleString()} points, past the limit of ${BOUNDARY_MAX_VERTICES_PER_FEATURE.toLocaleString()} per area. Simplify the outlines before uploading — most published files offer a simplified version.`,
+          `One area in that file has ${vertices.toLocaleString()} points, and the limit is ${BOUNDARY_MAX_VERTICES_PER_FEATURE.toLocaleString()} for each area. Simplify the outlines before you upload the file. Many publishers offer a simplified version.`,
         );
       }
 
@@ -942,7 +942,7 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
         );
       }
       throw new BadRequestError(
-        'None of the shapes in that file are areas. A boundary file must contain Polygon or MultiPolygon features.',
+        'None of the shapes in that file are areas. A map file must contain Polygon or MultiPolygon shapes.',
       );
     }
     if (skipped.length > 0) {

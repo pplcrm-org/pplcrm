@@ -59,8 +59,8 @@ export function safeRedirectUrl(value: unknown): string | null {
 export const redirectUrlSchema = z
   .string()
   .trim()
-  .url('Redirect URL must be a valid URL')
-  .refine(isSafeRedirectUrl, 'Redirect URL must start with http:// or https://')
+  .url('Enter a full redirect address, such as https://example.org/thanks')
+  .refine(isSafeRedirectUrl, 'The redirect address must start with http:// or https://')
   .or(z.literal(''))
   .nullable()
   .optional();

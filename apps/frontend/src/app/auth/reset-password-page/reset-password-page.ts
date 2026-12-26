@@ -62,7 +62,7 @@ export class ResetPasswordPage {
           this.emailSent.set(true);
           void this.router.navigateByUrl('signin');
         } catch (err) {
-          this.alertSvc.showError(getUserErrorMessage(err, 'Could not send the reset email. Please try again.'));
+          this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t send the reset email. Try again.'));
         } finally {
           end();
         }

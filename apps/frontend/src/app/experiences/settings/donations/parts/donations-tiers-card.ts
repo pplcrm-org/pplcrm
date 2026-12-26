@@ -86,11 +86,11 @@ export class DonationsTiersCardComponent {
     const rateInput = this.newRate();
 
     if (limit === null || limit <= 0) {
-      this.alerts.showError('Limit must be greater than 0');
+      this.alerts.showError('Enter a limit greater than 0.');
       return;
     }
     if (rateInput === null || rateInput < 0 || rateInput > 100) {
-      this.alerts.showError('Rate must be between 0% and 100%');
+      this.alerts.showError('Enter a rate between 0% and 100%.');
       return;
     }
 
@@ -98,7 +98,7 @@ export class DonationsTiersCardComponent {
 
     const current = this.taxCreditTiers();
     if (current.some((t) => t.limit === limit)) {
-      this.alerts.showError('A tier with this limit already exists');
+      this.alerts.showError('A tier with this limit already exists.');
       return;
     }
 

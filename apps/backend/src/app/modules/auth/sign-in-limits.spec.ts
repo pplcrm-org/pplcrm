@@ -73,7 +73,9 @@ describe('sign-in limits per address', () => {
       password === 'right-password' ? Promise.resolve(TOKENS) : Promise.reject(new UnauthorizedError()),
     );
     vi.spyOn(AuthController.prototype, 'verify2FA').mockImplementation((_email, digits) =>
-      digits === '123456' ? Promise.resolve(TOKENS) : Promise.reject(new BadRequestError('Invalid verification code.')),
+      digits === '123456'
+        ? Promise.resolve(TOKENS)
+        : Promise.reject(new BadRequestError('That code is not correct. Check it and try again.')),
     );
     vi.spyOn(PasskeyController.prototype, 'verifyAuthentication').mockImplementation((_response, nonce) =>
       nonce === 'right' ? Promise.resolve(TOKENS) : Promise.reject(new UnauthorizedError()),

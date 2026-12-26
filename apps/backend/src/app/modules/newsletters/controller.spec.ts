@@ -257,7 +257,7 @@ describe('NewslettersController Asynchronous Sending', () => {
       .execute();
 
     await expect(controller.sendNewsletter(tenantId, id, userId)).rejects.toThrow(
-      'Newsletter has already been sent or is currently sending',
+      'This newsletter has already been sent or is being sent now.',
     );
   });
 
@@ -332,7 +332,7 @@ describe('NewslettersController Asynchronous Sending', () => {
       .execute();
 
     await expect(controller.sendNewsletter(tenantId, id, userId)).rejects.toThrow(
-      'No recipients found for the selected lists or tags',
+      'No one can be emailed in the lists and tags you chose. Choose others, then try again.',
     );
   });
 

@@ -29,7 +29,7 @@ export class TaskSubtasksController extends BaseController<'task_subtasks', Task
       );
       const found = new Set(existing.map((r) => String(r.id)));
       if (found.size !== input.ids.length || input.ids.some((id) => !found.has(String(id)))) {
-        throw new NotFoundError('One or more subtasks were not found for this task');
+        throw new NotFoundError('We couldn’t find one or more of these subtasks. They may have been deleted.');
       }
 
       let index = 0;

@@ -76,7 +76,8 @@ export class IssuesAdmin implements OnInit {
       this.rows.set(rows);
       this.peopleSharedCount.set(peopleSharedCount);
     },
-    onError: (err) => this.alertSvc.showError(getUserErrorMessage(err, "Couldn't load issues.")),
+    onError: (err) =>
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load the issues. Refresh the page to try again.')),
   });
 
   /** Ranked by PEOPLE INTERESTED, descending — `getAdminList` already returns this order. */

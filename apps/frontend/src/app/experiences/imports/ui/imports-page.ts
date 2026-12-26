@@ -350,7 +350,7 @@ export class ImportsPage {
       await this.load();
       this.closeDeleteDialog(dialog);
     } catch (err) {
-      const message = getUserErrorMessage(err, 'Failed to delete import');
+      const message = getUserErrorMessage(err, 'We couldn’t delete the import. Try again.');
       this.alerts.showError(message);
     } finally {
       this.deleting.set(false);
@@ -364,7 +364,7 @@ export class ImportsPage {
       item.fileName,
     ).catch((err: unknown) => {
       console.error('Download failed', err);
-      this.alerts.showError('Could not download the file. Check your connection and try again.');
+      this.alerts.showError('We couldn’t download the file. Check your connection and try again.');
     });
   }
 
@@ -375,7 +375,7 @@ export class ImportsPage {
       `${item.fileName.replace(/\.csv$/i, '')}-skipped-rows.csv`,
     ).catch((err: unknown) => {
       console.error('Download failed', err);
-      this.alerts.showError('Could not download the file. Check your connection and try again.');
+      this.alerts.showError('We couldn’t download the file. Check your connection and try again.');
     });
   }
 
@@ -390,7 +390,7 @@ export class ImportsPage {
       this.importWatch.observe(this.items());
       this.importsLoaded.set(true);
     } catch (err) {
-      const message = getUserErrorMessage(err, 'Failed to load imports');
+      const message = getUserErrorMessage(err, 'We couldn’t load your imports. Refresh the page to try again.');
       this.error.set(message);
       this.alerts.showError(message);
     } finally {
@@ -445,7 +445,7 @@ export class ImportsPage {
 
   protected async downloadExportJob(job: DataExportRecordType) {
     if (this.isExpired(job)) {
-      this.alerts.showError('This export has expired (30+ days old).');
+      this.alerts.showError('This export has expired. Exports are kept for 30 days. Export again to get a new file.');
       return;
     }
     if (job.status !== 'completed') {
@@ -459,7 +459,7 @@ export class ImportsPage {
         job.file_name,
       );
     } catch {
-      this.alerts.showError('Failed to download export');
+      this.alerts.showError('We couldn’t download the export. Try again.');
     }
   }
 
@@ -476,7 +476,7 @@ export class ImportsPage {
       this.alerts.showSuccess('Export deleted.');
       await this.loadExports();
     } catch {
-      this.alerts.showError('Failed to delete export. Please try again.');
+      this.alerts.showError('We couldn’t delete the export. Try again.');
     }
   }
 
@@ -487,7 +487,7 @@ export class ImportsPage {
       this.exportJobs.set(list ?? []);
       this.exportsLoaded.set(true);
     } catch {
-      this.alerts.showError('Failed to load exports. Please try again.');
+      this.alerts.showError('We couldn’t load your exports. Refresh the page to try again.');
     } finally {
       end();
     }

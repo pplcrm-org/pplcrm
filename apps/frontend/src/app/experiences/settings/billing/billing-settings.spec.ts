@@ -402,7 +402,7 @@ describe('BillingSettingsComponent', () => {
 
       await component['openPortal']();
 
-      expect(mockAlerts.showError).toHaveBeenCalledWith('No redirect URL returned from billing portal.');
+      expect(mockAlerts.showError).toHaveBeenCalledWith('Stripe did not return a page to open. Try again.');
       expect(component['portalPending']()).toBe(false);
     });
   });

@@ -580,7 +580,7 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
     await this.getRepo().assertWritable({ tenant_id: auth.tenant_id, campaign_id: input.campaign_id });
 
     const person = await this.subsRepo.findPersonEmail({ tenant_id: auth.tenant_id, person_id: input.person_id });
-    if (!person) throw new NotFoundError('Person not found');
+    if (!person) throw new NotFoundError('We couldn’t find that person. They may have been deleted or merged.');
     if (!person.email) {
       throw new BadRequestError('This person has no email address, so there is nothing to subscribe.');
     }
@@ -651,7 +651,7 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
    */
   public async getPersonSubscriptions(personId: string, auth: IAuthKeyPayload) {
     const person = await this.subsRepo.findPersonContactFlags({ tenant_id: auth.tenant_id, person_id: personId });
-    if (!person) throw new NotFoundError('Person not found');
+    if (!person) throw new NotFoundError('We couldn’t find that person. They may have been deleted or merged.');
 
     const subscriptions = this.scopeRowsToPinnedCampaign(
       await this.subsRepo.getForPerson({ tenant_id: auth.tenant_id, person_id: personId }),
@@ -809,7 +809,7 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
   private async getCampaignOrThrow(tenant_id: string, id: string) {
     const rows = await this.getRepo().getSwitcherList({ tenant_id });
     const campaign = rows.find((c) => String(c.id) === String(id));
-    if (!campaign) throw new NotFoundError('Campaign not found');
+    if (!campaign) throw new NotFoundError('We couldn’t find that campaign.');
     return campaign;
   }
 

@@ -74,7 +74,7 @@ export class HouseholdDoNotContact {
       this.alerts.showSuccess('Do-not-contact mark removed');
       this.cleared.emit(id);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not remove the mark. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t remove the mark. Try again.'));
     } finally {
       this.sending.set(false);
     }

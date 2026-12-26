@@ -283,7 +283,7 @@ export class CompanyForm {
       this.form().reset(); // there is nothing left to save, so leaving must not ask
       await this.router.navigate(['/companies']);
     } catch (err) {
-      const message = getUserErrorMessage(err, 'Unable to delete company');
+      const message = getUserErrorMessage(err, 'We couldn’t delete the company. Try again.');
       this.alertSvc.showError(message);
     } finally {
       end();
@@ -336,7 +336,7 @@ export class CompanyForm {
       await this.closeForm(editing, done, stayPut);
       return true;
     } catch (err: unknown) {
-      const message = getUserErrorMessage(err, 'Unable to save company');
+      const message = getUserErrorMessage(err, 'We couldn’t save the company. Try again.');
       this.alertSvc.showError(message);
       return false;
     } finally {

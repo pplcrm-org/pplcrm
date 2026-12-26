@@ -468,7 +468,7 @@ function overCapMessage(rowCount: number, limit: number): string {
     return (
       `This file has ${counted} data rows; imports on the ${PLANS_BY_KEY.free.name} plan are limited to ` +
       `${capped} rows per file. The ${PLANS_BY_KEY.grassroots.name} plan raises this to ` +
-      `${paidLimit.toLocaleString('en-US')} rows per file — or split the file and import the parts separately.`
+      `${paidLimit.toLocaleString('en-US')} rows per file. You can also split the file and import the parts separately.`
     );
   }
   return (

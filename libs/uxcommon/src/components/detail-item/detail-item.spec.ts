@@ -110,7 +110,11 @@ describe('DetailItem Component', () => {
     fixture.detectChanges();
 
     fixture.debugElement.query(By.css('button')).nativeElement.click();
-    await vi.waitFor(() => expect(mockAlertSvc.showError).toHaveBeenCalledWith('Failed to copy Email'));
+    await vi.waitFor(() =>
+      expect(mockAlertSvc.showError).toHaveBeenCalledWith(
+        'We couldn’t copy that. Select the text and copy it manually.',
+      ),
+    );
 
     expect(mockAlertSvc.showSuccess).not.toHaveBeenCalled();
   });

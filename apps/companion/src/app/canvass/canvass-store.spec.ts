@@ -171,7 +171,7 @@ describe('CanvassStore', () => {
     it('surfaces a load error on other failures', async () => {
       fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'boom' }, 500));
       await store.load(TOKEN);
-      expect(store.loadError()).toContain('Could not load your turf');
+      expect(store.loadError()).toContain('We couldn’t load your turf');
     });
 
     it('restores a persisted queue and flushes it after load', async () => {

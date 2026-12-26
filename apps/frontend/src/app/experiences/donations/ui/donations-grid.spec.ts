@@ -341,7 +341,9 @@ describe('DonationsGridComponent', () => {
 
     await flushGrid(fixture);
 
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith('Failed to load donation totals. Please try again.');
+    expect(mockAlertSvc.showError).toHaveBeenCalledWith(
+      'We couldn’t load the donation totals. Refresh the page to try again.',
+    );
     expect(component['summary']()).toBeNull();
   });
 

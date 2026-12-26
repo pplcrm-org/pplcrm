@@ -250,7 +250,7 @@ export function exceededSubscriberCap(plan: PlanKey, billedQuantity: number, ema
 export function subscriberCapMessage(emailableCount: number, cap: number): string {
   return (
     `Your workspace has ${emailableCount.toLocaleString()} emailable subscribers, and the Free plan ` +
-    `includes up to ${cap.toLocaleString()}. Sending is blocked while the list is over that limit — ` +
+    `includes up to ${cap.toLocaleString()}. Sending is blocked while the list is over that limit. To send again, ` +
     `reduce your emailable list (remove email addresses or mark people Do Not Contact) to ` +
     `${cap.toLocaleString()} or fewer, or upgrade your plan (Workspace → Billing).`
   );
@@ -426,8 +426,8 @@ export async function assertTenantMaySendNewsletter(
       const remaining = Math.max(0, cap - sentToday);
       throw new TooManyRequestsError(
         `During your first ${FREE_WARMUP_DAYS} days on the Free plan you can send up to ${cap} emails per day. ` +
-          `This newsletter has ${plannedRecipients.toLocaleString()} recipients and ${remaining} remain today — ` +
-          `narrow the audience or try again tomorrow.`,
+          `This newsletter has ${plannedRecipients.toLocaleString()} recipients and ${remaining} remain today. ` +
+          'Narrow the audience or try again tomorrow.',
       );
     }
   }
@@ -446,7 +446,7 @@ export async function assertTenantMaySendNewsletter(
       throw new TooManyRequestsError(
         `Your plan includes ${planCap.toLocaleString()} newsletter emails per month and ` +
           `${remaining.toLocaleString()} remain until ${resetsOn}. This newsletter has ` +
-          `${plannedRecipients.toLocaleString()} recipients — narrow the audience, or upgrade ` +
+          `${plannedRecipients.toLocaleString()} recipients. Narrow the audience, or upgrade ` +
           `your plan for a larger monthly allowance.`,
       );
     }

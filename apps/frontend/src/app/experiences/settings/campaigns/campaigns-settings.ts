@@ -88,7 +88,7 @@ export class CampaignsSettingsComponent implements OnInit {
       await this.context.setActive(String(campaign.id));
       this.alerts.showSuccess(`Now working in ${campaign.name}`);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not switch campaign. Please try again.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t switch campaign. Try again.'));
     }
   }
 
@@ -98,7 +98,7 @@ export class CampaignsSettingsComponent implements OnInit {
       const [rows] = await Promise.all([this.campaignsSvc.getSwitcherList(), this.context.ensureLoaded()]);
       this.campaigns.set(rows);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not load campaigns'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t load the campaigns. Refresh the page to try again.'));
     } finally {
       this.loaded.set(true);
       end();

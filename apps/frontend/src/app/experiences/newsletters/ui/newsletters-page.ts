@@ -146,7 +146,10 @@ export class NewslettersPage {
       this.showRows(data);
       this.loaded.set(true);
     },
-    onError: (err) => this.alerts.showError(getUserErrorMessage(err, 'Could not load newsletters')),
+    onError: (err) =>
+      this.alerts.showError(
+        getUserErrorMessage(err, 'We couldn’t load your newsletters. Refresh the page to try again.'),
+      ),
   });
 
   /** The compliance footer needs the org's mailing address, so sending is gated on it being set. */
@@ -314,7 +317,7 @@ export class NewslettersPage {
       this.alerts.showSuccess(`"${name}" is queued to send.`);
       await this.reload();
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not send the newsletter'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t send the newsletter. Try again.'));
     } finally {
       end();
     }
@@ -336,7 +339,7 @@ export class NewslettersPage {
       this.alerts.showSuccess(`"${name}" is back in drafts`);
       await this.reload();
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not cancel the schedule'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t cancel the schedule. Try again.'));
     } finally {
       end();
     }

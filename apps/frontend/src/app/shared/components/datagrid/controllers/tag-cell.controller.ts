@@ -60,7 +60,7 @@ export class TagCellController {
       await this.grid.reloadAfterChange();
     } catch (err) {
       console.error('Bulk tag failed', err);
-      this.alertSvc.showError(`Could not add "${tag}" to all selected ${this.grid.entityNounPlural}.`);
+      this.alertSvc.showError(`We couldn’t add "${tag}" to all selected ${this.grid.entityNounPlural}.`);
     }
   }
 
@@ -76,7 +76,7 @@ export class TagCellController {
       await this.grid.reloadAfterChange();
     } catch (err) {
       console.error('Bulk tag removal failed', err);
-      this.alertSvc.showError(`Could not remove "${tag}" from all selected ${this.grid.entityNounPlural}.`);
+      this.alertSvc.showError(`We couldn’t remove "${tag}" from all selected ${this.grid.entityNounPlural}.`);
     }
   }
 
@@ -178,7 +178,10 @@ export class TagCellController {
       this.notifyTagSuccess(opts?.successMessage, diff);
     } catch {
       showTags(previous);
-      const errorMsg = this.tagTypeFor(col) === 'issue' ? 'Failed to update issues' : 'Failed to update tags';
+      const errorMsg =
+        this.tagTypeFor(col) === 'issue'
+          ? 'We couldn’t update the issues. Try again.'
+          : 'We couldn’t update the tags. Try again.';
       this.alertSvc.showError(errorMsg);
     }
   }
@@ -205,7 +208,7 @@ export class TagCellController {
     for (const tag of diff.toRemove) {
       const detachResult = await this.grid.gridSvc.detachTag(id, tag, type);
       if (detachResult === false) {
-        throw new Error('Tag removal was rejected');
+        throw new Error('We couldn’t remove that tag. Try again.');
       }
     }
 

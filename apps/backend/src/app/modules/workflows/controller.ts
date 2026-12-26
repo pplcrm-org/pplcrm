@@ -22,7 +22,7 @@ import { automationEmailProblemQuick, type AutomationEmailContent } from '../../
 const DEFAULT_EMAIL_SUBJECT = 'Automated message';
 
 function alreadyEnrolledError(): TRPCError {
-  return new TRPCError({ code: 'BAD_REQUEST', message: 'This person is already enrolled in this workflow.' });
+  return new TRPCError({ code: 'BAD_REQUEST', message: 'This person is already enrolled in this automation.' });
 }
 
 export class WorkflowsController extends BaseController<'workflows', WorkflowsRepo> {
@@ -258,7 +258,7 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
     if (!workflow) {
       throw new TRPCError({
         code: 'NOT_FOUND',
-        message: 'Workflow not found.',
+        message: 'We couldn’t find that automation. It may have been deleted.',
       });
     }
 
@@ -434,7 +434,7 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
       if (!person) {
         throw new TRPCError({
           code: 'NOT_FOUND',
-          message: 'Person not found.',
+          message: 'We couldn’t find that person. They may have been deleted or merged.',
         });
       }
 
@@ -444,7 +444,7 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
       if (!workflow) {
         throw new TRPCError({
           code: 'NOT_FOUND',
-          message: 'Workflow not found.',
+          message: 'We couldn’t find that automation. It may have been deleted.',
         });
       }
 
@@ -470,7 +470,7 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
       if (!firstStep) {
         throw new TRPCError({
           code: 'BAD_REQUEST',
-          message: 'This workflow does not have any steps yet.',
+          message: 'This automation has no steps yet. Add a step first.',
         });
       }
 
@@ -559,14 +559,14 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
         if (!enrollment) {
           throw new TRPCError({
             code: 'NOT_FOUND',
-            message: 'Enrollment not found.',
+            message: 'We couldn’t find that person in this automation.',
           });
         }
 
         if (enrollment.status !== 'active') {
           throw new TRPCError({
             code: 'BAD_REQUEST',
-            message: 'Only active enrollments can be cancelled.',
+            message: 'This person has already left or finished the automation.',
           });
         }
 
@@ -766,7 +766,10 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
       .execute(async (trx) => {
         const workflow = await this.getRepo().findWorkflowName({ tenant_id: tenantId, id: workflowId }, trx);
         if (!workflow) {
-          throw new TRPCError({ code: 'NOT_FOUND', message: 'Automation not found.' });
+          throw new TRPCError({
+            code: 'NOT_FOUND',
+            message: 'We couldn’t find that automation. It may have been deleted.',
+          });
         }
         // Same guard as add() and update(): without it the list page's switch turned on a date
         // automation that has no date, which then never ran.

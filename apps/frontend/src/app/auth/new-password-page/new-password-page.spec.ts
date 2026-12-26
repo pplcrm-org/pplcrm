@@ -107,7 +107,7 @@ describe('NewPasswordPage', () => {
   it('asks for a new link when the server says the link is dead', async () => {
     await component.ngOnInit();
     mockAuthSvc.resetPassword.mockRejectedValue(
-      serverError('PRECONDITION_FAILED', 'Invalid or expired password reset link.'),
+      serverError('PRECONDITION_FAILED', 'This password reset link is invalid or has expired. Request a new one.'),
     );
 
     component.form.password().value.set('validPassword123');
@@ -119,7 +119,7 @@ describe('NewPasswordPage', () => {
   });
 
   it('keeps the form after a rejected password and accepts a better one with the same code', async () => {
-    const message = 'This password has appeared in a known data breach. Please choose a different password.';
+    const message = 'This password has appeared in a known data breach. Choose a different password.';
     mockAuthSvc.resetPassword.mockRejectedValueOnce(serverError('BAD_REQUEST', message));
     fixture.detectChanges();
 

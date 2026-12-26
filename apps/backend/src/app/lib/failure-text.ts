@@ -23,7 +23,7 @@ export const EXPORT_FAILED_MESSAGE =
 export const AUTOMATION_STEP_FAILED_MESSAGE =
   'This step could not be finished because of a problem on our side, so it was left out.';
 export const AUTOMATION_EMAIL_FAILED_MESSAGE = 'This email could not be sent because of a problem on our side.';
-export const EXPORT_TIMED_OUT_MESSAGE = 'Export processing timed out';
+export const EXPORT_TIMED_OUT_MESSAGE = 'This export took too long and was stopped. Narrow the filters and try again.';
 
 const HTTP_SERVER_ERROR = 500;
 

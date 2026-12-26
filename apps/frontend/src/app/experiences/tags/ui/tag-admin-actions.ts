@@ -35,7 +35,7 @@ export class TagAdminActions {
       this.alertSvc.showSuccess(`Renamed "${row.name}" to "${updated.name}".`);
       return { ...row, name: updated.name };
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, `Couldn't rename this ${noun}.`));
+      this.alertSvc.showError(getUserErrorMessage(err, `We couldn’t rename this ${noun}. Try again.`));
       return null;
     }
   }
@@ -65,7 +65,7 @@ export class TagAdminActions {
       this.alertSvc.showSuccess(`Merged "${row.name}" into "${target.name}".`);
       return target;
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, `Couldn't merge this ${noun}.`));
+      this.alertSvc.showError(getUserErrorMessage(err, `We couldn’t merge this ${noun}. Try again.`));
       return null;
     }
   }
@@ -96,7 +96,7 @@ export class TagAdminActions {
       this.alertSvc.showSuccess(`Deleted "${row.name}".`);
       return true;
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, `Couldn't delete this ${noun}.`));
+      this.alertSvc.showError(getUserErrorMessage(err, `We couldn’t delete this ${noun}. Try again.`));
       return false;
     }
   }

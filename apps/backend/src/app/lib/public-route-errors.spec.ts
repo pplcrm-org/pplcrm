@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { BadRequestError, NotFoundError, UnauthorizedError } from '../errors/app-errors';
 import { publicClientMessageOf, publicMessageOf, submissionErrorMessageOf } from './public-route-errors';
 
-const FALLBACK = 'Unable to load this turf.';
+const FALLBACK = 'We couldn’t load this turf. Try again.';
 
 describe('publicMessageOf', () => {
   it('returns the fallback for a plain Error (e.g. a raw Postgres/Kysely error)', () => {

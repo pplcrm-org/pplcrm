@@ -269,7 +269,7 @@ ${
       if (!isCurrent()) return;
       // The address already names this record, so the previous one must not stay on screen.
       if (this.recordId() !== id) this.formRecord.set(null);
-      this.alertSvc.showError(getUserErrorMessage(err, 'Could not load the form. Please try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load the form. Refresh the page to try again.'));
     } finally {
       end();
     }
@@ -302,7 +302,7 @@ ${
       this.alertSvc.showSuccess('Web form deleted');
       await this.router.navigate([backRoute]);
     } catch (err) {
-      this.alertSvc.showError(getUserErrorMessage(err, 'Unable to delete web form'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t delete the form. Try again.'));
     } finally {
       end();
     }
@@ -313,7 +313,7 @@ ${
     if (!code) return;
     navigator.clipboard.writeText(code).then(
       () => this.alertSvc.showSuccess('Form HTML snippet copied to clipboard!'),
-      () => this.alertSvc.showError('Failed to copy to clipboard.'),
+      () => this.alertSvc.showError('We couldn’t copy the code. Select it and copy it manually.'),
     );
   }
 

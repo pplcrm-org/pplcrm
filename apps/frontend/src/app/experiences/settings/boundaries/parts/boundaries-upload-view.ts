@@ -124,7 +124,7 @@ export class BoundariesUploadViewComponent {
         this.state.setPayload.update((value) => ({ ...value, label: file.name.replace(/\.(geo)?json$/i, '') }));
       }
     } catch {
-      this.fileError.set('That file could not be read. Check it downloaded completely, then try again.');
+      this.fileError.set('We couldn’t read that file. Check that it downloaded completely, then try again.');
     } finally {
       this.reading.set(false);
     }
@@ -158,7 +158,7 @@ export class BoundariesUploadViewComponent {
       }
       await this.state.openMap(created);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not add that map.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t add that map. Try again.'));
     } finally {
       this.saving.set(false);
     }

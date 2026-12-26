@@ -177,7 +177,7 @@ export class DomainSettingsComponent implements OnInit {
       await navigator.clipboard.writeText(value);
       this.alerts.showSuccess('Copied to your clipboard.');
     } catch {
-      this.alerts.showError('Couldn’t copy. Select the text and copy it manually.');
+      this.alerts.showError('We couldn’t copy that. Select the text and copy it manually.');
     }
   }
 
@@ -196,7 +196,7 @@ export class DomainSettingsComponent implements OnInit {
     // Basic domain validation
     const domainRegex = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*\.[a-z]{2,24}$/i;
     if (!domainRegex.test(domainVal)) {
-      this.alerts.showError('Please provide a valid domain name (e.g. example.com).');
+      this.alerts.showError('Enter a valid domain name, such as example.com.');
       return;
     }
 
@@ -208,9 +208,7 @@ export class DomainSettingsComponent implements OnInit {
 
     const linkLabel = normalizeDnsLabel(this.newLinkSubdomain() || DEFAULT_LINK_SUBDOMAIN);
     if (!isValidDnsLabel(linkLabel)) {
-      this.alerts.showError(
-        'The link subdomain must be a single label — lowercase letters, numbers and hyphens, no dots.',
-      );
+      this.alerts.showError('The link subdomain can have only lowercase letters, numbers and hyphens, with no dots.');
       return;
     }
 
@@ -224,7 +222,7 @@ export class DomainSettingsComponent implements OnInit {
       this.expandedDomain.set(domainVal); // Auto-expand to show DNS records
       this.alerts.showSuccess(`${domainVal} added. Next, add the DNS records shown below.`);
     } catch (err) {
-      const errMsg = getUserErrorMessage(err, 'Failed to add domain.');
+      const errMsg = getUserErrorMessage(err, 'We couldn’t add the domain. Try again.');
       this.alerts.showError(errMsg);
     } finally {
       this.addingDomain.set(false);
@@ -254,9 +252,7 @@ export class DomainSettingsComponent implements OnInit {
   protected async saveLinkSubdomain(domainName: string) {
     const label = normalizeDnsLabel(this.editedLinkSubdomain());
     if (!isValidDnsLabel(label)) {
-      this.alerts.showError(
-        'The link subdomain must be a single label — lowercase letters, numbers and hyphens, no dots.',
-      );
+      this.alerts.showError('The link subdomain can have only lowercase letters, numbers and hyphens, with no dots.');
       return;
     }
 
@@ -266,7 +262,7 @@ export class DomainSettingsComponent implements OnInit {
       this.editingLinkFor.set(null);
       this.alerts.showSuccess(`Branded links now use ${label}.${domainName}. Add the new CNAME, then check again.`);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'Could not change the link subdomain.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t change the link subdomain. Try again.'));
     } finally {
       this.savingLinkSubdomain.set(false);
     }
@@ -297,7 +293,7 @@ export class DomainSettingsComponent implements OnInit {
 
   protected async verifyDomain(domainName: string) {
     if (this.isDomainVerifyCooldown(domainName)) {
-      this.alerts.showError('Please wait at least one minute before verifying this domain again.');
+      this.alerts.showError('Wait at least one minute before you verify this domain again.');
       return;
     }
 
@@ -320,7 +316,7 @@ export class DomainSettingsComponent implements OnInit {
         );
       }
     } catch (err) {
-      const errMsg = getUserErrorMessage(err, 'Failed to verify domain.');
+      const errMsg = getUserErrorMessage(err, 'We couldn’t verify the domain. Try again in a few minutes.');
       this.alerts.showError(errMsg);
     } finally {
       this.verifyingDomain.set(null);
@@ -340,7 +336,7 @@ export class DomainSettingsComponent implements OnInit {
       await this.settingsSvc.deleteVerifiedDomain(domainName);
       this.alerts.showSuccess(`Domain ${domainName} removed.`);
     } catch (err) {
-      const errMsg = getUserErrorMessage(err, 'Failed to remove domain.');
+      const errMsg = getUserErrorMessage(err, 'We couldn’t remove the domain. Try again.');
       this.alerts.showError(errMsg);
     }
   }

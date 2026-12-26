@@ -319,7 +319,7 @@ export class TeamFormComponent implements OnInit {
     } catch (err) {
       if (!isCurrent()) return;
       console.error('Failed to search volunteers', err);
-      this.alerts.showError('Could not search your volunteers. Please try again.');
+      this.alerts.showError('We couldn’t search your volunteers. Try again.');
     } finally {
       if (isCurrent()) this.searchingVolunteers.set(false);
     }
@@ -361,7 +361,7 @@ export class TeamFormComponent implements OnInit {
       this.alerts.showSuccess('Team deleted');
       await this.router.navigate(['/teams']);
     } catch (err) {
-      const message = getUserErrorMessage(err, 'Unable to delete team');
+      const message = getUserErrorMessage(err, 'We couldn’t delete the team. Try again.');
       this.error.set(message);
       this.alerts.showError(message);
     } finally {
@@ -432,7 +432,7 @@ export class TeamFormComponent implements OnInit {
         }
         return true;
       } else {
-        throw new Error('Missing team identifier');
+        throw new Error('We couldn’t tell which team this is. Open it again from the Teams page.');
       }
       this.detail.set(result);
       this.setForm(result);
@@ -440,7 +440,7 @@ export class TeamFormComponent implements OnInit {
       this.alerts.showSuccess(this.isNew() ? 'Team created' : 'Team updated');
       return true;
     } catch (err) {
-      const message = getUserErrorMessage(err, 'Unable to save team');
+      const message = getUserErrorMessage(err, 'We couldn’t save the team. Try again.');
       this.error.set(message);
       this.alerts.showError(message);
       return false;
@@ -488,7 +488,7 @@ export class TeamFormComponent implements OnInit {
       return;
     }
     if (!this.id()) {
-      this.error.set('Missing team identifier');
+      this.error.set('We couldn’t tell which team this is. Open it again from the Teams page.');
       return;
     }
 
@@ -501,7 +501,7 @@ export class TeamFormComponent implements OnInit {
       } as any);
       this.teamTasks.set(res?.rows ?? []);
     } catch (err) {
-      const message = getUserErrorMessage(err, 'Failed to load team');
+      const message = getUserErrorMessage(err, 'We couldn’t load the team. Refresh the page to try again.');
       this.error.set(message);
       this.alerts.showError(message);
     }

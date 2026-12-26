@@ -128,7 +128,7 @@ export class ModulesSettings {
       await this.orgMode.save(next);
       this.alerts.showSuccess(success);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, "That didn't save. Please try again."));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t save that change. Try again.'));
     } finally {
       this.saving.set(false);
     }

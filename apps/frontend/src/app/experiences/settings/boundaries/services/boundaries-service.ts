@@ -173,7 +173,7 @@ export class BoundariesService extends TRPCService<BoundarySetRowType> {
       body: file,
     });
     if (!response.ok) {
-      throw new Error(`Storing the file failed with status ${response.status}. Try the upload again.`);
+      throw new Error(`We couldn’t upload the file (error ${response.status}). Try again.`);
     }
 
     const registered: unknown = await this.files.registerFile({
@@ -182,7 +182,7 @@ export class BoundariesService extends TRPCService<BoundarySetRowType> {
       uploadHandle,
     });
     const id = readFileId(registered);
-    if (!id) throw new Error('The file was stored but could not be registered. Try the upload again.');
+    if (!id) throw new Error('The file was uploaded, but we couldn’t finish adding it. Try the upload again.');
     return id;
   }
 }

@@ -83,10 +83,11 @@ export class JoinCodesService extends CompanionAccessService {
     const turfId = emptyToNull(input.turf_id);
     if (turfId) {
       const turf = await this.relatedRepo.findTurfCampaign(auth.tenant_id, turfId);
-      if (!turf) throw new NotFoundError('Turf not found.');
+      if (!turf) throw new NotFoundError('We couldn’t find that turf. It may have been retired.');
       campaignId = turf.campaign_id != null ? String(turf.campaign_id) : null;
       const scopes = await this.joinCodeScopes(auth.tenant_id);
-      if (scopes !== null && !scopes.includes(campaignId)) throw new NotFoundError('Turf not found.');
+      if (scopes !== null && !scopes.includes(campaignId))
+        throw new NotFoundError('We couldn’t find that turf. It may have been retired.');
     } else {
       // An editor's link is always for the campaign they are assigned to, also when they named none.
       campaignId = pinnedCampaignId() ?? campaignId;
@@ -326,7 +327,7 @@ export class JoinCodesService extends CompanionAccessService {
     const code = await this.joinCodesRepo.findById({ tenant_id: auth.tenant_id, id });
     const scopes = await this.joinCodeScopes(auth.tenant_id);
     if (!code || (scopes !== null && !scopes.includes(code.campaign_id))) {
-      throw new NotFoundError('Join code not found.');
+      throw new NotFoundError('We couldn’t find that join link.');
     }
     return code;
   }
@@ -334,10 +335,10 @@ export class JoinCodesService extends CompanionAccessService {
   /** Re-read a code as the admin list shows it, so create/update/rotate all answer the same shape. */
   private async requireJoinCodeRow(auth: IAuthKeyPayload, id: string): Promise<JoinCodeRow> {
     const code = await this.joinCodesRepo.findById({ tenant_id: auth.tenant_id, id });
-    if (!code) throw new NotFoundError('Join code not found.');
+    if (!code) throw new NotFoundError('We couldn’t find that join link.');
     const rows = await this.getJoinCodes(auth, code.campaign_id);
     const row = rows.find((r) => r.id === id);
-    if (!row) throw new NotFoundError('Join code not found.');
+    if (!row) throw new NotFoundError('We couldn’t find that join link.');
     return row;
   }
 }

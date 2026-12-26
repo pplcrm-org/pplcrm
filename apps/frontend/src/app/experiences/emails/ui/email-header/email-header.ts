@@ -111,7 +111,7 @@ export class EmailHeader {
       if (this.emailId() === emailId) this.editingName.set(false);
     } catch (e) {
       console.error('Failed to update name:', e);
-      this.alertSvc.showError('Failed to update name');
+      this.alertSvc.showError('We couldn’t update the name. Try again.');
     } finally {
       this.savingName = false;
     }
@@ -128,7 +128,7 @@ export class EmailHeader {
       this.alertSvc.showSuccess(`Tag "${tagName}" added`);
     } catch (e) {
       console.error('Failed to attach tag:', e);
-      this.alertSvc.showError('Failed to add tag');
+      this.alertSvc.showError('We couldn’t add the tag. Try again.');
     }
   }
 
@@ -143,7 +143,7 @@ export class EmailHeader {
       this.alertSvc.showSuccess(`Tag "${tagName}" removed`);
     } catch (e) {
       console.error('Failed to detach tag:', e);
-      this.alertSvc.showError('Failed to remove tag');
+      this.alertSvc.showError('We couldn’t remove the tag. Try again.');
     }
   }
 
@@ -158,7 +158,7 @@ export class EmailHeader {
       this.alertSvc.showSuccess(`Issue "${issueName}" added`);
     } catch (e) {
       console.error('Failed to attach issue:', e);
-      this.alertSvc.showError('Failed to add issue');
+      this.alertSvc.showError('We couldn’t add the issue. Try again.');
     }
   }
 
@@ -173,7 +173,7 @@ export class EmailHeader {
       this.alertSvc.showSuccess(`Issue "${issueName}" removed`);
     } catch (e) {
       console.error('Failed to detach issue:', e);
-      this.alertSvc.showError('Failed to remove issue');
+      this.alertSvc.showError('We couldn’t remove the issue. Try again.');
     }
   }
 
@@ -306,7 +306,7 @@ export class EmailHeader {
       this.store.closeMovedEmail(emailId);
     } catch (e) {
       console.error('Failed to mark email as spam', e);
-      this.alertSvc.showError('Failed to mark email as spam');
+      this.alertSvc.showError('We couldn’t mark this email as spam. Try again.');
     }
   }
 
@@ -318,7 +318,7 @@ export class EmailHeader {
       this.store.closeMovedEmail(emailId);
     } catch (e) {
       console.error('Failed to move email to Inbox', e);
-      this.alertSvc.showError('Failed to move email to Inbox');
+      this.alertSvc.showError('We couldn’t move this email to the Inbox. Try again.');
     }
   }
 
@@ -343,7 +343,7 @@ export class EmailHeader {
     } catch (_error) {
       // Revert UI state on error
       if (this.emailId() === email.id) this.isClosed.set(currentStatus === 'closed');
-      this.alertSvc.showError('Failed to update email status');
+      this.alertSvc.showError('We couldn’t change the status of this email. Try again.');
     }
   }
 
@@ -351,9 +351,7 @@ export class EmailHeader {
     try {
       await this.printer.print(this.email());
     } catch (err) {
-      this.alertSvc.showError(
-        getUserErrorMessage(err, 'This email could not be loaded for printing. Please try again.'),
-      );
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load this email for printing. Try again.'));
     }
   }
 

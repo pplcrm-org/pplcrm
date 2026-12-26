@@ -140,7 +140,7 @@ export class ShiftViewComponent {
       if (!isCurrent()) return;
       // The address already names this record, so the previous one must not stay on screen.
       if (this.recordId() !== id) this.event.set(null);
-      this.alertSvc.showError(getUserErrorMessage(err, 'Could not load the shift. Please try again.'));
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load the shift. Refresh the page to try again.'));
     } finally {
       end();
     }
@@ -183,7 +183,7 @@ export class ShiftViewComponent {
       this.rosterTab()?.discardTyped();
       await this.router.navigate(['/shifts']);
     } catch (err) {
-      const message = getUserErrorMessage(err, 'Unable to delete the shift');
+      const message = getUserErrorMessage(err, 'We couldn’t delete the shift. Try again.');
       this.alertSvc.showError(message);
     } finally {
       end();
