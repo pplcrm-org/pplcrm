@@ -2,6 +2,7 @@ import { Component, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon } from '@uxcommon/components/icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { Swap } from '@uxcommon/components/swap/swap';
 import { TagItem } from '@uxcommon/components/tags/tagitem';
 import { TimeAgoPipe } from '@uxcommon/pipes/timeago.pipe';
 import { CanWriteDirective } from '@uxcommon/write-access';
@@ -34,7 +35,7 @@ interface RailPerson {
  */
 @Component({
   selector: 'pc-email-person-rail',
-  imports: [CanWriteDirective, RouterLink, Icon, TagItem, TimeAgoPipe],
+  imports: [CanWriteDirective, RouterLink, Icon, Swap, TagItem, TimeAgoPipe],
   templateUrl: 'email-person-rail.html',
 })
 export class EmailPersonRail {
