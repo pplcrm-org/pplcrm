@@ -3,12 +3,10 @@ import { ExportsController } from './controller';
 import { ExportsRepo } from './repositories/exports.repo';
 import { BaseRepository } from '../../lib/base.repo';
 
+const { deleteBlob } = vi.hoisted(() => ({ deleteBlob: vi.fn() }));
 vi.mock('../../lib/storage.service', () => ({
-  TransactionalEmailService: class {
-    sendMail = vi.fn().mockResolvedValue(undefined);
-  },
   StorageService: class {
-    delete = vi.fn().mockResolvedValue(undefined);
+    delete = deleteBlob;
     upload = vi.fn().mockResolvedValue(undefined);
     uploadStream = vi.fn().mockResolvedValue(undefined);
     download = vi.fn().mockResolvedValue(undefined);
@@ -51,6 +49,7 @@ describe('ExportsController & Recovery', () => {
   });
 
   afterEach(async () => {
+    vi.useRealTimers();
     // Clean up
     await db.deleteFrom('rate_limits').where('key', '=', `queueExport:${tenantId}`).execute();
     await db.deleteFrom('background_jobs').where('tenant_id', '=', tenantId).execute();
@@ -110,6 +109,51 @@ describe('ExportsController & Recovery', () => {
     for (const table of ['data_exports', 'background_jobs']) {
       expect(await db.selectFrom(table).select('id').where('tenant_id', '=', tenantId).execute()).toEqual([]);
     }
+  });
+
+  it('refuses a fourth export while three are waiting, and allows it when one has finished', async () => {
+    const auth = { tenant_id: tenantId, user_id: userId, name: 'Test User' } as any;
+    const queue = () => controller.queueExport({ entity: 'persons', options: {} }, auth);
+    const { id } = await queue();
+    await queue();
+    await queue();
+
+    await expect(queue()).rejects.toMatchObject({
+      code: 'TOO_MANY_REQUESTS',
+      message: expect.stringContaining('3 exports in progress'),
+    });
+
+    await db.updateTable('data_exports').set({ status: 'completed' }).where('id', '=', id).execute();
+    expect((await queue()).status).toBe('pending');
+  });
+
+  it('refuses the 31st export of an hour, however fast the others finished', async () => {
+    const auth = { tenant_id: tenantId, user_id: userId, name: 'Test User' } as any;
+    const queue = () => controller.queueExport({ entity: 'persons', options: {} }, auth);
+    // The hours are those of the clock, so the 31 exports must not lie on both sides of one.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-01T12:30:00Z') });
+    for (let i = 0; i < 30; i++) {
+      await queue();
+      await db.updateTable('data_exports').set({ status: 'completed' }).where('tenant_id', '=', tenantId).execute();
+    }
+
+    await expect(queue()).rejects.toThrow(/a lot of exports in the last hour/);
+    const stored = await db.selectFrom('data_exports').select('id').where('tenant_id', '=', tenantId).execute();
+    expect(stored).toHaveLength(30);
+  });
+
+  it('deletes the stored file with the export, and leaves the file of an export it may not delete', async () => {
+    const owner = { tenant_id: tenantId, user_id: userId, role: 'user', name: 'Test User' } as any;
+    const storage_key = `exports/${tenantId}/people.csv`;
+    const { id } = await controller.queueExport({ entity: 'persons', options: {} }, owner);
+    await db.updateTable('data_exports').set({ status: 'completed', storage_key }).where('id', '=', id).execute();
+    deleteBlob.mockReset().mockResolvedValue(undefined);
+
+    await expect(controller.deleteExport(id, { ...owner, user_id: '1' })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(deleteBlob).not.toHaveBeenCalled();
+
+    await controller.deleteExport(id, owner);
+    expect(deleteBlob.mock.calls).toEqual([[storage_key]]);
   });
 
   // D4:13. The row and its job were stored one after the other, so a failure between them left an export

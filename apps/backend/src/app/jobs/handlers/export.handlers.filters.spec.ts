@@ -46,10 +46,11 @@ describe('a filtered background export', () => {
     options: Record<string, unknown>,
     column = 'name',
     selectedIds?: string[],
+    entity = table,
   ): Promise<string[]> {
     const row = await db
       .insertInto('data_exports')
-      .values({ tenant_id: tenantId, user_id: userId, entity: table, file_name: 'x.csv', status: 'pending' })
+      .values({ tenant_id: tenantId, user_id: userId, entity, file_name: 'x.csv', status: 'pending' })
       .returning('id')
       .executeTakeFirstOrThrow();
     uploaded = '';
@@ -59,7 +60,7 @@ describe('a filtered background export', () => {
         export_id: String(row.id),
         tenant_id: tenantId,
         user_id: userId,
-        entity: table,
+        entity,
         table,
         options,
         columns: [column],
@@ -162,6 +163,20 @@ describe('a filtered background export', () => {
       await db.deleteFrom(table).where('tenant_id', '=', tenantId).execute();
     }
     await db.deleteFrom('tenants').where('id', '=', tenantId).execute();
+  });
+
+  it('of issues holds issues only: tags are stored in the same table', async () => {
+    const rows = [
+      { name: 'housing', type: 'issue' },
+      { name: 'transit', type: 'issue' },
+      { name: 'donor', type: 'tag' },
+    ];
+    await db
+      .insertInto('tags')
+      .values(rows.map((row) => ({ ...row, ...audit })))
+      .execute();
+    expect(await run('tags', {}, 'name', undefined, 'issues')).toEqual(['housing', 'transit']);
+    expect(await lastExport()).toMatchObject({ status: 'completed', row_count: 2 });
   });
 
   describe('tasks', () => {
