@@ -1,9 +1,9 @@
-import type { StorageSharedKeyCredential } from '@azure/storage-blob';
 import {
   BlobServiceClient,
   BlobSASPermissions,
   generateBlobSASQueryParameters,
   SASProtocol,
+  StorageSharedKeyCredential,
 } from '@azure/storage-blob';
 
 const connectionString = process.env.AZURE_STORAGE_CONNECTION_STRING || 'UseDevelopmentStorage=true';
@@ -26,7 +26,10 @@ async function main() {
     ],
   });
 
-  const credential = (serviceClient as any).credential as StorageSharedKeyCredential;
+  const { credential } = serviceClient;
+  if (!(credential instanceof StorageSharedKeyCredential)) {
+    throw new Error('AZURE_STORAGE_CONNECTION_STRING must hold an account key, which signs the URL.');
+  }
 
   const sas = generateBlobSASQueryParameters(
     {

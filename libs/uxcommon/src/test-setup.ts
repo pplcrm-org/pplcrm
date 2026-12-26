@@ -7,7 +7,7 @@ import { vi } from 'vitest';
 
 getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting());
 
-(globalThis as any).fetch = vi.fn().mockResolvedValue({
+globalThis.fetch = vi.fn().mockResolvedValue({
   ok: true,
   text: () => Promise.resolve('<svg></svg>'),
 });
