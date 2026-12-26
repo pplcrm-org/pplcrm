@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any -- MS Graph sync adapter: the `any` in this file are MS Graph message/attachment payloads; @microsoft/microsoft-graph-types is not installed. File-scoped by design; see the pplcrm-any-exceptions skill. */
 import { Client } from '@microsoft/microsoft-graph-client';
 import type { Kysely } from 'kysely';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
@@ -16,6 +15,7 @@ import {
 } from '../emails/services/sync-retry-list';
 import { plainTextToHtml } from '../emails/services/email-body-text';
 import { logger } from '../../logger';
+import type { GraphAttachment, GraphMessage, GraphPage } from './graph-payload';
 
 const MAX_MESSAGES_PER_SYNC = 50;
 
@@ -98,7 +98,7 @@ interface GraphAttachmentMeta {
   prefetched: Buffer | null;
 }
 
-function toAttachmentMeta(att: any): GraphAttachmentMeta {
+function toAttachmentMeta(att: GraphAttachment): GraphAttachmentMeta {
   return {
     id: String(att.id ?? ''),
     name: att.name ?? '',
@@ -139,8 +139,8 @@ const MESSAGE_SELECT =
   '$select=id,subject,from,toRecipients,ccRecipients,bccRecipients,body,receivedDateTime,hasAttachments,parentFolderId,internetMessageId,replyTo';
 
 /** The Reply-To addresses of a Graph message as one header-like string; null when it has none. */
-function replyToOfGraphMessage(msg: any): string | null {
-  const list: any[] = Array.isArray(msg?.replyTo) ? msg.replyTo : [];
+function replyToOfGraphMessage(msg: GraphMessage): string | null {
+  const list = Array.isArray(msg?.replyTo) ? msg.replyTo : [];
   return (
     list
       .map((r) => r?.emailAddress?.address)
@@ -230,7 +230,7 @@ async function graphCallWithRetry<T>(callFn: () => Promise<T>, maxRetries = 3): 
  * way the sync path does.
  */
 export async function fetchGraphAttachmentContent(client: Client, messageId: string, attachmentId: string) {
-  const att: any = await graphCallWithRetry(() =>
+  const att: GraphAttachment | undefined = await graphCallWithRetry(() =>
     client.api(`/me/messages/${messageId}/attachments/${attachmentId}`).options(graphTimeout()).get(),
   );
   if (!att?.contentBytes) {
@@ -323,9 +323,9 @@ export class MsSyncService {
         }
 
         const url = pageUrl;
-        let messages: any[];
+        let messages: GraphMessage[];
         try {
-          const response: any = await call(() =>
+          const response: GraphPage<GraphMessage> = await call(() =>
             graphCallWithRetry(() => client.api(url).header('Prefer', PREFER_HTML_BODY).options(graphTimeout()).get()),
           );
           messages = response.value ?? [];
@@ -537,7 +537,7 @@ export class MsSyncService {
     call: <T>(fn: () => Promise<T>) => Promise<T>,
     wellKnownName: string,
     msgId: string,
-  ): Promise<any> {
+  ): Promise<GraphMessage | null> {
     try {
       return await call(() =>
         graphCallWithRetry(() =>
@@ -591,7 +591,7 @@ export class MsSyncService {
     msgId: string,
   ): Promise<string | null> {
     try {
-      const res: any = await call(() =>
+      const res: GraphMessage = await call(() =>
         graphCallWithRetry(() =>
           client
             .api(`/me/messages/${encodeURIComponent(msgId)}?$select=id,replyTo`)
@@ -659,7 +659,7 @@ export class MsSyncService {
     folderId: string,
   ): Promise<GraphAttachmentMeta[]> {
     const list = async (select: string): Promise<GraphAttachmentMeta[]> => {
-      const res: any = await call(() =>
+      const res: GraphPage<GraphAttachment> | undefined = await call(() =>
         graphCallWithRetry(() =>
           client.api(`/me/messages/${msId}/attachments?$select=${select}`).options(graphTimeout()).get(),
         ),
@@ -680,7 +680,7 @@ export class MsSyncService {
       if (!att.isInline || !att.id) continue;
       // Read alone, an attachment comes back as its full type with `contentId` — and with its
       // payload, which is kept so the ingester does not download it a second time.
-      const full: any = await call(() =>
+      const full: GraphAttachment | undefined = await call(() =>
         graphCallWithRetry(() =>
           client.api(`/me/messages/${msId}/attachments/${att.id}`).options(graphTimeout()).get(),
         ),
@@ -695,7 +695,7 @@ export class MsSyncService {
   private async saveMessage(
     client: Client,
     call: <T>(fn: () => Promise<T>) => Promise<T>,
-    msg: any,
+    msg: GraphMessage,
     tenantId: string,
     campaignId: string,
     requestedBy: string,
@@ -750,9 +750,9 @@ export class MsSyncService {
 
     // Map recipients
     const recipients: Array<{ kind: 'to' | 'cc' | 'bcc'; name: string | null; email: string }> = [];
-    const toList: any[] = msg.toRecipients ?? [];
-    const ccList: any[] = msg.ccRecipients ?? [];
-    const bccList: any[] = msg.bccRecipients ?? [];
+    const toList = msg.toRecipients ?? [];
+    const ccList = msg.ccRecipients ?? [];
+    const bccList = msg.bccRecipients ?? [];
 
     toList.forEach((r) => {
       recipients.push({ kind: 'to', name: r.emailAddress?.name ?? null, email: r.emailAddress?.address ?? '' });
