@@ -6,7 +6,6 @@ import type {
   IAuthKeyPayload,
   getAllOptionsType,
 } from '../../../../../libs/common/src';
-import { env } from '../../env';
 import { logger } from '../logger';
 
 import type { ReferenceExpression, Transaction } from 'kysely';
@@ -15,12 +14,8 @@ import type { Models, OperationDataType, TypeTenantId } from '../../../../../lib
 import { NotFoundError } from '../errors/app-errors';
 import { RECORD_GONE_MESSAGE, type BaseRepository, type QueryParams } from './base.repo';
 import { rowsToCsv } from './csv';
-import { notificationEnabled } from './profile-preferences';
-import { findUserToNotify } from './tenant-members';
 import type { UserActivityType } from './user-activity.repo';
 import { UserActivityRepo } from './user-activity.repo';
-import { TransactionalEmailService } from './mail/transactional-mail.service';
-import { html } from './html-escape';
 
 // The inline exportCsv path buffers the whole result set plus the built CSV string in memory and
 // returns it in a single tRPC response, so it must be bounded — a large tenant would otherwise spike
@@ -395,42 +390,9 @@ export class BaseController<T extends keyof Models, R extends BaseRepository<T>>
             file_name: response.fileName,
           },
         });
-
-        // Live members of this workspace only, like every other staff notice.
-        const user = await findUserToNotify(this.repo.db, auth.tenant_id, auth.user_id);
-        if (user && user.email) {
-          if (notificationEnabled(user.profile_preferences, 'export_ready')) {
-            const mailService = new TransactionalEmailService({ defaultAudience: 'staff' });
-            await mailService.sendMail({
-              to: user.email,
-              subject: `Your export is ready: ${response.fileName}`,
-              // Attributes the message to the workspace: the send gate checks it and a bounce
-              // can be traced back to it.
-              tenant_id: auth.tenant_id,
-              notificationSettingsLink: true,
-              // No download link: the inline export streamed straight to the requester's
-              // browser and stores NO file server-side — the old `${appUrl}/downloads/<name>`
-              // button pointed at a route that does not exist. The Exports page lists the
-              // record (non-redownloadable, like other instant exports).
-              text: `Hi ${auth.name},\n\nYour export of ${response.rowCount} records from the ${String(this.repo.getTableName())} table was downloaded to your browser as ${response.fileName}.\n\nIt is listed with your other exports here: ${env.appUrl}/exports`,
-              html: html`<h2>Your export is ready</h2>
-                <p>Hi ${auth.name},</p>
-                <p>
-                  Your export of <strong>${response.rowCount}</strong> records from the
-                  <strong>${String(this.repo.getTableName())}</strong> table was downloaded to your browser.
-                </p>
-                <div class="panel">
-                  <p><strong>File name:</strong> ${response.fileName}</p>
-                </div>
-                <div class="btn-container">
-                  <a href="${env.appUrl}/exports" class="btn">View your exports</a>
-                </div>`,
-            });
-          }
-        }
       } catch (err) {
         // Logging failures should never break export flow; swallow silently
-        logger.error({ err }, 'Failed to log export activity or send email alert');
+        logger.error({ err }, 'Failed to log export activity');
       }
     }
 

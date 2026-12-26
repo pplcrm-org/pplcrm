@@ -1,3 +1,4 @@
+import { mentionedEmail } from './messages/staff';
 import type { Kysely, Transaction } from 'kysely';
 import { findMentions } from '@common';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
@@ -6,7 +7,6 @@ import { resolveCampaignPin } from '../campaign-pin';
 import { notificationEnabled } from '../profile-preferences';
 import { isOpenTransaction } from '../statement-timeout';
 import { TransactionalEmailService } from './transactional-mail.service';
-import { html } from '../html-escape';
 
 /** In-app notification links are app-relative paths; comment links arrive absolute. */
 function toRelativeLink(link: string): string {
@@ -67,6 +67,7 @@ export async function processMentions(
       .where('authusers.deactivated_at', 'is', null)
       .execute();
 
+    const author = users.find((user) => String(user.id) === String(authorId))?.first_name ?? null;
     const mentioned = new Set(findMentions(commentText, users).flatMap((mention) => mention.users));
 
     const mailService = new TransactionalEmailService({ defaultAudience: 'staff' });
@@ -108,17 +109,9 @@ export async function processMentions(
         await mailService.enqueueMail(
           {
             to: user.email,
-            subject: 'You were mentioned in pplCRM',
+            ...mentionedEmail({ firstName: user.first_name, author, comment: commentText.trim(), url: commentLink }),
             tenant_id: tenantId,
             notificationSettingsLink: true,
-            text: `Hi ${user.first_name || 'there'},\n\nYou were mentioned in a comment:\n\n"${commentText}"\n\nView the comment: ${commentLink}`,
-            html: html`<h2>You were mentioned</h2>
-              <p>Hi ${user.first_name || 'there'},</p>
-              <p>You were mentioned in a comment:</p>
-              <div class="panel"><p>"${commentText}"</p></div>
-              <div class="btn-container">
-                <a href="${commentLink}" class="btn">View comment</a>
-              </div>`,
           },
           trx,
         );

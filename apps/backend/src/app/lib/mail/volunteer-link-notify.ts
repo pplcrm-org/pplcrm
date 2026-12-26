@@ -1,3 +1,4 @@
+import { volunteerLinkEmail } from './messages/supporter';
 import type { Kysely, Transaction } from 'kysely';
 
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
@@ -5,7 +6,6 @@ import { normalizeE164 } from '../sms/phone';
 import { SmsService } from '../sms/sms.service';
 import { MAX_MAIL_WAIT_MS } from './send-or-drop';
 import { TransactionalEmailService } from './transactional-mail.service';
-import { html } from '../html-escape';
 
 export interface VolunteerLinkSendResult {
   email: boolean;
@@ -37,7 +37,6 @@ export async function notifyVolunteerOfLink(
   input: NotifyVolunteerOfLinkInput,
   trx: Transaction<Models> | Kysely<Models>,
 ): Promise<VolunteerLinkSendResult> {
-  const firstName = input.person.first_name?.trim() || 'there';
   const email = input.person.email?.trim() || null;
   const sms = normalizeE164(input.person.mobile);
 
@@ -45,17 +44,15 @@ export async function notifyVolunteerOfLink(
     await new TransactionalEmailService().enqueueMail(
       {
         to: email,
-        subject: `Your ${input.kindLabel} from ${input.orgName}`,
-        text: `Hi ${firstName},\n\n${input.orgName} assigned you a ${input.kindLabel}: "${input.itemName}".\n\nOpen your personal link to get started: ${input.url}\n\nThe first time you open it, you'll confirm a one-time code sent to this contact — that keeps the link yours alone.`,
-        html: html`<h2>You have a ${input.kindLabel}</h2>
-          <p>Hi ${firstName},</p>
-          <p>${input.orgName} assigned you a ${input.kindLabel}: <strong>"${input.itemName}"</strong>.</p>
-          <div class="btn-container"><a href="${input.url}" class="btn">Open my ${input.kindLabel}</a></div>
-          <p>
-            The first time you open it, you'll confirm a one-time code sent to this contact — that keeps the link yours
-            alone.
-          </p>`,
+        ...volunteerLinkEmail({
+          firstName: input.person.first_name,
+          orgName: input.orgName,
+          kindLabel: input.kindLabel,
+          itemName: input.itemName,
+          url: input.url,
+        }),
         tenant_id: input.tenant_id,
+        fromOrganization: true,
         // Over the workspace's hourly email limit it waits instead of being dropped: the organizer was
         // told the link is on its way, and the volunteer cannot start without it.
         retryCappedUntil: new Date(Date.now() + MAX_MAIL_WAIT_MS),

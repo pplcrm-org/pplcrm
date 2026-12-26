@@ -142,7 +142,7 @@ describe('tasks about a person, and changes to several tasks', () => {
       const notices = await db.selectFrom('notifications').selectAll().where('user_id', '=', colleagueId).execute();
       expect(notices).toEqual([expect.objectContaining({ message: 'You have been assigned 2 tasks', link: '/tasks' })]);
       expect(mail).toHaveBeenCalledTimes(1);
-      expect(mail.mock.calls[0]?.[0]).toMatchObject({ subject: '2 new tasks assigned', tenant_id: tenantId });
+      expect(mail.mock.calls[0]?.[0]).toMatchObject({ subject: '2 new tasks for you', tenant_id: tenantId });
     });
 
     it('completes them, and does not write history for one that was done already', async () => {

@@ -262,6 +262,7 @@ export class DonorPortalController {
         }),
         tenant_id: link.tenant_id,
         audience: 'contact',
+        fromOrganization: true,
         // The donor must hear of a change they may not have made, even if later.
         retryBlockedUntil: new Date(Date.now() + CHANGE_EMAIL_RETRY_MS),
       },

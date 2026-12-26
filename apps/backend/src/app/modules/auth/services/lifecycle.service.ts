@@ -1,3 +1,10 @@
+import {
+  workspaceDeletionScheduledEmail,
+  workspaceKeptEmail,
+  workspacePausedEmail,
+  workspaceResumedEmail,
+} from '../../../lib/mail/messages/workspace';
+import { accountDeletionScheduledEmail, accountKeptEmail } from '../../../lib/mail/messages/account';
 import { createHmac, timingSafeEqual } from 'crypto';
 import type { Transaction } from 'kysely';
 import { WORKSPACE_DELETION_GRACE_DAYS } from '../../../../../../../libs/common/src';
@@ -5,7 +12,6 @@ import type { IAuthKeyPayload, ReauthProofType } from '../../../../../../../libs
 import type { AuthUsersType, Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../../env';
 import { BadRequestError, NotFoundError } from '../../../errors/app-errors';
-import { html } from '../../../lib/html-escape';
 import { formatZonedDate, formatZonedDateTime, loadTenantTimeZone } from '../../../lib/local-time';
 import { enqueueSubscriptionCollectionSync } from '../../billing/subscription-sync';
 import { assertReauthenticated } from '../reauth';
@@ -41,10 +47,7 @@ export class AuthLifecycleService extends AuthServiceBase {
           {
             to: authUser.email,
             tenant_id: auth.tenant_id,
-            subject: 'Your account deletion was canceled',
-            text: `Your request to delete your account has been canceled, and your account is fully restored.`,
-            html: `<h2>Account deletion canceled</h2>
-<p>Your request to delete your account has been canceled, and your account is fully restored. Welcome back!</p>`,
+            ...accountKeptEmail({ firstName: authUser.first_name, signedIn: false }),
           },
           trx,
         );
@@ -80,13 +83,7 @@ export class AuthLifecycleService extends AuthServiceBase {
           {
             to: ownerEmail.email,
             tenant_id: String(auth.tenant_id),
-            subject: 'Your account deletion was canceled',
-            text: `Hi ${ownerEmail.first_name},\n\nYour account deletion request has been canceled. Your account and all data remain intact.`,
-            html: html`<h2>Account deletion canceled</h2>
-              <p>Hi ${ownerEmail.first_name},</p>
-              <p>
-                Your account deletion request has been canceled. Your account and all data remain intact. Welcome back!
-              </p>`,
+            ...workspaceKeptEmail({ firstName: ownerEmail.first_name }),
           },
           trx,
         );
@@ -139,12 +136,7 @@ export class AuthLifecycleService extends AuthServiceBase {
           {
             to: ownerEmail.email,
             tenant_id: tenantId,
-            subject: 'Your account deletion was canceled',
-            text: `Hi ${ownerEmail.first_name},\n\nYour account deletion has been canceled. Your account and all data remain intact. You can sign back in at any time.`,
-            html: html`<h2>Account deletion canceled</h2>
-              <p>Hi ${ownerEmail.first_name},</p>
-              <p>Your account deletion has been canceled. Your account and all data remain intact.</p>
-              <p><a href="${env.appUrl}/signin">Sign back in</a> to continue using pplCRM.</p>`,
+            ...workspaceKeptEmail({ firstName: ownerEmail.first_name }),
           },
           trx,
         );
@@ -214,17 +206,7 @@ export class AuthLifecycleService extends AuthServiceBase {
           {
             to: ownerEmail.email,
             tenant_id: String(auth.tenant_id),
-            subject: 'Your account has been paused',
-            text: `Hi ${ownerEmail.first_name},\n\nYour account has been paused. Your data is preserved and billing has been paused. You can reactivate your account at any time by logging back in and visiting your account settings.`,
-            html: html`<h2>Account paused</h2>
-              <p>Hi ${ownerEmail.first_name},</p>
-              <p>
-                Your account has been paused as requested. Your data is safely preserved and you will not be billed
-                during this period.
-              </p>
-              <p>
-                You can reactivate your account at any time by signing back in and visiting your account settings.
-              </p>`,
+            ...workspacePausedEmail({ firstName: ownerEmail.first_name }),
           },
           trx,
         );
@@ -258,11 +240,7 @@ export class AuthLifecycleService extends AuthServiceBase {
           {
             to: ownerEmail.email,
             tenant_id: String(auth.tenant_id),
-            subject: 'Your account has been reactivated',
-            text: `Hi ${ownerEmail.first_name},\n\nYour account has been successfully reactivated. Welcome back!`,
-            html: html`<h2>Account reactivated</h2>
-              <p>Hi ${ownerEmail.first_name},</p>
-              <p>Your account has been reactivated. Everything is back to normal. Welcome back!</p>`,
+            ...workspaceResumedEmail({ firstName: ownerEmail.first_name }),
           },
           trx,
         );
@@ -296,24 +274,7 @@ export class AuthLifecycleService extends AuthServiceBase {
         {
           to: authUser.email,
           tenant_id: auth.tenant_id,
-          subject: 'Your account is scheduled for deletion',
-          text: `Hi ${authUser.first_name},\n\nYour account has been scheduled for deletion on ${deletionDay}.\n\nIf this was a mistake, you can cancel the deletion at any time before this date by signing back in.`,
-          html: html`<h2>Account scheduled for deletion</h2>
-            <p>Hi ${authUser.first_name},</p>
-            <p>
-              As requested, your pplCRM account has been scheduled for permanent deletion on
-              <strong>${deletionDay}</strong>.
-            </p>
-            <p>
-              Your sign-in and personal details (email, name, credentials) will be permanently removed. Work you
-              contributed to your organization's workspace stays with that workspace, attributed to "Deleted user". If
-              you change your mind, you can cancel this request at any time before the deletion date by simply signing
-              back in.
-            </p>
-            <p class="warning">
-              If you did not make this request, please sign in immediately to cancel the deletion and secure your
-              account.
-            </p>`,
+          ...accountDeletionScheduledEmail({ firstName: authUser.first_name, day: deletionDay }),
         },
         trx,
       );
@@ -393,30 +354,12 @@ export class AuthLifecycleService extends AuthServiceBase {
           {
             to: ownerEmail.email,
             tenant_id: String(auth.tenant_id),
-            subject: `Your account is scheduled for deletion in ${WORKSPACE_DELETION_GRACE_DAYS} days`,
-            text: `Hi ${ownerEmail.first_name},\n\nYour organization account has been scheduled for permanent deletion. All data will be permanently removed on ${deletionDateStr}.\n\nChanged your mind? You have ${WORKSPACE_DELETION_GRACE_DAYS} days to cancel:\n${cancelUrl}\n\nIf you have a paid plan, its invoices are stopped during this time. They start again if you cancel the deletion.\n\nAfter that, all data will be permanently removed and cannot be recovered.`,
-            html: html`<h2>Account scheduled for deletion</h2>
-              <p>Hi ${ownerEmail.first_name},</p>
-              <p>
-                Your organization account has been scheduled for permanent deletion on
-                <strong>${deletionDateStr}</strong>. All data associated with your account (contacts, emails, campaigns,
-                and everything else) will be permanently and irreversibly removed.
-              </p>
-              <p>
-                <strong>Changed your mind?</strong> You have ${WORKSPACE_DELETION_GRACE_DAYS} days to cancel this
-                request:
-              </p>
-              <div class="btn-container">
-                <a href="${cancelUrl}" class="btn">Cancel account deletion</a>
-              </div>
-              <p>
-                If you have a paid plan, its invoices are stopped during this time. They start again if you cancel the
-                deletion.
-              </p>
-              <p class="warning">
-                After those ${WORKSPACE_DELETION_GRACE_DAYS} days, all data will be permanently deleted and cannot be
-                recovered.
-              </p>`,
+            ...workspaceDeletionScheduledEmail({
+              firstName: ownerEmail.first_name,
+              when: deletionDateStr,
+              graceDays: WORKSPACE_DELETION_GRACE_DAYS,
+              cancelUrl,
+            }),
           },
           trx,
         );
