@@ -174,8 +174,9 @@ not been made (for example "should there be a maximum gift size"); record those 
 
 Playwright is reserved for what no lower layer can observe: sign-in, session renewal, sign-out and
 revocation in a real browser (`signin.spec.ts`), the route guard, sign-up to first use, and the four journeys in `core-journeys.spec.ts`
-(public form to CRM, someone limited to one campaign, a newsletter send, a donation). Those four seed
-their workspace with `support/workspace.ts` instead of signing up. Keep the list short. An end-to-end case that repeats a component spec with a
+(public form to CRM, someone limited to one campaign, a newsletter send, a donation), and the phone
+app keeping a result through a reload without a signal (`companion-offline.spec.ts`). These seed their
+workspace with `support/workspace.ts` instead of signing up. Keep the list short. An end-to-end case that repeats a component spec with a
 stubbed backend should be deleted in favour of the component spec. Select elements by role or
 label, never by CSS class. Labels are user-facing text, so a change to the wording of a page searches
 `apps/frontend-e2e/src` for the old text in the same commit.

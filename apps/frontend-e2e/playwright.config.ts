@@ -35,9 +35,9 @@ export default defineConfig({
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
   },
-  // Both apps: the authenticated-journey spec runs against the REAL backend (no route
+  // All three apps: the authenticated-journey spec runs against the REAL backend (no route
   // stubbing), and the frontend targets http://localhost:3000 directly in dev
-  // (apps/frontend/src/environments/environment.ts). Locally both entries attach to
+  // (apps/frontend/src/environments/environment.ts). Locally the entries attach to
   // already-running dev servers (verify skill); CI starts them cold.
   webServer: [
     {
@@ -61,6 +61,16 @@ export default defineConfig({
       url: 'http://localhost:4200',
       reuseExistingServer: !isCI,
       // A cold CI runner compiling the Angular app blows straight past Playwright's 60s default.
+      timeout: isCI ? 300_000 : 120_000,
+    },
+    {
+      // The volunteer phone app, as a production build: only that one has the service worker that opens
+      // it without a signal. If `nx serve companion` already holds this port, that journey fails.
+      command:
+        'npx nx build companion --configuration=production && npx vite preview -c apps/frontend-e2e/companion-preview.config.mts',
+      cwd: repoRoot,
+      url: 'http://localhost:4300',
+      reuseExistingServer: !isCI,
       timeout: isCI ? 300_000 : 120_000,
     },
   ],

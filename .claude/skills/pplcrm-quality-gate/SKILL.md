@@ -170,9 +170,10 @@ Things worth knowing about that workflow:
   so it follows automatically if the role model changes. It also sets `ALLOW_MOCK_PAYMENTS` and
   `ALLOW_MOCK_DOMAIN_VERIFICATION` — both fail closed, and `settings/controller.spec.ts` asserts
   against the latter.
-- **The `e2e` job runs the whole suite**, ten tests in three files, none of them stubbed:
-  `signin.spec.ts` (sign-in and session life), `authenticated-journey.spec.ts` (sign-up to first use) and
-  `core-journeys.spec.ts`. When you rename a label, button or heading, search `apps/frontend-e2e/src` for the
+- **The `e2e` job runs the whole suite**, eleven tests in four files, none of them stubbed:
+  `signin.spec.ts` (sign-in and session life), `authenticated-journey.spec.ts` (sign-up to first use),
+  `core-journeys.spec.ts` and `companion-offline.spec.ts` (the phone app without a signal, against a production
+  build served by `companion-preview.config.mts`). When you rename a label, button or heading, search `apps/frontend-e2e/src` for the
   old text: that has been the usual cause of a red e2e job.
 
   Four earlier specs (`persons-grid`, `email-client`, `volunteer-events`, `web-forms`) were **deleted**
