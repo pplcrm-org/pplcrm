@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { sql } from 'kysely';
 import { BaseRepository } from './base.repo';
-import { FILE_REFERENCE_COLUMNS, describeFileReferences } from './file-references';
+import { FILE_REFERENCE_COLUMNS, deleteFileRowIfUnreferenced, describeFileReferences } from './file-references';
+import { useTestTransaction } from './test-utils/db-test-isolation';
 
 // The reference check is only as good as its list of columns. A migration that adds a new column
 // holding a files.id, without adding it to FILE_REFERENCE_COLUMNS, silently reopens the bug this
@@ -97,4 +98,58 @@ describe('describeFileReferences', () => {
   it('falls back when there is nothing to name', () => {
     expect(describeFileReferences([])).toBe('another record');
   });
+});
+
+// Nothing but the tag on the file itself points at these files, so no foreign key protects them.
+describe('a clean-up and the files of a team or a bug report', () => {
+  const ctx = useTestTransaction();
+  const rand = (): string => String(Math.floor(Math.random() * 900000000) + 100000000);
+
+  it.each(['team', 'bug_report'])(
+    'keeps the file of a %s that exists, and deletes one whose owner is gone',
+    async (type) => {
+      // Untyped on purpose: the fixtures leave out columns with a database default.
+      const trx = ctx.trx as any;
+      const tenant_id = rand();
+      const userId = rand();
+      const audit = { tenant_id, createdby_id: userId, updatedby_id: userId };
+      await trx.insertInto('tenants').values({ id: tenant_id, name: 'Files' }).execute();
+      await trx
+        .insertInto('authusers')
+        .values({
+          ...audit,
+          id: userId,
+          email: `files-${userId}@example.com`,
+          password: 'x',
+          first_name: 'S',
+          last_name: 'T',
+        })
+        .execute();
+      const owner =
+        type === 'team'
+          ? await trx
+              .insertInto('teams')
+              .values({ ...audit, name: 'Door team' })
+              .returning('id')
+              .executeTakeFirstOrThrow()
+          : await trx
+              .insertInto('bug_reports')
+              .values({ tenant_id, created_by: userId, description: 'It broke' })
+              .returning('id')
+              .executeTakeFirstOrThrow();
+      const cleanUp = async (entity_id: string): Promise<string | null> => {
+        const values = { tenant_id, filename: 'logo.png', mime_type: 'image/png', uploaded_by: userId };
+        const file = await trx
+          .insertInto('files')
+          .values({ ...values, storage_key: `uploads/${entity_id}.png`, entity_type: type, entity_id })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        return deleteFileRowIfUnreferenced(trx, tenant_id, String(file.id), { includeEntityOwnership: true });
+      };
+
+      expect(await cleanUp(String(owner.id))).toBeNull();
+      const gone = rand();
+      expect(await cleanUp(gone)).toBe(`uploads/${gone}.png`);
+    },
+  );
 });
