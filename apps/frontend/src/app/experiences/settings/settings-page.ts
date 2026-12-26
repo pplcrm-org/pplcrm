@@ -158,7 +158,7 @@ export class SettingsPage implements OnInit {
   protected readonly savingSectionId = signal<string | null>(null);
   protected readonly sectionStates: SectionState[];
   protected readonly sections = SETTINGS_SECTIONS;
-  protected readonly selectedSectionId = signal<string>('');
+  protected readonly selectedSectionId = computed(() => this.section() || 'organization');
 
   /** The section's own title, for the breadcrumb — falls back to the raw id so an
    *  unknown deep link still names something rather than showing a bare "Workspace". */
@@ -308,15 +308,6 @@ export class SettingsPage implements OnInit {
               { label: this.selectedSectionTitle(), route: `/workspace/${this.selectedSectionId()}` },
             ],
       );
-    });
-
-    effect(() => {
-      const s = this.section();
-      if (s) {
-        this.selectedSectionId.set(s);
-      } else {
-        this.selectedSectionId.set('organization');
-      }
     });
 
     effect(() => {

@@ -630,7 +630,8 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   protected readonly openColumnMenu = signal<string | null>(null);
   public editingCell = signal<{ id: string; field: string } | null>(null);
   public editingValue = signal<unknown>('');
-  public tagSearch = signal('');
+  /** The search box of the tag editor: empty again whenever a different cell enters edit mode. */
+  public tagSearch = linkedSignal({ source: this.editingCell, computation: () => '' });
   public filterValues = this.store?.filterValues ?? signal({});
   protected isLoading = this._loading.visible;
   public readonly isRefreshing = signal(false);
@@ -1042,12 +1043,6 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
       if (version === seenTagNames) return;
       seenTagNames = version;
       void this.tagFilter.loadNames(this.dgTagOptionsSvc);
-    });
-
-    // Clear the tag search box whenever a different cell enters edit mode
-    effect(() => {
-      this.editingCell();
-      this.tagSearch.set('');
     });
 
     // This grid's page is on screen, for the first time or again from the cache: a search typed for
