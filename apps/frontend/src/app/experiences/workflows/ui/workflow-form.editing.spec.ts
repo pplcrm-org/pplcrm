@@ -419,6 +419,75 @@ describe('WorkflowFormComponent, editing an existing automation', () => {
     expect(router.navigate).not.toHaveBeenCalled();
   });
 
+  describe('deleting it, or stopping it for one person', () => {
+    beforeEach(() => {
+      wfSvc.delete = vi.fn().mockResolvedValue(true);
+    });
+
+    it('changes nothing when the user says no', async () => {
+      dialogs.confirm.mockResolvedValue(false);
+      await open();
+      await component['deleteWorkflow']();
+      await component['cancelEnrollment']('51');
+      expect(dialogs.confirm).toHaveBeenCalledTimes(2);
+      expect(wfSvc.delete).not.toHaveBeenCalled();
+      expect(wfSvc.cancelEnrollment).not.toHaveBeenCalled();
+    });
+
+    it('does not say that it was done when the server refuses', async () => {
+      wfSvc.delete.mockRejectedValue(new Error('Please wait a moment.'));
+      wfSvc.cancelEnrollment.mockRejectedValue(new Error('offline'));
+      await open();
+      await component['deleteWorkflow']();
+      await component['cancelEnrollment']('51');
+      expect(alertSvc.showError.mock.calls).toEqual([
+        ['Please wait a moment.'],
+        ['We couldn’t stop the automation for this person.'],
+      ]);
+      expect(alertSvc.showSuccess).not.toHaveBeenCalled();
+      expect(router.navigate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('who gets the emails, and when it stops', () => {
+    const conditions = {
+      kind: 'group',
+      id: 'g',
+      conjunction: 'AND',
+      rules: [{ kind: 'rule', id: 'r', field: 'city', op: 'contains', value: 'Ottawa' }],
+    };
+    const settings = () => wfSvc.updateWithSteps.mock.calls.at(-1)?.[1];
+
+    it('stays as stored when something else is changed', async () => {
+      const exit_conditions = ['donated', 'opened_any_email'];
+      wfSvc.getById.mockResolvedValue(stored({ conditions, exit_conditions, message_class: 'relationship' }));
+      await open();
+      component['payload'].update((payload) => ({ ...payload, name: 'Follow-up 2' }));
+      expect(await component['save']()).toBe(true);
+      expect(settings()).toMatchObject({
+        name: 'Follow-up 2',
+        conditions,
+        exit_conditions,
+        message_class: 'relationship',
+      });
+    });
+
+    it('starts so many days before the end of a campaign, for a list, once all three are chosen', async () => {
+      wfSvc.getById.mockResolvedValue(stored({ trigger_type: 'date_arrives', trigger_event_id: null }));
+      await open();
+      component['setDateArrivesDays']('400');
+      component['setDateArrivesCampaign']('3');
+      await component['save']();
+      expect(settings().trigger_event_id).toBeNull();
+      component['setDateArrivesList']('1');
+      await component['save']();
+      expect(JSON.parse(settings().trigger_event_id)).toEqual({ days_before: 365, campaign_id: '3', list_id: '1' });
+      component['setDateArrivesDays']('5');
+      await component['save']();
+      expect(JSON.parse(settings().trigger_event_id)).toEqual({ days_before: 5, campaign_id: '3', list_id: '1' });
+    });
+  });
+
   // A05-2: every save sent the status as it was when the page opened.
   describe('when the status was changed elsewhere while the page is open', () => {
     /** The status the server holds. It stores the one it is sent and keeps its own when none is sent. */
