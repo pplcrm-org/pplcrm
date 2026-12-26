@@ -344,7 +344,7 @@ export class CanvassLiveTab {
 
   protected async load(): Promise<void> {
     const isCurrent = this.loadGuard.begin();
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const data = await this.service.getLive();
       if (!isCurrent()) return;
@@ -359,8 +359,6 @@ export class CanvassLiveTab {
       if (turfId) this.fetchDoors(turfId);
     } catch (err) {
       if (isCurrent()) this._loading.fail(loadFailureReason(err));
-    } finally {
-      end();
     }
   }
 

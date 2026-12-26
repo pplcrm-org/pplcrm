@@ -116,7 +116,7 @@ export class YourTasksCard {
     const userId = this.userId();
     if (!userId) return;
     const request = ++this.newest;
-    const end = this.gate.begin();
+    using _ = this.gate.begin();
     try {
       const [{ rows }, counts] = await Promise.all([
         this.tasksSvc.getAll(
@@ -141,8 +141,6 @@ export class YourTasksCard {
       if (request !== this.newest) return;
       this.gate.fail(loadFailureReason(err));
       if (this.tasks().length) this.alerts.showError(getUserErrorMessage(err, 'We couldn’t refresh your tasks.'));
-    } finally {
-      end();
     }
   }
 }

@@ -254,7 +254,7 @@ ${
 
   protected async loadAllData(id: string) {
     const isCurrent = this._requestGuard.begin();
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       // 1. Load Form details
       const record = await this.formsSvc.getById(id, QUIET);
@@ -271,7 +271,6 @@ ${
       if (this.formRecord()) {
         this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t refresh this donation page. Try again.'));
       }
-      end();
       return;
     }
 
@@ -299,8 +298,6 @@ ${
           'We couldn’t load the lists and the number of responses. Refresh the page to try again.',
         ),
       );
-    } finally {
-      end();
     }
   }
 
@@ -324,7 +321,7 @@ ${
       confirmText: 'Delete',
     });
     if (!confirmed) return;
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       // Guarded verb: refuses anything but a zero-response draft (unlike the generic CRUD delete).
       await this.formsSvc.deleteDraft(id);
@@ -333,8 +330,6 @@ ${
       await this.router.navigate([backRoute]);
     } catch (err) {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t delete the donation page. Try again.'));
-    } finally {
-      end();
     }
   }
 
@@ -342,7 +337,7 @@ ${
   protected async archiveForm(): Promise<void> {
     const id = this.recordId();
     if (!id) return;
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const page = await this.formsSvc.archive(id);
       this.formsSvc.triggerRefresh();
@@ -350,8 +345,6 @@ ${
       if (this.recordId() === id) await this.loadAllData(id);
     } catch (err) {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t archive the donation page. Try again.'));
-    } finally {
-      end();
     }
   }
 

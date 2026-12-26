@@ -160,7 +160,7 @@ export class CompanyForm {
   }
 
   private async loadCompany(id: string, isCurrent: () => boolean): Promise<void> {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const data = await this.companiesSvc.getById(id, { skipErrorHandler: true });
       if (!isCurrent()) return;
@@ -184,8 +184,6 @@ export class CompanyForm {
       if (!isCurrent()) return;
       this.loadFailedReason.set(loadFailureReason(err) ?? null);
       this.loadFailed.set(true);
-    } finally {
-      end();
     }
   }
 
@@ -279,7 +277,7 @@ export class CompanyForm {
       confirmText: 'Delete',
     });
     if (!confirmed) return;
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.companiesSvc.delete(id);
       this.recordLists.reload('companies');
@@ -290,8 +288,6 @@ export class CompanyForm {
     } catch (err) {
       const message = getUserErrorMessage(err, 'We couldn’t delete the company. Try again.');
       this.alertSvc.showError(message);
-    } finally {
-      end();
     }
   }
 
@@ -326,7 +322,7 @@ export class CompanyForm {
     }
 
     this.saving.set(true);
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       if (editing) {
         await this.companiesSvc.update(editing, changes);
@@ -345,7 +341,6 @@ export class CompanyForm {
       this.alertSvc.showError(message);
       return false;
     } finally {
-      end();
       this.saving.set(false);
     }
   }

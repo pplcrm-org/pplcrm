@@ -439,7 +439,7 @@ export class PersonForm implements OnInit {
       confirmText: 'Delete',
     });
     if (!confirmed) return;
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.personsSvc.delete(id);
       this.recordLists.reload('persons');
@@ -450,8 +450,6 @@ export class PersonForm implements OnInit {
     } catch (err) {
       const message = getUserErrorMessage(err, 'We couldn’t delete the person. Try again.');
       this.alertSvc.showError(message);
-    } finally {
-      end();
     }
   }
 
@@ -552,7 +550,7 @@ export class PersonForm implements OnInit {
     if (who === null || this.recordId() !== id) return;
 
     this.moving.set(true);
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const household_id = await findHousehold();
       if (household_id !== currentHousehold) {
@@ -575,7 +573,6 @@ export class PersonForm implements OnInit {
     } catch (err) {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t assign the household. Try again.'));
     } finally {
-      end();
       this.moving.set(false);
     }
   }
@@ -696,7 +693,7 @@ export class PersonForm implements OnInit {
     });
     if (!confirmed) return;
 
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.personsSvc.removeHousehold(id);
       this.recordLists.reload('persons');
@@ -704,8 +701,6 @@ export class PersonForm implements OnInit {
       this.alertSvc.showInfo('The person has been removed from the household. You may select a different household');
     } catch (err) {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t remove the person from the household. Try again.'));
-    } finally {
-      end();
     }
   }
 
@@ -736,7 +731,7 @@ export class PersonForm implements OnInit {
 
     this.emailError.set(null);
     this.saving.set(true);
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const newAddress = this.pendingAddress();
       if (newAddress) {
@@ -765,7 +760,6 @@ export class PersonForm implements OnInit {
       }
       return false;
     } finally {
-      end();
       this.saving.set(false);
     }
   }
@@ -876,7 +870,7 @@ export class PersonForm implements OnInit {
   }
 
   private async loadPerson(id: string, isCurrent: () => boolean): Promise<void> {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const person = (await this.personsSvc.getById(id, { skipErrorHandler: true })) as
         Selectable<Persons> | null | undefined;
@@ -900,8 +894,6 @@ export class PersonForm implements OnInit {
       this.loadFailedReason.set(loadFailureReason(err) ?? null);
       this.loadFailed.set(true);
       console.error('Failed to load the person', err);
-    } finally {
-      end();
     }
   }
 
@@ -976,7 +968,7 @@ export class PersonForm implements OnInit {
 
     this.emailError.set(null);
     this.saving.set(true);
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.personsSvc.update(id, data, { context: { skipErrorHandler: true } });
       // Name the fields that changed (§4), e.g. "Saved Amira Hassan — email and mobile phone updated".
@@ -997,7 +989,6 @@ export class PersonForm implements OnInit {
       }
       return false;
     } finally {
-      end();
       this.saving.set(false);
     }
   }

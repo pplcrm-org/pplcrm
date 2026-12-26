@@ -304,7 +304,7 @@ export class HouseholdView {
 
   protected async loadAllData(id: string) {
     const isCurrent = this._requestGuard.begin();
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       // 1. Load household details
       const householdData = (await this.householdsSvc.getById(id, QUIET)) as Selectable<Households>;
@@ -339,8 +339,6 @@ export class HouseholdView {
         // With nothing on screen the page itself says it, with a way to try again.
         this._loading.fail(loadFailureReason(err));
       }
-    } finally {
-      end();
     }
   }
 
@@ -369,7 +367,7 @@ export class HouseholdView {
     if (!id) return;
     const street = this.streetLine();
     const title = deleteTitle('household', street === NO_ADDRESS ? null : street, 'an address');
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       // Fetch people belonging to this household
       const people = (await this.personsSvc.getByHouseholdId(id, { columns: ['id'] })) as Array<{ id: string }>;
@@ -418,8 +416,6 @@ export class HouseholdView {
     } catch (err) {
       const message = getUserErrorMessage(err, 'We couldn’t delete the household. Try again.');
       this.alertSvc.showError(message);
-    } finally {
-      end();
     }
   }
 

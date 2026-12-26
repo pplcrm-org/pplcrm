@@ -242,7 +242,7 @@ export class EventViewComponent {
   protected async loadAllData(id: string): Promise<void> {
     const isCurrent = this._requestGuard.begin();
     const isNewestList = this.registrationsGuard.begin();
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const [eventData, ticketData, regData] = await Promise.all([
         this.eventsFrontendSvc.getById(id, QUIET),
@@ -269,8 +269,6 @@ export class EventViewComponent {
       if (this.event()) {
         this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load the event. Refresh the page to try again.'));
       }
-    } finally {
-      end();
     }
   }
 
@@ -302,7 +300,7 @@ export class EventViewComponent {
     const confirmed = await this.dialogs.confirm(deleteEventQuestion(this.event()?.name, this.registrations().length));
     if (!confirmed) return;
 
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.eventsFrontendSvc.delete(id);
       this.eventsFrontendSvc.triggerRefresh();
@@ -310,8 +308,6 @@ export class EventViewComponent {
       await this.router.navigate(['/events']);
     } catch (err) {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t delete the event. Try again.'));
-    } finally {
-      end();
     }
   }
 

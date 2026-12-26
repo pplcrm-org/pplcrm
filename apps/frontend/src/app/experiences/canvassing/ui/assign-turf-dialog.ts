@@ -241,7 +241,7 @@ export class AssignTurfDialog implements OnInit {
       this.searchError.set(false);
       return;
     }
-    const end = this.searchGate.begin();
+    using _ = this.searchGate.begin();
     try {
       const res = await this.personsSvc.getAllWithAddress({ searchStr: term.trim(), startRow: 0, endRow: 8 });
       if (!isCurrent()) return;
@@ -261,8 +261,6 @@ export class AssignTurfDialog implements OnInit {
       if (!isCurrent()) return;
       this.options.set([]);
       this.searchError.set(true);
-    } finally {
-      end();
     }
   }, 250);
 
@@ -427,7 +425,7 @@ export class AssignTurfDialog implements OnInit {
   }
 
   protected async loadRoster(): Promise<void> {
-    const end = this.rosterGate.begin();
+    using _ = this.rosterGate.begin();
     try {
       this.roster.set(await this.svc.getCanvassers(this.turfId()));
     } catch (err) {
@@ -438,8 +436,6 @@ export class AssignTurfDialog implements OnInit {
           getUserErrorMessage(err, 'We couldn’t refresh the canvassers. Close and open this again.'),
         );
       }
-    } finally {
-      end();
     }
   }
 }

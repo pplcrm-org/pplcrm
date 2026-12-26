@@ -241,15 +241,13 @@ export class ApiKeysSettingsComponent implements OnInit {
   }
 
   protected async refresh(): Promise<void> {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       this.keys.set(await this.settingsSvc.listApiKeys({ skipErrorHandler: true }));
     } catch (err) {
       this._loading.fail(loadFailureReason(err));
       // Before the first answer the page says so itself, in place of the list.
       if (this.loaded()) this.alerts.showError('We couldn’t load your API keys. Refresh the page to try again.');
-    } finally {
-      end();
     }
   }
 }

@@ -654,31 +654,28 @@ export class ImportWizard {
       return;
     }
     this.duplicateCheck.set('running');
-    const end = this._duplicateCheck.begin();
-    try {
-      const emails = [...new Set(this.validEmailRows().map((r) => r.email.toLowerCase()))];
-      const matches: DuplicateMatch[] = [];
-      let failed = false;
-      // The backend caps checkDuplicateEmails input at 2,000 — chunk so files with more unique
-      // emails than that still get checked, instead of guaranteeing the request fails.
-      for (let i = 0; i < emails.length; i += DUPLICATE_CHECK_BATCH_SIZE) {
-        const batch = emails.slice(i, i + DUPLICATE_CHECK_BATCH_SIZE);
-        try {
-          matches.push(...(await this.personsService.checkDuplicateEmails(batch)));
-        } catch {
-          // A partial result would misreport which emails are clean, so on any batch failure
-          // the whole check is treated as not having run — see duplicateCheckFailed.
-          failed = true;
-          break;
-        }
-        if (!isCurrent()) return;
+    using _ = this._duplicateCheck.begin();
+
+    const emails = [...new Set(this.validEmailRows().map((r) => r.email.toLowerCase()))];
+    const matches: DuplicateMatch[] = [];
+    let failed = false;
+    // The backend caps checkDuplicateEmails input at 2,000 — chunk so files with more unique
+    // emails than that still get checked, instead of guaranteeing the request fails.
+    for (let i = 0; i < emails.length; i += DUPLICATE_CHECK_BATCH_SIZE) {
+      const batch = emails.slice(i, i + DUPLICATE_CHECK_BATCH_SIZE);
+      try {
+        matches.push(...(await this.personsService.checkDuplicateEmails(batch)));
+      } catch {
+        // A partial result would misreport which emails are clean, so on any batch failure
+        // the whole check is treated as not having run — see duplicateCheckFailed.
+        failed = true;
+        break;
       }
       if (!isCurrent()) return;
-      this.duplicateMatches.set(failed ? [] : matches);
-      this.duplicateCheck.set(failed ? 'failed' : 'complete');
-    } finally {
-      end();
     }
+    if (!isCurrent()) return;
+    this.duplicateMatches.set(failed ? [] : matches);
+    this.duplicateCheck.set(failed ? 'failed' : 'complete');
   }
 
   protected setMapping(headerIdx: number, field: string): void {

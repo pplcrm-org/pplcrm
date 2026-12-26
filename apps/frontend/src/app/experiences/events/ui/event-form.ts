@@ -391,7 +391,7 @@ export class EventFormComponent implements OnInit {
   protected async loadTicketTypes(): Promise<void> {
     const id = this.id();
     if (!id) return;
-    const end = this.ticketsGate.begin();
+    using _ = this.ticketsGate.begin();
     try {
       const types = await this.eventsSvc.getTicketTypes(id, QUIET);
       this.ticketTypes.set(types || []);
@@ -401,8 +401,6 @@ export class EventFormComponent implements OnInit {
       if (this.ticketTypes().length) {
         this.alerts.showError('We couldn’t refresh the ticket types. Refresh the page to see the latest.');
       }
-    } finally {
-      end();
     }
   }
 

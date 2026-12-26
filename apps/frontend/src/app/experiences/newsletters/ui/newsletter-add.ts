@@ -747,7 +747,7 @@ export class NewsletterAddComponent implements OnInit {
 
   /** Edit mode: hydrate the wizard from the stored draft, then land on the content step. */
   private async loadDraft(id: string): Promise<void> {
-    const end = this._editLoading.begin();
+    using _ = this._editLoading.begin();
     try {
       const record: unknown = await this.newslettersSvc.getById(id, { skipErrorHandler: true });
       if (this.destroyed) return;
@@ -781,8 +781,6 @@ export class NewsletterAddComponent implements OnInit {
       if (this.destroyed) return;
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t open this draft. Try again.'));
       this.close();
-    } finally {
-      end();
     }
   }
 

@@ -44,7 +44,7 @@ export class PasskeySettingsComponent implements OnInit {
   }
 
   protected async loadPasskeys() {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const rows = (await this.authService.listPasskeys({ skipErrorHandler: true })) as any[];
       this.passkeys.set(
@@ -66,8 +66,6 @@ export class PasskeySettingsComponent implements OnInit {
           getUserErrorMessage(err, 'We couldn’t load your passkeys. Refresh the page to try again.'),
         );
       }
-    } finally {
-      end();
     }
   }
 

@@ -261,7 +261,7 @@ export class BoundariesPageState {
   }
 
   public async loadSets(): Promise<void> {
-    const end = this.setsLoad.begin();
+    using _ = this.setsLoad.begin();
     try {
       this.sets.set(await this.boundaries.listSets({ skipErrorHandler: true }));
     } catch (err) {
@@ -272,14 +272,12 @@ export class BoundariesPageState {
           getUserErrorMessage(err, 'We couldn’t load your boundary maps. Refresh the page to try again.'),
         );
       }
-    } finally {
-      end();
     }
   }
 
   private async loadFeatures(setId: string): Promise<void> {
     const isCurrent = this.featuresGuard.begin();
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     this.featuresFailed.set(false);
     try {
       const result = await this.boundaries.listFeatures(setId, { skipErrorHandler: true });
@@ -299,7 +297,6 @@ export class BoundariesPageState {
       }
     } finally {
       if (isCurrent()) this.featuresLoaded.set(true);
-      end();
     }
   }
 

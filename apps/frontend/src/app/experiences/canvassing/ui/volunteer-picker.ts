@@ -187,7 +187,7 @@ export class VolunteerPicker {
 
   private async fetch(isCurrent: () => boolean): Promise<void> {
     if (!isCurrent()) return;
-    const end = this.gate.begin();
+    using _ = this.gate.begin();
     try {
       const answer = await this.svc.getAssignableVolunteers({
         everyone: this.everyone(),
@@ -200,8 +200,6 @@ export class VolunteerPicker {
       this.error.set(false);
     } catch {
       if (isCurrent()) this.error.set(true);
-    } finally {
-      end();
     }
   }
 }

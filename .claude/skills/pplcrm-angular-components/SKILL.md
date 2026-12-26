@@ -156,21 +156,20 @@ private readonly _loading = createLoadingGate();
 protected readonly loading = this._loading.visible;   // signal<boolean> for the template
 
 private async load() {
-  const end = this._loading.begin();
+  using _ = this._loading.begin(); // ends when load() is left: return, throw or last line
   this.error.set(null);
-  try {
-    const user = await this.users.getById(this.id());
-    this.detail.set(user);
-    // ...
-  } finally {
-    end();                     // ALWAYS in finally — a skipped end() = stuck spinner
-  }
+  const user = await this.users.getById(this.id());
+  this.detail.set(user);
+  // ...
 }
 ```
 
-`end()` in `finally` is mandatory. It is idempotent (guarded by an internal `done` flag), so
-calling it twice is safe; never calling it leaves `pendingCount` above zero and the gate never
-hides. Note: `loading` gates the initial skeleton; use a separate `saving`/`resettingPassword`
+`using` ends the operation when the enclosing block is left, so declare it at the level whose end is
+the end of the loading. A bare `this._loading.begin();` never ends: `pendingCount` stays above zero
+and the gate never hides. `begin()` also returns a function, for the few methods where the loading must
+end before the block does (a redirect, a dialog or another `await` follows): `const end = …begin(); try { … } finally { end(); }`.
+Calling it twice is safe. A fake gate in a spec must return something with `[Symbol.dispose]`.
+Note: `loading` gates the initial skeleton; use a separate `saving`/`resettingPassword`
 boolean signal (see `saving`/`resettingPassword` in `user-view.ts`) to disable buttons during
 in-progress actions — don't reuse the gate for both.
 
@@ -188,14 +187,10 @@ private readonly _requestGuard = createRequestGuard();
 
 protected async loadAllData(id: string) {
   const isCurrent = this._requestGuard.begin();
-  const end = this._loading.begin();
-  try {
-    const data = await this.svc.getById(id);
-    if (!isCurrent()) return; // superseded — do not land stale data
-    this.detail.set(data);
-  } finally {
-    end();
-  }
+  using _ = this._loading.begin();
+  const data = await this.svc.getById(id);
+  if (!isCurrent()) return; // superseded — do not land stale data
+  this.detail.set(data);
 }
 ```
 

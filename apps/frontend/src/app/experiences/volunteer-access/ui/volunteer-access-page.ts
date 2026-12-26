@@ -249,7 +249,7 @@ export class VolunteerAccessPage implements OnInit {
   }
 
   protected async refresh(): Promise<void> {
-    const end = this.loading.begin();
+    using _ = this.loading.begin();
     try {
       this.rows.set(await this.svc.getAll());
     } catch (err) {
@@ -258,8 +258,6 @@ export class VolunteerAccessPage implements OnInit {
       if (this.rows().length > 0) {
         this.alerts.showError(getUserErrorMessage(err, 'We couldn’t refresh the volunteers. Try again.'));
       }
-    } finally {
-      end();
     }
   }
 }

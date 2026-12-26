@@ -294,7 +294,7 @@ export class DonationsGridComponent implements OnInit {
 
   private async loadSummary(): Promise<void> {
     const isCurrent = this.summaryGuard.begin();
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const summary = await this.donationsSvc.getLedgerSummary(this.scope);
       if (!isCurrent()) return;
@@ -303,8 +303,6 @@ export class DonationsGridComponent implements OnInit {
       if (!isCurrent()) return;
       this._loading.fail(loadFailureReason(_err));
       if (this.summary()) this.alertSvc.showError('We couldn’t refresh the donation totals. Try again.');
-    } finally {
-      end();
     }
   }
 }

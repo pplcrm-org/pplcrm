@@ -175,7 +175,7 @@ export class CompanyView {
 
   protected async loadAllData(id: string) {
     const isCurrent = this._requestGuard.begin();
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       // 1. Load company details (triggers Google enrichment job on backend)
       const data = await this.companiesSvc.getById(id, QUIET);
@@ -205,8 +205,6 @@ export class CompanyView {
         // With nothing on screen the page itself says it, with a way to try again.
         this._loading.fail(loadFailureReason(err));
       }
-    } finally {
-      end();
     }
   }
 
@@ -249,7 +247,7 @@ export class CompanyView {
       confirmText: 'Delete company',
     });
     if (!confirmed) return;
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.companiesSvc.delete(id);
       this.recordLists.reload('companies');
@@ -258,8 +256,6 @@ export class CompanyView {
     } catch (err) {
       const message = getUserErrorMessage(err, 'We couldn’t delete the company. Try again.');
       this.alertSvc.showError(message);
-    } finally {
-      end();
     }
   }
 

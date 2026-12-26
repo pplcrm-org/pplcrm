@@ -115,7 +115,7 @@ export class DonorPortalPage implements OnInit {
   }
 
   private async load(token: string): Promise<void> {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const summary = await this.api.getSummary(token);
       this.summary.set(summary);
@@ -131,8 +131,6 @@ export class DonorPortalPage implements OnInit {
         this.state.set('error');
         this.pageMeta.markPrivate();
       }
-    } finally {
-      end();
     }
   }
 }

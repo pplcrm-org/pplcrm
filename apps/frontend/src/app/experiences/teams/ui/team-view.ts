@@ -171,7 +171,7 @@ export class TeamViewComponent {
   protected async loadTasks(): Promise<void> {
     const id = this.recordId();
     if (!id) return;
-    const end = this.tasksGate.begin();
+    using _ = this.tasksGate.begin();
     try {
       const res = await this.tasksSvc.getAll({ filterModel: { team_id: { value: id } } } as any, QUIET);
       if (this.recordId() === id) this.teamTasks.set(res?.rows ?? []);
@@ -184,8 +184,6 @@ export class TeamViewComponent {
           getUserErrorMessage(err, 'We couldn’t refresh the tasks of this team. Refresh the page to see the latest.'),
         );
       }
-    } finally {
-      end();
     }
   }
 
@@ -204,7 +202,7 @@ export class TeamViewComponent {
       confirmText: 'Delete',
     });
     if (!confirmed) return;
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.teamsSvc.delete(id);
       this.teamsSvc.triggerRefresh();
@@ -213,8 +211,6 @@ export class TeamViewComponent {
     } catch (err) {
       const message = getUserErrorMessage(err, 'We couldn’t delete the team. Try again.');
       this.alertSvc.showError(message);
-    } finally {
-      end();
     }
   }
 

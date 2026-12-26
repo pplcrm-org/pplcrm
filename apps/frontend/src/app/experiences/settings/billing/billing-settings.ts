@@ -360,7 +360,7 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
   }
 
   protected async loadBilling() {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     this.loadError.set(null);
     try {
       const [details, usage] = await Promise.all([
@@ -382,8 +382,6 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
       );
       this.loadError.set(message);
       this.alerts.showError(message);
-    } finally {
-      end();
     }
   }
 
@@ -426,14 +424,12 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
    * unconfigured for the active Stripe mode). Null when that failed; the caller reports it.
    */
   private async syncFromStripe(): Promise<{ synced: boolean; plan: string } | null> {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       return await this.api.billing.syncSubscription.mutate(undefined, { context: { skipErrorHandler: true } });
     } catch (err) {
       console.error(err);
       return null;
-    } finally {
-      end();
     }
   }
 
@@ -802,7 +798,7 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
   }
 
   private async handleMockActivation(plan: PurchasablePlanKey, interval: BillingInterval = 'month') {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const quantity = this.mockQuantityFor(plan);
       await this.api.billing.activateMockPlan.mutate({ plan, quantity, interval });
@@ -811,7 +807,6 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t activate the test plan. Try again.'));
     } finally {
-      end();
       this.clearQueryParams();
     }
   }
@@ -824,15 +819,13 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
   }
 
   protected async cancelMock() {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.api.billing.cancelMockPlan.mutate();
       this.alerts.showSuccess('Mock subscription has been canceled.');
       await this.loadBilling();
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t cancel the plan. Try again.'));
-    } finally {
-      end();
     }
   }
 

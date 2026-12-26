@@ -437,7 +437,7 @@ export class RecordDonationDialog {
       this.submitting.set(false);
       return;
     }
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     const campaignId = this.context.activeCampaignId();
     try {
       const personId = await this.storedDonorId();
@@ -467,7 +467,6 @@ export class RecordDonationDialog {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t record the donation. Try again.'));
     } finally {
       this.submitting.set(false);
-      end();
     }
   }
 

@@ -452,7 +452,7 @@ export class ProfilePage implements OnInit {
   }
 
   protected async load(): Promise<void> {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     this.error.set(null);
     try {
       // First ensure we have/refresh current user
@@ -475,8 +475,6 @@ export class ProfilePage implements OnInit {
       const message = getUserErrorMessage(err, 'We couldn’t load your profile. Refresh the page to try again.');
       this.error.set(message);
       this.alerts.showError(message);
-    } finally {
-      end();
     }
   }
 

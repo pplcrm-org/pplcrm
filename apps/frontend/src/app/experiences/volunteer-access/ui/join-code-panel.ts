@@ -182,7 +182,7 @@ export class JoinCodePanel {
   public async reload(): Promise<void> {
     // A re-read keeps the QR on screen rather than blinking it out and back.
     const isCurrent = this.reloadGuard.begin();
-    const end = this.gate.begin();
+    using _ = this.gate.begin();
     try {
       const rows = await this.svc.getForCampaign({ silent: true }, this.campaignId());
       if (isCurrent()) this.rows.set(rows);
@@ -192,8 +192,6 @@ export class JoinCodePanel {
       if (this.links().length > 0) {
         this.alerts.showError(getUserErrorMessage(err, 'We couldn’t refresh the join links. Try again.'));
       }
-    } finally {
-      end();
     }
   }
 }

@@ -375,7 +375,7 @@ export class ImportsPage {
   private async load() {
     if (this.isLoadActive) return;
     this.isLoadActive = true;
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     this.error.set(null);
     try {
       const list = await this.imports.list();
@@ -388,7 +388,6 @@ export class ImportsPage {
       this.alerts.showError(message);
     } finally {
       this.isLoadActive = false;
-      end();
     }
   }
 
@@ -474,15 +473,13 @@ export class ImportsPage {
   }
 
   private async loadExports() {
-    const end = this.exportsLoading.begin();
+    using _ = this.exportsLoading.begin();
     try {
       const list = await this.exports.list();
       this.exportJobs.set(list ?? []);
       this.exportsLoaded.set(true);
     } catch {
       this.alerts.showError('We couldn’t load your exports. Refresh the page to try again.');
-    } finally {
-      end();
     }
   }
 }

@@ -117,15 +117,13 @@ export class EmailCreateTaskDialog {
     this.error.set(null);
 
     if (!this.users().length || !this.teamsList().length) {
-      const end = this._loading.begin();
+      using _ = this._loading.begin();
       try {
         const [us, ts] = await Promise.all([this.userService.getUsers(), this.teamsSvc.getAll({ limit: 1000 })]);
         this.users.set(us ?? []);
         this.teamsList.set(ts?.rows ?? []);
       } catch {
         // non-critical; proceed without users/teams
-      } finally {
-        end();
       }
     }
 
@@ -143,7 +141,7 @@ export class EmailCreateTaskDialog {
 
     this.submitting.set(true);
     this.error.set(null);
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
 
     try {
       const raw = this.payload();
@@ -170,7 +168,6 @@ export class EmailCreateTaskDialog {
       this.alertSvc.showError(msg);
     } finally {
       this.submitting.set(false);
-      end();
     }
   }
 

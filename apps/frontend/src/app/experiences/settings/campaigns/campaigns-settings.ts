@@ -95,7 +95,7 @@ export class CampaignsSettingsComponent implements OnInit {
   }
 
   protected async load(): Promise<void> {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const [rows] = await Promise.all([
         this.campaignsSvc.getSwitcherList({ skipErrorHandler: true }),
@@ -104,8 +104,6 @@ export class CampaignsSettingsComponent implements OnInit {
       this.campaigns.set(rows);
     } catch (err) {
       this._loading.fail(loadFailureReason(err));
-    } finally {
-      end();
     }
   }
 }

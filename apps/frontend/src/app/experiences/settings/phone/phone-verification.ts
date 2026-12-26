@@ -143,15 +143,13 @@ export class PhoneVerification implements OnInit {
 
   /** Public so a host can refresh after a plan change alters whether it is required. */
   public async load(): Promise<void> {
-    const end = this.gate.begin();
+    using _ = this.gate.begin();
     try {
       // With nothing on screen the card itself says that the status could not be read.
       this.status.set(await this.settingsSvc.getPhoneVerificationStatus({ skipErrorHandler: !this.status() }));
     } catch (err) {
       console.error('Failed to load the phone verification status', err);
       this.gate.fail(loadFailureReason(err));
-    } finally {
-      end();
     }
   }
 

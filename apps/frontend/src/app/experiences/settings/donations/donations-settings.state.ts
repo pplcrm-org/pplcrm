@@ -168,7 +168,7 @@ export class DonationsSettingsState {
 
   /** Reads the Stripe connection status. Also called by the Stripe card after a disconnect and for its Try again. */
   public async loadStripeStatus(): Promise<void> {
-    const end = this.stripeLoad.begin();
+    using _ = this.stripeLoad.begin();
     try {
       // With nothing on screen the card itself says that the status could not be read.
       const status = await this.donationsSvc.getStripeConnectStatus({ skipErrorHandler: !this.stripeStatus() });
@@ -176,13 +176,11 @@ export class DonationsSettingsState {
     } catch (err) {
       console.error('Failed to load the Stripe connection status', err);
       this.stripeLoad.fail(loadFailureReason(err));
-    } finally {
-      end();
     }
   }
 
   private async loadResidencyContext(): Promise<void> {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const ctx = await this.donationsSvc.getResidencyContext();
       this.residencyContext.set(ctx);
@@ -193,8 +191,6 @@ export class DonationsSettingsState {
       }
     } catch {
       // non-fatal — the disclaimers simply stay in their fail-safe (shown) state
-    } finally {
-      end();
     }
   }
 

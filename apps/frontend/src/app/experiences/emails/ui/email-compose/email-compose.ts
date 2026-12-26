@@ -309,14 +309,12 @@ export class ComposeEmailComponent {
 
   /** Opens the stored draft. A failure shows in the window, with Try again. */
   protected async openDraft(id: string): Promise<void> {
-    const end = this.draftLoad.begin();
+    using _ = this.draftLoad.begin();
     try {
       await this.loadDraft(id);
     } catch (e) {
       console.error('Failed to open draft', e);
       this.draftLoad.fail(loadFailureReason(e));
-    } finally {
-      end();
     }
   }
 

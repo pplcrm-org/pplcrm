@@ -1033,7 +1033,7 @@ export class WorkflowFormComponent implements OnInit {
       confirmText: 'Delete',
     });
     if (!confirmed) return;
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.workflowsSvc.delete(id);
       // Nothing is left to save, so leaving must not ask.
@@ -1044,8 +1044,6 @@ export class WorkflowFormComponent implements OnInit {
       if (!this.destroyed) await this.router.navigate(['/automations']);
     } catch (err) {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t delete the automation. Try again.'));
-    } finally {
-      end();
     }
   }
 
@@ -1064,15 +1062,13 @@ export class WorkflowFormComponent implements OnInit {
       cancelText: 'Keep it running',
     });
     if (!confirmed) return;
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.workflowsSvc.cancelEnrollment(enrollmentId);
       this.alertSvc.showSuccess('Stopped for this person');
       void this.loadEnrollments();
     } catch {
       this.alertSvc.showError('We couldn’t stop the automation for this person.');
-    } finally {
-      end();
     }
   }
 
@@ -1159,7 +1155,7 @@ export class WorkflowFormComponent implements OnInit {
     const id = this.workflowId();
     if (!id) return;
     this.workflowState.set('loading');
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const record = await this.workflowsSvc.getById(id, QUIET);
       if (!record) {
@@ -1204,8 +1200,6 @@ export class WorkflowFormComponent implements OnInit {
       this.workflowState.set('loaded');
     } catch (err) {
       this.workflowState.set(getServerErrorCode(err) === 'NOT_FOUND' ? 'missing' : 'error');
-    } finally {
-      end();
     }
   }
 
@@ -1248,7 +1242,7 @@ export class WorkflowFormComponent implements OnInit {
     if (!id) return;
     const isCurrent = this.enrollmentsGuard.begin();
     const startRow = page * ENROLLMENTS_PER_PAGE;
-    const end = this.enrollmentsGate.begin();
+    using _ = this.enrollmentsGate.begin();
     try {
       const [records, counts] = await Promise.all([
         this.workflowsSvc.getEnrollments(id, { startRow, endRow: startRow + ENROLLMENTS_PER_PAGE }, QUIET),
@@ -1266,23 +1260,19 @@ export class WorkflowFormComponent implements OnInit {
       this.enrollmentsGate.fail(loadFailureReason(err));
       // Before the first read the tab itself says it. Later, what was read stays on screen.
       if (this.enrollmentCounts() !== null) this.alertSvc.showError('We couldn’t load the enrolled contacts.');
-    } finally {
-      end();
     }
   }
 
   protected async loadRuns(): Promise<void> {
     const id = this.workflowId();
     if (!id) return;
-    const end = this.runsGate.begin();
+    using _ = this.runsGate.begin();
     try {
       const records = await this.workflowsSvc.getRuns(id, 20, QUIET);
       this.runs.set((records ?? []) as unknown as RunRow[]);
     } catch (err) {
       this.runsGate.fail(loadFailureReason(err));
       if (this.runsGate.loaded()) this.alertSvc.showError('We couldn’t refresh the recent runs.');
-    } finally {
-      end();
     }
   }
 

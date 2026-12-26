@@ -43,7 +43,7 @@ export class AccountSettingsComponent extends TRPCService<any> implements OnInit
   }
 
   protected async loadStatus() {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const data = await this.api.auth.getTenantAccountStatus.query(undefined, {
         context: { skipErrorHandler: true },
@@ -61,8 +61,6 @@ export class AccountSettingsComponent extends TRPCService<any> implements OnInit
           getUserErrorMessage(err, 'We couldn’t load your account status. Refresh the page to try again.'),
         );
       }
-    } finally {
-      end();
     }
   }
 

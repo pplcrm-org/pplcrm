@@ -414,7 +414,7 @@ export class PersonCampaignFacts {
 
   private async load(personId: string): Promise<void> {
     const isCurrent = this.loadGuard.begin();
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const [facts, consent] = await Promise.all([
         this.campaignsSvc.getPersonFacts(personId),
@@ -430,8 +430,6 @@ export class PersonCampaignFacts {
       // The card stays up rather than blocking the person page, but it says it read nothing —
       // "Unknown" on its own is a claim about the person, not about the request.
       if (isCurrent()) this.loadFailed.set(true);
-    } finally {
-      end();
     }
   }
 }

@@ -90,7 +90,7 @@ export class ReportBugDialog {
       viewport: `${window.innerWidth}x${window.innerHeight}`,
     };
     this.submitting.set(true);
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       let screenshotFileId: string | null = null;
       const file = this.screenshot();
@@ -110,7 +110,6 @@ export class ReportBugDialog {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t send the report. Try again.'));
     } finally {
       this.submitting.set(false);
-      end();
     }
   }
 

@@ -221,14 +221,12 @@ export class AssignTurfsPage implements OnInit {
   }
 
   protected async load(): Promise<void> {
-    const end = this.gate.begin();
+    using _ = this.gate.begin();
     try {
       this.turfs.set(await this.svc.getTurfs());
     } catch (err) {
       this.gate.fail(loadFailureReason(err));
       if (this.loaded()) this.alerts.showError(getUserErrorMessage(err, 'We couldn’t refresh the turfs. Try again.'));
-    } finally {
-      end();
     }
   }
 

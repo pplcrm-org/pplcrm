@@ -163,7 +163,7 @@ export class ShiftViewComponent {
   protected async loadRoster(): Promise<void> {
     const id = this.recordId();
     if (!id) return;
-    const end = this.rosterGate.begin();
+    using _ = this.rosterGate.begin();
     try {
       const rows = await this.volunteerSvc.getShiftsForEvent(id, QUIET);
       if (this.recordId() !== id) return;
@@ -181,8 +181,6 @@ export class ShiftViewComponent {
           ),
         );
       }
-    } finally {
-      end();
     }
   }
 
@@ -214,7 +212,7 @@ export class ShiftViewComponent {
       confirmText: 'Delete',
     });
     if (!confirmed) return;
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       await this.volunteerEventsSvc.delete(id);
       this.volunteerEventsSvc.triggerRefresh();
@@ -225,8 +223,6 @@ export class ShiftViewComponent {
     } catch (err) {
       const message = getUserErrorMessage(err, 'We couldn’t delete the shift. Try again.');
       this.alertSvc.showError(message);
-    } finally {
-      end();
     }
   }
 }

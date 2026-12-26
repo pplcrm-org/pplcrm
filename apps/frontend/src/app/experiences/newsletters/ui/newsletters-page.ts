@@ -293,15 +293,13 @@ export class NewslettersPage {
     const confirmed = await this.dialogs.confirm(resumeSendingDialog(name, peopleLeftToMail(row)));
     if (!confirmed) return;
 
-    const end = this.loading.begin();
+    using _ = this.loading.begin();
     try {
       await this.svc.send(row.id);
       this.alerts.showSuccess(`"${name}" is queued to resume.`);
       await this.reload();
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t resume sending this newsletter.'));
-    } finally {
-      end();
     }
   }
 
@@ -318,15 +316,13 @@ export class NewslettersPage {
     });
     if (!confirmed) return;
 
-    const end = this.loading.begin();
+    using _ = this.loading.begin();
     try {
       await this.svc.send(row.id);
       this.alerts.showSuccess(`"${name}" is queued to send.`);
       await this.reload();
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t send the newsletter. Try again.'));
-    } finally {
-      end();
     }
   }
 
@@ -335,15 +331,13 @@ export class NewslettersPage {
     const name = this.displayName(row);
     if (!(await this.dialogs.confirm(deleteDraftDialog(name)))) return;
 
-    const end = this.loading.begin();
+    using _ = this.loading.begin();
     try {
       await this.svc.deleteDraft(row.id);
       this.alerts.showSuccess(`Draft "${name}" deleted`);
       await this.reload();
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, DELETE_DRAFT_FAILED));
-    } finally {
-      end();
     }
   }
 
@@ -357,15 +351,13 @@ export class NewslettersPage {
     });
     if (!confirmed) return;
 
-    const end = this.loading.begin();
+    using _ = this.loading.begin();
     try {
       await this.svc.cancelSchedule(row.id);
       this.alerts.showSuccess(`"${name}" is back in drafts`);
       await this.reload();
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t cancel the schedule. Try again.'));
-    } finally {
-      end();
     }
   }
 

@@ -39,17 +39,31 @@ export type loadingGate = {
    */
   active: Signal<boolean>;
 
-  begin(): () => void;
+  /**
+   * Starts an operation. `using _ = gate.begin();` ends it when the enclosing block is left,
+   * by any route. Call the returned function instead when the end is not the end of a block.
+   */
+  begin(): LoadingOperation;
 
   /** The server's own reason for the last failed run (a refusal), when it gave one. Null when not failed. */
   failedReason: Signal<string | null>;
 
   /**
-   * Call in the `catch` of a load, before its `end()` runs. Not for failed saves.
+   * Call in the `catch` of a load, before the operation ends. Not for failed saves.
    * Pass the server's reason when it refused the request, so the page can say why.
    */
   fail(reason?: string): void;
 };
+
+export type LoadingOperation = (() => void) & Disposable;
+
+/**
+ * Safari has no `Symbol.dispose` yet, and the code TypeScript emits for `using` throws without it.
+ * It lives here because no page can begin an operation without loading this file.
+ */
+if (!Symbol.dispose) {
+  Object.defineProperty(Symbol, 'dispose', { value: Symbol.for('Symbol.dispose') });
+}
 
 export function createLoadingGate(options?: { delay?: number; minDuration?: number }): loadingGate {
   const delay = options?.delay ?? 300; // ms before showing
@@ -101,7 +115,7 @@ export function createLoadingGate(options?: { delay?: number; minDuration?: numb
     }, remaining);
   }
 
-  function begin() {
+  function begin(): LoadingOperation {
     pendingCount++;
     active.set(true);
     if (pendingCount === 1) {
@@ -110,7 +124,7 @@ export function createLoadingGate(options?: { delay?: number; minDuration?: numb
     }
     // Return disposer
     let done = false;
-    return () => {
+    const end = () => {
       if (done) return;
       done = true;
       pendingCount--;
@@ -127,6 +141,7 @@ export function createLoadingGate(options?: { delay?: number; minDuration?: numb
         scheduleHide(); // hides now or after minDuration
       }
     };
+    return Object.assign(end, { [Symbol.dispose]: end });
   }
 
   function fail(reason?: string) {

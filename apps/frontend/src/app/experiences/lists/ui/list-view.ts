@@ -177,19 +177,15 @@ export class ListView implements OnDestroy {
   /** The number of members, and the newsletters with their averages. One can fail without the other. */
   protected async loadNumbers(id = this.id()): Promise<void> {
     const isCurrent = this.numbersGuard.begin();
-    const end = this.numbersLoading.begin();
-    try {
-      const [count, stats] = await Promise.allSettled([
-        this.lists.getMemberCount(id, QUIET),
-        this.lists.getListStats(id, QUIET),
-      ]);
-      if (!isCurrent()) return;
-      if (count.status === 'fulfilled') this.memberCount.set(count.value);
-      if (stats.status === 'fulfilled') this.stats.set(stats.value);
-      if (count.status === 'rejected' || stats.status === 'rejected') this.numbersLoading.fail();
-    } finally {
-      end();
-    }
+    using _ = this.numbersLoading.begin();
+    const [count, stats] = await Promise.allSettled([
+      this.lists.getMemberCount(id, QUIET),
+      this.lists.getListStats(id, QUIET),
+    ]);
+    if (!isCurrent()) return;
+    if (count.status === 'fulfilled') this.memberCount.set(count.value);
+    if (stats.status === 'fulfilled') this.stats.set(stats.value);
+    if (count.status === 'rejected' || stats.status === 'rejected') this.numbersLoading.fail();
   }
 
   /** Members were removed in the grid, which shows that itself. */

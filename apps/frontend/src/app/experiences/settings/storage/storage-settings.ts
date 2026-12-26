@@ -48,7 +48,7 @@ export class StorageSettingsComponent implements OnInit {
   }
 
   protected async load(): Promise<void> {
-    const end = this._loading.begin();
+    using _ = this._loading.begin();
     try {
       const summary = await this.filesSvc.getUsageSummary({ skipErrorHandler: true });
       this.usedBytes.set(summary.usedBytes);
@@ -59,8 +59,6 @@ export class StorageSettingsComponent implements OnInit {
       this._loading.fail(loadFailureReason(err));
       // Before the first answer the page says so itself, in place of the numbers.
       if (this.loaded()) this.alerts.showError('We couldn’t load your storage usage. Refresh the page to try again.');
-    } finally {
-      end();
     }
   }
 

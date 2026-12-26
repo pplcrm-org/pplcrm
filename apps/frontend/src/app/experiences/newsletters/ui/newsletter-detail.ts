@@ -994,7 +994,7 @@ export class NewsletterDetailComponent {
   protected async loadReport(): Promise<void> {
     const id = this.shownId;
     if (id === null) return;
-    const end = this.reportLoading.begin();
+    using _ = this.reportLoading.begin();
     try {
       const report = await this.service.getReport(id, QUIET);
       if (this.shownId === id) this.report.set(report);
@@ -1004,8 +1004,6 @@ export class NewsletterDetailComponent {
       if (this.report()) {
         this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t update the report. The numbers may be old.'));
       }
-    } finally {
-      end();
     }
   }
 
@@ -1027,19 +1025,15 @@ export class NewsletterDetailComponent {
     const id = this.shownId;
     if (id === null) return;
     const originalId = this.resendOfId();
-    const end = this.attachmentsLoading.begin();
-    try {
-      const [own, original] = await Promise.allSettled([
-        this.filesAttachedTo(id),
-        originalId === null ? Promise.resolve([]) : this.filesAttachedTo(originalId),
-      ]);
-      if (this.shownId !== id) return;
-      if (own.status === 'fulfilled') this.attachments.set(own.value);
-      if (original.status === 'fulfilled') this.originalAttachments.set(original.value);
-      if (own.status === 'rejected' || original.status === 'rejected') this.attachmentsLoading.fail();
-    } finally {
-      end();
-    }
+    using _ = this.attachmentsLoading.begin();
+    const [own, original] = await Promise.allSettled([
+      this.filesAttachedTo(id),
+      originalId === null ? Promise.resolve([]) : this.filesAttachedTo(originalId),
+    ]);
+    if (this.shownId !== id) return;
+    if (own.status === 'fulfilled') this.attachments.set(own.value);
+    if (original.status === 'fulfilled') this.originalAttachments.set(original.value);
+    if (own.status === 'rejected' || original.status === 'rejected') this.attachmentsLoading.fail();
   }
 
   private async filesAttachedTo(newsletterId: string): Promise<NewsletterAttachment[]> {
