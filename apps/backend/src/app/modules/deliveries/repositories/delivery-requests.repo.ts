@@ -128,7 +128,7 @@ export class DeliveryRequestsRepo extends BaseRepository<'delivery_requests'> {
         );
 
     const countRow = await base()
-      .select(({ fn }) => fn.count<number>('dr.id').as('total'))
+      .select(({ fn }) => fn.count<string>('dr.id').as('total'))
       .executeTakeFirst();
     const count = Number(countRow?.total ?? 0);
 
@@ -392,7 +392,7 @@ export class DeliveryRequestsRepo extends BaseRepository<'delivery_requests'> {
     const campaignId = this.campaignScope(options);
     const rows = await db
       .selectFrom('delivery_requests')
-      .select(['status', ({ fn }) => fn.count<number>('id').as('n')])
+      .select(['status', ({ fn }) => fn.count<string>('id').as('n')])
       .where('tenant_id', '=', tenantId)
       .$if(campaignId !== null, (qb) => qb.where('campaign_id', '=', campaignId))
       .groupBy('status')
@@ -429,7 +429,7 @@ export class DeliveryRequestsRepo extends BaseRepository<'delivery_requests'> {
       .where('h.geocoding_status', '=', 'success')
       .where('h.lat', 'is not', null)
       .where('h.lng', 'is not', null)
-      .select(({ fn }) => fn.count<number>('dr.id').as('n'))
+      .select(({ fn }) => fn.count<string>('dr.id').as('n'))
       .executeTakeFirst();
     return Number(row?.n ?? 0);
   }

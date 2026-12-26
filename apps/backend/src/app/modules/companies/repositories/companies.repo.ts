@@ -101,7 +101,7 @@ export class CompaniesRepo extends BaseRepository<'companies'> {
         .selectFrom('persons')
         .whereRef('persons.company_id', '=', 'companies.id')
         .where('persons.tenant_id', '=', tenant_id)
-        .select(({ fn }) => fn.count<number>('persons.id').as('persons_count'));
+        .select(({ fn }) => fn.count<string>('persons.id').as('persons_count'));
     const peopleFilter = peopleCountComparison(filterModel['persons_count']);
     const applyFilters = <QB extends AnyQB>(qb: QB) => {
       let q = qb.where('companies.tenant_id', '=', tenant_id).$if(!!text, (builder) =>
@@ -118,7 +118,7 @@ export class CompaniesRepo extends BaseRepository<'companies'> {
       }
       if (peopleFilter) {
         q = q.where((eb: ExpressionBuilder<Models, 'companies'>) =>
-          eb(peopleCount(eb), peopleFilter.op, peopleFilter.count),
+          eb(peopleCount(eb), peopleFilter.op, String(peopleFilter.count)),
         );
       }
       return q;
@@ -132,7 +132,7 @@ export class CompaniesRepo extends BaseRepository<'companies'> {
         .orderBy('companies.id')
         .execute(),
       applyFilters(this.getSelect(trx))
-        .select(({ fn }) => [fn.countAll<number>().as('total')])
+        .select(({ fn }) => [fn.countAll<string>().as('total')])
         .executeTakeFirst(),
     ]);
     return { rows: rows as Record<string, unknown>[], count: Number(counted?.total ?? 0) };
@@ -152,7 +152,7 @@ export class CompaniesRepo extends BaseRepository<'companies'> {
           .having(sql`count(potential_duplicates.id)`, '>', 1)
           .as('sub'),
       )
-      .select([sql<number>`count(group_key)`.as('total')])
+      .select([sql<string>`count(group_key)`.as('total')])
       .executeTakeFirst();
     return Number(countResult?.total ?? 0);
   }
@@ -177,7 +177,7 @@ export class CompaniesRepo extends BaseRepository<'companies'> {
           .having(sql`count(potential_duplicates.id)`, '>', 1)
           .as('sub'),
       )
-      .select([sql<number>`count(group_key)`.as('total')])
+      .select([sql<string>`count(group_key)`.as('total')])
       .executeTakeFirst();
     const total = Number(countResult?.total ?? 0);
 

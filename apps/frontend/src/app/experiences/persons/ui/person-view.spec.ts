@@ -3,6 +3,7 @@ import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { PersonView } from './person-view';
 import { UserService } from '../../../services/user.service';
+import { CompaniesService } from '../../companies/services/companies-service';
 import { PersonsService } from '../services/persons-service';
 import { HouseholdsService } from '../../households/services/households-service';
 import { VolunteerService } from '../../../services/api/volunteer-service';
@@ -45,7 +46,10 @@ describe('PersonView', () => {
   let mockCampaignContext: any;
   let mockDeliveriesSvc: any;
 
+  const companies = { getById: vi.fn() };
+
   beforeEach(async () => {
+    companies.getById.mockReset().mockResolvedValue({ id: 'c1', name: 'Acme Corp' });
     canWrite.set(true);
     mockAlertSvc = {
       showError: vi.fn(),
@@ -111,7 +115,7 @@ describe('PersonView', () => {
         first_name: 'John',
         middle_names: 'A',
         last_name: 'Doe',
-        company_name: 'Acme Corp',
+        company_id: 'c1',
         linkedin: 'https://linkedin.com/in/johndoe',
       }),
       getTags: vi.fn().mockImplementation((id, type) => {
@@ -155,6 +159,7 @@ describe('PersonView', () => {
         { provide: UserService, useValue: mockUserService },
         { provide: HouseholdsService, useValue: mockHouseholdsSvc },
         { provide: PersonsService, useValue: mockPersonsSvc },
+        { provide: CompaniesService, useValue: companies },
         { provide: VolunteerService, useValue: mockVolunteerSvc },
         { provide: ActivatedRoute, useValue: mockRoute },
         { provide: ActivityService, useValue: mockActivitySvc },
@@ -185,6 +190,38 @@ describe('PersonView', () => {
     await vi.waitFor(() => expect(component['person']()).not.toBeNull());
     await vi.waitFor(() => expect(component['sectionsLoading']()).toBe(false));
   }
+
+  describe('vCard export', () => {
+    let saved: Blob[];
+
+    beforeEach(async () => {
+      saved = [];
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+      URL.createObjectURL = vi.fn((blob: Blob) => {
+        saved.push(blob);
+        return 'blob:card';
+      });
+      URL.revokeObjectURL = vi.fn();
+      await personLoaded();
+    });
+
+    it('names the company, which the person record holds only as an id', async () => {
+      await component['exportVCard']();
+
+      expect(companies.getById).toHaveBeenCalledWith('c1', { skipErrorHandler: true });
+      expect(saved).toHaveLength(1);
+      expect(await saved[0]?.text()).toContain('ORG:Acme Corp');
+    });
+
+    it('saves no file without the company when the company cannot be read', async () => {
+      companies.getById.mockRejectedValue(new Error('network'));
+
+      await component['exportVCard']();
+
+      expect(saved).toHaveLength(0);
+      expect(mockAlertSvc.showError).toHaveBeenCalled();
+    });
+  });
 
   describe('a section that did not load', () => {
     const page = (): HTMLElement => fixture.nativeElement as HTMLElement;

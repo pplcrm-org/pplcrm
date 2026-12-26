@@ -11,7 +11,7 @@ import type { Models } from '../../../../../../../libs/common/src/lib/kysely.mod
  */
 export type ImportDependentCountRow = {
   file_id: string | null;
-  cnt: number;
+  cnt: string;
   total: string | number | bigint;
 };
 
@@ -28,7 +28,7 @@ export class ImportedRecordsRepo extends BaseRepository<'persons'> {
 
   /** `count(*)`, limited to one campaign when `pin` is set. */
   private countInScope(campaignRef: string, pin: string | null) {
-    return pin === null ? sql<number>`count(*)` : sql<number>`count(*) filter (where ${sql.ref(campaignRef)} = ${pin})`;
+    return pin === null ? sql<string>`count(*)` : sql<string>`count(*) filter (where ${sql.ref(campaignRef)} = ${pin})`;
   }
 
   /** Donations of imported people, counted per import. */

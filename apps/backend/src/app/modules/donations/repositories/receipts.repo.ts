@@ -636,7 +636,7 @@ export class ReceiptsRepo extends BaseRepository<'donation_receipts'> {
     const { start, endExclusive } = torontoYearRange(year);
     const result = await this.db
       .selectFrom('donations')
-      .select(({ fn }) => [fn.count<string | number>(sql`DISTINCT person_id`).as('total')])
+      .select(({ fn }) => [fn.count<string>(sql`DISTINCT person_id`).as('total')])
       .where('tenant_id', '=', tenantId)
       .where('status', '=', 'succeeded')
       .where('person_id', 'is not', null)
