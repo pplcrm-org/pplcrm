@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
+import { ActivityService } from '../../activity/services/activity.service';
 import { CampaignsService } from '../services/campaigns-service';
 import { CampaignViewComponent } from './campaign-view';
 
@@ -18,7 +19,12 @@ import { CampaignViewComponent } from './campaign-view';
 describe('CampaignViewComponent', () => {
   let component: CampaignViewComponent;
   let fixture: ComponentFixture<CampaignViewComponent>;
-  let mockCampaignsSvc: Record<'getById' | 'getArchivePreview' | 'archive' | 'unarchive', ReturnType<typeof vi.fn>>;
+  let mockCampaignsSvc: Record<
+    'getById' | 'getArchivePreview' | 'archive' | 'unarchive' | 'carryOver',
+    ReturnType<typeof vi.fn>
+  >;
+  let campaigns: { id: string; name: string; status: string }[];
+  let setActive: ReturnType<typeof vi.fn>;
   let confirm: ReturnType<typeof vi.fn>;
   let mockAlerts: Record<'showError' | 'showSuccess', ReturnType<typeof vi.fn>>;
   let refresh: ReturnType<typeof vi.fn>;
@@ -29,7 +35,10 @@ describe('CampaignViewComponent', () => {
       getArchivePreview: vi.fn().mockResolvedValue({ scheduled_newsletters: [] }),
       archive: vi.fn().mockResolvedValue({ newsletters_returned_to_draft: 0 }),
       unarchive: vi.fn().mockResolvedValue(undefined),
+      carryOver: vi.fn().mockResolvedValue({ support_copied: 3, subscriptions_copied: 0 }),
     };
+    campaigns = [];
+    setActive = vi.fn().mockResolvedValue(undefined);
     mockAlerts = { showError: vi.fn(), showSuccess: vi.fn() };
     refresh = vi.fn();
     confirm = vi.fn().mockResolvedValue(true);
@@ -46,9 +55,10 @@ describe('CampaignViewComponent', () => {
         { provide: Router, useValue: { navigate: vi.fn() } },
         { provide: ActivatedRoute, useValue: {} },
         { provide: ConfirmDialogService, useValue: { confirm } },
+        { provide: ActivityService, useValue: { getActivities: vi.fn().mockResolvedValue({ rows: [] }) } },
         {
           provide: CampaignContextService,
-          useValue: { activeCampaignId: () => null, campaigns: () => [], refresh, setActive: vi.fn() },
+          useValue: { activeCampaignId: () => null, campaigns: () => campaigns, refresh, setActive },
         },
       ],
     }).compileComponents();
@@ -217,6 +227,172 @@ describe('CampaignViewComponent', () => {
       expect(confirm).not.toHaveBeenCalled();
       expect(mockCampaignsSvc.archive).not.toHaveBeenCalled();
       expect(mockAlerts.showError).toHaveBeenCalledWith('Could not reach the server');
+    });
+  });
+
+  const page = (): HTMLElement => fixture.nativeElement as HTMLElement;
+  const button = (label: string): HTMLButtonElement | undefined =>
+    [...page().querySelectorAll('button')].find((b) => b.textContent?.trim() === label);
+  const click = async (label: string): Promise<void> => {
+    fixture.detectChanges();
+    button(label)?.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  };
+
+  describe('copying from an earlier campaign', () => {
+    beforeEach(() => {
+      campaigns = [
+        { id: 'c-1', name: 'A campaign', status: 'active' },
+        { id: 'c-0', name: 'Last time', status: 'archived' },
+      ];
+    });
+
+    const choose = (id: string): void => {
+      fixture.detectChanges();
+      const select = page().querySelector<HTMLSelectElement>('select[aria-label="Campaign to copy from"]');
+      if (!select) throw new Error('There is no list of campaigns to copy from.');
+      select.value = id;
+      select.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+    };
+    const tick = (label: string): void => {
+      const box = [...page().querySelectorAll('label')].find((l) => l.textContent?.includes(label));
+      box?.querySelector('input')?.click();
+      fixture.detectChanges();
+    };
+
+    it('copies support levels into this campaign, and no subscriptions unless they were asked for', async () => {
+      await createComponent({});
+      fixture.detectChanges();
+      expect(button('Carry over')?.disabled).toBe(true);
+      choose('c-0');
+      await click('Carry over');
+
+      expect(confirm).not.toHaveBeenCalled();
+      expect(mockCampaignsSvc.carryOver.mock.calls).toEqual([
+        [
+          {
+            source_campaign_id: 'c-0',
+            target_campaign_id: 'c-1',
+            copy_support: true,
+            copy_subscriptions: false,
+          },
+        ],
+      ]);
+      expect(mockAlerts.showSuccess).toHaveBeenCalledWith('Carried over 3 support level(s) and 0 subscription(s)');
+    });
+
+    // The consent of one campaign does not automatically hold for another one.
+    it('copies subscriptions only after the user has confirmed it', async () => {
+      await createComponent({});
+      choose('c-0');
+      tick('Copy support levels');
+      expect(button('Carry over')?.disabled).toBe(true);
+      tick('Copy email subscriptions');
+
+      confirm.mockResolvedValue(false);
+      await click('Carry over');
+      expect(confirm).toHaveBeenCalledTimes(1);
+      expect(mockCampaignsSvc.carryOver).not.toHaveBeenCalled();
+
+      confirm.mockResolvedValue(true);
+      await click('Carry over');
+      expect(mockCampaignsSvc.carryOver.mock.calls).toEqual([
+        [expect.objectContaining({ copy_support: false, copy_subscriptions: true })],
+      ]);
+    });
+
+    it('says why nothing was copied, and can be tried again', async () => {
+      mockCampaignsSvc.carryOver.mockRejectedValue(new Error('The campaign is archived.'));
+      await createComponent({});
+      choose('c-0');
+      await click('Carry over');
+      expect(mockAlerts.showError).toHaveBeenCalledWith('The campaign is archived.');
+      expect(mockAlerts.showSuccess).not.toHaveBeenCalled();
+      expect(button('Carry over')?.disabled).toBe(false);
+    });
+
+    it('does not offer the campaign itself, nor anything to an archived campaign', async () => {
+      await createComponent({ status: 'archived' });
+      fixture.detectChanges();
+      expect(page().querySelector('select')).toBeNull();
+      mockCampaignsSvc.getById.mockResolvedValue({ id: 'c-1', name: 'A campaign', kind: 'election' });
+      await click('Unarchive');
+      const offered = [...page().querySelectorAll('select option')].map((o) => o.getAttribute('value'));
+      expect(offered).toEqual(['', 'c-0']);
+    });
+  });
+
+  it('offers no change to an archived campaign except to unarchive it', async () => {
+    await createComponent({ status: 'archived' });
+    fixture.detectChanges();
+    expect(button('Edit campaign')).toBeUndefined();
+    expect(button('Archive campaign')).toBeUndefined();
+    expect(page().querySelector('a[href$="/edit"]')).toBeNull();
+
+    await click('Unarchive');
+    expect(mockCampaignsSvc.unarchive.mock.calls).toEqual([['c-1']]);
+  });
+
+  it('cannot archive the office, which is permanent', async () => {
+    await createComponent({ kind: 'office' });
+    fixture.detectChanges();
+    expect(button('Edit campaign')).toBeDefined();
+    expect(button('Archive campaign')).toBeUndefined();
+  });
+
+  it('makes this the campaign the user works in, and says so only when it was done', async () => {
+    await createComponent({});
+    await click('Work in this campaign');
+    expect(setActive.mock.calls).toEqual([['c-1']]);
+    expect(mockAlerts.showSuccess).toHaveBeenCalledWith('Now working in A campaign');
+
+    mockAlerts.showSuccess.mockClear();
+    setActive.mockRejectedValue(new Error('You are not a member of this campaign.'));
+    await click('Work in this campaign');
+    expect(mockAlerts.showError).toHaveBeenCalledWith('You are not a member of this campaign.');
+    expect(mockAlerts.showSuccess).not.toHaveBeenCalled();
+  });
+
+  it('does not show a late answer about the campaign that was open before', async () => {
+    await createComponent({});
+    let answer: (campaign: Record<string, unknown>) => void = () => undefined;
+    const second = new Promise((resolve) => {
+      answer = resolve;
+    });
+    mockCampaignsSvc.getById
+      .mockReturnValueOnce(second)
+      .mockResolvedValue({ id: 'c-3', name: 'The third', kind: 'election' });
+    fixture.componentRef.setInput('id', 'c-2');
+    fixture.detectChanges();
+    fixture.componentRef.setInput('id', 'c-3');
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(component['name']()).toBe('The third'));
+    answer({ id: 'c-2', name: 'The second', kind: 'election' });
+    await fixture.whenStable();
+    expect(component['name']()).toBe('The third');
+  });
+
+  describe('when the next campaign cannot be loaded', () => {
+    beforeEach(async () => {
+      await createComponent({});
+      mockCampaignsSvc.getById.mockRejectedValue(new Error('Could not reach the server'));
+      fixture.componentRef.setInput('id', 'c-2');
+      fixture.detectChanges();
+      await vi.waitFor(() => expect(mockAlerts.showError).toHaveBeenCalled());
+      await fixture.whenStable();
+      fixture.detectChanges();
+    });
+
+    it('control: says that it could not be loaded', () => {
+      expect(mockAlerts.showError).toHaveBeenCalledWith('Could not reach the server');
+    });
+
+    // KNOWN DEFECT TR-A8-7: the previous campaign stays on screen under the address of the next one, and
+    // Archive, "Work in this campaign" and Carry over then act on the next one (campaign-view.ts, load).
+    it.fails('does not leave the previous campaign on screen', () => {
+      expect(page().textContent).not.toContain('A campaign');
     });
   });
 

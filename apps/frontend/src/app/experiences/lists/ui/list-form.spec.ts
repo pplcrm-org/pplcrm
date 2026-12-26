@@ -38,7 +38,14 @@ describe('ListForm', () => {
   // The wizard's state is protected; the specs drive it the way the template does.
   let form: any;
   const alerts = { showError: vi.fn(), showSuccess: vi.fn(), showInfo: vi.fn() };
-  const lists = { add: vi.fn(), update: vi.fn(), getById: vi.fn(), getAll: vi.fn() };
+  const lists = {
+    add: vi.fn(),
+    update: vi.fn(),
+    getById: vi.fn(),
+    getAll: vi.fn(),
+    getConsumers: vi.fn(),
+    delete: vi.fn(),
+  };
   const entityService = () => ({
     refreshCount: () => 0,
     count: vi.fn().mockResolvedValue(0),
@@ -315,6 +322,35 @@ describe('ListForm', () => {
   });
 
   // F5:REC-4 is about the company form; here a typed name was saved and the stored description erased.
+  it('creates one list on a double click', async () => {
+    await open('new');
+    form.goto(4);
+    await settle();
+    await typeName('Donors');
+    const saved = await Promise.all([form.save(() => undefined, true), form.save(() => undefined, true)]);
+    expect(saved).toEqual([true, false]);
+    expect(lists.add).toHaveBeenCalledTimes(1);
+  });
+
+  it('deletes the open list only after a yes', async () => {
+    lists.getById.mockResolvedValue({ id: LIST_ID, name: 'Old', object: 'people' });
+    lists.getConsumers.mockResolvedValue({});
+    await open('edit');
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const confirm = TestBed.inject(ConfirmDialogService).confirm as ReturnType<typeof vi.fn>;
+
+    confirm.mockResolvedValue(false);
+    await form.deleteList();
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(lists.delete).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+
+    confirm.mockResolvedValue(true);
+    await form.deleteList();
+    expect(lists.delete.mock.calls).toEqual([[LIST_ID]]);
+    expect(navigate).toHaveBeenCalledWith(['/lists']);
+  });
+
   it('shows what is wrong with an empty name, and sends nothing when nothing changed', async () => {
     await open('edit');
     const done = vi.fn();

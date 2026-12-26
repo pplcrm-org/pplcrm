@@ -113,6 +113,25 @@ describe('CampaignFormComponent', () => {
     expect(done).toHaveBeenCalledOnce();
   });
 
+  it('saves once when the form is sent twice, and without loading the page again', async () => {
+    mockCampaignsSvc.getById.mockResolvedValue({ id: 'c-1', name: 'Riverdale 2026', jurisdiction: 'other' });
+    await createComponent('c-1');
+    fixture.detectChanges();
+    const page: HTMLElement = fixture.nativeElement;
+    const name = page.querySelector<HTMLInputElement>('form input');
+    if (!name) throw new Error('The form has no field for the name.');
+    name.value = '  Riverdale 2030 ';
+    name.dispatchEvent(new Event('input'));
+
+    const sent = [1, 2].map(() => new Event('submit', { cancelable: true }));
+    for (const event of sent) page.querySelector('form')?.dispatchEvent(event);
+    await fixture.whenStable();
+
+    expect(sent.map((event) => event.defaultPrevented)).toEqual([true, true]);
+    expect(mockCampaignsSvc.update.mock.calls).toEqual([['c-1', { name: 'Riverdale 2030' }]]);
+    expect(mockRouter.navigate.mock.calls).toEqual([[['/workspace/campaigns', 'c-1']]]);
+  });
+
   describe('progressive disclosure', () => {
     it('Canadian federal asks for no region, no locality and no chamber', async () => {
       await createComponent();
