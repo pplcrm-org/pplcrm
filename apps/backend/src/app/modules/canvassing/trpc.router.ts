@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   AddTurfObj,
   AssignTurfObj,
+  AssignableVolunteersObj,
   CoverageRequestObj,
   CutTurfsObj,
   EnsureUniverseListObj,
@@ -53,6 +54,10 @@ export const CanvassingRouter = router({
     .input(z.object({ id: idSchema, data: UpdateTurfObj }))
     .mutation(({ ctx, input }) => controller.updateTurf(ctx.auth, input.id, input.data)),
   assign: authProcedure.input(AssignTurfObj).mutation(({ ctx, input }) => controller.assignTurf(ctx.auth, input)),
+  // The "Assign turfs" page: who can be put on a turf, and the turfs they already have.
+  getAssignableVolunteers: authProcedure
+    .input(AssignableVolunteersObj)
+    .query(({ ctx, input }) => controller.findAssignable(ctx.auth, input)),
   retire: authProcedure.input(idSchema).mutation(({ ctx, input }) => controller.retireTurf(ctx.auth, input)),
 
   // Turf roster: several volunteers can walk one turf, so membership is add/remove

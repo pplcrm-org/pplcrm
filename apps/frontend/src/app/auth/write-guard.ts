@@ -5,8 +5,8 @@ import { CAN_WRITE } from '@uxcommon/write-access';
 
 import { AuthService } from './auth-service';
 
-/** The last part of an address that opens a form: /people/add, /people/7/edit, /imports/new. */
-const FORM_ADDRESS = /\/(?:add|edit|new)$/;
+/** The last part of an address that opens a form: /people/add, /people/7/edit, /imports/new, /canvassing/assign. */
+const FORM_ADDRESS = /\/(?:add|assign|edit|new)$/;
 
 /**
  * For the pages that only create or change something. A Viewer is sent to the list or the record the

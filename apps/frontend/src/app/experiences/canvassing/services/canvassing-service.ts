@@ -3,6 +3,7 @@ import { Service, inject } from '@angular/core';
 import type {
   AddTurfType,
   AssignTurfType,
+  AssignableVolunteersType,
   CoverageRequestType,
   CutTurfsType,
   EnsureUniverseListType,
@@ -20,6 +21,8 @@ export type TurfListItem = RouterOutputs['canvassing']['getTurfs'][number];
 export type TurfDetail = RouterOutputs['canvassing']['getTurfDetail'];
 export type TurfDoor = TurfDetail['doors'][number];
 export type TurfRosterEntry = TurfDetail['canvassers'][number];
+export type AssignableVolunteers = RouterOutputs['canvassing']['getAssignableVolunteers'];
+export type AssignableVolunteer = AssignableVolunteers['rows'][number];
 export type TurfCanvasser = RouterOutputs['canvassing']['getCanvassers'][number];
 export type FieldSummary = RouterOutputs['canvassing']['getFieldSummary'];
 export type InFieldToday = RouterOutputs['canvassing']['getInFieldToday'];
@@ -131,6 +134,11 @@ export class CanvassingService extends TRPCService<unknown> {
   public assign(input: AssignTurfType): Promise<{ token: string; sent: { email: boolean; sms: boolean } }> {
     // The roster dialog reports failures itself: it may add several people and says which were missed.
     return this.api.canvassing.assign.mutate(input, { context: { skipErrorHandler: true } });
+  }
+
+  /** Who can be put on a turf. The "Assign turfs" page, the only caller, shows a failure itself. */
+  public getAssignableVolunteers(input: Partial<AssignableVolunteersType>): Promise<AssignableVolunteers> {
+    return this.api.canvassing.getAssignableVolunteers.query(input, { context: { skipErrorHandler: true } });
   }
 
   public getCanvassers(turfId: string): Promise<TurfCanvasser[]> {

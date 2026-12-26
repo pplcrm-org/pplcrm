@@ -42,6 +42,7 @@ describe('writeGuard', () => {
     ['/forms/new', '/forms'],
     ['/forms/12/edit', '/forms/12'],
     ['/imports/new?type=people', '/imports'],
+    ['/canvassing/assign', '/canvassing'],
   ])('sends a Viewer who opens %s to %s and says why', async (from, to) => {
     expect(await go(from)).toBe(to);
     expect(showInfo).toHaveBeenCalledExactlyOnceWith('Viewers can look at records but not change them.');

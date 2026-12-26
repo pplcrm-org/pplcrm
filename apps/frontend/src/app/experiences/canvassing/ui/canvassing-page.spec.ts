@@ -1,6 +1,6 @@
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -148,6 +148,21 @@ describe('CanvassingPage', () => {
         { provide: DeliveriesRequestsService, useValue: { getReadyCount: vi.fn().mockResolvedValue(0) } },
       ],
     });
+  });
+
+  it.each([
+    ['opens Assign turfs after cutting turfs', 'turfs', 2, 1],
+    ['stays on the requests after cutting a delivery outing from them', 'requests', 1, 0],
+    ['stays when no turf was cut', 'turfs', 0, 0],
+  ])('%s', async (_what, tab, created, visits) => {
+    const fixture = TestBed.createComponent(CanvassingPage);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const page = fixture.componentInstance as any;
+    page.tab = () => tab;
+    navigate.mockClear();
+    page.onCutDone({ created, already_in_turf: 0 });
+    await fixture.whenStable();
+    expect(navigate.mock.calls.filter(([to]) => to[0] === '/canvassing/assign')).toHaveLength(visits);
   });
 
   it('exports the field report as a file Excel reads as UTF-8', async () => {

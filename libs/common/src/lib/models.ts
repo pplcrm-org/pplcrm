@@ -18,6 +18,7 @@ import type {
   CutTurfsObj,
   EnsureUniverseListObj,
   AssignTurfObj,
+  AssignableVolunteersObj,
   RemoveCanvasserObj,
   FieldReportRangeObj,
   CoverageRequestObj,
@@ -196,6 +197,7 @@ export type CutTurfsType = z.infer<typeof CutTurfsObj>;
 export type EnsureUniverseListType = z.infer<typeof EnsureUniverseListObj>;
 
 export type AssignTurfType = z.infer<typeof AssignTurfObj>;
+export type AssignableVolunteersType = z.infer<typeof AssignableVolunteersObj>;
 
 export type RemoveCanvasserType = z.infer<typeof RemoveCanvasserObj>;
 

@@ -370,7 +370,8 @@ order). Consumed by the Companion (`orderEntriesForWalk` adapter in
 `canvass-derive.ts` — `walkEntries` is IN this order, and `nextDoorId`/
 `nextEntryKey` mean "first remaining stop in walking order", **no longer** min
 `walk_order`), by the CRM turf detail page, and by the printable walk sheet
-(`turf-print-page.ts`, route `/canvassing/:id/print` — a grayscale Google
+(`turf-walk-sheet.ts`, shown by `turf-print-page.ts` at `/canvassing/:id/print` and, for
+several turfs, by `turfs-print-page.ts` at `/canvassing/print?turfs=12,15` — a grayscale Google
 **Static Maps** image under an SVG overlay, aligned by projecting with the
 image's own Web Mercator at its integer zoom; no key or a failed image falls
 back to the schematic overlay alone. TWO Google Cloud settings gate the image,
@@ -724,6 +725,16 @@ doors_in_view}`), filtered to that rectangle in SQL by
   (`lib/mail/volunteer-link-notify.ts`, URL base `env.companionUrl` /
   `COMPANION_URL`) and returns `{ token, sent: { email, sms } }`; the page's
   toast reflects the channels, warns when nothing could be sent.
+- `ui/assign-turfs-page.ts` (`/canvassing/assign`) + `ui/volunteer-picker.ts` — people for **many turfs at
+  once**. Lists the open turfs with an empty roster (a tick box adds the others) beside the volunteers from
+  `canvassing.getAssignableVolunteers`. Choices live only in the page until **Review and send links**, because
+  `assignTurf` sends the link at once; the review re-reads contacts by `person_ids`, leaves out people with no
+  email or mobile, then calls `assign` one person at a time so a failure does not stop the rest. The Canvassing
+  page's **Assign turfs** button opens it, and so does cutting turfs from the Turfs tab. `writeGuard` turns a
+  Viewer away.
+- **Link limits** (`lib/volunteer-link-resend-limit.ts`): three an hour per person **on one turf** and five an
+  hour per mobile number. Never key the first one on the turf alone: that refused the fourth person of a group.
+  A link email over the workspace's hourly contact cap waits up to 24 hours (`retryCappedUntil`), never dropped.
 - `ui/companion-settings-dialog.ts` — "Survey settings" (header button): the
   campaign-scoped issue chips + door script every Companion shows
   (`canvassing.getCompanionSettings`/`updateCompanionSettings`, admin-gated write).

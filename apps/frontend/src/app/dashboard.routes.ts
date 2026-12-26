@@ -366,7 +366,19 @@ export const dashboardRoutes: Routes = [
         path: '',
         loadComponent: () => import('./experiences/canvassing/ui/canvassing-page').then((m) => m.CanvassingPage),
       },
-      // Must precede ':id' — otherwise the wildcard param route would swallow it.
+      // These three must precede ':id' — otherwise the wildcard param route would swallow them.
+      {
+        path: 'assign',
+        canActivate: [writeGuard],
+        canDeactivate: [unsavedChangesGuard],
+        loadComponent: () => import('./experiences/canvassing/ui/assign-turfs-page').then((m) => m.AssignTurfsPage),
+        data: { breadcrumb: 'Assign turfs' },
+      },
+      {
+        path: 'print',
+        loadComponent: () => import('./experiences/canvassing/ui/turfs-print-page').then((m) => m.TurfsPrintPage),
+        data: { breadcrumb: 'Print walk sheets' },
+      },
       {
         path: ':id/print',
         loadComponent: () => import('./experiences/canvassing/ui/turf-print-page').then((m) => m.TurfPrintPage),

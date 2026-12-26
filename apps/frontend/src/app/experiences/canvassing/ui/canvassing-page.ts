@@ -415,6 +415,8 @@ export class CanvassingPage implements OnInit {
       }));
   });
 
+  protected readonly hasTurfs = computed<boolean>(() => this.turfs().some((t) => t.status !== 'retired'));
+
   protected readonly hasMap = computed<boolean>(() => this.mapMarkers().length > 0);
 
   /** A pin on the strip map carries its turf id — clicking it opens that turf. */
@@ -685,6 +687,9 @@ export class CanvassingPage implements OnInit {
       // A delivery cut claims requests, so the Requests tab's grid and badge are stale.
       this.requestsTab()?.refresh();
       void this.loadRequestsReadyCount();
+      // New turfs have nobody on them, so the next thing to do is choose people for them. A cut from
+      // the Requests tab stays there: more requests may be waiting to be approved and cut.
+      if (result.created > 0 && this.tab() === 'turfs') void this.router.navigate(['/canvassing/assign']);
     }
   }
 

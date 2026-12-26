@@ -2,7 +2,7 @@
 
 Based on [UI_UX_AUDIT.md](UI_UX_AUDIT.md), 23 December 2026. Every `UX-nn` number refers to a finding there. Read the finding before starting its task: it holds the file references, evidence and acceptance check.
 
-**Status, 25 December 2026:** phases 1, 2 and 3 are merged, and so are packages 4.3 (tasks linked to people, with search) and 4.4 (gifts from the person page, ticket prices in currency). The rest of phases 4, 5 and 6 is built on the branch `feat/return-to-place-in-lists` and not yet merged. Only 5.6 (turf assignment) is not started: talk to two organizers first. Not tested in Safari or with a screen reader.
+**Status, 25 December 2026:** phases 1, 2 and 3 are merged, and so are packages 4.3 (tasks linked to people, with search) and 4.4 (gifts from the person page, ticket prices in currency). The rest of phases 4, 5 and 6 is built on the branch `feat/return-to-place-in-lists` and not yet merged. Update, 26 December 2026: that branch is merged, and 5.6 (turf assignment) is built on the branch `feat/assign-turfs-screen`, not yet merged. No organizer was asked first. Not tested in Safari or with a screen reader.
 
 ## How to use this plan
 
@@ -264,7 +264,7 @@ All packages are small and independent. This phase corrects the places where the
 - **5.3 built.** The shift page has status, hours and notes per volunteer, and "Mark all attended".
 - **5.4 built.** The Donations export runs on the server with the current filters, for owners, admins and editors. "Select all matching" still stops at 1,000 gifts, with a warning; the export does not.
 - **5.5 built.** Undo for door results follows `canUndo`, also offline. One wording for results, and "Go to next street".
-- **5.6 not started.** Talk to two organizers before design.
+- **5.6 built** as `/canvassing/assign`, at the owner's request, before talking to organizers. Assumptions still to check with two of them: turfs are assigned before the day, a turf takes any number of people, and one person can have several turfs.
 - **5.7 built.** "Your tasks" shows up to five open tasks. The dashboard links open the exact inbox folder or task tab. "SLA" is called "target" on screen.
 - **5.8 built.** The search window finds people, households, companies, tasks and lists, and offers create commands the role, plan and modules allow.
 - **5.9 built.** `pc-table` has a filter and sorting. Used by pledges, volunteer access and newsletters.
