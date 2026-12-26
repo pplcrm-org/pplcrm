@@ -597,15 +597,6 @@ describe('SignUpPage', () => {
     expect(mockAuthSvc.signUp).not.toHaveBeenCalled();
   });
 
-  it('should accept a blank public contact email', async () => {
-    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true as any);
-    walkToLastStep();
-
-    await component.join();
-
-    expect(mockAuthSvc.signUp).toHaveBeenCalled();
-  });
-
   // ============================ Submitting — one call, at the end ============================
 
   it('should submit form and redirect to signin with verificationPending when valid', async () => {

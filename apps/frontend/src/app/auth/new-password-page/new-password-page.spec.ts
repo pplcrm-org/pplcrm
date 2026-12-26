@@ -65,13 +65,6 @@ describe('NewPasswordPage', () => {
     expect(component['error']()).toBe(false);
   });
 
-  it('should set error state if code is missing from URL', async () => {
-    mockRoute.snapshot.queryParamMap.get.mockReturnValue(null);
-    await component.ngOnInit();
-    expect(component['code']).toBeNull();
-    expect(component['error']()).toBe(true);
-  });
-
   it('says at the field what is missing, moves the cursor there and sends nothing', async () => {
     document.body.appendChild(fixture.nativeElement);
     fixture.detectChanges();

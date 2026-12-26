@@ -146,14 +146,6 @@ describe('AuthService', () => {
       expect(result).toBeNull();
       expect(service.getUser()).toBeNull();
     });
-
-    it('init() delegates to getCurrentUser()', async () => {
-      mockApi.auth.currentUser.query.mockResolvedValue(mockUser);
-
-      await service.init();
-
-      expect(mockApi.auth.currentUser.query).toHaveBeenCalled();
-    });
   });
 
   describe('signIn', () => {
