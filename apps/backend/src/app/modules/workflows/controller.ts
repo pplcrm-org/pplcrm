@@ -1,3 +1,5 @@
+import type { WorkflowTriggerType } from '../../../../../../libs/common/src';
+import type { getAllOptionsType } from '../../../../../../libs/common/src';
 import {
   LAPSED_MAX_DAYS,
   LAPSED_MIN_DAYS,
@@ -403,7 +405,7 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
     );
   }
 
-  public async getEnrollments(tenantId: string, workflowId: string, options?: any) {
+  public async getEnrollments(tenantId: string, workflowId: string, options?: getAllOptionsType) {
     return this.enrollmentsRepo.getEnrollmentsWithPersonDetails({
       tenant_id: tenantId,
       workflow_id: workflowId,
@@ -608,7 +610,7 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
   public async triggerWorkflow(
     tenantId: string,
     personId: string,
-    triggerType: string,
+    triggerType: WorkflowTriggerType,
     triggerEventId: string | null | undefined,
     trx?: Transaction<Models> | Kysely<Models>,
     triggerKey?: string,

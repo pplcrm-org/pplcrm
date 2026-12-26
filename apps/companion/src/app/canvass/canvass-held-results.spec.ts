@@ -108,7 +108,7 @@ describe('CanvassPage with unsent results and no turf', () => {
           );
         }
       }
-      if (server !== 'up') return Promise.resolve(json({ error: 'You are not on this turf.' }, 404));
+      if (server !== 'up') return Promise.resolve(json({ error: 'You are not assigned to these doors.' }, 404));
       return Promise.resolve(json(PAYLOAD));
     });
     await open('link-one', 'session-one');
@@ -128,30 +128,30 @@ describe('CanvassPage with unsent results and no turf', () => {
     server = 'removed';
     await store.flush(true);
     await settle();
-    expect(text()).toContain("1 result couldn't sync");
+    expect(text()).toContain('We couldn’t sync 1 result');
   });
 
   it('names the result and the reason on the screen that says the turf is closed, and sends it again', async () => {
     server = 'removed';
     await store.refresh(true);
     await settle();
-    expect(text()).toContain('We couldn’t load your turf');
-    expect(text()).toContain("1 result couldn't sync. It is still on this phone.");
+    expect(text()).toContain('We couldn’t load your assignment');
+    expect(text()).toContain('We couldn’t sync 1 result. It is still on this phone.');
     expect(text()).toContain('Refused · 10 Alder St');
-    expect(text()).toContain('You are not on this turf.');
+    expect(text()).toContain('You are not assigned to these doors.');
 
     server = 'up';
     button('Try it again (1)').click();
     await settle();
     expect(store.unsyncedCount()).toBe(0);
-    expect(text()).not.toContain("couldn't sync");
+    expect(text()).not.toContain('couldn’t sync');
   });
 
   it('says how many results are still waiting to be sent', async () => {
     server = 'busy';
     await store.refresh(true);
     await settle();
-    expect(text()).toContain('We couldn’t load your turf');
+    expect(text()).toContain('We couldn’t load your assignment');
     expect(text()).toContain('1 result is waiting to be sent.');
   });
 
@@ -159,10 +159,10 @@ describe('CanvassPage with unsent results and no turf', () => {
     server = 'removed';
     await store.refresh(true);
     await settle();
-    button('Choose another turf').click();
+    button('Choose another assignment').click();
     await settle();
-    expect(text()).toContain('Choose a turf');
-    expect(text()).toContain("1 result couldn't sync. It is still on this phone.");
+    expect(text()).toContain('Choose where to help');
+    expect(text()).toContain('We couldn’t sync 1 result. It is still on this phone.');
     button('Discard this one').click();
     await settle();
     expect(store.unsyncedCount()).toBe(0);
@@ -176,12 +176,12 @@ describe('CanvassPage with unsent results and no turf', () => {
     await store.refresh(true);
     volunteer = who;
     await open(undefined, 'session-two');
-    expect(text()).toContain('Choose a turf');
+    expect(text()).toContain('Choose where to help');
     expect(text().includes('10 Alder St')).toBe(shown);
 
     // A link to a turf that is gone names nobody, so nothing is shown there.
     await open('link-two', 'session-three');
-    expect(text()).toContain('We couldn’t load your turf');
+    expect(text()).toContain('We couldn’t load your assignment');
     expect(text()).not.toContain('10 Alder St');
     expect(store.storedResultCount()).toBe(1);
   });

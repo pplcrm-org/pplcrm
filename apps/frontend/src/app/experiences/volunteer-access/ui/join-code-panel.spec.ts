@@ -184,6 +184,42 @@ describe('JoinCodePanel', () => {
     });
   });
 
+  describe('when the links cannot be loaded', () => {
+    it('says so and offers no new link, then shows the links on Try again', async () => {
+      svc.getForCampaign.mockRejectedValueOnce(new Error('offline')).mockResolvedValue([link()]);
+      fixture = TestBed.createComponent(JoinCodePanel);
+      fixture.detectChanges();
+      await settle();
+      expect(textOf(host())).toContain('We couldn’t load the join links.');
+      expect(textOf(host())).not.toContain('No link yet');
+      expect(buttons()).toEqual(['Try again']);
+      expect(alerts.showError).not.toHaveBeenCalled();
+
+      await click('Try again');
+      expect(limitBoxes()).toHaveLength(1);
+      expect(textOf(host())).not.toContain('We couldn’t load the join links.');
+    });
+
+    it('keeps the links on screen when reading them again fails', async () => {
+      await render([link()]);
+      svc.getForCampaign.mockRejectedValue(new Error('offline'));
+      await fixture.componentInstance.reload();
+      await settle();
+      expect(limitBoxes()).toHaveLength(1);
+      expect(alerts.showError).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not show the links of the previous campaign for another one', async () => {
+      await render([link()], { campaignId: '5' });
+      svc.getForCampaign.mockRejectedValue(new Error('offline'));
+      fixture.componentRef.setInput('campaignId', '6');
+      fixture.detectChanges();
+      await settle();
+      expect(limitBoxes()).toHaveLength(0);
+      expect(textOf(host())).toContain('We couldn’t load the join links.');
+    });
+  });
+
   it('offers a Viewer no way to create a link', async () => {
     role.set({ role: 'viewer' });
     await render([]);

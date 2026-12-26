@@ -5,6 +5,7 @@ import type { CompanionVolunteerStatus } from '../../../../../../../libs/common/
 import { COMPANION_VOLUNTEER_STATUSES } from '../../../../../../../libs/common/src';
 import type { QueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
+import { notDismissed } from '../../../lib/duplicate-queue';
 import type { FullScanBatch } from '../../../lib/paging';
 import { runAgainAfterCollision } from '../../../lib/run-again';
 import { PersonsGridQueryRepo } from './persons-grid-query.repo';
@@ -363,6 +364,7 @@ export class PersonsRepo extends BaseRepository<'persons'> {
           .innerJoin('persons', 'potential_duplicates.person_id', 'persons.id')
           .select('potential_duplicates.group_key')
           .where('potential_duplicates.tenant_id', '=', tenant_id)
+          .where(notDismissed())
           .groupBy('potential_duplicates.group_key')
           .having(sql`count(potential_duplicates.id)`, '>', 1)
           .as('sub'),
@@ -372,10 +374,7 @@ export class PersonsRepo extends BaseRepository<'persons'> {
     return Number(countResult?.total ?? 0);
   }
 
-  public async getPotentialDuplicates(
-    tenant_id: string,
-    options?: { page?: number; pageSize?: number },
-  ): Promise<{ groups: unknown[]; total: number }> {
+  public async getPotentialDuplicates(tenant_id: string, options?: { page?: number; pageSize?: number }) {
     const page = options?.page ?? 1;
     const pageSize = options?.pageSize ?? 20;
 
@@ -388,6 +387,7 @@ export class PersonsRepo extends BaseRepository<'persons'> {
           .innerJoin('persons', 'potential_duplicates.person_id', 'persons.id')
           .select('potential_duplicates.group_key')
           .where('potential_duplicates.tenant_id', '=', tenant_id)
+          .where(notDismissed())
           .groupBy('potential_duplicates.group_key')
           .having(sql`count(potential_duplicates.id)`, '>', 1)
           .as('sub'),
@@ -405,6 +405,7 @@ export class PersonsRepo extends BaseRepository<'persons'> {
       .innerJoin('persons', 'potential_duplicates.person_id', 'persons.id')
       .select('potential_duplicates.group_key')
       .where('potential_duplicates.tenant_id', '=', tenant_id)
+      .where(notDismissed())
       .groupBy('potential_duplicates.group_key')
       .having(sql`count(potential_duplicates.id)`, '>', 1)
       .orderBy(sql`min(potential_duplicates.id)`)
@@ -466,7 +467,7 @@ export class PersonsRepo extends BaseRepository<'persons'> {
       }
     }
 
-    const groupsMap = new Map<string, { reason: string; persons: Record<string, unknown>[] }>();
+    const groupsMap = new Map<string, { reason: string; persons: ((typeof rows)[number] & { tags: string[] })[] }>();
     for (const row of rows) {
       const groupKey = row.group_key;
       if (!groupsMap.has(groupKey)) {

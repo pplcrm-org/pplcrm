@@ -89,7 +89,12 @@ export class QueryBuilderComponent {
     }
   }
 
-  public setRuleValue(index: number, value: any) {
+  protected capitalized(value: unknown): string {
+    const text = String(value);
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  }
+
+  public setRuleValue(index: number, value: unknown) {
     const node = this.group().rules[index]!;
     if (this.isRule(node)) {
       node.value = value;

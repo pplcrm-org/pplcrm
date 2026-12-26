@@ -29,7 +29,7 @@ import { GeoPosition } from './geo-position';
   selector: 'pc-canvass-segment-picker',
   imports: [Icon],
   template: `
-    <div class="flex flex-col gap-4 rounded-lg border border-base-300 bg-base-100 p-4">
+    <div class="flex flex-col gap-4 pc-panel p-4">
       <header class="flex items-start justify-between gap-3">
         <div>
           <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">Show doors on</p>
@@ -42,14 +42,14 @@ import { GeoPosition } from './geo-position';
 
       @if (position.state() === 'prompt' && anyGeocoded()) {
         <button type="button" class="btn btn-outline btn-primary btn-sm w-full" (click)="findMe()">
-          Find the street I'm on
+          Find the street I’m on
         </button>
       } @else if (position.state() === 'locating') {
         <p class="text-xs text-base-content/60">Looking for your location…</p>
       } @else if (position.state() === 'denied') {
         <p class="text-xs text-base-content/60">
-          Location is off, so streets are listed in walk order. Turn it on in your browser settings to see what's
-          nearest.
+          Location is off, so streets are listed in the suggested order. Turn it on in your browser settings to see
+          what’s nearest.
         </p>
       }
 
@@ -143,13 +143,13 @@ export class CanvassSegmentPicker {
   }
 
   protected orderTitle(): string {
-    return this.position.coords() ? 'Streets nearest you' : 'Streets in walk order';
+    return this.position.coords() ? 'Streets nearest you' : 'Streets in the suggested order';
   }
 
   /** Always states the whole turf, so a street's count can never read as the turf's. */
   protected turfTotal(): string {
     const stats = this.store.stats();
-    return `${stats.doors_attempted} of ${stats.doors_total} attempted across the whole turf.`;
+    return `${stats.doors_attempted} of ${stats.doors_total} attempted across the whole ${this.store.words().area}.`;
   }
 
   /**

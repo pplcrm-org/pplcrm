@@ -771,6 +771,7 @@ async function returnToDraftWithNotice(
           url: `${env.appUrl}${link}`,
         }),
         tenant_id: tenantId,
+        audience: 'staff',
       },
       trx,
     );

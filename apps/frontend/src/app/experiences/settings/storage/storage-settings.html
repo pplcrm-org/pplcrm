@@ -1,5 +1,12 @@
 <div>
-  @if (!loaded()) {
+  @if (!loaded() && failed()) {
+  <pc-load-failed
+    message="We couldn’t load your storage usage."
+    [reason]="_loading.failedReason()"
+    [busy]="reading()"
+    (retry)="load()"
+  />
+  } @else if (!loaded()) {
   <pc-loading-block shape="form" label="Loading storage use" />
   } @else {
   <div class="pc-part space-y-3">

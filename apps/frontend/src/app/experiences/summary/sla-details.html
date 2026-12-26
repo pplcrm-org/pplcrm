@@ -121,7 +121,7 @@
     @if (activeTab() === 'tasks') { @if (breachedTasks().length === 0) { @if (tasksState() === 'failed') {
     <div class="flex flex-col items-center justify-center gap-3 py-10 text-center" role="alert">
       <pc-icon name="exclamation-triangle" [size]="6" class="text-error"></pc-icon>
-      <h4 class="font-bold text-sm text-base-content">We couldn’t load overdue tasks.</h4>
+      <h4 class="font-bold text-sm text-base-content">We couldn’t load the tasks past their target.</h4>
       <button type="button" class="btn btn-sm btn-outline btn-primary" (click)="retryTasks.emit()">Try again</button>
     </div>
     } @else if (tasksState() === 'loading') {

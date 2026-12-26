@@ -2,6 +2,7 @@ import { sql, type Kysely, type Selectable, type Transaction } from 'kysely';
 
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { BaseRepository } from '../../../lib/base.repo';
+import { GIFT_COPY_METADATA } from '../../../lib/user-activity.repo';
 import { logger } from '../../../logger';
 
 const DEFAULT_JOB_ATTEMPTS = 3;
@@ -11,6 +12,15 @@ const JOB_ID = /^\d{1,18}$/;
 
 /** Some columns of one table's row, as a select of exactly those columns returns them. */
 type Columns<T extends keyof Models, K extends keyof Selectable<Models[T]>> = Pick<Selectable<Models[T]>, K>;
+
+/** Something that happened to one or more gifts of a donor. A pledge or a year-end run may name no gift. */
+export interface GiftActivity {
+  tenant_id: string;
+  user_id: string;
+  person_id: string | null;
+  donation_ids: readonly string[];
+  activity: string;
+}
 
 /** A person's name and email joined to their household's address; household columns are null without one. */
 export type DonorPersonWithHousehold = Columns<'persons', 'first_name' | 'middle_names' | 'last_name' | 'email'> & {
@@ -33,23 +43,22 @@ export class DonationRelatedRepo extends BaseRepository<'user_activity'> {
 
   // ── Activity log and background jobs ────────────────────────────────────────
 
-  /** One activity entry on a person's record. `person_id` is null when the donor was deleted. */
-  public async insertPersonActivity(
-    input: { tenant_id: string; user_id: string; person_id: string | null; activity: string },
-    trx?: Transaction<Models>,
-  ): Promise<void> {
+  /**
+   * One activity entry on the donor's record, and a copy of it on each gift it is about, so that the
+   * page of a gift lists that gift's own history. The copies are marked, because the activity list of
+   * the whole workspace shows each event once (`isNotGiftCopy`). `person_id` is null when the donor
+   * was deleted: the entry is then on the gifts alone.
+   */
+  public async insertGiftActivity(input: GiftActivity, trx?: Transaction<Models>): Promise<void> {
+    const { tenant_id, user_id, person_id, donation_ids, activity } = input;
+    const common = { tenant_id, user_id, activity, quantity: 1, createdby_id: user_id, updatedby_id: user_id };
+    const onPerson =
+      person_id != null || donation_ids.length === 0 ? [{ ...common, entity: 'persons', entity_id: person_id }] : [];
+    const metadata = person_id == null ? null : JSON.stringify(GIFT_COPY_METADATA);
+    const onGifts = donation_ids.map((id) => ({ ...common, entity: 'donations', entity_id: id, metadata }));
     await this.conn(trx)
       .insertInto('user_activity')
-      .values({
-        tenant_id: input.tenant_id,
-        user_id: input.user_id,
-        activity: input.activity,
-        entity: 'persons',
-        entity_id: input.person_id,
-        quantity: 1,
-        createdby_id: input.user_id,
-        updatedby_id: input.user_id,
-      })
+      .values([...onPerson, ...onGifts])
       .execute();
   }
 
@@ -59,18 +68,15 @@ export class DonationRelatedRepo extends BaseRepository<'user_activity'> {
    * catching the error alone is not enough: COMMIT would then roll back the gift, refund or dispute
    * this entry describes. The savepoint confines the failure to the activity insert.
    */
-  public async insertPersonActivityBestEffort(
-    input: { tenant_id: string; user_id: string; person_id: string | null; activity: string },
-    trx: Transaction<Models>,
-  ): Promise<void> {
+  public async insertGiftActivityBestEffort(input: GiftActivity, trx: Transaction<Models>): Promise<void> {
     await sql`SAVEPOINT donation_activity`.execute(trx);
     try {
-      await this.insertPersonActivity(input, trx);
+      await this.insertGiftActivity(input, trx);
       await sql`RELEASE SAVEPOINT donation_activity`.execute(trx);
     } catch (err) {
       await sql`ROLLBACK TO SAVEPOINT donation_activity`.execute(trx);
       logger.error(
-        { err, tenantId: input.tenant_id, personId: input.person_id },
+        { err, tenantId: input.tenant_id, personId: input.person_id, donationIds: input.donation_ids },
         'Failed to write donation activity entry',
       );
     }

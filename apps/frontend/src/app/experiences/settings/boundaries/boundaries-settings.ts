@@ -1,5 +1,6 @@
 import { Component, DestroyRef, OnInit, effect, inject, untracked } from '@angular/core';
 import { form, required } from '@angular/forms/signals';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { emptySetForm, isInteractiveTarget } from './boundaries-settings.helpers';
@@ -45,6 +46,7 @@ import { BoundariesUploadViewComponent } from './parts/boundaries-upload-view';
     BoundariesListViewComponent,
     BoundariesMapViewComponent,
     BoundariesUploadViewComponent,
+    LoadFailed,
   ],
   providers: [BoundariesPageState],
   templateUrl: './boundaries-settings.html',
@@ -58,6 +60,9 @@ export class BoundariesSettingsComponent implements OnInit {
   private readonly state = inject(BoundariesPageState);
 
   protected readonly loaded = this.state.loaded;
+  protected readonly loadingSets = this.state.loadingSets;
+  protected readonly setsFailedReason = this.state.setsFailedReason;
+  protected readonly setsFailed = this.state.setsFailed;
   protected readonly mode = this.state.mode;
 
   /** The map component, which is in the map view's template. Undefined when that view is not on screen. */
@@ -107,6 +112,27 @@ export class BoundariesSettingsComponent implements OnInit {
 
   public ngOnInit(): void {
     void this.state.loadSets();
+  }
+
+  protected reloadSets(): Promise<void> {
+    return this.state.loadSets();
+  }
+
+  // ── Unsaved work ──────────────────────────────────────────────────────────────────────────────
+
+  /** A finished shape that has no name yet. Reshaped areas save themselves. */
+  public hasUnsavedChanges(): boolean {
+    return this.state.pendingPath() !== null;
+  }
+
+  /** Ask before leaving with an unnamed shape. True means go ahead. */
+  public confirmDiscard(): Promise<boolean> {
+    return this.state.confirmDiscardPendingShape();
+  }
+
+  /** Remove the unnamed shape, so that a page that stays open does not ask about it again. */
+  public discardChanges(): void {
+    this.state.pendingPath.set(null);
   }
 
   // ── Opening a view ────────────────────────────────────────────────────────────────────────────

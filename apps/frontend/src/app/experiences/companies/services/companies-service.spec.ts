@@ -61,10 +61,10 @@ describe('CompaniesService', () => {
 
       const result = await service.mergeCompanies('target-1', 'source-1');
 
-      expect(mockApi.companies.mergeCompanies.mutate).toHaveBeenCalledWith({
-        target_id: 'target-1',
-        source_id: 'source-1',
-      });
+      expect(mockApi.companies.mergeCompanies.mutate).toHaveBeenCalledWith(
+        { target_id: 'target-1', source_id: 'source-1' },
+        { context: { skipErrorHandler: false } },
+      );
       expect(result).toEqual(mockMergeResult);
     });
   });

@@ -30,7 +30,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'photo', text: 'Profile photo' },
       {
         kind: 'p',
-        text: 'Upload a photo and crop it right in the app, or remove it to fall back to the default. A real photo makes assignment menus and activity feeds much easier to scan for everyone.',
+        text: 'Upload a photo and crop it right in the app, or remove it to fall back to the default. In the crop window, drag the photo with a mouse or finger, or press the arrow keys, to choose the part that is shown. A real photo makes assignment menus and activity feeds much easier to scan for everyone.',
       },
       { kind: 'h2', id: 'mobile', text: 'Mobile number' },
       {
@@ -105,7 +105,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'To change a role, use the dropdown in that person’s row. You can’t change your own role. Once you create an election campaign, the **Campaign** column lets you assign each Editor or Viewer. Admins and owners have access to all campaigns. Open **⋯** to view a profile or send a password reset.',
+        text: 'To change a role, use the dropdown in that person’s row. You can’t change your own role. Once you create an election campaign, the **Campaign** column lets you assign each Editor or Viewer. Admins and owners have access to all campaigns. Open **⋯** to view a profile or send a password reset. A password reset can’t be sent to a deactivated user or to someone who hasn’t accepted the invitation yet, and only an owner can send one to an owner. The menu says which of these applies.',
       },
       { kind: 'h2', id: 'user-page', text: 'The user page' },
       {
@@ -212,7 +212,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
           '**App**: which turfs a canvasser can see: any turf in their campaign, or only the ones you assign. Volunteer links always expire, after 30 days or at the end of the campaign’s last day if that comes first.',
           '**Storage**: your plan quota, live usage, and the files taking up the most space.',
           '**Billing**: your plan, live usage, and payment details.',
-          '**API keys**: workspace API keys for server-side integrations (submitting forms, RSVPs, and volunteer signups from your own backend, or connecting Zapier). Grassroots and above. Each key is shown once, at creation. A workspace can hold two at once so you can rotate without downtime; revoking one takes effect immediately.',
+          '**API keys**: workspace API keys for server-side integrations (submitting forms, RSVPs, and volunteer signups from your own backend, or connecting Zapier). Grassroots and above. Each key is shown once, at creation, and stays on screen until you leave the page or revoke it. A workspace can hold two at once so you can rotate without downtime; revoking one takes effect immediately.',
           '**Account** lets the workspace owner pause the workspace or schedule its deletion. Scheduling a deletion asks for the owner’s password or a passkey. A scheduled deletion can be cancelled for 30 days, then the data is removed. If you have a paid plan, its invoices are stopped while deletion is scheduled and start again if it is cancelled. Donors’ monthly gifts keep charging during those 30 days and are cancelled when the data is removed. pplCRM does not email the donors about it. Export the records you need first. Admins cannot pause or delete a workspace, but they can reactivate a paused one or cancel a scheduled deletion.',
         ],
       },
@@ -283,7 +283,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'tip',
         title: 'pplCRM asks before it discards unsaved changes',
-        text: 'An amber dot in the left rail marks a section with changes you haven’t saved. If you open another section or page first, pplCRM asks whether to discard them, and your browser asks when you close or reload the tab. pplCRM also asks about unsaved values on the Donations section, which has no amber dot. **Discard changes** puts the saved values back.',
+        text: 'An amber dot in the left rail marks a section with changes you haven’t saved. If you open another section or page first, pplCRM asks whether to discard them, and your browser asks when you close or reload the tab. pplCRM also asks about unsaved values on the Donations section, and about an area you drew on a boundary map and have not named yet. Neither shows an amber dot. **Discard changes** puts the saved values back.',
       },
       {
         kind: 'callout',

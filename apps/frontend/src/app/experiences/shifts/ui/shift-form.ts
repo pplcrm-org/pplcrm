@@ -1,3 +1,4 @@
+import type { RouterOutputs } from '../../../services/api/trpc-types';
 import { ElementRef, Component, computed, effect, inject, input, signal, untracked, OnInit } from '@angular/core';
 import { FormField, form, validateStandardSchema } from '@angular/forms/signals';
 import { Router, RouterModule } from '@angular/router';
@@ -27,6 +28,7 @@ import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-f
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 import { changedValues } from '../../../shared/changed-values';
 import { getUserErrorMessage } from '../../../services/api/user-message';
+import { deleteTitle } from '../../../shared/delete-title';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 /** Saved together: a new start with the end that somebody else moved is a time nobody chose. */
@@ -72,7 +74,7 @@ export class ShiftFormComponent implements OnInit {
     return publicPageUrl(this.auth.getUser()?.tenant_slug, `v/${slug}`);
   });
 
-  protected readonly detail = signal<any>(null);
+  protected readonly detail = signal<RouterOutputs['volunteer']['getById'] | null>(null);
 
   protected readonly crumbs = computed<PcBreadcrumb[]>(() => {
     const shifts: PcBreadcrumb = { label: 'Shifts', route: '/shifts' };
@@ -203,7 +205,7 @@ export class ShiftFormComponent implements OnInit {
   protected async deleteEvent() {
     if (!this.id()) return;
     const confirmed = await this.dialogs.confirm({
-      title: 'Delete this shift?',
+      title: deleteTitle('shift', this.detail()?.name),
       message: 'Everyone’s sign-ups for it are deleted too. You can’t undo this.',
       variant: 'danger',
       confirmText: 'Delete',
@@ -264,7 +266,8 @@ export class ShiftFormComponent implements OnInit {
     }
 
     try {
-      const event = (await this.volunteerEventsSvc.getById(this.id()!)) as any;
+      const event = await this.volunteerEventsSvc.getById(this.id()!);
+      if (!event) throw new Error('We couldn’t find this shift. It may have been deleted.');
       const times = this.times.show(event, await this.times.waitForZone());
       this.detail.set(event);
       this.payload.set({
@@ -282,9 +285,9 @@ export class ShiftFormComponent implements OnInit {
         send_volunteer_alert: event.send_volunteer_alert !== false,
       });
 
-      if (Array.isArray((event as any).fields) && (event as any).fields.length > 0) {
-        this.selectedFields.set((event as any).fields);
-        this.savedFields.set((event as any).fields);
+      if (Array.isArray(event.fields) && event.fields.length > 0) {
+        this.selectedFields.set(event.fields);
+        this.savedFields.set(event.fields);
       }
 
       const [start, end] = [this.times.start(), this.times.end()];

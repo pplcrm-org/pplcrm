@@ -55,13 +55,26 @@ function isSameValue(before: unknown, after: unknown): boolean {
   return before === after;
 }
 
+/** A row that says who created it and who last changed it. */
+export interface AuthoredRecord {
+  createdby_id?: string | null;
+  updatedby_id?: string | null;
+}
+
+/** The names of those two people; absent when the row names neither. */
+export type AuthorNames = {
+  created_by_name?: string | null;
+  updated_by_name?: string | null;
+};
+
 export class BaseController<T extends keyof Models, R extends BaseRepository<T>> {
   protected readonly userActivity = new UserActivityRepo();
 
   constructor(private repo: R) {}
 
-  private getEntityLabel(tableName: string, rowObj: any): string {
-    if (!rowObj) return '';
+  private getEntityLabel(tableName: string, record: object | undefined): string {
+    if (!record) return '';
+    const rowObj: Record<string, unknown> = { ...record };
     if (tableName === 'tasks') {
       return String(rowObj['name'] || '');
     }
@@ -239,7 +252,7 @@ export class BaseController<T extends keyof Models, R extends BaseRepository<T>>
   public getAllWithCounts(tenant: string, options?: getAllOptionsType) {
     return this.getRepo().getAllWithCounts({
       tenant_id: tenant,
-      options: options as QueryParams<any>,
+      options,
     });
   }
 
@@ -436,10 +449,13 @@ export class BaseController<T extends keyof Models, R extends BaseRepository<T>>
     };
   }
 
-  protected async resolveCreatorAndUpdater(tenantId: string, record: any, trx?: Transaction<Models>) {
-    if (!record) return record;
+  protected async resolveCreatorAndUpdater<TRecord extends AuthoredRecord>(
+    tenantId: string,
+    record: TRecord,
+    trx?: Transaction<Models>,
+  ): Promise<TRecord & AuthorNames> {
     const db = trx ?? this.repo.db;
-    const userIds: string[] = [record.createdby_id, record.updatedby_id].filter(Boolean);
+    const userIds: string[] = [record.createdby_id, record.updatedby_id].filter((id) => !!id) as string[];
     if (userIds.length === 0) return record;
 
     const users = await db

@@ -33,6 +33,8 @@
       }
     </div>
     <!-- Two actions up front with the main one last, everything else behind the ⋯ menu. -->
+    <!-- One block for each: a block with several elements is not placed in the header's slots. -->
+    @if (!isRetired()) {
     <button
       *pcCanWrite
       pc-actions-prefix
@@ -44,11 +46,14 @@
       <pc-icon name="document-duplicate" [size]="4" />
       Copy join link
     </button>
+    } @if (!isRetired()) {
     <button *pcCanWrite pc-actions-prefix type="button" class="btn btn-primary btn-sm" (click)="rosterOpen.set(true)">
       <pc-icon name="user-plus" [size]="4" />
       {{ d.canvassers.length > 0 ? 'Manage canvassers' : 'Add canvassers' }}
     </button>
+    } @if (!isRetired()) {
     <li pc-overflow-extra><button type="button" (click)="qrOpen.set(true)">Show join QR</button></li>
+    }
     <li pc-overflow-extra><a [routerLink]="['/canvassing', d.id, 'print']">Print walk map</a></li>
     <!-- Only a turf cut from a list or from Everyone can be re-synced with it. Naming the list
          in the label is what makes the action legible at all (§2/§3). A retired
@@ -191,7 +196,8 @@
       <div class="flex flex-wrap gap-3 text-xs text-base-content/70">
         <span class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-warning"></span> To walk</span>
         <span class="flex items-center gap-1"
-          ><span class="h-2 w-2 rounded-full bg-info"></span> {{ doorLabel().attempted }}</span
+          ><span class="h-2 w-2 rounded-full bg-info"></span> {{ isDelivery() ? 'Visited' : 'Visited, no conversation'
+          }}</span
         >
         <span class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-success"></span> Talked</span>
         <!-- The line is one street's doors in the order they should be walked, and no more
@@ -282,12 +288,14 @@
     } @else {
     <pc-empty-state
       icon="user-plus"
-      title="Nobody is walking this turf yet"
-      [hint]="canWrite() ? 'Add a canvasser to send them their Companion link.' : undefined"
+      [title]="isRetired() ? 'Nobody was assigned to this turf' : 'Nobody is walking this turf yet'"
+      [hint]="canWrite() && !isRetired() ? 'Add a canvasser to send them their Companion link.' : undefined"
     >
+      @if (!isRetired()) {
       <button *pcCanWrite type="button" class="btn btn-outline btn-primary btn-sm" (click)="rosterOpen.set(true)">
         Add a canvasser
       </button>
+      }
     </pc-empty-state>
     }
   </section>
@@ -298,7 +306,7 @@
       <h2 class="text-sm font-semibold">Doors</h2>
       <pc-tab-bar
         [tabs]="doorFilterTabs()"
-        [activeTab]="doorFilter()"
+        [activeTab]="activeDoorFilter()"
         (activeTabChange)="selectDoorFilter($event)"
         label="Filter doors"
       />
@@ -343,7 +351,7 @@
               }
             </td>
             <td>
-              <pc-status-badge [type]="doorTone(door.status)">{{ doorLabel()[door.status] }}</pc-status-badge>
+              <pc-status-badge [type]="doorTone(door.status)">{{ doorResultLabel(door) }}</pc-status-badge>
             </td>
             <td class="text-base-content/70">
               {{ lastVisitLabel(door) }} @if (door.attempts > 1) {
@@ -373,10 +381,10 @@
           } } @empty {
           <tr>
             <td colspan="7" class="py-10 text-center text-sm text-base-content/60">
-              @if (doorFilter() === 'all') { @if (canRefresh(d)) { This turf has no doors yet. "Refresh doors from {{
-              isDelivery() ? 'the request pool' : (d.list_name ?? everyone) }}" adds the ones that belong to it. } @else
-              { This turf has no doors yet. It was built by hand, so doors are added by cutting turfs from a list. } }
-              @else { No doors in this view. }
+              @if (activeDoorFilter() === 'all') { @if (canRefresh(d)) { This turf has no doors yet. "Refresh doors from
+              {{ isDelivery() ? 'the request pool' : (d.list_name ?? everyone) }}" adds the ones that belong to it. }
+              @else { This turf has no doors yet. It was built by hand, so doors are added by cutting turfs from a list.
+              } } @else { No doors in this view. }
             </td>
           </tr>
           }
@@ -409,19 +417,18 @@
   </pc-modal-shell>
   }
 </div>
-} @else if (loadFailure(); as failure) {
+} @else if (missing()) {
 <div class="pc-panel m-4 flex flex-wrap items-center justify-between gap-3 p-4 sm:m-6" role="alert">
-  <p class="text-sm">
-    @if (failure === 'missing') { We couldn’t find this turf. It may belong to another campaign. } @else { We couldn’t
-    load this turf. }
-  </p>
-  <div class="flex gap-2">
-    @if (failure === 'failed') {
-    <button type="button" class="btn btn-sm btn-outline btn-primary" (click)="load()">Try again</button>
-    }
-    <a routerLink="/canvassing" class="btn btn-sm btn-outline btn-primary">All turfs</a>
-  </div>
+  <p class="text-xs">We couldn’t find this turf. It may belong to another campaign.</p>
+  <a routerLink="/canvassing" class="btn btn-sm btn-outline btn-primary">All turfs</a>
 </div>
+} @else if (_loading.failed()) {
+<pc-load-failed
+  message="We couldn’t load this turf."
+  [reason]="_loading.failedReason()"
+  [busy]="_loading.active()"
+  (retry)="load()"
+/>
 } @else {
 <div class="w-full p-4 sm:p-6">
   <pc-loading-block shape="page" label="Loading the turf" />

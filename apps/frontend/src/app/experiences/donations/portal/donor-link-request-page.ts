@@ -1,6 +1,9 @@
-import { Icon } from '@icons/icon';
 import { Component, inject, signal } from '@angular/core';
+import { emailSchema } from '@common';
 
+import { PublicField } from '../../../shared/components/public-page/public-field';
+import { PublicMessage } from '../../../shared/components/public-page/public-message';
+import { PublicPage } from '../../../shared/components/public-page/public-page';
 import { DonorPortalApiError, DonorPortalApiService, donorErrorMessage } from './donor-portal-api';
 
 /**
@@ -10,55 +13,38 @@ import { DonorPortalApiError, DonorPortalApiService, donorErrorMessage } from '.
  */
 @Component({
   selector: 'pc-donor-link-request-page',
-  imports: [Icon],
+  imports: [PublicField, PublicMessage, PublicPage],
   template: `
-    <div class="flex min-h-screen items-center justify-center bg-base-200 px-4 py-10">
+    <pc-public-page>
       @if (sent()) {
-        <div class="w-full max-w-[440px] pc-panel p-8 text-center">
-          <div class="mx-auto mb-4 flex size-12 items-center justify-center rounded-full bg-success/10 text-success">
-            <pc-icon name="check-circle" [size]="7"></pc-icon>
-          </div>
-          <h1 class="mb-2 text-xl font-bold text-base-content">Check your email</h1>
-          <p class="text-sm text-base-content/60">
+        <pc-public-message outcome="done" heading="Check your email" [orgName]="orgName()">
+          <p>
             If that address matches our records, your giving link is on its way. It can take a few minutes to arrive.
           </p>
-        </div>
+          <p>If nothing arrives, look in your spam folder or try the other address you may have used to donate.</p>
+          <button type="button" class="btn btn-outline btn-primary mt-4 min-h-11" (click)="startAgain()">
+            Use a different email address
+          </button>
+        </pc-public-message>
       } @else {
-        <div class="w-full max-w-[440px] pc-panel p-8">
-          <h1 class="mb-1 text-xl font-bold text-base-content">Get your giving link</h1>
-          <p class="mb-6 text-sm leading-relaxed text-base-content/60">
+        <div class="pc-panel p-8">
+          <h1 class="text-xl font-bold">Get your giving link</h1>
+          <p class="mb-6 mt-1 text-sm leading-relaxed text-base-content/75">
             Enter the email address you used to donate and we will send you a private link to your giving page.
           </p>
 
-          <form class="flex flex-col gap-4" (submit)="$event.preventDefault(); submit()" novalidate>
-            <div class="flex flex-col gap-2">
-              <label class="text-sm font-medium text-base-content" for="donor-email">Email address</label>
-              <input
-                id="donor-email"
-                class="input input-bordered w-full text-sm"
-                [class.input-error]="!!error()"
-                type="email"
-                autocomplete="email"
-                placeholder="you@example.com"
-                (input)="onInput($any($event.target).value)"
-              />
-              @if (error()) {
-                <span class="text-xs text-error">{{ error() }}</span>
-              }
-            </div>
-
-            <button class="btn btn-primary w-full" [disabled]="submitting()" type="submit">
+          <form class="flex flex-col gap-5" (submit)="$event.preventDefault(); submit()" novalidate>
+            <pc-public-field [question]="question" [error]="error() ?? undefined" (answered)="onInput($event)" />
+            <button class="btn btn-primary min-h-11 w-full" [disabled]="submitting()" type="submit">
               @if (submitting()) {
                 <span class="loading loading-spinner loading-sm"></span>
               }
               Email me my link
             </button>
           </form>
-
-          <p class="mt-6 text-center text-xs text-base-content/60">Powered by pplCRM</p>
         </div>
       }
-    </div>
+    </pc-public-page>
   `,
 })
 export class DonorLinkRequestPage {
@@ -68,6 +54,16 @@ export class DonorLinkRequestPage {
   protected readonly submitting = signal(false);
   protected readonly error = signal<string | null>(null);
 
+  /** Who the donor gives to. The server names it once a link was asked for. */
+  protected readonly orgName = signal('');
+  protected readonly question = {
+    key: 'email',
+    label: 'Email address',
+    type: 'text',
+    required: true,
+    placeholder: 'you@example.com',
+  };
+
   private email = '';
 
   protected onInput(value: string): void {
@@ -75,17 +71,27 @@ export class DonorLinkRequestPage {
     if (this.error()) this.error.set(null);
   }
 
+  protected startAgain(): void {
+    this.email = '';
+    this.sent.set(false);
+  }
+
   protected async submit(): Promise<void> {
     if (this.submitting()) return;
     const email = this.email.trim();
-    if (!email || !email.includes('@')) {
-      this.error.set('Enter the email address you used to donate.');
+    if (!emailSchema.safeParse(email).success) {
+      this.error.set(
+        email
+          ? 'Enter a complete email address, like name@example.com.'
+          : 'Enter the email address you used to donate.',
+      );
       return;
     }
 
     this.submitting.set(true);
     try {
-      await this.api.requestLink(email);
+      const answer = await this.api.requestLink(email);
+      this.orgName.set(answer.org_name ?? '');
       // One confirmation for every 200 — a match and a miss must be indistinguishable here.
       this.sent.set(true);
     } catch (err) {

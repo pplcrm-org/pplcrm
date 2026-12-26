@@ -44,7 +44,9 @@ describe.each(CASES)('task due dates on a March 11 in $timeZone', ({ timeZone, m
     tasksSvc = {
       getAll: vi.fn().mockResolvedValue({ rows: [], count: 0 }),
       getById: vi.fn(),
-      getSummaryCounts: vi.fn().mockResolvedValue({ openTotal: 0, slaBreaches: 0, assignedToMe: 0, unassigned: 0 }),
+      getSummaryCounts: vi
+        .fn()
+        .mockResolvedValue({ openTotal: 0, overdue: 0, slaBreaches: 0, assignedToMe: 0, unassigned: 0 }),
       add: vi.fn().mockResolvedValue({ id: 'new' }),
       update: vi.fn().mockResolvedValue({}),
       triggerRefresh: vi.fn(),
@@ -191,20 +193,25 @@ describe.each(CASES)('task due dates on a March 11 in $timeZone', ({ timeZone, m
     expect(labels).toEqual([label, label]);
   });
 
-  it('the board shows the stored calendar date', async () => {
-    tasksSvc.getAll.mockResolvedValue({ rows: [task('t', stored('2025-03-09'))], count: 1 });
-    expect(textOf(await render(TasksBoard))).toContain('Due Mar 9');
+  it.each([
+    ['2025-03-09', 'Due 2d ago'],
+    ['2025-03-12', 'Due tomorrow'],
+    ['2025-03-31', 'Due Mar 31'],
+  ])('the board labels a task due %s as "%s", as the list does', async (dateKey, label) => {
+    tasksSvc.getAll.mockResolvedValue({ rows: [task('t', stored(dateKey))], count: 1 });
+    expect(textOf(await render(TasksBoard))).toContain(label);
   });
 
   it.each([
-    ['today', '2025-03-11'],
-    ['tomorrow', '2025-03-12'],
-    ['next_week', '2025-03-18'],
+    ['Today', '2025-03-11'],
+    ['Tomorrow', '2025-03-12'],
+    ['Next week', '2025-03-18'],
   ] as const)('the New task "%s" choice saves midnight UTC on %s', async (pick, dateKey) => {
     const fixture = await render(TaskAddComponent);
     const component = fixture.componentInstance;
     component['payload'].update((p) => ({ ...p, name: 'Call donor' }));
-    component['pickDue'](pick);
+    const buttons = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button'));
+    buttons.find((button) => button.textContent.trim() === pick)?.click();
     await component['submit'](() => undefined);
     expect(tasksSvc.add).toHaveBeenCalledWith(expect.objectContaining({ due_at: stored(dateKey) }));
   });

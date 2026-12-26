@@ -15,7 +15,14 @@
   </pc-grid-header>
 
   <!-- Loading skeleton (first load only, gated to avoid sub-300ms flicker) -->
-  @if (!loaded()) {
+  @if (loadFailed()) {
+  <pc-load-failed
+    message="We couldn’t load your teams."
+    [reason]="_loading.failedReason()"
+    [busy]="retrying()"
+    (retry)="load()"
+  />
+  } @else if (!loaded()) {
   <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
     @for (i of [1, 2, 3]; track i) {
     <div class="pc-panel p-5">
@@ -85,6 +92,10 @@
           </p>
         </div>
       </div>
+      } @if (team.captainName; as captain) {
+      <p class="truncate text-xs text-base-content/70">
+        <span i18n>Captain</span>: <span class="font-medium text-base-content">{{ captain }}</span>
+      </p>
       }
     </a>
     }

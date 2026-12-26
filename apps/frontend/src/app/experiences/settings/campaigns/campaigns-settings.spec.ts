@@ -119,4 +119,16 @@ describe('CampaignsSettingsComponent', () => {
     expect(component['kindLabel']('office')).toBe('Office');
     expect(component['kindLabel']('election')).toBe('Election');
   });
+
+  it('says when the campaigns could not be loaded, and loads them on Try again', async () => {
+    const list = vi.mocked(TestBed.inject(CampaignsService).getSwitcherList);
+    list.mockRejectedValueOnce(new Error('offline'));
+    const page: HTMLElement = fixture.nativeElement;
+    fixture.autoDetectChanges();
+    await vi.waitFor(() => expect(page.textContent).toContain('We couldn’t load the campaigns.'));
+
+    [...page.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Try again')?.click();
+    await vi.waitFor(() => expect(page.textContent).not.toContain('We couldn’t load the campaigns.'));
+    expect(list).toHaveBeenCalledTimes(2);
+  });
 });

@@ -490,6 +490,32 @@ describe('PersonsRepo Integration', () => {
       expect(merged).toMatchObject({ volunteer_status: 'inactive', senior: false });
     });
 
+    it('keeps a different email and mobile number in the free second fields', async () => {
+      const unique = String(Math.floor(Math.random() * 100000000) + 10000000);
+      const merged = await mergeProfiles(
+        { email: `kept-${unique}@example.com`, mobile: '4165550100' },
+        { email: `other-${unique}@example.com`, mobile: '4165559999' },
+      );
+      expect(merged).toMatchObject({
+        email: `kept-${unique}@example.com`,
+        email2: `other-${unique}@example.com`,
+        mobile: '4165550100',
+        home_phone: '4165559999',
+      });
+    });
+
+    it('never replaces a filled second email or home phone', async () => {
+      const unique = String(Math.floor(Math.random() * 100000000) + 10000000);
+      const own = {
+        email: `kept-${unique}@example.com`,
+        email2: `work-${unique}@example.com`,
+        mobile: '4165550100',
+        home_phone: '4165550111',
+      };
+      const merged = await mergeProfiles(own, { email: `other-${unique}@example.com`, mobile: '4165559999' });
+      expect(merged).toMatchObject(own);
+    });
+
     it('knows every column of the persons table', async () => {
       // Columns a merge does not simply fill in, and why.
       const notFilledIn = [

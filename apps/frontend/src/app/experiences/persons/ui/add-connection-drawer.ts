@@ -1,3 +1,4 @@
+import type { RouterOutputs } from '../../../services/api/trpc-types';
 import { Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { SideDrawer } from '@uxcommon/components/side-drawer/side-drawer';
 import { Icon } from '@uxcommon/components/icons/icon';
@@ -12,6 +13,16 @@ import type { AddConnectionType } from '../../../../../../../libs/common/src';
 type PersonSearchResult = { id: string; first_name: string | null; last_name: string | null; email: string | null };
 
 const DEFAULT_RELATION: (typeof RELATION_TYPES)[number] = 'close_friend';
+
+function toSearchResult(row: Record<string, unknown>): PersonSearchResult {
+  const text = (value: unknown) => (typeof value === 'string' ? value : null);
+  return {
+    id: String(row['id']),
+    first_name: text(row['first_name']),
+    last_name: text(row['last_name']),
+    email: text(row['email']),
+  };
+}
 
 @Component({
   selector: 'pc-add-connection-drawer',
@@ -194,7 +205,7 @@ export class AddConnectionDrawer {
   readonly personId = input.required<string>();
   readonly isOpen = input.required<boolean>();
   readonly closeDrawer = output<void>();
-  readonly saved = output<any>();
+  readonly saved = output<RouterOutputs['connections']['add']>();
 
   private readonly connectionsSvc = inject(ConnectionsService);
   private readonly personsSvc = inject(PersonsService);
@@ -298,9 +309,7 @@ export class AddConnectionDrawer {
       if (!isCurrent()) return;
       const currentPersonId = this.personId();
       this.searchResults.set(
-        ((result as any).rows ?? [])
-          .filter((p: any) => String(p.id) !== String(currentPersonId))
-          .map((p: any) => ({ id: String(p.id), first_name: p.first_name, last_name: p.last_name, email: p.email })),
+        result.rows.filter((p) => String(p['id']) !== String(currentPersonId)).map((p) => toSearchResult(p)),
       );
     } catch {
       if (isCurrent()) this.searchResults.set([]);

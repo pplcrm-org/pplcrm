@@ -174,7 +174,15 @@
     </div>
   </div>
 
-  <pc-table [columns]="7" [loading]="_loading.visible() && !_loading.loaded()">
+  @if (loadFailed()) {
+  <pc-load-failed
+    message="We couldn’t load the receipts."
+    [reason]="_loading.failedReason()"
+    [busy]="_loading.active()"
+    (retry)="refresh()"
+  />
+  } @else {
+  <pc-table [columns]="7" [loading]="_loading.visible() && receipts().length === 0">
     <ng-container pcTableHead>
       <th>Number</th>
       <th>Kind</th>
@@ -239,21 +247,29 @@
         }
       </td>
     </tr>
-    } @empty { @if (_loading.loaded()) {
+    } @empty { @if (_loading.loaded() && !_loading.active()) {
     <tr>
       <td colspan="7">
+        @if (needsAttentionOnly()) {
+        <pc-empty-state
+          icon="document-check"
+          [bordered]="false"
+          title="No receipt needs attention"
+          hint="No email or PDF has failed, and no receipt must be issued again."
+        />
+        } @else {
         <pc-empty-state
           icon="document-check"
           [bordered]="false"
           title="No receipts yet"
           hint="Official tax receipts and giving summaries appear here after a year-end run, or when you issue one from a gift's page. Every gift's plain receipt is hidden unless you tick Show acknowledgements."
         />
+        }
       </td>
     </tr>
     } }
   </pc-table>
-
-  @if (atRowCap()) {
+  } @if (atRowCap()) {
   <p class="text-xs text-base-content/55 mt-2">
     Showing the newest {{ rowCap }} documents — use the filters to narrow.
   </p>

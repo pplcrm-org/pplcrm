@@ -7,7 +7,6 @@ import type { JoinedQueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
 import { resolvePageWindow } from '../../../lib/paging';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
-import type { QueryParams } from '../../../lib/base.repo';
 
 /**
  * Whether an event is over or still to end. The Events page's query and the export of every event
@@ -27,7 +26,7 @@ export interface PreviousShift {
   notes: string | null;
 }
 
-const VOLUNTEER_EVENT_FULL_MESSAGE = 'This event is already at full capacity.';
+const VOLUNTEER_EVENT_FULL_MESSAGE = 'This shift is full. No spots are left.';
 
 /** The columns of a volunteer event the public pages read, with the number of places taken. */
 type PublicEventColumn =
@@ -59,7 +58,7 @@ export class VolunteerEventsRepo extends BaseRepository<'volunteer_events'> {
   public async getAllEventsWithCount(
     input: {
       tenant_id: string;
-      options?: QueryParams<'volunteer_events'> & { includeArchived?: boolean };
+      options?: JoinedQueryParams & { includeArchived?: boolean };
     },
     trx?: Transaction<Models>,
   ): Promise<{ rows: Record<string, unknown>[]; count: number }> {
@@ -320,7 +319,7 @@ export class VolunteerEventsRepo extends BaseRepository<'volunteer_events'> {
       .where('id', '=', input.event_id)
       .forNoKeyUpdate()
       .executeTakeFirst();
-    if (!event) throw new NotFoundError('We couldn’t find that event. It may have been deleted.');
+    if (!event) throw new NotFoundError('We couldn’t find that shift. It may have been deleted.');
     return { ...event, id: String(event.id) };
   }
 

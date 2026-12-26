@@ -22,6 +22,7 @@ import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 import { RowActions } from '@uxcommon/components/row-actions/row-actions';
 import { CanWriteDirective } from '@uxcommon/write-access';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { DonationFormRenderComponent, type DonationPagePreview } from '@experiences/forms/ui/donation-render';
 import { SettingsService } from '@experiences/settings/services/settings-service';
 import { DonationsService } from '../../../services/api/donations-service';
@@ -48,6 +49,7 @@ type Selections = Record<(typeof SELECTION_NAMES)[number], string>;
 @Component({
   selector: 'pc-fundraising-form',
   imports: [
+    LoadFailed,
     LoadingBlock,
     FormField,
     RouterModule,
@@ -104,6 +106,16 @@ export class FundraisingFormComponent implements OnInit {
   protected readonly formId = signal<string | null>(null);
   /** The page was loaded as a draft. Only then is Draft a choice: a live page is archived, not unpublished. */
   protected readonly loadedAsDraft = signal(false);
+  private readonly loadedAsArchived = signal(false);
+  /** Gifts and answers this page has received. Null while that is not known. */
+  private readonly responses = signal<number | null>(null);
+  /** The server deletes only a draft that nobody has answered. Every other page can be archived. */
+  protected readonly canDelete = computed(
+    () => this.pageState() === 'loaded' && !this.isNew() && this.loadedAsDraft() && this.responses() === 0,
+  );
+  protected readonly canArchive = computed(
+    () => this.pageState() === 'loaded' && !this.isNew() && !this.canDelete() && !this.loadedAsArchived(),
+  );
   // Public lookups are keyed (tenant, slug) — the UUID is internal only.
   protected readonly formSlug = signal<string | null>(null);
 
@@ -334,10 +346,7 @@ ${countries}
     if (!id) return;
     const confirmed = await this.dialogs.confirm({
       title: 'Delete donation page',
-      message:
-        'Are you sure you want to delete this donation page? This action cannot be undone. ' +
-        'Only a draft with no responses can be deleted this way — a published or already-used ' +
-        'page must be archived instead, which keeps its history and disables its public link.',
+      message: 'This draft has not received any gifts. Deleting it cannot be undone.',
       variant: 'danger',
       confirmText: 'Delete',
     });
@@ -357,6 +366,32 @@ ${countries}
       this.alertSvc.showError(message);
     } finally {
       this.saving.set(false);
+    }
+  }
+
+  /** Archiving needs no question: it is undone by choosing another status here. */
+  protected async archivePage(): Promise<void> {
+    const id = this.formId();
+    if (!id) return;
+    this.saving.set(true);
+    try {
+      const page = await this.formsSvc.archive(id);
+      this.formsSvc.triggerRefresh();
+      this.alertSvc.showSuccess(`Archived “${page.name}”. The public page now says that it is closed.`);
+      await this.router.navigate(['/donation-pages', id]);
+    } catch (err) {
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t archive the donation page. Try again.'));
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  private async loadResponses(id: string): Promise<void> {
+    try {
+      this.responses.set(await this.formsSvc.getSubmissionsCount(id));
+    } catch {
+      // Not known: the page can then be archived, not deleted.
+      this.responses.set(null);
     }
   }
 
@@ -492,13 +527,15 @@ ${countries}
     using _ = this._loading.begin();
     this.pageState.set('loading');
     try {
-      const record = (await this.formsSvc.getById(id)) as any;
+      const record = await this.formsSvc.getById(id, { skipErrorHandler: true });
       if (!record) throw new Error('We couldn’t find this donation page. It may have been deleted.');
       this.pageCampaignId = record.campaign_id ? String(record.campaign_id) : undefined;
       void this.loadLists();
       const fields = typeof record.fields === 'string' ? JSON.parse(record.fields) : record.fields;
       this.formSlug.set(record.slug ?? null);
       this.loadedAsDraft.set(record.status === 'draft');
+      this.loadedAsArchived.set(record.status === 'archived');
+      if (record.status === 'draft') await this.loadResponses(id);
       this.payload.set({
         name: record.name ?? '',
         description: record.description ?? '',

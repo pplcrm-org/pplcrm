@@ -216,23 +216,31 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
   }
 
   /**
-   * The count sentence's four numbers in one call (spec §4): "N open tasks · N breaching
-   * SLA · N assigned to you" (list) plus "N waiting for an owner" (board adds this one).
+   * The numbers of the count sentence in one call (spec §4): "N open tasks · N overdue · N past the
+   * 24h target · N assigned to you" (list) plus "N waiting for an owner" (board adds this one).
+   * `overdue` looks at the due date the user set, `slaBreaches` at the workspace's target for closing a
+   * task. `today` is the user's own calendar date; without it, the date in UTC.
    */
-  public async getSummaryCounts(auth: IAuthKeyPayload): Promise<{
+  public async getSummaryCounts(
+    auth: IAuthKeyPayload,
+    today: string = new Date().toISOString().slice(0, 10),
+  ): Promise<{
     assignedToMe: number;
     openTotal: number;
+    overdue: number;
     slaBreaches: number;
     unassigned: number;
   }> {
     const repo = this.getRepo();
-    const [openTotal, unassigned, assignedToMe, slaBreaches] = await Promise.all([
+    const [openTotal, unassigned, assignedToMe, overdue, slaBreaches] = await Promise.all([
       repo.countOpen(auth.tenant_id),
       repo.countOpenUnassigned(auth.tenant_id),
       repo.countOpenAssignedTo(auth.tenant_id, auth.user_id),
+      // A due date is stored as a time on that calendar date in UTC.
+      repo.countOpenDueBefore(auth.tenant_id, new Date(`${today}T00:00:00.000Z`)),
       this.countSlaBreaches(auth),
     ]);
-    return { openTotal, unassigned, assignedToMe, slaBreaches };
+    return { openTotal, unassigned, assignedToMe, overdue, slaBreaches };
   }
 
   public async updateTask(id: string, row: UpdateTaskType, auth: IAuthKeyPayload) {
@@ -598,8 +606,8 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
         .toLowerCase()
         .trim()
         .replace(/[_\s-]+/g, '');
-    const validStatuses: readonly string[] = TASK_STATUSES;
-    const validPriorities = ['low', 'medium', 'high', 'urgent'];
+    const validStatuses = TASK_STATUSES;
+    const validPriorities = ['low', 'medium', 'high', 'urgent'] as const;
 
     // Map names to users for assigned_to
     const users = await this.getRepo().findUsersForImportAssignment(tenant_id);
@@ -625,7 +633,7 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
       const chunkStartRow = rowsSeen;
       rowsSeen += chunk.length;
       // 1. Normalize and filter valid rows upfront
-      const taskRows: any[] = [];
+      const taskRows: OperationDataType<'tasks', 'insert'>[] = [];
       // Index-aligned with taskRows: the file position each pending insert came from.
       const taskRowNumbers: number[] = [];
       for (const [chunkIdx, raw] of chunk.entries()) {
@@ -635,7 +643,7 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
           continue;
         }
 
-        let status: string = 'todo';
+        let status: TaskStatus = 'todo';
         if (raw['status']) {
           const normStatus = normalize(raw['status']);
           const matchedStatus = validStatuses.find((s) => normalize(s) === normStatus);
@@ -650,7 +658,7 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
           }
         }
 
-        let priority: string | null = null;
+        let priority: (typeof validPriorities)[number] | null = null;
         if (raw['priority']) {
           const normPriority = normalize(raw['priority']);
           const matchedPriority = validPriorities.find((p) => normalize(p) === normPriority);

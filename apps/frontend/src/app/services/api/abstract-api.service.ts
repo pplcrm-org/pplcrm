@@ -16,7 +16,7 @@ import { TRPCRouter } from '../../../../../backend/src/app/modules/trpc';
 import { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 
 @Service()
-export abstract class AbstractAPIService<T extends keyof Models, U> extends TRPCService<T> {
+export abstract class AbstractAPIService<T extends keyof Models, U> extends TRPCService {
   protected abstract readonly endpointName: keyof TRPCClient<TRPCRouter>;
 
   /**

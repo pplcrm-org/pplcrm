@@ -16,7 +16,7 @@ import { TRPCService } from './trpc-service';
  * them collect FORBIDDEN toasts.
  */
 @Service()
-export class DonationReceiptsService extends TRPCService<'donation_receipts'> {
+export class DonationReceiptsService extends TRPCService {
   /** The Donations list shows each gift's receipt, so it must read again after the four actions below. */
   private readonly donationsChanged = inject(DonationsChangedService);
 
@@ -49,12 +49,12 @@ export class DonationReceiptsService extends TRPCService<'donation_receipts'> {
     return this.api.donationReceipts.retryReceiptPdf.mutate(payload);
   }
 
-  public listReceipts(filters: ListReceiptsType = {}) {
-    return this.api.donationReceipts.listReceipts.query(filters);
+  public listReceipts(filters: ListReceiptsType = {}, context?: { skipErrorHandler: boolean }) {
+    return this.api.donationReceipts.listReceipts.query(filters, context ? { context } : undefined);
   }
 
-  public getSettingsStatus() {
-    return this.api.donationReceipts.getReceiptSettingsStatus.query();
+  public getSettingsStatus(context?: { skipErrorHandler: boolean }) {
+    return this.api.donationReceipts.getReceiptSettingsStatus.query(undefined, context ? { context } : undefined);
   }
 
   /** SPECIMEN-watermarked sample PDF (base64) rendered from the current settings. */
@@ -70,7 +70,7 @@ export class DonationReceiptsService extends TRPCService<'donation_receipts'> {
     return this.api.donationReceipts.getStatementRun.query({ runId });
   }
 
-  public listStatementRuns() {
-    return this.api.donationReceipts.listStatementRuns.query();
+  public listStatementRuns(context?: { skipErrorHandler: boolean }) {
+    return this.api.donationReceipts.listStatementRuns.query(undefined, context ? { context } : undefined);
   }
 }

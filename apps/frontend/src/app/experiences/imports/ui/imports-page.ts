@@ -45,6 +45,8 @@ const POLL_INTERVAL_MS = 4000;
  */
 const GEOCODE_NOTE_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
+const counted = (count: number, noun: string): string => `${count.toLocaleString()} ${count === 1 ? noun : noun + 's'}`;
+
 @Component({
   selector: 'pc-imports-page',
   imports: [ProgressBar, CanWriteDirective, Icon, TabBar, Table, GridHeaderComponent, ModalShell, StatusBadge],
@@ -109,8 +111,9 @@ export class ImportsPage {
   );
   protected readonly historySentence = computed(
     () =>
-      `${this.importsThisYear()} imports this year · ${this.recordsCreatedThisYear()} records created · ` +
-      `${this.duplicatesMergedThisYear()} duplicates merged`,
+      `${counted(this.importsThisYear(), 'import')} this year · ` +
+      `${counted(this.recordsCreatedThisYear(), 'record')} created · ` +
+      `${counted(this.duplicatesMergedThisYear(), 'duplicate')} merged`,
   );
 
   /**

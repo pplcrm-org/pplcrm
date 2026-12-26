@@ -94,4 +94,18 @@ describe('StorageSettingsComponent', () => {
 
     expect(mockFilesSvc.delete).not.toHaveBeenCalled();
   });
+
+  it('shows no numbers when the usage cannot be read, and reads it on Try again', async () => {
+    mockFilesSvc.getUsageSummary.mockRejectedValueOnce(new Error('offline'));
+    fixture = TestBed.createComponent(StorageSettingsComponent);
+    const page: HTMLElement = fixture.nativeElement;
+    fixture.autoDetectChanges();
+    await vi.waitFor(() => expect(page.textContent).toContain('We couldn’t load your storage usage.'));
+    expect(page.textContent).not.toContain('0 Bytes');
+    expect(page.textContent).not.toContain('No files uploaded yet');
+    expect(mockAlertSvc.showError).not.toHaveBeenCalled();
+
+    page.querySelector('button')?.click();
+    await vi.waitFor(() => expect(page.textContent).toContain('gala-photos.zip'));
+  });
 });

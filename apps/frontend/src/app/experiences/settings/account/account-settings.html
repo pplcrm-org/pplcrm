@@ -1,6 +1,13 @@
-@if (loading()) {
-<pc-loading-block shape="rows" label="Loading account status" [gated]="true" />
-} @else if (status()) {
+@if (!status() && failed()) {
+<pc-load-failed
+  message="We couldn’t load your account status."
+  [reason]="_loading.failedReason()"
+  [busy]="reading()"
+  (retry)="loadStatus()"
+/>
+} @else if (!status()) {
+<pc-loading-block shape="rows" label="Loading account status" />
+} @else {
 
 <!-- Account Status Banner -->
 @if (status()!.deletion_scheduled_at) {

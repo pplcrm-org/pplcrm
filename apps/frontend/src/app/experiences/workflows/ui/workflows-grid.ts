@@ -3,6 +3,7 @@ import { Router, RouterModule } from '@angular/router';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-header';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { CanWriteDirective } from '@uxcommon/write-access';
 import type { QueryBuilderGroupNode } from '@common';
@@ -10,7 +11,7 @@ import { createCachedPageLoader } from '../../../routing/cached-page-loader';
 import { WorkflowsService } from '../services/workflows-service';
 import { buildRecipeSentence } from '../models/automations.model';
 import { DateFormatService } from '../../../shared/services/date-format.service';
-import { getUserErrorMessage } from '../../../services/api/user-message';
+import { getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
 
 interface ListStep {
   kind: 'wait' | 'send_email' | 'add_tag' | 'create_task' | 'notify_team';
@@ -34,11 +35,14 @@ interface ListRow {
   last_run_error: string | null;
 }
 
+/** For the calls whose failure this page shows itself. */
+const QUIET = { skipErrorHandler: true };
+
 // Spec §16 Automations list (/automations). Not a datagrid — a purpose-built list with a STATUS
 // toggle, the one-line recipe sentence, RUNS 30D and a LAST RUN that narrates failures inline.
 @Component({
   selector: 'pc-workflows-grid',
-  imports: [CanWriteDirective, RouterModule, Icon, GridHeaderComponent],
+  imports: [CanWriteDirective, RouterModule, Icon, GridHeaderComponent, LoadFailed],
   templateUrl: './workflows-grid.html',
 })
 export class WorkflowsGridComponent implements OnInit {
@@ -48,13 +52,11 @@ export class WorkflowsGridComponent implements OnInit {
   private readonly workflowsSvc = inject(WorkflowsService);
   private readonly alertSvc = inject(AlertService);
 
-  private readonly _loading = createLoadingGate();
-  protected readonly isLoading = this._loading.visible;
+  protected readonly loading = createLoadingGate();
 
   /** Placeholder rows for the first-load skeleton (mirrors pc-table's default of 5). */
   protected readonly skeletonRows = Array.from({ length: 5 }, (_, i) => i);
 
-  protected readonly loaded = signal(false);
   protected readonly rows = signal<ListRow[]>([]);
   protected readonly summary = signal<{ total: number; active: number; runs30d: number }>({
     total: 0,
@@ -63,23 +65,21 @@ export class WorkflowsGridComponent implements OnInit {
   });
 
   private readonly loader = createCachedPageLoader({
-    gate: this._loading,
+    gate: this.loading,
     noun: 'automations',
     changed: () => this.workflowsSvc.refreshCount(),
-    fetch: () => this.workflowsSvc.list(),
+    fetch: () => this.workflowsSvc.list(QUIET),
     apply: (result) => {
       this.rows.set((result?.rows ?? []) as ListRow[]);
       this.summary.set(result?.summary ?? { total: 0, active: 0, runs30d: 0 });
-      this.loaded.set(true);
     },
-    onError: () => {
-      this.alertSvc.showError('We couldn’t load your automations. Refresh the page to try again.');
-      this.loaded.set(true);
-    },
+    // The page then shows that the load failed, with Try again.
+    onError: (err) => this.loading.fail(loadFailureReason(err)),
   });
 
   // Spec copy: "6 automations · 4 active · 1,847 runs in the last 30 days".
-  protected readonly summarySentence = computed(() => {
+  protected readonly summarySentence = computed<string | null>(() => {
+    if (!this.loading.loaded()) return null;
     const s = this.summary();
     const runs = s.runs30d.toLocaleString();
     return `${plural(s.total, 'automation')} · ${s.active} active · ${runs} runs in the last 30 days`;
@@ -139,7 +139,7 @@ export class WorkflowsGridComponent implements OnInit {
     this.rows.update((rows) => rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   }
 
-  private load(): Promise<void> {
+  protected load(): Promise<void> {
     return this.loader.load();
   }
 }

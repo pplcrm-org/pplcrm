@@ -79,7 +79,7 @@ export class EmailActionsStore {
     warnBeforeTabCloses(() => this.sendingCount() > 0);
   }
 
-  public async addComment(emailId: EmailId, authorId: string, commentText: string): Promise<any> {
+  public async addComment(emailId: EmailId, authorId: string, commentText: string) {
     const created = await this.svc.addComment(String(emailId), authorId, commentText);
     this.cache.appendCommentToHeader(emailId, created);
     this.cache.invalidateActivities(emailId);
@@ -123,7 +123,7 @@ export class EmailActionsStore {
         // If we somehow had no header snapshot, refetch to get back to server truth
         await this.svc
           .getEmailWithHeaders(key)
-          .then((res: any) => {
+          .then((res) => {
             this.cache.replaceHeader(key, res?.header ?? null);
           })
           .catch(() => {

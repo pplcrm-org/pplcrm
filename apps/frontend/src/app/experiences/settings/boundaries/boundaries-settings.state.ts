@@ -29,7 +29,7 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
 
 import { AuthService } from '../../../auth/auth-service';
-import { getUserErrorMessage } from '../../../services/api/user-message';
+import { getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { emptySetForm, isBoundaryRole } from './boundaries-settings.helpers';
 import type { BoundariesMode, CatalogSearchValue, SetFormValue, UploadFormValue } from './boundaries-settings.model';
@@ -86,7 +86,13 @@ export class BoundariesPageState {
 
   private readonly _loading = createLoadingGate();
   public readonly loading = this._loading.visible;
-  public readonly loaded = signal(false);
+
+  /** The read of the workspace's maps, apart from the reads about one open map. */
+  private readonly setsLoad = createLoadingGate();
+  public readonly loaded = this.setsLoad.loaded;
+  public readonly setsFailed = this.setsLoad.failed;
+  public readonly setsFailedReason = this.setsLoad.failedReason;
+  public readonly loadingSets = this.setsLoad.active;
 
   /**
    * The map component on screen, or undefined when the map view is not showing.
@@ -116,6 +122,8 @@ export class BoundariesPageState {
   public readonly activeSetId = signal<string | null>(null);
   public readonly features = signal<BoundaryFeatureRowType[]>([]);
   public readonly featuresLoaded = signal(false);
+  /** The areas of the open map could not be read. Cleared whenever they are read again. */
+  public readonly featuresFailed = signal(false);
   /** Areas in the open layer, including any the byte budget stopped the server sending. */
   public readonly featuresTotal = signal(0);
   /** True when the map on screen is a prefix of the layer rather than all of it. */
@@ -152,6 +160,8 @@ export class BoundariesPageState {
   /** The extent of every located household — what "fit map to everything" frames. */
   private readonly householdBounds = signal<BoundaryViewportType | null>(null);
   public readonly pinsLoaded = signal(false);
+  /** The latest read of the households failed, so a count of 0 means nothing. */
+  public readonly pinsFailed = signal(false);
   /** True while a pan or zoom is being answered, so the caption can say the map is catching up. */
   public readonly pinsRefreshing = signal(false);
 
@@ -251,35 +261,52 @@ export class BoundariesPageState {
   }
 
   public async loadSets(): Promise<void> {
-    using _ = this._loading.begin();
+    using _ = this.setsLoad.begin();
     try {
-      this.sets.set(await this.boundaries.listSets());
+      this.sets.set(await this.boundaries.listSets({ skipErrorHandler: true }));
     } catch (err) {
-      this.alerts.showError(
-        getUserErrorMessage(err, 'We couldn’t load your boundary maps. Refresh the page to try again.'),
-      );
-    } finally {
-      this.loaded.set(true);
+      this.setsLoad.fail(loadFailureReason(err));
+      // Before the first answer the page says so itself, in place of the list.
+      if (this.loaded()) {
+        this.alerts.showError(
+          getUserErrorMessage(err, 'We couldn’t load your boundary maps. Refresh the page to try again.'),
+        );
+      }
     }
   }
 
   private async loadFeatures(setId: string): Promise<void> {
     const isCurrent = this.featuresGuard.begin();
     using _ = this._loading.begin();
+    this.featuresFailed.set(false);
     try {
-      const result = await this.boundaries.listFeatures(setId);
+      const result = await this.boundaries.listFeatures(setId, { skipErrorHandler: true });
       if (!isCurrent()) return;
       this.features.set(result.features);
       this.featuresTotal.set(result.total);
       this.featuresTruncated.set(result.truncated);
     } catch (err) {
-      if (isCurrent())
+      if (!isCurrent()) return;
+      // With areas on screen a message is enough. Without any, the list of areas says so itself.
+      if (this.features().length > 0) {
         this.alerts.showError(
           getUserErrorMessage(err, 'We couldn’t load the areas in this map. Refresh the page to try again.'),
         );
+      } else {
+        this.featuresFailed.set(true);
+      }
     } finally {
       if (isCurrent()) this.featuresLoaded.set(true);
     }
+  }
+
+  /** Try again to read the areas of the open map, and frame them once they are there. */
+  public async reloadFeatures(): Promise<void> {
+    const setId = this.activeSetId();
+    if (setId === null) return;
+    this.featuresLoaded.set(false);
+    await this.loadFeatures(setId);
+    if (this.activeSetId() === setId && !this.featuresFailed()) this.focusEverything();
   }
 
   /**
@@ -296,6 +323,7 @@ export class BoundariesPageState {
     try {
       const loaded = await this.boundaries.listHouseholdPins(viewport);
       if (seq !== this.pinRequestSeq) return;
+      this.pinsFailed.set(false);
       this.pins.set(loaded.pins);
       this.clusters.set(loaded.clusters);
       this.locatedHouseholds.set(loaded.totalLocated);
@@ -304,6 +332,7 @@ export class BoundariesPageState {
     } catch (err) {
       // Missing households do not stop anyone drawing, so this reports and carries on.
       if (seq === this.pinRequestSeq) {
+        this.pinsFailed.set(true);
         this.alerts.showError(
           getUserErrorMessage(err, 'We couldn’t load your households for the map. Refresh the page to try again.'),
         );
@@ -401,6 +430,7 @@ export class BoundariesPageState {
     this.activeSetId.set(null);
     this.features.set([]);
     this.featuresLoaded.set(false);
+    this.featuresFailed.set(false);
     this.featuresTotal.set(0);
     this.featuresTruncated.set(false);
     this.validation.set(null);

@@ -93,6 +93,8 @@ export class EmailsStore {
   // ----------------- Cache computed factories -----------------
   public readonly getEmailBodyById = this.cache.getEmailBodyById;
   public readonly getEmailHeaderById = this.cache.getEmailHeaderById;
+  public readonly emailLoadFailed = this.cache.emailLoadFailed;
+  public readonly emailLoading = this.cache.emailLoading;
   public readonly getEmailActivitiesById = this.cache.getEmailActivitiesById;
 
   public readonly isBodyExpanded = this.state.isBodyExpanded;
@@ -232,7 +234,7 @@ export class EmailsStore {
 
     // Prefer IDs from the response; fallback to state if needed
     const ids =
-      (Array.isArray(rows) ? rows.map((e: any) => String(e.id)) : []) ||
+      (Array.isArray(rows) ? rows.map((e) => String(e.id)) : []) ||
       this.state.emailIdsByFolderId()[String(folderId)] ||
       [];
 

@@ -36,6 +36,8 @@ function parseWorkingDays(raw: string | null | undefined): number[] {
  * from `libs/common`, just anchored on `created_at` instead of the email's received time.
  * A task that's already `done` or `archived` has nothing left to disclose, so it
  * reports no pill at all rather than a fabricated "resolved in Xh".
+ *
+ * The words never say "due" or "overdue": those mean the due date a person set (task-due-date.ts).
  */
 export function computeTaskSla(inputs: TaskSlaInputs, now: Date = new Date()): SlaPill | null {
   const status = (inputs.status ?? 'todo').toLowerCase();
@@ -58,11 +60,11 @@ export function computeTaskSla(inputs: TaskSlaInputs, now: Date = new Date()): S
   const targetLabel = Math.round(target);
 
   if (remaining <= 0) {
-    const overdueBy = Math.max(1, Math.ceil(-remaining));
-    return { text: `Overdue by ${overdueBy}h · target ${targetLabel}h`, tone: 'error' };
+    const hoursPast = Math.max(1, Math.ceil(-remaining));
+    return { text: `${hoursPast}h past the ${targetLabel}h target`, tone: 'error' };
   }
 
-  const dueIn = Math.max(1, Math.ceil(remaining));
+  const hoursLeft = Math.max(1, Math.ceil(remaining));
   const tone: SlaTone = remaining <= target * WARNING_REMAINING_FRACTION ? 'warning' : 'neutral';
-  return { text: `Due in ${dueIn}h · target ${targetLabel}h`, tone };
+  return { text: `${hoursLeft}h left of the ${targetLabel}h target`, tone };
 }

@@ -741,11 +741,12 @@ export class DonationsService {
       // "Donor" is derived from donations/pledges data (§15) — no tag to maintain.
 
       if (personId) {
-        await this.relatedRepo.insertPersonActivity(
+        await this.relatedRepo.insertGiftActivity(
           {
             tenant_id: tenantId,
             user_id: userId,
             person_id: personId,
+            donation_ids: [],
             activity: `Started a monthly pledge of ${formatMoney(monthlyAmountCents, toWorkspaceCurrency(currency))}/month`,
           },
           trx,
@@ -870,17 +871,16 @@ export class DonationsService {
         // "Donor" is derived from donations data (§15) — no tag to maintain.
 
         // Best effort: a failed activity entry must not lose the gift (see the repo method).
-        if (personId) {
-          await this.relatedRepo.insertPersonActivityBestEffort(
-            {
-              tenant_id: tenantId,
-              user_id: userId,
-              person_id: personId,
-              activity: `Collected a donation of ${formatMoney(amountCents, toWorkspaceCurrency(currency))}`,
-            },
-            trx,
-          );
-        }
+        await this.relatedRepo.insertGiftActivityBestEffort(
+          {
+            tenant_id: tenantId,
+            user_id: userId,
+            person_id: personId,
+            donation_ids: [String(inserted.id)],
+            activity: `Collected a donation of ${formatMoney(amountCents, toWorkspaceCurrency(currency))}`,
+          },
+          trx,
+        );
 
         // No pledge at all, or the pledge's first gift. A job starts the 'donation_recorded'
         // automations: it is retried when starting them fails, and a fault in an automation cannot
@@ -1026,16 +1026,21 @@ export class DonationsService {
     await this.logGiftActivity(trx, donation, userId, `${change.activity}, ${kept} kept`);
   }
 
-  /** One entry in the donor's activity log. It must not undo the change it describes. */
+  /** One entry in the activity log of the gift and of its donor. It must not undo the change it describes. */
   private async logGiftActivity(
     trx: Transaction<Models>,
     donation: Selectable<Models['donations']>,
     userId: string,
     activity: string,
   ): Promise<void> {
-    if (!donation.person_id) return;
-    await this.relatedRepo.insertPersonActivityBestEffort(
-      { tenant_id: donation.tenant_id, user_id: userId, person_id: donation.person_id, activity },
+    await this.relatedRepo.insertGiftActivityBestEffort(
+      {
+        tenant_id: donation.tenant_id,
+        user_id: userId,
+        person_id: donation.person_id,
+        donation_ids: [String(donation.id)],
+        activity,
+      },
       trx,
     );
   }
@@ -1182,17 +1187,12 @@ export class DonationsService {
         // Deliberately NO automatic receipt reissue on a won chargeback: the cancelled receipt's
         // serial is burned (a successor must print "cancels and replaces"), so a human reissues
         // from the receipts list where the cancelled receipt is surfaced.
-        if (donation.person_id) {
-          await this.relatedRepo.insertPersonActivityBestEffort(
-            {
-              tenant_id: tenantId,
-              user_id: userId,
-              person_id: donation.person_id,
-              activity: `Donation of ${formatMoney(donation.amount, toWorkspaceCurrency(donation.currency))} chargeback resolved in your favour`,
-            },
-            trx,
-          );
-        }
+        await this.logGiftActivity(
+          trx,
+          locked,
+          userId,
+          `Donation of ${formatMoney(donation.amount, toWorkspaceCurrency(donation.currency))} chargeback resolved in your favour`,
+        );
       });
     return true;
   }

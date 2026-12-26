@@ -40,7 +40,7 @@ const FALLBACK_JURISDICTION: JurisdictionId = 'other';
  * first load, because several callers put the value straight into a column header.
  */
 @Service()
-export class CampaignContextService extends TRPCService<unknown> {
+export class CampaignContextService extends TRPCService {
   private readonly _campaigns = signal<CampaignContextItem[]>([]);
   private readonly _activeId = signal<string | null>(null);
   private readonly _loaded = signal(false);

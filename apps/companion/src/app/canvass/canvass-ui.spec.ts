@@ -48,7 +48,7 @@ describe('lastVisitLabel', () => {
     );
   });
 
-  it('says "You" for this volunteer\'s own knock', () => {
+  it('says "You" for this volunteer’s own knock', () => {
     expect(lastVisitLabel(visit(), { myName: 'julie l.', now: NOW })).toBe('You spoke to someone here 1 minute ago');
   });
 

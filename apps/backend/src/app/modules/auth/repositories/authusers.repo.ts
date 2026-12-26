@@ -1,9 +1,9 @@
-import type { RawBuilder, Selectable, SelectQueryBuilder, Transaction, UpdateResult } from 'kysely';
+import type { RawBuilder, Selectable, Transaction, UpdateResult } from 'kysely';
 import { sql } from 'kysely';
 
 import type { GetOperandType, Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import type { GridFilterModel } from '../../../../../../../libs/common/src';
-import type { JoinedQueryParams, QueryParams } from '../../../lib/base.repo';
+import type { AnyQB, JoinedQueryParams, QueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
 import { resolvePageWindow } from '../../../lib/paging';
 import { generateToken, hashToken } from '../../../lib/token-hash';
@@ -89,6 +89,15 @@ type AuthUserListRow = Pick<
   avatar_file_id: string | null;
 };
 
+/** Most recent session touch of the `authusers` row; sessions are tenant-scoped by the join to it. */
+function lastActiveAt() {
+  return sql<Date | null>`(
+    SELECT MAX(GREATEST(s.last_accessed, COALESCE(s.last_used_at, s.last_accessed)))
+    FROM sessions s
+    WHERE s.user_id = authusers.id AND s.tenant_id = authusers.tenant_id
+  )`;
+}
+
 export class AuthUsersRepo extends BaseRepository<'authusers'> {
   constructor() {
     super('authusers');
@@ -105,7 +114,7 @@ export class AuthUsersRepo extends BaseRepository<'authusers'> {
 
     const page = resolvePageWindow(options, 50);
 
-    const applyFilters = <QB extends SelectQueryBuilder<Models, any, any>>(qb: QB) =>
+    const applyFilters = <QB extends AnyQB>(qb: QB) =>
       qb
         .leftJoin('profiles', 'profiles.auth_id', 'authusers.id')
         .where('authusers.tenant_id', '=', tenantId)
@@ -164,12 +173,7 @@ export class AuthUsersRepo extends BaseRepository<'authusers'> {
         sql<string>`COALESCE(authusers.last_name, profiles.last_name)`.as('effective_last_name'),
         sql<string>`profiles.last_name`.as('profile_last_name'),
         'profiles.avatar_file_id',
-        // Most recent session touch for this user; sessions are tenant-scoped by the join to authusers.
-        sql<Date | null>`(
-          SELECT MAX(GREATEST(s.last_accessed, COALESCE(s.last_used_at, s.last_accessed)))
-          FROM sessions s
-          WHERE s.user_id = authusers.id AND s.tenant_id = authusers.tenant_id
-        )`.as('last_active_at'),
+        lastActiveAt().as('last_active_at'),
       ])
       .$if(sorts.length > 0, (qb) =>
         sorts.reduce((acc, sort) => {
@@ -202,7 +206,7 @@ export class AuthUsersRepo extends BaseRepository<'authusers'> {
       .execute();
 
     // The return type makes a field that is left out here an error (G1-3).
-    const rows = rowsRaw.map((row: any): AuthUserListRow => ({
+    const rows = rowsRaw.map((row): AuthUserListRow => ({
       id: row.id != null ? String(row.id) : undefined,
       email: row.email ?? '',
       first_name: row.first_name ?? '',
@@ -222,6 +226,16 @@ export class AuthUsersRepo extends BaseRepository<'authusers'> {
     }));
 
     return { rows, count };
+  }
+
+  /** When this user last used the app, or null. The Users list shows the same value for every row. */
+  public async getLastActiveAt(input: { tenant_id: string; user_id: string }): Promise<Date | null> {
+    const row = await this.getSelect()
+      .select(() => lastActiveAt().as('last_active_at'))
+      .where('authusers.id', '=', input.user_id)
+      .where('authusers.tenant_id', '=', input.tenant_id)
+      .executeTakeFirst();
+    return row?.last_active_at ?? null;
   }
 
   private toBoolean(value: unknown): boolean {

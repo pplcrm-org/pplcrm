@@ -116,7 +116,7 @@ const CLOCK_TICK_MS = 30_000;
         <!-- One card per person: who, where they stood, and the two GOTV taps. -->
         <div class="flex flex-col gap-2">
           @for (p of people(h); track p.id) {
-            <div class="flex flex-col gap-2 rounded-lg border border-base-300 bg-base-100 p-3">
+            <div class="flex flex-col gap-2 pc-panel p-3">
               <div class="flex items-start gap-3">
                 <span
                   class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-base-200 text-xs font-semibold text-base-content/80"
@@ -191,7 +191,7 @@ const CLOCK_TICK_MS = 30_000;
       </div>
     } @else {
       <div class="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-        <p class="text-base-content/70">This door isn't in your turf anymore.</p>
+        <p class="text-base-content/70">This door isn’t in your turf anymore.</p>
         <button type="button" class="btn btn-primary" (click)="back()">Back to the walk list</button>
       </div>
     }

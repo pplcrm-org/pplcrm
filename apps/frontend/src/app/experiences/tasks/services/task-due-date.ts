@@ -72,6 +72,19 @@ export function dueLabel(value: DueDateValue, dates: DayFormat): string {
   return `Due ${formatDueDate(due, dates, 'short')}`;
 }
 
+/** Finished work is never late. */
+const CLOSED_STATUSES: ReadonlySet<string> = new Set(['done', 'archived']);
+
+export function isTaskClosed(status: string | null | undefined): boolean {
+  return CLOSED_STATUSES.has(String(status ?? '').toLowerCase());
+}
+
+/** The due date a person set has passed and the task is still open. Not the response target: see task-sla.ts. */
+export function isTaskOverdue(task: { due_at: DueDateValue; status: string | null | undefined }): boolean {
+  const due = dueDateKey(task.due_at);
+  return due !== '' && due < localDateKey() && !isTaskClosed(task.status);
+}
+
 /** The days a due date is most often set to, as buttons. */
 export const DUE_QUICK_PICKS = [
   { label: 'Today', days: 0 },

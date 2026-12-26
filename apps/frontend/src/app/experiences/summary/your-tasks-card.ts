@@ -1,17 +1,19 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TASK_OPEN_FIRST_SORT } from '@common';
+import { getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
 import { Icon } from '@icons/icon';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import { AuthService } from '../../auth/auth-service';
-import { dueDateKey, dueLabel, localDateKey, type DueDateValue } from '../tasks/services/task-due-date';
+import { dueLabel, isTaskClosed, isTaskOverdue, type DueDateValue } from '../tasks/services/task-due-date';
 import { TasksService } from '../tasks/services/tasks-service';
 import { DateFormatService } from '../../shared/services/date-format.service';
 
 const SHOWN_TASKS = 5;
-const CLOSED_STATUSES: ReadonlySet<string> = new Set(['done', 'archived']);
 
 interface MyTask {
   id: string;
@@ -24,7 +26,7 @@ interface MyTask {
 @Component({
   selector: 'pc-your-tasks-card',
   host: { class: 'block' },
-  imports: [EmptyState, Icon, RouterLink],
+  imports: [EmptyState, Icon, LoadFailed, RouterLink],
   template: `
     <section aria-labelledby="your-tasks-title">
       <div class="mb-3 flex items-baseline justify-between gap-3">
@@ -39,11 +41,14 @@ interface MyTask {
         >
       </div>
 
-      @if (failed()) {
-        <div role="alert" class="flex flex-wrap items-center gap-2 text-xs text-base-content/70">
-          <span>We couldn’t load your tasks.</span>
-          <button type="button" class="btn btn-outline btn-primary btn-xs" (click)="load()">Try again</button>
-        </div>
+      @if (gate.failed() && tasks().length === 0) {
+        <pc-load-failed
+          message="We couldn’t load your tasks."
+          [compact]="true"
+          [reason]="gate.failedReason()"
+          [busy]="gate.active()"
+          (retry)="load()"
+        />
       } @else if (tasks().length > 0) {
         <ul>
           @for (task of tasks(); track task.id) {
@@ -83,13 +88,13 @@ interface MyTask {
 })
 export class YourTasksCard {
   private readonly dates = inject(DateFormatService);
+  private readonly alerts = inject(AlertService);
   private readonly auth = inject(AuthService);
   private readonly tasksSvc = inject(TasksService);
 
   protected readonly gate = createLoadingGate();
   protected readonly tasks = signal<MyTask[]>([]);
   protected readonly total = signal(0);
-  protected readonly failed = signal(false);
 
   private readonly user = this.auth.getUserSignal();
   private readonly userId = computed(() => this.user()?.id ?? null);
@@ -114,24 +119,28 @@ export class YourTasksCard {
     using _ = this.gate.begin();
     try {
       const [{ rows }, counts] = await Promise.all([
-        this.tasksSvc.getAll({
-          limit: SHOWN_TASKS,
-          columns: ['id', 'name', 'status', 'due_at'],
-          filterModel: { assigned_to: { value: String(userId) } },
-          sortModel: [
-            { colId: TASK_OPEN_FIRST_SORT, sort: 'asc' },
-            { colId: 'due_at', sort: 'asc' },
-            { colId: 'created_at', sort: 'desc' },
-          ],
-        }),
+        this.tasksSvc.getAll(
+          {
+            limit: SHOWN_TASKS,
+            columns: ['id', 'name', 'status', 'due_at'],
+            filterModel: { assigned_to: { value: String(userId) } },
+            sortModel: [
+              { colId: TASK_OPEN_FIRST_SORT, sort: 'asc' },
+              { colId: 'due_at', sort: 'asc' },
+              { colId: 'created_at', sort: 'desc' },
+            ],
+          },
+          { skipErrorHandler: true },
+        ),
         this.tasksSvc.getSummaryCounts(),
       ]);
       if (request !== this.newest) return;
-      this.tasks.set(rows.filter((row) => !CLOSED_STATUSES.has(String(row['status']))).map(toMyTask));
+      this.tasks.set(rows.filter((row) => !isTaskClosed(String(row['status']))).map(toMyTask));
       this.total.set(counts.assignedToMe);
-      this.failed.set(false);
-    } catch {
-      if (request === this.newest) this.failed.set(true);
+    } catch (err) {
+      if (request !== this.newest) return;
+      this.gate.fail(loadFailureReason(err));
+      if (this.tasks().length) this.alerts.showError(getUserErrorMessage(err, 'We couldn’t refresh your tasks.'));
     }
   }
 }
@@ -139,11 +148,10 @@ export class YourTasksCard {
 function toMyTask(row: Record<string, unknown>): MyTask {
   const raw = row['due_at'];
   const due: DueDateValue = typeof raw === 'string' || raw instanceof Date ? raw : null;
-  const key = dueDateKey(due);
   return {
     id: String(row['id']),
     name: String(row['name'] || '(no name)'),
     due,
-    overdue: key !== '' && key < localDateKey(),
+    overdue: isTaskOverdue({ due_at: due, status: String(row['status']) }),
   };
 }

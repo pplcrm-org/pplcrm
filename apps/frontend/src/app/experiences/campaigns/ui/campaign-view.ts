@@ -22,7 +22,7 @@ import type { CampaignReceiptRegimeHint, JurisdictionId } from '../../../../../.
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { CampaignDetail, CampaignsService } from '../services/campaigns-service';
-import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { getServerErrorCode, getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
 import { PcDayPipe } from '../../../shared/pipes/pc-day.pipe';
 import { RecordColumns } from '@uxcommon/components/record-columns/record-columns';
 import { Section } from '@uxcommon/components/section/section';
@@ -314,7 +314,7 @@ export class CampaignViewComponent {
     }
   }
 
-  private async load(id: string): Promise<void> {
+  protected async load(id: string): Promise<void> {
     const isCurrent = this._requestGuard.begin();
     using _ = this._loading.begin();
     try {
@@ -322,7 +322,13 @@ export class CampaignViewComponent {
       if (!isCurrent()) return;
       this.campaign.set((data ?? null) as Record<string, unknown> | null);
     } catch (err) {
-      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t load the campaign. Refresh the page to try again.'));
+      if (!isCurrent()) return;
+      const missing = getServerErrorCode(err) === 'NOT_FOUND';
+      // The page then says that there is no such campaign, which trying again would not change.
+      if (!missing) this._loading.fail(loadFailureReason(err));
+      // Another campaign must not stand under this address. The same one stays when a refresh fails.
+      if (missing || this.str('id') !== id) this.campaign.set(null);
+      else this.alerts.showError(getUserErrorMessage(err, 'We couldn’t refresh the campaign. Try again.'));
     }
   }
 

@@ -11,7 +11,18 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { FormField, email, form, pattern, required, validate } from '@angular/forms/signals';
+import {
+  FormField,
+  email,
+  form,
+  pattern,
+  required,
+  validate,
+  type FieldTree,
+  type SchemaPath,
+  type SchemaPathRules,
+  type PathKind,
+} from '@angular/forms/signals';
 import { Router, RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
 import { PcIconNameType } from '@icons/icons.index';
@@ -58,8 +69,10 @@ import {
 } from './settings.config';
 import { StorageSettingsComponent } from './storage/storage-settings';
 import { PcDatePipe } from '../../shared/pipes/pc-date.pipe';
-import { getUserErrorMessage } from '../../services/api/user-message';
+import { getUserErrorMessage, loadFailureReason } from '../../services/api/user-message';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
+import { createLoadingGate } from '@uxcommon/loading-gate';
 
 interface SectionFieldState {
   config: SettingsFieldConfig;
@@ -69,8 +82,10 @@ interface SectionFieldState {
 interface SectionState {
   config: SettingsSectionConfig;
   fields: SectionFieldState[];
-  form: any;
-  payload: WritableSignal<Record<string, any>>;
+  form: FieldTree<Record<string, unknown>>;
+  payload: WritableSignal<Record<string, unknown>>;
+  /** What the fields were last filled with from the server. */
+  stored: WritableSignal<Record<string, unknown>>;
 }
 
 /** One sidebar nav entry, merged from either section source. `section` is set
@@ -90,6 +105,7 @@ interface NavGroup {
 @Component({
   selector: 'pc-settings-page',
   imports: [
+    LoadFailed,
     LoadingBlock,
     FormField,
     Icon,
@@ -122,6 +138,7 @@ export class SettingsPage implements OnInit {
   private readonly router = inject(Router);
 
   /** The open donations section, which keeps its own values and saves them itself. */
+  private readonly boundariesSection = viewChild(BoundariesSettingsComponent);
   private readonly donationsSection = viewChild(DonationsSettingsComponent);
 
   /** Kept so existing template/route bindings read naturally; the page is workspace-only now. */
@@ -145,7 +162,9 @@ export class SettingsPage implements OnInit {
     return nextAvailable;
   });
   protected readonly hasLoaded = signal(false);
-  protected readonly loadFailed = signal(false);
+  protected readonly pageLoad = createLoadingGate();
+  protected readonly loadFailed = this.pageLoad.failed;
+  protected readonly loadingPage = this.pageLoad.active;
   protected readonly householdsSvc = inject(HouseholdsService);
   protected readonly isFingerprintRecomputeCooldown = computed(() => {
     const nextAvailable = this.fingerprintRecomputeNextAvailable();
@@ -290,7 +309,7 @@ export class SettingsPage implements OnInit {
 
   constructor() {
     this.sectionStates = this.sections.map((section) => this.buildSectionState(section));
-    warnBeforeTabCloses(() => this.hasUnsavedSection());
+    warnBeforeTabCloses(() => this.hasUnsavedSection() || (this.boundariesSection()?.hasUnsavedChanges() ?? false));
 
     // The section is a route param (/workspace/:section), so the route-driven default
     // trail can only say "Workspace" — it has no way to turn "email-sync" into
@@ -319,7 +338,7 @@ export class SettingsPage implements OnInit {
 
     effect(() => {
       const snapshot = this.snapshotSignal();
-      this.applySnapshot(snapshot, false);
+      untracked(() => this.applySnapshot(snapshot, false));
     });
   }
 
@@ -392,7 +411,13 @@ export class SettingsPage implements OnInit {
    *  matching the per-section dirty dot that's otherwise only visible while the user stays on this
    *  page. */
   public async canDeactivate(): Promise<boolean> {
-    if (!this.hasUnsavedSection()) return true;
+    if (!this.hasUnsavedSection()) {
+      const boundaries = this.boundariesSection();
+      if (!boundaries?.hasUnsavedChanges()) return true;
+      const leave = await boundaries.confirmDiscard();
+      if (leave) boundaries.discardChanges();
+      return leave;
+    }
     const discard = await this.dialogs.confirm({
       title: 'Leave without saving?',
       message: 'Your unsaved workspace settings changes will be lost.',
@@ -405,12 +430,15 @@ export class SettingsPage implements OnInit {
     if (discard) {
       this.applySnapshot(this.settingsSvc.snapshot(), true);
       this.donationsSection()?.discardChanges();
+      this.boundariesSection()?.discardChanges();
     }
     return discard;
   }
 
   private hasUnsavedSection(): boolean {
-    return this.sectionStates.some((s) => s.form().dirty()) || (this.donationsSection()?.hasUnsavedChanges() ?? false);
+    return (
+      this.sectionStates.some((s) => this.isSectionDirty(s)) || (this.donationsSection()?.hasUnsavedChanges() ?? false)
+    );
   }
 
   /**
@@ -428,13 +456,15 @@ export class SettingsPage implements OnInit {
 
   /** Also the failed page's Try again. */
   protected async loadOnInit(): Promise<void> {
-    this.loadFailed.set(false);
+    const end = this.pageLoad.begin();
     try {
       await this.settingsSvc.refresh({ skipErrorHandler: true });
     } catch (err) {
       console.error('Failed to load workspace settings', err);
-      this.loadFailed.set(true);
+      this.pageLoad.fail(loadFailureReason(err));
       return;
+    } finally {
+      end();
     }
     this.hasLoaded.set(true);
     this.applySnapshot(this.settingsSvc.snapshot(), true);
@@ -465,6 +495,19 @@ export class SettingsPage implements OnInit {
     return this.parseDays(section.payload()[controlName]).has(day);
   }
 
+  /** The fields come from the settings list, so the type of one is known only from its `config.type`. */
+  protected textField(section: SectionState, controlName: string): FieldTree<string, string> {
+    return section.form[controlName] as FieldTree<string, string>;
+  }
+
+  protected toggleField(section: SectionState, controlName: string): FieldTree<boolean, string> {
+    return section.form[controlName] as FieldTree<boolean, string>;
+  }
+
+  protected numberField(section: SectionState, controlName: string): FieldTree<number | null, string> {
+    return section.form[controlName] as FieldTree<number | null, string>;
+  }
+
   protected toggleDay(section: SectionState, controlName: string, day: number): void {
     const days = this.parseDays(section.payload()[controlName]);
     if (days.has(day)) days.delete(day);
@@ -474,7 +517,7 @@ export class SettingsPage implements OnInit {
       .filter((d) => days.has(d))
       .join(',');
     section.payload.update((p) => ({ ...p, [controlName]: ordered }));
-    section.form[controlName]().markAsDirty();
+    section.form[controlName]?.().markAsDirty();
   }
 
   protected isEmailVerified(email: string | null | undefined): boolean {
@@ -487,8 +530,20 @@ export class SettingsPage implements OnInit {
     return this.savingSectionId() === section.config.id;
   }
 
-  protected isSectionDirty(section: SectionState) {
-    return section.form().dirty();
+  protected isSectionDirty(section: SectionState): boolean {
+    return section.fields.some((field) => this.isFieldEdited(section, field));
+  }
+
+  /**
+   * Angular's form library reads a date or time field again when it first appears, and marks it as
+   * dirty although nobody touched it. Such a field is edited only when it differs from what is
+   * stored, or when what is in it cannot be read as a date or time.
+   */
+  private isFieldEdited(section: SectionState, field: SectionFieldState): boolean {
+    const state = section.form[field.controlName]?.();
+    if (!state?.dirty()) return false;
+    if (field.config.type !== 'date' && field.config.type !== 'time') return true;
+    return state.invalid() || state.value() !== section.stored()[field.controlName];
   }
 
   protected isSelected(sectionId: string) {
@@ -565,15 +620,15 @@ export class SettingsPage implements OnInit {
       focusFirstInvalidField(this.host.nativeElement);
       return;
     }
-    if (!section.form().dirty()) {
+    if (!this.isSectionDirty(section)) {
       this.alerts.showInfo('There are no changes to save.');
       return;
     }
 
     const entries: SettingsEntryType[] = [];
     for (const field of section.fields) {
-      const fieldSignal = (section.form as any)[field.controlName]();
-      if (!fieldSignal.dirty()) continue;
+      const fieldSignal = section.form[field.controlName]?.();
+      if (!fieldSignal || !this.isFieldEdited(section, field)) continue;
 
       const value = this.prepareOutgoingValue(field.config, fieldSignal.value());
       entries.push({ key: field.config.key, value });
@@ -693,13 +748,15 @@ export class SettingsPage implements OnInit {
 
     for (const state of sections) {
       const nextPayload = { ...state.payload() };
+      const stored = { ...state.stored() };
       let changed = false;
 
       for (const field of state.fields) {
-        const fieldSignal = (state.form as any)[field.controlName]();
-        if (!resetDirty && fieldSignal.dirty()) continue;
-
+        const edited = !resetDirty && this.isFieldEdited(state, field);
         const incoming = this.normalizeIncomingValue(field.config, snapshot[field.config.key]);
+        stored[field.controlName] = incoming;
+        if (edited) continue;
+
         if (nextPayload[field.controlName] !== incoming) {
           nextPayload[field.controlName] = incoming;
           changed = true;
@@ -710,6 +767,8 @@ export class SettingsPage implements OnInit {
         state.payload.set(nextPayload);
       }
 
+      state.stored.set(stored);
+
       if (resetDirty) {
         state.form().reset();
       }
@@ -717,7 +776,7 @@ export class SettingsPage implements OnInit {
   }
 
   private buildSectionState(section: SettingsSectionConfig): SectionState {
-    const initialPayload: Record<string, any> = {};
+    const initialPayload: Record<string, unknown> = {};
     const fieldStates: SectionFieldState[] = [];
 
     for (const field of section.fields) {
@@ -732,19 +791,20 @@ export class SettingsPage implements OnInit {
     const payload = signal(initialPayload);
     const formSignal = form(payload, (p) => {
       for (const field of section.fields) {
-        const controlName = this.controlNameFor(field.key);
+        // The rules below are for text fields only, and those hold a string.
+        const path = p[this.controlNameFor(field.key)] as SchemaPath<string, SchemaPathRules.Supported, PathKind.Child>;
         if (field.type === 'email') {
-          email(p[controlName]);
+          email(path);
         }
         if (field.type === 'url') {
-          pattern(p[controlName], /^https?:\/\//i);
+          pattern(path, /^https?:\/\//i);
         }
         if (field.type === 'time') {
-          required(p[controlName], { message: 'Enter a time.' });
+          required(path, { message: 'Enter a time.' });
         }
         if (field.key === 'communications.default_from_email' || field.key === 'communications.reply_to') {
-          validate(p[controlName], (ctx) => {
-            const val = ((ctx.value() as string) || '').toLowerCase().trim();
+          validate(path, (ctx) => {
+            const val = (ctx.value() || '').toLowerCase().trim();
             if (!val) return null;
             // The pplCRM address is supplied by the server, not verified by the tenant. It can be a
             // From address but never a reply-to.
@@ -762,7 +822,7 @@ export class SettingsPage implements OnInit {
       }
     });
 
-    return { config: section, payload, form: formSignal, fields: fieldStates };
+    return { config: section, payload, stored: signal(initialPayload), form: formSignal, fields: fieldStates };
   }
 
   private controlNameFor(key: string) {

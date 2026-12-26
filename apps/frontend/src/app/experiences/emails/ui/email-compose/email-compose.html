@@ -3,6 +3,24 @@
   single-line input inside it, which sent the email from To, Cc, Bcc and Subject. With no form
   there is nothing to submit: the only way to send is to press the Send button.
 -->
+@if (!draftReady()) {
+<!-- A stored draft that is not here yet, or could not be read: never an empty email to type into. -->
+<div class="flex h-full flex-col gap-3">
+  <button type="button" class="btn btn-ghost btn-sm btn-square ml-auto" title="Close" (click)="close()">
+    <pc-icon name="x-circle"></pc-icon>
+  </button>
+  @if (draftLoad.failed() && draftId(); as id) {
+  <pc-load-failed
+    message="We couldn’t open this draft."
+    [reason]="draftLoad.failedReason()"
+    [busy]="draftLoad.active()"
+    (retry)="openDraft(id)"
+  />
+  } @else {
+  <pc-loading-block shape="rows" label="Opening the draft" [count]="6" />
+  }
+</div>
+} @else {
 <div
   class="relative h-full"
   (dragenter)="onDragEnter($event)"
@@ -27,6 +45,7 @@
     <div class="flex flex-wrap justify-between gap-2">
       <pc-compose-sender class="min-w-0 self-center" [campaignId]="campaignId()"></pc-compose-sender>
       <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
+        @if (isStored()) {
         <button
           *pcCanWrite
           type="button"
@@ -36,7 +55,8 @@
         >
           <pc-icon name="trash"></pc-icon>
         </button>
-        <button type="button" class="btn btn-ghost btn-sm btn-square" title="Discard changes" (click)="discard()">
+        }
+        <button type="button" class="btn btn-ghost btn-sm btn-square" title="Close" (click)="close()">
           <pc-icon name="x-circle"></pc-icon>
         </button>
         <button
@@ -201,3 +221,4 @@
     }
   </div>
 </div>
+}

@@ -22,7 +22,11 @@ export class DuplicatesController {
     return { lastSweepAt: lastSweepAt ? lastSweepAt.toISOString() : null, queueCount };
   }
 
-  public async dismissGroup(groupKey: string, auth: IAuthKeyPayload): Promise<void> {
-    await this.repo.dismissGroup({ tenant_id: auth.tenant_id, group_key: groupKey, user_id: auth.user_id });
+  public async dismissGroups(groupKeys: string[], auth: IAuthKeyPayload): Promise<void> {
+    await this.repo.dismissGroups({ tenant_id: auth.tenant_id, group_keys: groupKeys, user_id: auth.user_id });
+  }
+
+  public async restoreGroups(groupKeys: string[], auth: IAuthKeyPayload): Promise<void> {
+    await this.repo.restoreGroups({ tenant_id: auth.tenant_id, group_keys: groupKeys });
   }
 }

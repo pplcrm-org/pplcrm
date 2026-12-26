@@ -1,13 +1,16 @@
 // tsco:ignore
 
-import type { INow, QueryBuilderGroupNode } from '../../../../../libs/common/src';
+import type { INow, QueryBuilderGroupNode, QueryBuilderNode } from '../../../../../libs/common/src';
 
 import type {
   AnyColumn,
   DeleteQueryBuilder,
   DeleteResult,
+  Expression,
+  ExpressionBuilder,
   InsertQueryBuilder,
   InsertResult,
+  JoinBuilder,
   OperandValueExpressionOrList,
   OrderByExpression,
   QueryResult,
@@ -16,6 +19,7 @@ import type {
   SelectExpression,
   SelectQueryBuilder,
   Selectable,
+  SqlBool,
   Transaction,
   UpdateObject,
   UpdateQueryBuilder,
@@ -136,6 +140,14 @@ const dialect = new PostgresDialect({
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type AnyQB = SelectQueryBuilder<any, any, any>;
+
+/** The expression builder those queries hand to a callback. Same reason, same single place. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- dynamic Kysely builder; see pplcrm-any-exceptions
+export type AnyEB = ExpressionBuilder<any, any>;
+
+/** The join builder of the same queries. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- dynamic Kysely builder; see pplcrm-any-exceptions
+export type AnyJoin = JoinBuilder<any, any>;
 
 type ColName<TB extends keyof Models> = keyof Models[TB] & string;
 
@@ -390,7 +402,8 @@ export class BaseRepository<T extends keyof Models> {
   public async getAllWithCounts(
     input: {
       tenant_id: TypeTenantId<T>;
-      options?: any;
+      /** Each grid repository declares the options it takes. */
+      options?: unknown;
     },
     trx?: Transaction<Models>,
   ): Promise<{ rows: Record<string, unknown>[]; count: number }> {
@@ -642,7 +655,7 @@ export class BaseRepository<T extends keyof Models> {
       }, query);
     }
     query = options?.orderBy ? query.orderBy(options.orderBy) : query;
-    query = options?.groupBy ? query.groupBy(options.groupBy as any) : query;
+    query = options?.groupBy ? query.groupBy(options.groupBy as ReferenceExpression<Models, T>[]) : query;
     return query;
   }
 
@@ -651,7 +664,7 @@ export class BaseRepository<T extends keyof Models> {
    * those out, because comparing NULL is neither true nor false.
    */
   protected applyColumnFilter(
-    query: any,
+    query: AnyQB,
     column: string,
     filter: GridColumnFilter | undefined,
     { keepBlanks = false }: { keepBlanks?: boolean } = {},
@@ -676,7 +689,7 @@ export class BaseRepository<T extends keyof Models> {
     if (op === 'in') return this.whereAnyOf(query, sql.ref(column), val);
     const whereNot = (pattern: string) =>
       keepBlanks
-        ? query.where((eb: any) => eb.or([eb(column, 'not ilike', pattern), eb(column, 'is', null)]))
+        ? query.where((eb: AnyEB) => eb.or([eb(column, 'not ilike', pattern), eb(column, 'is', null)]))
         : query.where(column, 'not ilike', pattern);
 
     switch (op) {
@@ -691,9 +704,9 @@ export class BaseRepository<T extends keyof Models> {
       case 'notEquals':
         return whereNot(normalized);
       case 'isEmpty':
-        return query.where((eb: any) => eb.or([eb(column, 'is', null), eb(column, '=', '')]));
+        return query.where((eb: AnyEB) => eb.or([eb(column, 'is', null), eb(column, '=', '')]));
       case 'isNotEmpty':
-        return query.where((eb: any) => eb.and([eb(column, 'is not', null), eb(column, '!=', '')]));
+        return query.where((eb: AnyEB) => eb.and([eb(column, 'is not', null), eb(column, '!=', '')]));
       case 'contains':
       default:
         return query.where(column, 'ilike', `%${normalized}%`);
@@ -704,7 +717,7 @@ export class BaseRepository<T extends keyof Models> {
    * The grid's "any of these" filter: the column equals one of the values, ignoring case as
    * `equals` does. The values are picked from a list, so `*` is a character and not a wildcard.
    */
-  private whereAnyOf(query: any, expression: RawBuilder<unknown>, value: unknown) {
+  private whereAnyOf(query: AnyQB, expression: RawBuilder<unknown>, value: unknown) {
     const wanted = (Array.isArray(value) ? value : [value])
       .map((one) =>
         String(one ?? '')
@@ -725,12 +738,12 @@ export class BaseRepository<T extends keyof Models> {
    * without its other tags, which is accepted (quick-search.spec.ts).
    */
   protected applyTagConditions(
-    query: any,
+    query: AnyQB,
     named: { tag?: string[]; issue?: string[] },
     filterModel: Record<string, GridColumnFilter | undefined>,
     lookup: Omit<TagRuleLookup, 'type'>,
   ) {
-    type Condition = { type: 'tag' | 'issue'; matches: (q: any, column: string) => any };
+    type Condition = { type: 'tag' | 'issue'; matches: (q: AnyQB, column: string) => AnyQB };
     const conditions: Condition[] = [];
     for (const type of ['tag', 'issue'] as const) {
       const names = named[type];
@@ -743,7 +756,7 @@ export class BaseRepository<T extends keyof Models> {
     if (first && conditions.length === 1) return first.matches(query.where('tags.type', '=', first.type), 'tags.name');
     return conditions.reduce(
       (q, { type, matches }) =>
-        q.where(lookup.recordRef, 'in', (eb: any) =>
+        q.where(lookup.recordRef, 'in', (eb: AnyEB) =>
           matches(
             eb
               .selectFrom(`${lookup.mapTable} as named`)
@@ -759,7 +772,7 @@ export class BaseRepository<T extends keyof Models> {
   }
 
   protected applyCastColumnFilter(
-    query: any,
+    query: AnyQB,
     sqlExpression: ReturnType<typeof sql>,
     filter: GridColumnFilter | undefined,
     { keepBlanks = false }: { keepBlanks?: boolean } = {},
@@ -848,11 +861,11 @@ export class BaseRepository<T extends keyof Models> {
   // here directly. Filter *values* are always bound parameters. Preserve this
   // invariant when adding call sites.
   protected buildRuleExpression(
-    eb: any,
+    eb: AnyEB,
     mapping: { col: string; isCast?: boolean; numeric?: boolean },
     op: string,
     val: unknown,
-  ) {
+  ): Expression<SqlBool> | null {
     const column = mapping.col;
     const isCast = !!mapping.isCast;
     // Numeric columns (computed day counts, dollar totals) compare as numbers, never through
@@ -861,23 +874,23 @@ export class BaseRepository<T extends keyof Models> {
     // the unmapped-field behavior rather than failing the whole query.
     if (mapping.numeric) {
       const pattern = op || 'equals';
-      if (pattern === 'isEmpty' || pattern === 'empty') return sql`${sql.raw(column)} IS NULL`;
-      if (pattern === 'isNotEmpty' || pattern === 'notempty') return sql`${sql.raw(column)} IS NOT NULL`;
+      if (pattern === 'isEmpty' || pattern === 'empty') return sql<SqlBool>`${sql.raw(column)} IS NULL`;
+      if (pattern === 'isNotEmpty' || pattern === 'notempty') return sql<SqlBool>`${sql.raw(column)} IS NOT NULL`;
       const n = Number(String(val ?? '').trim());
       if (!Number.isFinite(n)) return null;
       switch (pattern) {
         case 'gt':
-          return sql`${sql.raw(column)} > ${n}`;
+          return sql<SqlBool>`${sql.raw(column)} > ${n}`;
         case 'gte':
-          return sql`${sql.raw(column)} >= ${n}`;
+          return sql<SqlBool>`${sql.raw(column)} >= ${n}`;
         case 'lt':
-          return sql`${sql.raw(column)} < ${n}`;
+          return sql<SqlBool>`${sql.raw(column)} < ${n}`;
         case 'lte':
-          return sql`${sql.raw(column)} <= ${n}`;
+          return sql<SqlBool>`${sql.raw(column)} <= ${n}`;
         case 'equals':
-          return sql`${sql.raw(column)} = ${n}`;
+          return sql<SqlBool>`${sql.raw(column)} = ${n}`;
         case 'notEquals':
-          return sql`${sql.raw(column)} != ${n}`;
+          return sql<SqlBool>`${sql.raw(column)} != ${n}`;
         default:
           return null;
       }
@@ -889,17 +902,21 @@ export class BaseRepository<T extends keyof Models> {
     // (NOT ILIKE never matches it) or the empty string a form saves for a box left blank.
     const setButNot = (unwanted: string) =>
       isCast
-        ? sql`(${sql.raw(column)} NOT ILIKE ${unwanted} AND ${sql.raw(column)} != '')` // parentheses: see applyCastColumnFilter
+        ? sql<SqlBool>`(${sql.raw(column)} NOT ILIKE ${unwanted} AND ${sql.raw(column)} != '')` // parentheses: see applyCastColumnFilter
         : eb.and([eb(column, 'not ilike', unwanted), eb(column, '!=', '')]);
 
     const pattern = op || 'contains';
     switch (pattern) {
       case 'equals':
-        return isCast ? sql`${sql.raw(column)} ILIKE ${normalized}` : eb(column, 'ilike', normalized);
+        return isCast ? sql<SqlBool>`${sql.raw(column)} ILIKE ${normalized}` : eb(column, 'ilike', normalized);
       case 'startsWith':
-        return isCast ? sql`${sql.raw(column)} ILIKE ${normalized + '%'}` : eb(column, 'ilike', `${normalized}%`);
+        return isCast
+          ? sql<SqlBool>`${sql.raw(column)} ILIKE ${normalized + '%'}`
+          : eb(column, 'ilike', `${normalized}%`);
       case 'endsWith':
-        return isCast ? sql`${sql.raw(column)} ILIKE ${'%' + normalized}` : eb(column, 'ilike', `%${normalized}`);
+        return isCast
+          ? sql<SqlBool>`${sql.raw(column)} ILIKE ${'%' + normalized}`
+          : eb(column, 'ilike', `%${normalized}`);
       case 'notContains':
         return setButNot(`%${normalized}%`);
       case 'notEquals':
@@ -907,25 +924,25 @@ export class BaseRepository<T extends keyof Models> {
       case 'isEmpty':
       case 'empty':
         return isCast
-          ? sql`(${sql.raw(column)} IS NULL OR ${sql.raw(column)} = '')` // parentheses: see applyCastColumnFilter
+          ? sql<SqlBool>`(${sql.raw(column)} IS NULL OR ${sql.raw(column)} = '')` // parentheses: see applyCastColumnFilter
           : eb.or([eb(column, 'is', null), eb(column, '=', '')]);
       case 'isNotEmpty':
       case 'notempty':
         return isCast
-          ? sql`(${sql.raw(column)} IS NOT NULL AND ${sql.raw(column)} != '')`
+          ? sql<SqlBool>`(${sql.raw(column)} IS NOT NULL AND ${sql.raw(column)} != '')`
           : eb.and([eb(column, 'is not', null), eb(column, '!=', '')]);
       case 'contains':
       default:
         return isCast
-          ? sql`${sql.raw(column)} ILIKE ${'%' + normalized + '%'}`
+          ? sql<SqlBool>`${sql.raw(column)} ILIKE ${'%' + normalized + '%'}`
           : eb(column, 'ilike', `%${normalized}%`);
     }
   }
 
   protected applyAdvancedFilters(
-    query: any,
+    query: AnyQB,
     advancedFilterModel:
-      | QueryBuilderGroupNode
+      | QueryBuilderNode
       | { conjunction: 'AND' | 'OR'; rules: { field: string; op: string; value: unknown }[] }
       | undefined,
     columnMapping: Record<string, RuleMapping>,
@@ -961,9 +978,9 @@ export class BaseRepository<T extends keyof Models> {
       rootGroup = advancedFilterModel as QueryBuilderGroupNode;
     }
 
-    return query.where((eb: any) => {
+    return query.where((eb: AnyEB) => {
       const expression = this.buildGroupExpression(eb, rootGroup, columnMapping);
-      return expression || sql`true`;
+      return expression ?? sql<SqlBool>`true`;
     });
   }
 
@@ -972,7 +989,7 @@ export class BaseRepository<T extends keyof Models> {
    * per tag, so two rules that both read that row could never hold together ("tag is donor AND tag is
    * volunteer"). A negative operator keeps its documented meaning: the record has some OTHER tag.
    */
-  private buildTagRuleExpression(eb: any, lookup: TagRuleLookup, op: string, val: unknown): any {
+  private buildTagRuleExpression(eb: AnyEB, lookup: TagRuleLookup, op: string, val: unknown): Expression<SqlBool> {
     const names = eb
       .selectFrom(`${lookup.mapTable} as rule_map`)
       .innerJoin('tags as rule_tag', 'rule_tag.id', 'rule_map.tag_id')
@@ -982,15 +999,19 @@ export class BaseRepository<T extends keyof Models> {
       .where('rule_tag.type', '=', lookup.type);
     if (op === 'isEmpty' || op === 'empty') return eb.not(eb.exists(names));
     if (op === 'isNotEmpty' || op === 'notempty') return eb.exists(names);
-    return eb.exists(names.where((inner: any) => this.buildRuleExpression(inner, { col: 'rule_tag.name' }, op, val)));
+    return eb.exists(
+      names.where(
+        (inner: AnyEB) => this.buildRuleExpression(inner, { col: 'rule_tag.name' }, op, val) ?? sql<SqlBool>`true`,
+      ),
+    );
   }
 
   private buildGroupExpression(
-    eb: any,
+    eb: AnyEB,
     group: QueryBuilderGroupNode,
     columnMapping: Record<string, RuleMapping>,
     depth = 0,
-  ): any {
+  ): Expression<SqlBool> | null {
     // The rule builder nests groups, and this walks them recursively. The UI never goes more
     // than a couple of levels deep, so anything past this is a hand-crafted payload trying to
     // blow the stack — refuse it rather than recursing.
@@ -1023,10 +1044,10 @@ export class BaseRepository<T extends keyof Models> {
           return this.buildGroupExpression(eb, node, columnMapping, depth + 1);
         }
       })
-      .filter(Boolean);
+      .filter((expression) => expression != null);
 
     if (expressions.length === 0) return null;
-    if (expressions.length === 1) return expressions[0];
+    if (expressions.length === 1) return expressions[0] ?? null;
 
     return group.conjunction === 'OR' ? eb.or(expressions) : eb.and(expressions);
   }
@@ -1059,9 +1080,9 @@ export type JoinedQueryParams = {
   groupBy?: (string | SelectExpression<Models, keyof Models>)[];
   limit?: number;
   offset?: number;
-  orderBy?: OrderByExpression<Models, keyof Models, object>[];
+  orderBy?: (string | OrderByExpression<Models, keyof Models, object>)[];
   advancedFilterModel?:
-    | QueryBuilderGroupNode
+    | QueryBuilderNode
     | {
         conjunction: 'AND' | 'OR';
         rules: { field: string; op: string; value: unknown }[];

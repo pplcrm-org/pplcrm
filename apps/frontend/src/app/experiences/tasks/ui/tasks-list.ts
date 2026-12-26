@@ -2,30 +2,35 @@ import { UserAvatarComponent } from '@uxcommon/components/user-avatar/user-avata
 import { Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { TabBar, type PcTabOption } from '@uxcommon/components/tabs/tabs';
 import { Icon } from '@icons/icon';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { CanWriteDirective, ReadOnlyDirective } from '@uxcommon/write-access';
 import { SettingsService } from '@experiences/settings/services/settings-service';
-import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
 import { keepSetup } from '../../../layout/setup-return-bar';
 import { BulkUpdateTasksType, TASK_OPEN_FIRST_SORT, UpdateTaskType } from '../../../../../../../libs/common/src';
 
 import { AuthService } from '../../../auth/auth-service';
 import { createCachedPageLoader } from '../../../routing/cached-page-loader';
 import { UserService } from '../../../services/user.service';
-import { TasksService } from '../services/tasks-service';
+import { taskCountSentence, taskTargetHours } from '../services/task-count-sentence';
+import { TasksService, type TaskSummaryCounts } from '../services/tasks-service';
 import {
   type DueDateValue,
   dateKeyToUtcDate,
   dueDateKey,
   dueLabel,
   formatDueDate,
+  isTaskClosed,
+  isTaskOverdue,
   localDateKey,
 } from '../services/task-due-date';
 import { taskDetailsLine } from '../services/task-details-line';
 import { injectTabInAddress } from '../../../shared/tab-in-address';
 import { injectTaskFilters } from '../services/task-filters';
+import type { SlaPill } from '../../emails/services/email-sla';
 import { computeTaskSla } from '../services/task-sla';
 import { TaskBulkBar, type TaskBulkChange } from './task-bulk-bar';
 import { TaskPriorityBadge } from './task-priority-badge';
@@ -58,8 +63,6 @@ const DUE_BUCKET_META: Record<DueBucket, { label: string; tone: 'error' | 'warni
   done: { label: 'Done', tone: 'neutral' },
 };
 const DUE_BUCKET_ORDER: DueBucket[] = ['overdue', 'today', 'upcoming', 'none', 'done'];
-/** Finished work is never late, so these statuses leave the due-date groups. */
-const CLOSED_STATUSES: ReadonlySet<string> = new Set(['done', 'archived']);
 const ROW_FLASH_MS = 1200;
 
 const PRIORITY_ORDER = ['urgent', 'high', 'medium', 'low'];
@@ -81,6 +84,9 @@ function byDueDate(a: ListTask, b: ListTask): number {
   return priorityRank(a.priority) - priorityRank(b.priority) || a.id.localeCompare(b.id, undefined, { numeric: true });
 }
 
+/** This page shows a failed load itself, so the shared request code must not show it as well. */
+const QUIET = { skipErrorHandler: true };
+
 @Component({
   selector: 'pc-tasks-list',
   imports: [
@@ -93,6 +99,7 @@ function byDueDate(a: ListTask, b: ListTask): number {
     RouterLink,
     TaskFilterBar,
     TaskBulkBar,
+    LoadFailed,
   ],
   templateUrl: './tasks-list.html',
 })
@@ -104,7 +111,7 @@ export class TasksList implements OnInit {
   private readonly userService = inject(UserService);
   private readonly settingsSvc = inject(SettingsService);
   private readonly alerts = inject(AlertService);
-  private readonly _loading = createLoadingGate();
+  protected readonly _loading = createLoadingGate();
 
   protected readonly filters = injectTaskFilters();
   /** The filters of the newest load, so that a change of filters is loaded once. */
@@ -112,6 +119,9 @@ export class TasksList implements OnInit {
 
   protected readonly loading = this._loading.visible;
   protected readonly loaded = this._loading.loaded;
+  protected readonly retrying = this._loading.active;
+  /** The tasks could not be read and there are none on screen to keep. */
+  protected readonly loadFailed = computed(() => this._loading.failed() && this.tasks().length === 0);
 
   /** Placeholder rows for the first-load skeleton (mirrors pc-table's default of 5). */
   protected readonly skeletonRows = Array.from({ length: 5 }, (_, i) => i);
@@ -127,12 +137,7 @@ export class TasksList implements OnInit {
   private readonly selectedIds = signal<ReadonlySet<string>>(new Set());
   protected readonly bulkSaving = signal(false);
   protected readonly flashedIds = signal<ReadonlySet<string>>(new Set());
-  protected readonly counts = signal<{
-    assignedToMe: number;
-    openTotal: number;
-    slaBreaches: number;
-    unassigned: number;
-  } | null>(null);
+  protected readonly counts = signal<TaskSummaryCounts | null>(null);
 
   private readonly loader = createCachedPageLoader({
     gate: this._loading,
@@ -140,29 +145,32 @@ export class TasksList implements OnInit {
     changed: () => this.svc.refreshCount(),
     fetch: () =>
       Promise.all([
-        this.svc.getAll({
-          ...this.filters.toOptions(),
-          limit: 1000,
-          columns: [
-            'id',
-            'name',
-            'status',
-            'priority',
-            'assigned_to',
-            'due_at',
-            'created_at',
-            'details',
-            'person_id',
-            'person_name',
-          ],
-          // Which tasks fit in the limit: the open ones that are due first.
-          sortModel: [
-            { colId: TASK_OPEN_FIRST_SORT, sort: 'asc' },
-            { colId: 'due_at', sort: 'asc' },
-            { colId: 'created_at', sort: 'desc' },
-          ],
-        }),
-        this.userService.getUsers(),
+        this.svc.getAll(
+          {
+            ...this.filters.toOptions(),
+            limit: 1000,
+            columns: [
+              'id',
+              'name',
+              'status',
+              'priority',
+              'assigned_to',
+              'due_at',
+              'created_at',
+              'details',
+              'person_id',
+              'person_name',
+            ],
+            // Which tasks fit in the limit: the open ones that are due first.
+            sortModel: [
+              { colId: TASK_OPEN_FIRST_SORT, sort: 'asc' },
+              { colId: 'due_at', sort: 'asc' },
+              { colId: 'created_at', sort: 'desc' },
+            ],
+          },
+          QUIET,
+        ),
+        this.userService.getUsers(QUIET),
         this.svc.getSummaryCounts(),
       ]),
     apply: ([res, users, counts]) => {
@@ -174,8 +182,13 @@ export class TasksList implements OnInit {
       this.serverTotal.set(Number(res.count ?? rows.length));
       this.flashNewTask();
     },
-    onError: (err) =>
-      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t load the tasks. Refresh the page to try again.')),
+    onError: (err) => {
+      this._loading.fail(loadFailureReason(err));
+      // With nothing on screen the page itself says so, with Try again.
+      if (this.tasks().length) {
+        this.alerts.showError(getUserErrorMessage(err, 'We couldn’t load the tasks. Refresh the page to try again.'));
+      }
+    },
   });
 
   /** The new task already highlighted, so a later refresh does not highlight it again. */
@@ -183,11 +196,10 @@ export class TasksList implements OnInit {
 
   private readonly myId = computed(() => this.auth.getUser()?.id ?? null);
 
-  /** "12 open tasks · 2 past their target · 4 assigned to you" (spec §4). */
+  /** "12 open tasks · 3 overdue · 2 past the 24h target · 4 assigned to you" (spec §4). */
   protected readonly countSentence = computed(() => {
     const c = this.counts();
-    if (!c) return '';
-    return `${c.openTotal} open ${c.openTotal === 1 ? 'task' : 'tasks'} · ${c.slaBreaches} past ${c.slaBreaches === 1 ? 'its' : 'their'} target · ${c.assignedToMe} assigned to you`;
+    return c ? taskCountSentence(c, taskTargetHours(this.settingsSvc)) : '';
   });
 
   /** "3 tasks match your filters", because the counts above are for the whole workspace. */
@@ -269,7 +281,7 @@ export class TasksList implements OnInit {
     void this.load();
   }
 
-  private load(): Promise<void> {
+  protected load(): Promise<void> {
     this.loadedFilters = this.filters.values();
     return this.loader.load();
   }
@@ -299,13 +311,11 @@ export class TasksList implements OnInit {
   }
 
   private bucketFor(t: ListTask): DueBucket {
-    if (CLOSED_STATUSES.has(t.status)) return 'done';
+    if (isTaskClosed(t.status)) return 'done';
     const due = dueDateKey(t.due_at);
     if (!due) return 'none';
-    const today = localDateKey();
-    if (due < today) return 'overdue';
-    if (due === today) return 'today';
-    return 'upcoming';
+    if (isTaskOverdue(t)) return 'overdue';
+    return due === localDateKey() ? 'today' : 'upcoming';
   }
 
   protected setTab(tab: string): void {
@@ -324,24 +334,22 @@ export class TasksList implements OnInit {
     return t.status === 'waiting' ? t.detailsLine : null;
   }
 
-  /** Short scan-friendly badge for the list row; the full honest breakdown still lives on the detail page (task-view). */
-  protected slaBadge(t: ListTask): { text: string; tone: 'error' | 'warning' } | null {
+  /** The response target, only once it is near or passed; the board shows it on every open card. */
+  protected slaBadge(t: ListTask): SlaPill | null {
     const pill = computeTaskSla({
       status: t.status,
       createdAt: t.created_at ? new Date(t.created_at) : null,
-      tasksHours: Number(this.settingsSvc.getValue('sla.tasks_hours', 24)),
+      tasksHours: taskTargetHours(this.settingsSvc),
       workingDays: this.settingsSvc.getValue<string>('sla.working_days', '1,2,3,4,5'),
       workingHoursStart: this.settingsSvc.getValue<string>('sla.working_hours_start', '09:00'),
       workingHoursEnd: this.settingsSvc.getValue<string>('sla.working_hours_end', '17:00'),
       timeZone: this.settingsSvc.getValue<string>('organization.timezone'),
     });
-    if (!pill) return null;
-    if (pill.tone === 'error') return { text: 'Past target', tone: 'error' };
-    if (pill.tone === 'warning') return { text: 'Due soon', tone: 'warning' };
-    return null;
+    return pill?.tone === 'neutral' ? null : pill;
   }
 
   protected readonly dueLabel = (due: DueDateValue): string => dueLabel(due, this.dates);
+  protected readonly isOverdue = isTaskOverdue;
 
   /** Check-circle toggle: complete (-> done) or reopen (-> todo) a task in place. */
   protected async toggleDone(t: ListTask): Promise<void> {

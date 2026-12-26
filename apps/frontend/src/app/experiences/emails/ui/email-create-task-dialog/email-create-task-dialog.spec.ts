@@ -2,6 +2,7 @@ import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
 import { stubDialogMethods } from '@uxcommon/components/modal-shell/modal-dialog.testing';
 import { RichTextEditor } from '@uxcommon/components/rich-text-editor/rich-text-editor';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -27,6 +28,7 @@ const EMAIL: EmailType = {
 describe('EmailCreateTaskDialog', () => {
   let fixture: ComponentFixture<EmailCreateTaskDialog>;
   const tasks = { add: vi.fn(), triggerRefresh: vi.fn() };
+  const dialogs = { confirm: vi.fn() };
   const page = (): HTMLElement => fixture.nativeElement as HTMLElement;
 
   async function open(person: { id: string; first_name: string; last_name: string } | null): Promise<void> {
@@ -58,6 +60,7 @@ describe('EmailCreateTaskDialog', () => {
         { provide: UserService, useValue: { getUsers: vi.fn().mockResolvedValue([]) } },
         { provide: TeamsService, useValue: { getAll: vi.fn().mockResolvedValue({ rows: [] }) } },
         { provide: AlertService, useValue: { showSuccess: vi.fn(), showError: vi.fn() } },
+        { provide: ConfirmDialogService, useValue: dialogs },
       ],
     });
     fixture = TestBed.createComponent(EmailCreateTaskDialog);
@@ -130,5 +133,35 @@ describe('EmailCreateTaskDialog', () => {
     await open(null);
     expect(page().querySelector('input[type=checkbox]')).toBeNull();
     expect(await create()).toBeNull();
+  });
+
+  describe('Cancel', () => {
+    const cancel = async (): Promise<void> => {
+      await fixture.whenStable();
+      Array.from(page().querySelectorAll('button'))
+        .find((b) => b.textContent?.trim() === 'Cancel')!
+        .click();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    };
+    const isOpen = (): boolean => page().querySelector('dialog')!.open;
+
+    it('closes without a question when nothing was changed', async () => {
+      await open(null);
+      await cancel();
+      expect(dialogs.confirm).not.toHaveBeenCalled();
+      expect(isOpen()).toBe(false);
+    });
+
+    it('asks when something was changed, and stays open on "Keep editing"', async () => {
+      await open(null);
+      editDetails('<p>Bring two signs</p>');
+      dialogs.confirm.mockResolvedValueOnce(false);
+      await cancel();
+      expect(isOpen()).toBe(true);
+
+      dialogs.confirm.mockResolvedValueOnce(true);
+      await cancel();
+      expect(isOpen()).toBe(false);
+    });
   });
 });

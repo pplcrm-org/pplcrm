@@ -13,7 +13,11 @@ describe('AccountSettingsComponent', () => {
 
   const schedule = vi.fn().mockResolvedValue({ success: true });
 
-  async function open(role: string, overrides: Record<string, unknown> = {}): Promise<HTMLElement> {
+  async function open(
+    role: string,
+    overrides: Record<string, unknown> = {},
+    firstReadFails?: Error,
+  ): Promise<HTMLElement> {
     TestBed.configureTestingModule({
       imports: [AccountSettingsComponent],
       providers: [
@@ -26,17 +30,18 @@ describe('AccountSettingsComponent', () => {
       ],
     });
     const fixture = TestBed.createComponent(AccountSettingsComponent);
+    const query = vi.fn().mockResolvedValue({ ...status, ...overrides });
+    if (firstReadFails) query.mockRejectedValueOnce(firstReadFails);
     Object.defineProperty(fixture.componentInstance, 'api', {
       value: {
         auth: {
-          getTenantAccountStatus: { query: vi.fn().mockResolvedValue({ ...status, ...overrides }) },
+          getTenantAccountStatus: { query },
           scheduleTenantDeletion: { mutate: schedule },
         },
       },
     });
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
+    fixture.autoDetectChanges();
+    await vi.waitFor(() => expect(fixture.nativeElement.querySelector('button, h3')).not.toBeNull());
     return fixture.nativeElement as HTMLElement;
   }
 
@@ -72,6 +77,15 @@ describe('AccountSettingsComponent', () => {
     await reauth.request()?.attempt(proof);
     expect(schedule).toHaveBeenCalledWith({ reauth: proof }, { context: { skipErrorHandler: true } });
     await vi.waitFor(() => expect(TestBed.inject(AuthService).signOut).toHaveBeenCalled());
+  });
+
+  it('says when the status could not be read, and reads it on Try again', async () => {
+    const page = await open('owner', {}, new Error('offline'));
+    expect(page.textContent).toContain('We couldn’t load your account status.');
+    expect(buttons(page)).toEqual(['Try again']);
+
+    page.querySelector('button')?.click();
+    await vi.waitFor(() => expect(buttons(page)).toEqual(['Pause account', 'Delete account permanently']));
   });
 
   it('still lets an admin reactivate a paused account and cancel a deletion', async () => {

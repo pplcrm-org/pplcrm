@@ -39,7 +39,7 @@ export function quickActionsFor(mode: TurfMode): { id: QuickActionId; label: str
     // picked — a reasonless record would tell the office nothing about the retry.
     return [
       { id: 'delivered', label: 'Delivered' },
-      { id: 'cant_deliver', label: "Couldn't deliver" },
+      { id: 'cant_deliver', label: 'Couldn’t deliver' },
     ];
   }
   return [

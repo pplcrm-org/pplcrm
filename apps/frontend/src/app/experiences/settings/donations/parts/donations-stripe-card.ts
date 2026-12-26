@@ -3,6 +3,8 @@ import { RouterLink } from '@angular/router';
 import { stripeDisconnectBlockedMessage } from '@common';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 import { DonationsService } from '../../../../services/api/donations-service';
 import { ConfirmDialogService } from '../../../../services/shared-dialog.service';
@@ -28,7 +30,7 @@ import { getUserErrorMessage } from '../../../../services/api/user-message';
  */
 @Component({
   selector: 'pc-donations-stripe-card',
-  imports: [Icon, RouterLink],
+  imports: [Icon, LoadFailed, LoadingBlock, RouterLink],
   templateUrl: './donations-stripe-card.html',
   host: { class: 'block' },
 })
@@ -36,7 +38,7 @@ export class DonationsStripeCardComponent {
   private readonly alerts = inject(AlertService);
   private readonly donationsSvc = inject(DonationsService);
   private readonly dialogs = inject(ConfirmDialogService);
-  private readonly state = inject(DonationsSettingsState);
+  protected readonly state = inject(DonationsSettingsState);
 
   protected readonly stripeStatus = this.state.stripeStatus;
   protected readonly isConnectingStripe = signal(false);
@@ -52,8 +54,9 @@ export class DonationsStripeCardComponent {
   });
 
   // Where donations are processed and where donor payment data is stored — driven by whether the
-  // tenant's Stripe account is actually connected.
-  protected readonly processingNotice = computed<ProcessingNotice>(() => {
+  // tenant's Stripe account is actually connected. Null while that is not known.
+  protected readonly processingNotice = computed<ProcessingNotice | null>(() => {
+    if (!this.stripeStatus()) return null;
     if (this.stripeConfigured()) {
       return {
         heading: 'Donations are processed in the United States',
@@ -114,6 +117,8 @@ export class DonationsStripeCardComponent {
     if (!confirmed) return;
     try {
       await this.donationsSvc.disconnectStripe();
+      // Out of date now, also when the new status cannot be read.
+      this.state.stripeStatus.set(null);
       await this.state.loadStripeStatus();
       this.alerts.showSuccess('Stripe connection removed');
     } catch (err) {

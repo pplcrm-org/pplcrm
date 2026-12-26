@@ -1,5 +1,6 @@
 import { Component, inject, signal, computed, OnInit } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { TabBar } from '@uxcommon/components/tabs/tabs';
@@ -17,12 +18,15 @@ import { CanWriteDirective } from '@uxcommon/write-access';
 import { countryDisplayName } from '@common';
 import { WorkspaceCurrencyService } from '../../../shared/services/currency.service';
 import { DateFormatService } from '../../../shared/services/date-format.service';
-import { getUserErrorMessage } from '../../../services/api/user-message';
+import { getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
 import { StatCard } from '@uxcommon/components/stat-card/stat-card';
+
+type Pledge = Awaited<ReturnType<DonationsService['listPledges']>>[number];
 
 @Component({
   selector: 'pc-pledges-grid',
   imports: [
+    LoadFailed,
     StatCard,
     CanWriteDirective,
     EmptyState,
@@ -47,14 +51,14 @@ export class PledgesGridComponent implements OnInit {
   /** All / One-time / Monthly pledges are sibling pages — route-linked pills, same bar on each. */
   protected readonly donationTabs = DONATION_TABS;
 
-  protected readonly pledges = signal<any[]>([]);
+  protected readonly pledges = signal<Pledge[]>([]);
   protected readonly _loading = createLoadingGate();
   protected readonly cancelling = signal<string | null>(null);
   /**
-   * True when the last load threw. Without it a failed fetch left an empty list, and the page said
+   * True when the pledges could not be loaded and none are on screen. Without it a failed fetch left an empty list, and the page said
    * "No pledges yet" — a confident statement about the data that nobody had actually read.
    */
-  protected readonly loadFailed = signal(false);
+  protected readonly loadFailed = computed(() => this._loading.failed() && this.pledges().length === 0);
 
   /** The server sends every pledge at once, so the filter and the headings work on the whole list. */
   protected readonly view = createTableView({
@@ -77,10 +81,9 @@ export class PledgesGridComponent implements OnInit {
     fetch: () => this.donationsSvc.listPledges(),
     apply: (data) => {
       this.pledges.set(data || []);
-      this.loadFailed.set(false);
     },
-    onError: () => {
-      this.loadFailed.set(true);
+    onError: (err) => {
+      this._loading.fail(loadFailureReason(err));
       if (this.pledges().length > 0)
         this.alertSvc.showError('We couldn’t refresh monthly pledges. The list may be out of date.');
     },
@@ -101,7 +104,7 @@ export class PledgesGridComponent implements OnInit {
     void this.load();
   }
 
-  protected async cancelPledge(pledge: any) {
+  protected async cancelPledge(pledge: Pledge) {
     const name = this.donorName(pledge) || pledge.person_email || 'this donor';
     const confirmed = await this.dialogs.confirm({
       title: `Cancel pledge for ${name}?`,
@@ -130,7 +133,7 @@ export class PledgesGridComponent implements OnInit {
     return this.money.format(amountCents, currency);
   }
 
-  protected formatDate(dateStr: string | null | undefined): string {
+  protected formatDate(dateStr: Date | string | null | undefined): string {
     return this.dates.format(dateStr, 'compact') || '—';
   }
 
@@ -139,7 +142,7 @@ export class PledgesGridComponent implements OnInit {
     return this.dates.formatDay(day, 'compact') || '—';
   }
 
-  protected toStr(val: any): string {
+  protected toStr(val: unknown): string {
     return String(val);
   }
 

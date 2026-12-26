@@ -1,3 +1,6 @@
+import { toNamedOption, type NamedOption } from '../../../shared/named-option';
+import type { GridRow } from '../../../shared/components/datagrid/types';
+import type { RouterOutputs } from '../../../services/api/trpc-types';
 import {
   Component,
   DestroyRef,
@@ -13,6 +16,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { form, validateStandardSchema } from '@angular/forms/signals';
 import { Router, RouterModule } from '@angular/router';
 import { type IAuthUser, UpdatePersonsType, UpdatePersonsObj } from '../../../../../../../libs/common/src';
@@ -47,7 +51,7 @@ import { TagOptionsService } from '@frontend/shared/components/datagrid/services
 import { SideDrawer } from '@uxcommon/components/side-drawer/side-drawer';
 import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
-import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { errorHttpStatus, getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
 import { PersonCampaignFacts } from './person-campaign-facts';
 import { PersonStandingDraft } from './person-standing-draft';
 import { CampaignContextService } from '../../../services/campaign-context.service';
@@ -79,6 +83,7 @@ const EMPTY_FORM = {
 @Component({
   selector: 'pc-person-form',
   imports: [
+    LoadFailed,
     LoadingBlock,
     PcInput,
     PcSelect,
@@ -183,7 +188,7 @@ export class PersonForm implements OnInit {
 
   // Drawer state for assigning household
   protected readonly assignDrawerOpen = signal(false);
-  protected readonly householdResults = signal<any[]>([]);
+  protected readonly householdResults = signal<GridRow[]>([]);
   protected readonly householdSearch = signal('');
   protected readonly householdsLoading = signal(false);
   /** Debounce + stale-response guard for the household search (command-palette pattern):
@@ -221,10 +226,12 @@ export class PersonForm implements OnInit {
   /** What the server is known to hold of the fields below, as `values()` builds it. A save sends the differences. */
   private stored: Partial<UpdatePersonsType> | null = null;
   protected readonly loadFailed = signal(false);
+  /** The server's reason, when it refused. */
+  protected readonly loadFailedReason = signal<string | null>(null);
   protected readonly users = signal<IAuthUser[]>([]);
-  protected readonly companies = signal<any[]>([]);
+  protected readonly companies = signal<NamedOption[]>([]);
   protected readonly volunteerStats = signal<{ shifts_count: number; total_hours: number } | null>(null);
-  protected readonly volunteerHistory = signal<any[]>([]);
+  protected readonly volunteerHistory = signal<RouterOutputs['volunteer']['getHistoryForPerson']>([]);
 
   protected readonly payload = signal({ ...EMPTY_FORM });
 
@@ -419,7 +426,7 @@ export class PersonForm implements OnInit {
   private async loadCompanies() {
     try {
       const res = await this.companiesSvc.getAll();
-      this.companies.set(res.rows || []);
+      this.companies.set((res.rows || []).map(toNamedOption));
     } catch {
       this.companies.set([]);
     }
@@ -622,16 +629,16 @@ export class PersonForm implements OnInit {
     this.assignDrawerOpen.set(false);
   }
 
-  protected formatHouseholdRow(row: any) {
+  protected formatHouseholdRow(row: GridRow) {
     const address = {
-      apt: row.apt ?? null,
-      street_num: row.street_num ?? '',
-      street1: row.street1 ?? '',
-      street2: row.street2 ?? '',
-      city: row.city ?? '',
-      state: row.state ?? '',
-      zip: row.zip ?? '',
-      country: row.country ?? '',
+      apt: row['apt'] ?? null,
+      street_num: row['street_num'] ?? '',
+      street1: row['street1'] ?? '',
+      street2: row['street2'] ?? '',
+      city: row['city'] ?? '',
+      state: row['state'] ?? '',
+      zip: row['zip'] ?? '',
+      country: row['country'] ?? '',
     } as AddressType;
     return this.getFormattedAddress(address);
   }
@@ -815,11 +822,10 @@ export class PersonForm implements OnInit {
 
   private isDuplicateEmailError(err: unknown): boolean {
     if (!err || typeof err !== 'object') return false;
-    const e = err as Record<string, any>;
     // tRPC wraps backend errors; check both data.httpStatus and message
     return (
-      e['data']?.['httpStatus'] === 409 ||
-      String(e['message'] ?? '')
+      errorHttpStatus(err) === 409 ||
+      String('message' in err ? err.message : '')
         .toLowerCase()
         .includes('already exists')
     );
@@ -868,7 +874,8 @@ export class PersonForm implements OnInit {
   private async loadPerson(id: string, isCurrent: () => boolean): Promise<void> {
     using _ = this._loading.begin();
     try {
-      const person = (await this.personsSvc.getById(id)) as Selectable<Persons> | null | undefined;
+      const person = (await this.personsSvc.getById(id, { skipErrorHandler: true })) as
+        Selectable<Persons> | null | undefined;
       if (!isCurrent()) return;
       if (!person) throw new Error('The server sent no person');
       this.person.set(person);
@@ -886,8 +893,9 @@ export class PersonForm implements OnInit {
       if (isCurrent()) await this.loadVolunteerInfo(id);
     } catch (err) {
       if (!isCurrent()) return;
+      this.loadFailedReason.set(loadFailureReason(err) ?? null);
       this.loadFailed.set(true);
-      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load the person. Refresh the page to try again.'));
+      console.error('Failed to load the person', err);
     }
   }
 

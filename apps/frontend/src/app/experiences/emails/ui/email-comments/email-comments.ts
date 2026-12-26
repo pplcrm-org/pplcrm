@@ -11,6 +11,7 @@ import { MentionController, userDisplay } from '@uxcommon/mentions/mention-contr
 import { MentionifyPipe } from '@uxcommon/pipes/mention.pipe';
 import { SanitizeHtmlPipe } from '@uxcommon/pipes/sanitize-html.pipe';
 import { CanWriteDirective } from '@uxcommon/write-access';
+import { EmailCommentDraftsStore } from '../../services/store/email-comment-drafts.store';
 import { EmailsStore } from '../../services/store/emailstore';
 import type { EmailCommentType, EmailType } from '../../../../../../../../libs/common/src/lib/models';
 import { PcDateTimePipe } from '../../../../shared/pipes/pc-date-time.pipe';
@@ -28,6 +29,7 @@ export class EmailComments {
   private readonly auth = inject(AuthService);
   private readonly userService = inject(UserService);
   private readonly store = inject(EmailsStore);
+  private readonly drafts = inject(EmailCommentDraftsStore);
 
   private dialogs = inject(ConfirmDialogService);
 
@@ -59,7 +61,8 @@ export class EmailComments {
   // in your component class
   public myUserId = input<string>(); // set this from parent; used for chat-start/chat-end and bubble color
 
-  public newComment = signal('');
+  /** The text typed for the open email. It is kept per email until it is posted or cleared. */
+  public readonly newComment = computed(() => this.drafts.textFor(this.emailId()));
   public trackByComment = (_: number, c: Partial<EmailCommentType>): string | number => c.id ?? _;
 
   // expose util for templates
@@ -72,11 +75,11 @@ export class EmailComments {
       .then((u) => this.users.set(u))
       .catch((e) => console.error('Failed to load users:', e));
 
-    // The panel stays open when another email is opened: text typed for one must not be added to the
-    // next. It follows the id, because the email object is also replaced when it is marked read.
+    // A name being picked for a mention belongs to the email it was typed on. It follows the id, because
+    // the email object is also replaced when it is marked read.
     effect(() => {
       this.emailId();
-      this.clearComposer();
+      this.mc.updateFromInput('', 0);
     });
 
     // Ensure header/comments are fetched once. Only fetch when value is truly undefined.
@@ -109,18 +112,22 @@ export class EmailComments {
       await this.store.addComment(em.id, author, text);
     } catch (e) {
       console.error('Could not add comment:', e);
-      // The user may have opened another email meanwhile; this comment does not belong there.
-      if (this.emailId() === em.id) {
-        this.newComment.update((typed) => (typed.trim() ? `${text}\n${typed}` : text));
-      }
+      // Back to the email it was typed on, which need not be the open one any more.
+      const typed = this.drafts.textFor(em.id);
+      this.drafts.set(em.id, typed.trim() ? `${text}\n${typed}` : text);
     } finally {
       this.saving.set(false);
     }
   }
 
-  private clearComposer(): void {
-    this.newComment.set('');
+  protected clearComposer(): void {
+    this.setText('');
     this.mc.updateFromInput('', 0);
+  }
+
+  private setText(text: string): void {
+    const id = this.emailId();
+    if (id) this.drafts.set(id, text);
   }
 
   public canDelete(comment: Partial<EmailCommentType>): boolean {
@@ -149,8 +156,8 @@ export class EmailComments {
   }
 
   public getUserName(id: string | null = null): string {
-    if (!id) return 'Not Assigned';
-    return this.usersById().get(id)?.first_name ?? 'Not Assigned';
+    if (!id) return 'Former user';
+    return this.usersById().get(id)?.first_name ?? 'Former user';
   }
 
   public isDeleting(id: string | number | undefined): boolean {
@@ -188,7 +195,7 @@ export class EmailComments {
   // ===== Mention autocomplete handlers (textarea) =====
   protected onComposerInput(ev: Event) {
     const el = ev.target as HTMLTextAreaElement;
-    this.newComment.set(el.value);
+    this.setText(el.value);
     const caret = el.selectionStart ?? this.newComment().length;
     this.mc.updateFromInput(this.newComment(), caret);
   }
@@ -207,7 +214,7 @@ export class EmailComments {
   protected selectMention(u: IAuthUser, ev?: Event) {
     ev?.preventDefault();
     const res = this.mc.select(u, this.newComment());
-    this.newComment.set(res.text);
+    this.setText(res.text);
     const el = this.emailComposer()?.nativeElement;
     setTimeout(() => {
       if (el) {

@@ -213,10 +213,30 @@ describe('BillingSettingsComponent', () => {
   });
 
   describe('continueOnFree', () => {
-    // The education dialog always fires now — the inbox-purge consequence is always at stake —
-    // so even a "nothing else to lose" tenant confirms before landing on Free.
+    it('asks nothing in a new workspace, which has no paid plan to lose', async () => {
+      await render({
+        details: { plan: 'free', status: 'inactive', hasActiveSubscription: false, stripeSubscriptionId: null },
+      });
+
+      await component['continueOnFree']();
+
+      expect(mockDialogs.confirm).not.toHaveBeenCalled();
+      expect(mockApi.billing.selectFree.mutate).toHaveBeenCalledOnce();
+    });
+
+    it('still asks when an unpaid subscription would be given up', async () => {
+      await render({ details: { plan: 'free', status: 'unpaid', hasActiveSubscription: false } });
+
+      await component['continueOnFree']();
+
+      expect(mockDialogs.confirm).toHaveBeenCalledOnce();
+      expect(mockApi.billing.selectFree.mutate).not.toHaveBeenCalled();
+    });
+
+    // On a paid plan the education dialog always fires, because the inbox-purge consequence is
+    // always at stake, so even a "nothing else to lose" tenant confirms before landing on Free.
     it('educates first, then switches to Free once confirmed', async () => {
-      await render({ details: { plan: 'free', hasActiveSubscription: false, stripeSubscriptionId: null } });
+      await render({ details: { plan: 'grassroots', hasActiveSubscription: false, stripeSubscriptionId: null } });
       mockDialogs.confirm.mockResolvedValue(true);
 
       await component['continueOnFree']();
@@ -235,7 +255,7 @@ describe('BillingSettingsComponent', () => {
 
     it('confirms first — as a danger dialog defaulting to staying put — when something breaks', async () => {
       await render({
-        details: { plan: 'free', hasActiveSubscription: false, stripeSubscriptionId: null },
+        details: { plan: 'grassroots', hasActiveSubscription: false, stripeSubscriptionId: null },
         impact: { activeAutomations: 0, apiKeys: 0, publishedForms: 2 },
       });
 
@@ -255,7 +275,7 @@ describe('BillingSettingsComponent', () => {
 
     it('does nothing at all when the user backs out', async () => {
       await render({
-        details: { plan: 'free', hasActiveSubscription: false, stripeSubscriptionId: null },
+        details: { plan: 'grassroots', hasActiveSubscription: false, stripeSubscriptionId: null },
         impact: { activeAutomations: 1, apiKeys: 0, publishedForms: 0 },
       });
 
@@ -269,7 +289,7 @@ describe('BillingSettingsComponent', () => {
 
     it('proceeds once the user confirms', async () => {
       await render({
-        details: { plan: 'free', hasActiveSubscription: false, stripeSubscriptionId: null },
+        details: { plan: 'grassroots', hasActiveSubscription: false, stripeSubscriptionId: null },
         impact: { activeAutomations: 1, apiKeys: 0, publishedForms: 0 },
       });
       mockDialogs.confirm.mockResolvedValue(true);
@@ -281,7 +301,7 @@ describe('BillingSettingsComponent', () => {
     });
 
     it('surfaces a failed switch and releases the card', async () => {
-      await render({ details: { plan: 'free', hasActiveSubscription: false, stripeSubscriptionId: null } });
+      await render({ details: { plan: 'grassroots', hasActiveSubscription: false, stripeSubscriptionId: null } });
       mockDialogs.confirm.mockResolvedValue(true);
       mockApi.billing.selectFree.mutate.mockRejectedValue(new Error('Plan change rejected.'));
 

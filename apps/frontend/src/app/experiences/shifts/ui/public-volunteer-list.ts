@@ -1,10 +1,13 @@
-import { PublicOrgHeader } from '../../../shared/components/public-org-header/public-org-header';
 import { Component, OnInit, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { workspaceTimeZone } from '@common';
 
+import { PublicOrgHeader } from '../../../shared/components/public-org-header/public-org-header';
+import { PublicMessage } from '../../../shared/components/public-page/public-message';
+import { PublicPage } from '../../../shared/components/public-page/public-page';
 import { formatStartAndEnd } from '../../../shared/format-in-zone';
 import { apiBase, tenantQuery } from '../../../shared/public-pages';
+import { PublicPageMeta } from '../../../shared/public-page-meta';
 
 interface ListedEvent {
   slug: string;
@@ -32,107 +35,96 @@ type PageState = 'loading' | 'open' | 'notfound' | 'error';
  */
 @Component({
   selector: 'pc-public-volunteer-list',
-  imports: [PublicOrgHeader],
+  imports: [PublicMessage, PublicOrgHeader, PublicPage, RouterLink],
   template: `
-    <div class="flex min-h-screen items-start justify-center bg-base-200 px-4 py-10">
+    <pc-public-page [wide]="state() === 'open'" [loading]="state() === 'loading'">
       @let currentState = state();
       @switch (currentState) {
-        @case ('loading') {
-          <span class="loading loading-spinner loading-lg mt-20 text-primary"></span>
-        }
+        @case ('loading') {}
         @case ('open') {
-          <div class="w-full max-w-[760px]">
-            <pc-public-org-header class="mb-6 block" [name]="orgName()" />
+          <pc-public-org-header class="mb-6 block" [name]="orgName()" />
 
-            <h1 class="mb-1 text-xl font-bold text-base-content">Volunteer shifts</h1>
-            <p class="mb-6 text-sm text-base-content/60">
-              Join us and make a difference. Pick an upcoming shift below.
-            </p>
+          <h1 class="mb-1 text-xl font-bold">Volunteer shifts</h1>
+          <p class="mb-6 text-sm text-base-content/75">Join us and make a difference. Pick an upcoming shift below.</p>
 
-            @if (events().length === 0) {
-              <div class="rounded-2xl border border-dashed border-base-300 bg-base-100 p-10 text-center">
-                <p class="text-sm text-base-content/70">No upcoming volunteer shifts are scheduled right now.</p>
-                <p class="mt-1 text-xs text-base-content/50">Please check back later.</p>
-              </div>
-            } @else {
-              <div class="flex flex-col gap-4">
-                @for (ev of events(); track ev.slug) {
-                  <div class="pc-panel p-6">
-                    <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-                      <div class="min-w-0">
-                        <h2 class="text-base font-semibold text-base-content">{{ ev.name }}</h2>
-                        @if (ev.description) {
-                          <p class="mt-1 line-clamp-2 text-sm text-base-content/60">{{ ev.description }}</p>
+          @if (events().length === 0) {
+            <div class="pc-panel p-8 text-center">
+              <p class="text-sm">No upcoming volunteer shifts are scheduled right now.</p>
+              <p class="mt-1 text-sm text-base-content/75">Check back later for new ones.</p>
+            </div>
+          } @else {
+            <div class="flex flex-col gap-4">
+              @for (ev of events(); track ev.slug) {
+                <div class="pc-panel p-6">
+                  <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+                    <div class="min-w-0">
+                      <h2 class="text-base font-semibold">{{ ev.name }}</h2>
+                      @if (ev.description) {
+                        <p class="mt-1 line-clamp-2 text-sm text-base-content/75">{{ ev.description }}</p>
+                      }
+                      <p class="mt-2 text-sm text-base-content/75">
+                        {{ ev.when }}
+                        @if (ev.location_address) {
+                          · {{ ev.location_address }}
                         }
-                        <p class="mt-2 text-sm text-base-content/70">
-                          {{ ev.when }}
-                          @if (ev.location_address) {
-                            · {{ ev.location_address }}
-                          }
-                        </p>
-                      </div>
-                      <div class="flex shrink-0 flex-col items-start gap-2 md:items-end">
-                        @if (ev.capacity === null) {
-                          <span class="badge badge-success badge-outline text-xs">Unlimited spots</span>
-                        } @else if (ev.isFull) {
-                          <span class="badge badge-outline text-xs text-base-content/60">Shift full</span>
-                        } @else {
-                          <span class="badge badge-outline badge-primary text-xs tabular-nums">
-                            {{ ev.remaining }} {{ ev.remaining === 1 ? 'spot' : 'spots' }} left
-                          </span>
-                        }
-                        @if (!ev.isFull) {
-                          <button class="btn btn-primary btn-sm" type="button" (click)="open(ev.slug)">
-                            View details and sign up
-                          </button>
-                        }
-                      </div>
+                      </p>
+                    </div>
+                    <div class="flex shrink-0 flex-col items-start gap-2 md:items-end">
+                      @if (ev.capacity === null) {
+                        <span class="badge badge-success badge-outline text-xs">Unlimited spots</span>
+                      } @else if (ev.isFull) {
+                        <span class="badge badge-outline text-xs text-base-content/75">Shift full</span>
+                      } @else {
+                        <span class="badge badge-outline badge-primary text-xs tabular-nums">
+                          {{ ev.remaining }} {{ ev.remaining === 1 ? 'spot' : 'spots' }} left
+                        </span>
+                      }
+                      @if (!ev.isFull) {
+                        <a class="btn btn-primary min-h-11" [routerLink]="['/v', ev.slug]">View details and sign up</a>
+                      }
                     </div>
                   </div>
-                }
-              </div>
-            }
-
-            <p class="mt-8 text-center text-xs text-base-content/60">Powered by pplCRM</p>
-          </div>
+                </div>
+              }
+            </div>
+          }
         }
         @case ('error') {
-          <div class="mt-20 w-full max-w-[440px] pc-panel p-8 text-center" role="alert">
-            <h1 class="mb-2 text-xl font-bold text-base-content">We couldn’t load volunteer opportunities</h1>
-            <p class="text-sm text-base-content/60">Refresh the page to try again.</p>
-          </div>
+          <pc-public-message
+            outcome="failed"
+            heading="We couldn’t load the volunteer shifts"
+            [canRetry]="true"
+            (retry)="load()"
+          />
         }
         @case ('notfound') {
-          <div class="mt-20 w-full max-w-[440px] pc-panel p-8 text-center">
-            <h1 class="mb-2 text-xl font-bold text-base-content">Organization not found</h1>
-            <p class="text-sm text-base-content/60">Check the address and try again.</p>
-          </div>
+          <pc-public-message heading="Organization not found">
+            <p>Check the address, or ask the organization that sent you here for a new link.</p>
+          </pc-public-message>
         }
         @default never;
       }
-    </div>
+    </pc-public-page>
   `,
 })
 export class PublicVolunteerListComponent implements OnInit {
-  private readonly router = inject(Router);
+  private readonly pageMeta = inject(PublicPageMeta);
 
   protected readonly state = signal<PageState>('loading');
-  protected readonly orgName = signal('Our organization');
+  protected readonly orgName = signal('');
   protected readonly events = signal<PublicVolunteerEvent[]>([]);
 
   public ngOnInit(): void {
     void this.load();
   }
 
-  protected open(slug: string): void {
-    void this.router.navigate(['/v', slug]);
-  }
-
-  private async load(): Promise<void> {
+  protected async load(): Promise<void> {
+    this.state.set('loading');
     try {
       const res = await fetch(`${apiBase()}/api/events/org${tenantQuery()}`);
       if (!res.ok) {
         this.state.set(res.status === 404 ? 'notfound' : 'error');
+        if (res.status === 404) this.pageMeta.setNotFound('page');
         return;
       }
       const data = await res.json();
@@ -141,6 +133,7 @@ export class PublicVolunteerListComponent implements OnInit {
       const timeZone = workspaceTimeZone(data.timeZone);
       this.events.set(listed.map((ev) => ({ ...ev, when: formatStartAndEnd(ev.start_time, ev.end_time, timeZone) })));
       this.state.set('open');
+      this.pageMeta.set('Volunteer shifts', this.orgName());
     } catch {
       this.state.set('error');
     }

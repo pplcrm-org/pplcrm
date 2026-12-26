@@ -1,7 +1,9 @@
+import { loadFailureReason } from '@frontend/services/api/user-message';
 import { Component, OnInit, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-header';
 import { statusBadgeClass } from '@uxcommon/components/status-badge/status-badge';
@@ -42,7 +44,17 @@ function escapeHtml(value: string): string {
 
 @Component({
   selector: 'pc-donations-grid',
-  imports: [StatCard, CanWriteDirective, DataGrid, GridHeaderComponent, Icon, RecordDonationDialog, RouterLink, TabBar],
+  imports: [
+    StatCard,
+    CanWriteDirective,
+    DataGrid,
+    GridHeaderComponent,
+    Icon,
+    LoadFailed,
+    RecordDonationDialog,
+    RouterLink,
+    TabBar,
+  ],
   templateUrl: './donations-grid.html',
   host: { class: 'block h-full' },
   providers: [
@@ -92,10 +104,10 @@ export class DonationsGridComponent implements OnInit {
   protected readonly summary = signal<DonationLedgerSummary | null>(null);
 
   /**
-   * True when the last summary fetch threw. Without it the tiles stayed at zero dollars and zero
-   * gifts, which reads as "you have raised nothing" rather than "the totals were not read".
+   * True when there are no totals because they could not be read. Without it the tiles stayed at zero
+   * dollars and zero gifts, which reads as "you have raised nothing". Older totals stay on screen.
    */
-  protected readonly summaryFailed = signal(false);
+  protected readonly summaryFailed = computed(() => this._loading.failed() && !this.summary());
 
   /** A gift keeps the currency it was charged in, so each currency is added up by itself. */
   private readonly byCurrency = computed(() => this.summary()?.byCurrency ?? []);
@@ -132,7 +144,7 @@ export class DonationsGridComponent implements OnInit {
   /** The All tab answers "how much have we raised?" for good — the one-time tab stays on the
    * month, which is the number that moves there. */
   protected readonly headerSentence = computed(() => {
-    if (this.summaryFailed()) return 'Donation totals could not be loaded';
+    if (this.summaryFailed()) return 'We couldn’t load the donation totals';
     if (!this.summary()) return null;
     const allTime = this.scope === 'all';
     const count = allTime ? this.totalGiftCount() : this.thisMonthCount();
@@ -287,11 +299,10 @@ export class DonationsGridComponent implements OnInit {
       const summary = await this.donationsSvc.getLedgerSummary(this.scope);
       if (!isCurrent()) return;
       this.summary.set(summary);
-      this.summaryFailed.set(false);
     } catch (_err) {
       if (!isCurrent()) return;
-      this.summaryFailed.set(true);
-      this.alertSvc.showError('We couldn’t load the donation totals. Refresh the page to try again.');
+      this._loading.fail(loadFailureReason(_err));
+      if (this.summary()) this.alertSvc.showError('We couldn’t refresh the donation totals. Try again.');
     }
   }
 }

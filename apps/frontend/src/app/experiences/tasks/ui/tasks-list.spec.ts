@@ -62,7 +62,9 @@ describe('TasksList', () => {
     canWrite.set(true);
     mockTasksSvc = {
       getAll: vi.fn().mockResolvedValue({ rows, count: rows.length }),
-      getSummaryCounts: vi.fn().mockResolvedValue({ openTotal: 2, slaBreaches: 0, assignedToMe: 1, unassigned: 1 }),
+      getSummaryCounts: vi
+        .fn()
+        .mockResolvedValue({ openTotal: 2, overdue: 1, slaBreaches: 2, assignedToMe: 1, unassigned: 1 }),
       update: vi.fn().mockResolvedValue({}),
       updateMany: vi.fn().mockResolvedValue({ updated: 2 }),
       triggerRefresh: vi.fn(),
@@ -112,6 +114,30 @@ describe('TasksList', () => {
     expect(mockTasksSvc.getSummaryCounts).toHaveBeenCalled();
     expect(component['tasks']()).toHaveLength(3);
     expect(component['countSentence']()).toContain('2 open tasks');
+  });
+
+  it('counts late due dates and passed response targets separately, with their own words', async () => {
+    await runInit();
+    fixture.detectChanges();
+    expect(component['countSentence']()).toBe('2 open tasks · 1 overdue · 2 past the 24h target · 1 assigned to you');
+    const text = String((fixture.nativeElement as HTMLElement).textContent);
+    expect(text).toMatch(/\d+h past the 24h target/);
+    expect(text).not.toContain('Due soon');
+  });
+
+  it('says that the tasks could not be loaded, not that there are none, and tries again', async () => {
+    mockTasksSvc.getAll.mockRejectedValueOnce(new Error('offline'));
+    await runInit();
+    fixture.detectChanges();
+    const page = fixture.nativeElement as HTMLElement;
+    expect(page.textContent).toContain('We couldn’t load the tasks.');
+    expect(page.textContent).not.toContain('No tasks yet');
+    expect(mockAlerts.showError).not.toHaveBeenCalled();
+
+    page.querySelector<HTMLButtonElement>('pc-load-failed button')?.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(page.textContent).toContain('Call donor');
   });
 
   it('gives no counts on the tabs until the tasks have been read', async () => {

@@ -1,4 +1,5 @@
-import { Component, inject, input, signal, viewChild } from '@angular/core';
+import { toNamedOption, type NamedOption } from '../../../../shared/named-option';
+import { Component, computed, inject, input, signal, viewChild } from '@angular/core';
 import { form, FormField, validateStandardSchema } from '@angular/forms/signals';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -49,7 +50,7 @@ export class EmailCreateTaskDialog {
   protected readonly isOpen = signal(false);
 
   protected readonly users = signal<IAuthUser[]>([]);
-  protected readonly teamsList = signal<any[]>([]);
+  protected readonly teamsList = signal<NamedOption[]>([]);
   protected readonly submitting = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly isLoading = this._loading.visible;
@@ -71,6 +72,12 @@ export class EmailCreateTaskDialog {
   protected readonly form = form(this.payload, (p) => {
     validateStandardSchema(p, AddTaskObj);
   });
+
+  /** What the window was opened with. */
+  private readonly initial = signal(this.payload());
+  protected readonly changed = computed(
+    () => JSON.stringify(this.payload()) !== JSON.stringify(this.initial()) || (!this.linkSender() && !!this.sender()),
+  );
 
   public async open() {
     const em = this.email();
@@ -107,6 +114,7 @@ export class EmailCreateTaskDialog {
       assigned_to: '',
       team_id: '',
     });
+    this.initial.set(this.payload());
     this.error.set(null);
 
     if (!this.users().length || !this.teamsList().length) {
@@ -114,7 +122,7 @@ export class EmailCreateTaskDialog {
       try {
         const [us, ts] = await Promise.all([this.userService.getUsers(), this.teamsSvc.getAll({ limit: 1000 })]);
         this.users.set(us ?? []);
-        this.teamsList.set(ts?.rows ?? []);
+        this.teamsList.set((ts?.rows ?? []).map(toNamedOption));
       } catch {
         // non-critical; proceed without users/teams
       }
@@ -142,8 +150,8 @@ export class EmailCreateTaskDialog {
       await this.tasksSvc.add({
         name,
         details: raw.details.trim() || undefined,
-        status: raw.status as any,
-        priority: raw.priority as any,
+        status: raw.status,
+        priority: raw.priority,
         due_at: raw.due_at ? dateKeyToUtcDate(raw.due_at) : undefined,
         assigned_to: raw.assigned_to || null,
         team_id: raw.team_id || null,
@@ -172,8 +180,8 @@ export class EmailCreateTaskDialog {
       if (name) return `assigned to ${name}`;
     }
     if (teamId) {
-      const team = this.teamsList().find((t) => String(t?.id) === String(teamId));
-      const teamName = typeof team?.name === 'string' ? team.name : '';
+      const team = this.teamsList().find((t) => t.id === String(teamId));
+      const teamName = team?.name;
       if (teamName) return `assigned to the ${teamName} team`;
     }
     return 'waiting for an owner';

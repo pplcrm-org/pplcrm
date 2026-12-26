@@ -3,10 +3,9 @@ import { sql } from 'kysely';
 
 import { personNotOptedOut } from '../../../lib/email-opt-outs.repo';
 
-import type { QueryParams } from '../../../lib/base.repo';
+import type { JoinedQueryParams } from '../../../lib/base.repo';
 import { escapeLike } from '../../../lib/like-escape';
 import { BaseRepository } from '../../../lib/base.repo';
-import { NEWSLETTER_CLOSED_STATUSES } from '../../../lib/newsletter-audience';
 import { clampPageLimit, clampRowOffset, resolvePageWindow } from '../../../lib/paging';
 import type { GridFilterModel } from '../../../../../../../libs/common/src';
 import type {
@@ -107,10 +106,10 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
 
   public async getAllWithCount(
     tenant_id: string,
-    options?: QueryParams<'newsletters'>,
+    options?: JoinedQueryParams,
     trx?: Transaction<Models>,
   ): Promise<{ rows: Record<string, unknown>[]; count: number }> {
-    const opts: QueryParams<'newsletters'> = options ?? {};
+    const opts: JoinedQueryParams = options ?? {};
     const searchStr = this.normalizeSearch(opts.searchStr);
     const filterModel = (opts?.filterModel ?? {}) as GridFilterModel;
     // `offset` is this repo's own alias for `startRow`; either may be used. A request that
@@ -359,30 +358,18 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
     };
   }
 
-  /**
-   * Unfinished resends of these newsletters, other than the newsletters themselves. The newsletters
-   * are locked, so that no resend of them can be added until the caller's transaction ends.
-   */
-  public async findUnfinishedResendsOf(
+  /** The name and status of newsletters that are about to be deleted. Holds the rows, so neither changes meanwhile. */
+  public lockForDeletion(
     input: { tenant_id: string; ids: string[] },
     trx: Transaction<Models>,
-  ): Promise<Pick<NewsletterRow, 'name'>[]> {
-    await trx
+  ): Promise<Pick<NewsletterRow, 'name' | 'status'>[]> {
+    return trx
       .selectFrom('newsletters')
-      .select('id')
+      .select(['name', 'status'])
       .where('tenant_id', '=', input.tenant_id)
       .where('id', 'in', input.ids)
       .orderBy('id')
       .forUpdate()
-      .execute();
-    return trx
-      .selectFrom('newsletters')
-      .select('name')
-      .where('tenant_id', '=', input.tenant_id)
-      .where('resend_of_id', 'in', input.ids)
-      .where('id', 'not in', input.ids)
-      .where('status', 'not in', [...NEWSLETTER_CLOSED_STATUSES])
-      .orderBy('id')
       .execute();
   }
 

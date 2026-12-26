@@ -55,6 +55,7 @@ const DOORS: TurfDoor[] = [
     lat: 45.414,
     lng: -75.72,
     status: 'attempted',
+    last_outcome: 'refused',
   }),
   door({
     household_id: 'b6',
@@ -214,15 +215,16 @@ describe('TurfPrintPage', () => {
       expect(cells.every((c) => c[4] === '' && c[5] === '')).toBe(true);
       expect(cells[0]?.[3]).toBe('To walk');
       expect(cells[2]?.[3]).toBe('Talked');
-      expect(cells[5]?.[3]).toBe('Knocked, no answer');
+      expect(cells[5]?.[3]).toBe('Refused');
     });
 
     // C1:FIELD-9: a door where a sign was left was printed as "Knocked, no answer".
-    it('calls a door visited on a delivery turf "Visited"', async () => {
-      svc.getTurfDetail.mockResolvedValue(detail({ mode: 'delivery' }));
+    it('prints that a sign was delivered on a delivery turf', async () => {
+      const doors = DOORS.map((d) => (d.household_id === 'b9' ? { ...d, last_outcome: 'delivered' } : d));
+      svc.getTurfDetail.mockResolvedValue(detail({ mode: 'delivery', doors }));
       await open();
       const cells = doorRows().map((r) => Array.from(r.querySelectorAll('td')).map((c) => c.textContent?.trim() ?? ''));
-      expect(cells[5]?.[3]).toBe('Visited');
+      expect(cells[5]?.[3]).toBe('Delivered');
     });
   });
 
@@ -280,6 +282,15 @@ describe('TurfPrintPage', () => {
       ]);
       await open();
       expect(joinCodes.qr).toHaveBeenCalledWith('code-1', { silent: true });
+      expect(joinCodes.create).not.toHaveBeenCalled();
+    });
+
+    it('prints no code for a retired turf, and creates none', async () => {
+      svc.getTurfDetail.mockResolvedValue(detail({ status: 'retired' }));
+      joinCodes.getForCampaign.mockResolvedValue([]);
+      await open();
+      expect(doorRows().length).toBe(DOORS.length);
+      expect(text()).not.toContain('Have a phone?');
       expect(joinCodes.create).not.toHaveBeenCalled();
     });
 

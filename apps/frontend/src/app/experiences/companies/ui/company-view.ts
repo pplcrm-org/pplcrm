@@ -1,3 +1,4 @@
+import type { RouterOutputs } from '../../../services/api/trpc-types';
 import { Location } from '@angular/common';
 import {
   Component,
@@ -35,7 +36,7 @@ import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs'
 import { SystemMetadata } from '@uxcommon/components/system-metadata/system-metadata';
 import { CanWriteDirective, ReadOnlyDirective } from '@uxcommon/write-access';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
-import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { getServerErrorCode, getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
 import { deleteTitle } from '@frontend/shared/delete-title';
 import { injectTabInAddress } from '../../../shared/tab-in-address';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
@@ -87,7 +88,7 @@ export class CompanyView {
   protected readonly _loading = createLoadingGate();
   private readonly _requestGuard = createRequestGuard(inject(DestroyRef));
 
-  protected readonly company = signal<any | null>(null);
+  protected readonly company = signal<RouterOutputs['companies']['getById'] | null>(null);
 
   /** The company on screen. While the next one loads, `id()` already names that next one. */
   protected readonly recordId = computed<string | null>(() => {
@@ -169,6 +170,10 @@ export class CompanyView {
     });
   }
 
+  protected retry(): void {
+    void this.loadAllData(this.id());
+  }
+
   protected async loadAllData(id: string) {
     const isCurrent = this._requestGuard.begin();
     using _ = this._loading.begin();
@@ -195,7 +200,12 @@ export class CompanyView {
         this.company.set(null);
         this.employeeCount.set(null);
       }
-      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load the company. Refresh the page to try again.'));
+      if (this.company()) {
+        this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t refresh this company. Try again.'));
+      } else if (getServerErrorCode(err) !== 'NOT_FOUND') {
+        // With nothing on screen the page itself says it, with a way to try again.
+        this._loading.fail(loadFailureReason(err));
+      }
     }
   }
 

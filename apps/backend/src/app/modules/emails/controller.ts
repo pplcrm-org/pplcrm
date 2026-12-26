@@ -38,6 +38,14 @@ import {
 
 const MAX_SUGGESTED_RECIPIENTS = 20;
 
+type NamedTag = { name: string; color: string | null };
+
+/** The person an email came from, as its header shows them. */
+type EmailSender = NonNullable<Awaited<ReturnType<EmailRepo['findPersonByEmailAddress']>>> & {
+  tags: NamedTag[];
+  issues: NamedTag[];
+};
+
 export class EmailsController extends BaseController<'emails', EmailRepo> {
   private attachmentsRepo = new EmailAttachmentsRepo();
   private bodiesRepo = new EmailBodiesRepo();
@@ -696,12 +704,12 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
       ]);
       // Attach a short-lived, email-scoped download URL so the client can link to
       // attachments without putting a session token in the URL (SECURITY-REVIEW.md 1.3).
-      const attachments = ((rawAttachments ?? []) as Array<Record<string, unknown>>).map((a) => ({
+      const attachments = (rawAttachments ?? []).map((a) => ({
         ...a,
-        download_url: signedEmailAttachmentUrl(String(id), String(a['id']), tenant_id),
+        download_url: signedEmailAttachmentUrl(String(id), String(a.id), tenant_id),
       }));
       if (emailWithHeaders) {
-        let person: Record<string, unknown> | null = null;
+        let person: EmailSender | null = null;
         if (emailWithHeaders.from_email) {
           const fromEmail = emailWithHeaders.from_email.trim().toLowerCase();
           const matchedPerson = await this.getRepo().findPersonByEmailAddress(tenant_id, fromEmail);

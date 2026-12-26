@@ -2,7 +2,9 @@ import type { EmailFolderConfig } from '../../../../../libs/common/src';
 import { EMAIL_FOLDERS } from '../../../../../libs/common/src';
 
 export function getAllEmailFolders(): EmailFolderConfig[] {
-  return [...EMAIL_FOLDERS].filter((folder: any) => !folder.is_hidden).sort((a, b) => a.sort_order - b.sort_order);
+  return EMAIL_FOLDERS.filter((folder: EmailFolderConfig) => !folder.is_hidden).sort(
+    (a, b) => a.sort_order - b.sort_order,
+  );
 }
 
 export function getEmailFolderById(id: string): EmailFolderConfig | undefined {

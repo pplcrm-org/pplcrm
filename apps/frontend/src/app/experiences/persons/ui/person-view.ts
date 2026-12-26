@@ -58,7 +58,7 @@ import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 import { Tags } from '@experiences/tags/ui/tags';
 import { injectRecordTagSaver } from '../../tags/services/record-tag-saver';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
-import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { getServerErrorCode, getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
 import { deleteTitle } from '@frontend/shared/delete-title';
 import { dollarsToCents } from '@frontend/shared/dollars-to-cents';
 import { PcDatePipe } from '@frontend/shared/pipes/pc-date.pipe';
@@ -584,6 +584,10 @@ export class PersonView {
     }
   }
 
+  protected retry(): void {
+    void this.loadAllData(this.id());
+  }
+
   protected async loadAllData(id: string) {
     const isCurrent = this._requestGuard.begin();
     using _ = this._loading.begin();
@@ -610,7 +614,12 @@ export class PersonView {
       if (!isCurrent()) return;
       // The address already names this person, so the previous one must not stay on screen.
       if (this.recordId() !== id) this.clearPerson();
-      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load the person. Refresh the page to try again.'));
+      if (this.person()) {
+        this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t refresh this person. Try again.'));
+      } else if (getServerErrorCode(err) !== 'NOT_FOUND') {
+        // With nothing on screen the page itself says it, with a way to try again.
+        this._loading.fail(loadFailureReason(err));
+      }
     }
   }
 

@@ -4,8 +4,10 @@
   [crumbs]="crumbs()"
   [gate]="_loading"
   [hasRecord]="!!formRecord()"
-  [showDelete]="true"
-  deleteText="Delete form"
+  loadFailedText="We couldn’t load this donation page."
+  (retry)="retry()"
+  [showDelete]="canDelete()"
+  deleteText="Delete donation page"
   btn1Text="Edit form"
   btn1Icon="pencil-square"
   [positionLabel]="recordNav.positionLabel()"
@@ -21,35 +23,45 @@
   <div pc-title-suffix class="shrink-0">
     @if (formRecord(); as record) {
     <pc-status-badge
-      [type]="record.status === 'active' ? 'success' : record.status === 'archived' ? 'warning' : 'neutral'"
+      [type]="record.status === 'published' ? 'success' : record.status === 'archived' ? 'warning' : 'neutral'"
     >
       {{ record.status | sentenceLabel }}
     </pc-status-badge>
     }
   </div>
 
-  @if (formRecord()) {
+  @if (canArchive()) {
+  <li *pcCanWrite pc-overflow-extra>
+    <button type="button" (click)="archiveForm()">
+      <pc-icon name="archive-box" [size]="4"></pc-icon>
+      Archive donation page
+    </button>
+  </li>
+  } @if (formRecord()) {
   <pc-record-columns>
     <div pc-record-aside>
       <pc-section title="Details">
-        <pc-detail-item label="Responses" [value]="'' + submissionsCount()"></pc-detail-item>
+        <pc-detail-item
+          label="Responses"
+          [value]="submissionsCount()?.toLocaleString() ?? 'Not known'"
+        ></pc-detail-item>
         <pc-detail-item label="Fields" [value]="'' + fieldsCount()"></pc-detail-item>
         <pc-detail-item
           label="Confirmation"
-          [value]="formRecord().send_confirmation !== false ? 'Sent to the person' : 'Not sent'"
+          [value]="formRecord()!.send_confirmation !== false ? 'Sent to the person' : 'Not sent'"
         ></pc-detail-item>
         <pc-detail-item
           label="Alert to staff"
-          [value]="formRecord().send_alert !== false ? 'Sent' : 'Not sent'"
+          [value]="formRecord()!.send_alert !== false ? 'Sent' : 'Not sent'"
         ></pc-detail-item>
-        @if (formRecord().redirect_url) {
-        <pc-detail-item label="Goes on to" [value]="formRecord().redirect_url" [copyable]="true"></pc-detail-item>
+        @if (formRecord()!.redirect_url) {
+        <pc-detail-item label="Goes on to" [value]="formRecord()!.redirect_url" [copyable]="true"></pc-detail-item>
         }
       </pc-section>
 
-      @if (formRecord().description) {
+      @if (formRecord()!.description) {
       <pc-section title="Description">
-        <p class="whitespace-pre-line text-xs text-base-content">{{ formRecord().description }}</p>
+        <p class="whitespace-pre-line text-xs text-base-content">{{ formRecord()!.description }}</p>
       </pc-section>
       }
 
@@ -74,16 +86,16 @@
       <pc-section>
         <pc-system-metadata
           [createdAt]="getCreatedAt() | pcDate: 'compact'"
-          [createdBy]="getUserName(formRecord().createdby_id)"
+          [createdBy]="getUserName(formRecord()!.createdby_id)"
           [updatedAt]="getUpdatedAt() | pcDate: 'compact'"
-          [updatedBy]="getUserName(formRecord().updatedby_id)"
+          [updatedBy]="getUserName(formRecord()!.updatedby_id)"
         ></pc-system-metadata>
       </pc-section>
     </div>
 
     <pc-tabs [tabs]="formTabs()" [activeTab]="tabs.tab()" (activeTabChange)="tabs.open($event)">
       <pc-tab-panel id="activity" [activeTab]="tabs.tab()">
-        <pc-record-activities entity="web_forms" [entityId]="formRecord().id"></pc-record-activities>
+        <pc-record-activities entity="web_forms" [entityId]="formRecord()!.id"></pc-record-activities>
       </pc-tab-panel>
 
       <pc-tab-panel id="targetActions" [activeTab]="tabs.tab()">
@@ -104,17 +116,11 @@
           <div>
             <h2 class="mb-2 text-sm font-semibold text-base-content">Apply tags</h2>
             <div class="flex flex-wrap gap-1.5">
-              @if (formRecord().target_tags?.length > 0) { @for (tag of formRecord().target_tags; track tag) {
+              @if (formRecord()!.target_tags?.length > 0) { @for (tag of formRecord()!.target_tags; track tag) {
               <span class="badge badge-ghost">{{ tag }}</span>
               } }
               <!-- Automatic system tag -->
-              <span class="badge badge-ghost">Source: {{ formRecord().name }}</span>
-              @if (formRecord().form_type === 'donation' || formRecord().form_type === 'recurring_donation') {
-              <span class="badge badge-ghost gap-1">
-                <pc-icon name="tag" [size]="3"></pc-icon>
-                donor <span class="text-2xs opacity-60">(auto)</span>
-              </span>
-              }
+              <span class="badge badge-ghost">Source: {{ formRecord()!.name }}</span>
             </div>
           </div>
         </div>

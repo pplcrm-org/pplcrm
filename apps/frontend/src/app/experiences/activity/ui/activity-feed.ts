@@ -358,7 +358,7 @@ export class ActivityFeed implements OnInit {
           return ` ${meta['status'] === 'done' ? 'completed' : 'reopened'} subtask "${meta['subtask_name']}" on `;
         }
         if (meta['action'] === 'add_attachment') {
-          return ` attached file "${meta['filename']}" to `;
+          return ` added the link "${meta['filename']}" to `;
         }
         if (meta['action'] === 'change_due_date') {
           if (meta['due_at']) {

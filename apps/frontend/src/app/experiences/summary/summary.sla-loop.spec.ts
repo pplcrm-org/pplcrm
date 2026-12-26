@@ -170,8 +170,8 @@ describe('Summary SLA drill-down request count', () => {
 
       expect(dashboardSvc.getBreachedTasks).toHaveBeenCalledTimes(1);
       expect(alertSvc.showError).toHaveBeenCalledTimes(1);
-      expect(alertSvc.showError).toHaveBeenCalledWith('We couldn’t load overdue tasks.');
-      expect(pageText()).toContain('We couldn’t load overdue tasks.');
+      expect(alertSvc.showError).toHaveBeenCalledWith('We couldn’t load the tasks past their target.');
+      expect(pageText()).toContain('We couldn’t load the tasks past their target.');
       expect(pageText()).not.toContain('No tasks are past their resolution target.');
     });
 
@@ -192,7 +192,7 @@ describe('Summary SLA drill-down request count', () => {
 
       expect(dashboardSvc.getBreachedTasks).toHaveBeenCalledTimes(2);
       expect(pageText()).toContain('No tasks are past their resolution target.');
-      expect(pageText()).not.toContain('We couldn’t load overdue tasks.');
+      expect(pageText()).not.toContain('We couldn’t load the tasks past their target.');
     });
 
     it('requests the first page again when the tab is re-opened after a failed request', async () => {

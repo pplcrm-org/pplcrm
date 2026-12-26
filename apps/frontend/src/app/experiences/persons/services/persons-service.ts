@@ -13,7 +13,7 @@ import {
 
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
 import { CampaignContextService, selectedCampaignId } from '../../../services/campaign-context.service';
-import { RouterInputs, RouterOutputs } from '../../../services/api/trpc-types';
+import type { RouterInputs, RouterOutputs } from '../../../services/api/trpc-types';
 
 @Service()
 export class PersonsService extends AbstractAPIService<DATA_TYPE, UpdatePersonsType> {
@@ -22,7 +22,7 @@ export class PersonsService extends AbstractAPIService<DATA_TYPE, UpdatePersonsT
 
   private readonly campaignContext = inject(CampaignContextService);
 
-  public add(row: UpdatePersonsType, options?: any) {
+  public add(row: UpdatePersonsType, options?: { context?: { skipErrorHandler: boolean } }) {
     return this.api.persons.add.mutate(row, options);
   }
 
@@ -66,15 +66,15 @@ export class PersonsService extends AbstractAPIService<DATA_TYPE, UpdatePersonsT
   public override async delete(id: string, force?: boolean, skipAlert = false): Promise<boolean> {
     const opts = skipAlert ? { context: { skipErrorHandler: true } } : undefined;
     if (force !== undefined) {
-      return (await this.api.persons.delete.mutate({ id, force }, opts as any)) !== null;
+      return (await this.api.persons.delete.mutate({ id, force }, opts)) !== null;
     }
-    return (await this.api.persons.delete.mutate(id, opts as any)) !== null;
+    return (await this.api.persons.delete.mutate(id, opts)) !== null;
   }
 
   public override async deleteMany(ids: string[], force?: boolean, skipAlert = false): Promise<boolean> {
     const opts = skipAlert ? { context: { skipErrorHandler: true } } : undefined;
     const results = await this.sendInChunks(ids, (chunk) =>
-      this.api.persons.deleteMany.mutate(force === undefined ? chunk : { ids: chunk, force }, opts as any),
+      this.api.persons.deleteMany.mutate(force === undefined ? chunk : { ids: chunk, force }, opts),
     );
     return results.every(Boolean);
   }
@@ -220,7 +220,7 @@ export class PersonsService extends AbstractAPIService<DATA_TYPE, UpdatePersonsT
     return this.api.persons.removeHousehold.mutate(id);
   }
 
-  public async update(id: string, data: UpdatePersonsType, options?: any) {
+  public async update(id: string, data: UpdatePersonsType, options?: { context?: { skipErrorHandler: boolean } }) {
     return this.api.persons.update.mutate({ id: id, data }, options);
   }
 
@@ -237,15 +237,23 @@ export class PersonsService extends AbstractAPIService<DATA_TYPE, UpdatePersonsT
   public getPotentialDuplicates(
     options?: RouterInputs['persons']['getPotentialDuplicates'],
   ): Promise<RouterOutputs['persons']['getPotentialDuplicates']> {
-    return this.api.persons.getPotentialDuplicates.query(options);
+    return this.api.persons.getPotentialDuplicates.query(options, { context: { skipErrorHandler: true } });
   }
 
   public getDuplicateCounts(): Promise<RouterOutputs['persons']['getDuplicateCounts']> {
-    return this.api.persons.getDuplicateCounts.query();
+    return this.api.persons.getDuplicateCounts.query(undefined, { context: { skipErrorHandler: true } });
   }
 
-  public mergePersons(target_id: string, source_id: string): Promise<RouterOutputs['persons']['mergePersons']> {
-    return this.api.persons.mergePersons.mutate({ target_id, source_id });
+  /** With `quiet` a failure shows no message of its own, because the caller reports it. */
+  public mergePersons(
+    target_id: string,
+    source_id: string,
+    options?: { quiet: boolean },
+  ): Promise<RouterOutputs['persons']['mergePersons']> {
+    return this.api.persons.mergePersons.mutate(
+      { target_id, source_id },
+      { context: { skipErrorHandler: options?.quiet ?? false } },
+    );
   }
 
   /**
