@@ -6,6 +6,7 @@ import {
   ExportCsvInputType,
   ExportCsvResponseType,
   MarketingEmailTopLinkType,
+  NewsletterReportBounceType,
   NewsletterReportType,
   PreflightResult,
   RunPreflightType,
@@ -81,6 +82,16 @@ export class NewslettersService extends AbstractAPIService<'newsletters', Update
 
   public getReport(id: string, context?: { skipErrorHandler: boolean }): Promise<NewsletterReportType> {
     return this.api.newsletters.getReport.query(id, context ? { context } : undefined);
+  }
+
+  /** Every bounced address. The report holds the first 500 only. */
+  public getBounces(id: string): Promise<NewsletterReportBounceType[]> {
+    return this.api.newsletters.getBounces.query(id, CALLER_SHOWS_FAILURE);
+  }
+
+  /** Deletes a draft for good. The server refuses it for a newsletter that is scheduled or was sent. */
+  public async deleteDraft(id: string): Promise<void> {
+    await this.api.newsletters.delete.mutate(id, CALLER_SHOWS_FAILURE);
   }
 
   public createClickersList(id: string): Promise<CreateClickersListResultType> {

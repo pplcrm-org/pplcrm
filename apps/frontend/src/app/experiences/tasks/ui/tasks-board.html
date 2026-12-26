@@ -32,6 +32,14 @@
     }
   </div>
 
+  @if (loadFailed()) {
+  <pc-load-failed
+    message="We couldn’t load the tasks."
+    [reason]="gate.failedReason()"
+    [busy]="retrying()"
+    (retry)="load()"
+  />
+  } @else {
   <div
     class="grid grid-cols-1 gap-4 transition-opacity md:grid-cols-2 xl:grid-cols-4"
     [class.opacity-60]="loaded() && loading()"
@@ -96,7 +104,7 @@
               } @if (t.team_name && t.due_at) {
               <span> · </span>
               } @if (t.due_at) {
-              <span>Due {{ dateLabel(t.due_at) }}</span>
+              <span class="tabular-nums" [class.text-error]="isOverdue(t)">{{ dueLabel(t.due_at) }}</span>
               }
             </div>
             } @if (reason) {
@@ -169,4 +177,5 @@
     </div>
     }
   </div>
+  }
 </div>

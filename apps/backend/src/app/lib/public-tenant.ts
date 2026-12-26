@@ -5,6 +5,7 @@ import type { Models } from '../../../../../libs/common/src/lib/kysely.models';
 import { BaseRepository } from './base.repo';
 import { loadTenantTimeZone } from './local-time';
 import { bindRequestTenant, runAcrossTenants } from './tenant-context';
+import { logger } from '../logger';
 import { env } from '../../env';
 
 /**
@@ -59,6 +60,13 @@ export async function resolveTenantById(tenantId: string): Promise<PublicTenant 
   return row?.slug ? { id: tenantId, slug: String(row.slug) } : null;
 }
 
+/** The address of a public page of an organization: on its own subdomain, or with `?t=` in development. */
+export function publicPageUrl(tenantSlug: string, path: string): string {
+  const base = env.publicBaseDomain?.toLowerCase();
+  if (base && base !== 'localhost') return `https://${tenantSlug}.${base}${path}`;
+  return `${env.appUrl}${path}?t=${encodeURIComponent(tenantSlug)}`;
+}
+
 /**
  * Org display name for public pages and outbound volunteer email/SMS (same source as the
  * /f/:slug page header). Falls back to the tenant's signup name when the Workspace
@@ -78,6 +86,19 @@ export async function publicOrgName(tenantId: string, db: Kysely<Models> = BaseR
   const tenant = await db.selectFrom('tenants').select('name').where('id', '=', tenantId).executeTakeFirst();
   const name = tenant?.name;
   return typeof name === 'string' && name.trim() ? name.trim() : 'Our organization';
+}
+
+/**
+ * The same name for a page that only decorates itself with it. Null when it cannot be read, because the
+ * page matters more than the name: an unsubscribe or a finished payment must not end in an error.
+ */
+export async function publicOrgNameOrNull(tenantId: string): Promise<string | null> {
+  try {
+    return await publicOrgName(tenantId);
+  } catch (err) {
+    logger.warn({ err, tenantId }, 'Could not read the name of the organization for a public page');
+    return null;
+  }
 }
 
 /** The currency a workspace's prices are in, for public pages: they have no session to read settings with. */

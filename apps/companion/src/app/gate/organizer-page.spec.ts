@@ -41,19 +41,19 @@ describe('OrganizerPage', () => {
     getOrganizerPage.mockResolvedValue({ state: 'unreachable' });
     const text = await show();
     expect(text).toContain('Try again');
-    expect(text).not.toContain("isn't active");
+    expect(text).not.toContain('isn’t active');
 
     getOrganizerPage.mockResolvedValue({ state: 'dead' });
     const host: HTMLElement | undefined = fixture?.nativeElement;
     host?.querySelector('button')?.click();
     await fixture?.whenStable();
     fixture?.detectChanges();
-    expect(host?.textContent).toContain("This organizer link isn't active");
+    expect(host?.textContent).toContain('This organizer link isn’t active');
   });
 
   it('says when the link has reached its limit, and stops inviting people to scan', async () => {
     const text = await open(true);
-    expect(text).toContain("This link has reached its limit, so new people can't join with it.");
+    expect(text).toContain('This link has reached its limit, so new people can’t join with it.');
     expect(text).not.toContain('Anyone who scans it appears below.');
   });
 });

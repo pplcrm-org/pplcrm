@@ -43,7 +43,7 @@ describe('ApprovePage', () => {
     expect(getApproval).toHaveBeenCalledWith('tok-abc');
     const text: string = fixture.nativeElement.textContent;
     expect(text).toContain('Approve Zia?');
-    expect(text).not.toContain("isn't active");
+    expect(text).not.toContain('isn’t active');
   });
 
   it('reports a genuinely dead link as dead', async () => {
@@ -55,7 +55,7 @@ describe('ApprovePage', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain("This approval link isn't active");
+    expect(fixture.nativeElement.textContent).toContain('This approval link isn’t active');
   });
 
   it('offers to try again when the server could not answer, and then shows who is waiting', async () => {
@@ -68,7 +68,7 @@ describe('ApprovePage', () => {
     fixture.detectChanges();
 
     const host: HTMLElement = fixture.nativeElement;
-    expect(host.textContent).not.toContain("isn't active");
+    expect(host.textContent).not.toContain('isn’t active');
     const retry = host.querySelector('button');
     expect(retry?.textContent).toContain('Try again');
     retry?.click();
@@ -89,7 +89,7 @@ describe('ApprovePage', () => {
     host.querySelector<HTMLButtonElement>('button.btn-primary')?.click();
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(host.textContent).toContain("This approval link isn't active");
+    expect(host.textContent).toContain('This approval link isn’t active');
   });
 
   it('passes the same token to the decision', async () => {

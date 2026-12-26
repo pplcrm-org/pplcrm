@@ -142,7 +142,7 @@ describe('PersonForm', () => {
     await component['loadOnInit']();
 
     expect(component['id']()).toBe('p1');
-    expect(mockPersonsSvc.getById).toHaveBeenCalledWith('p1');
+    expect(mockPersonsSvc.getById).toHaveBeenCalledWith('p1', { skipErrorHandler: true });
     expect(mockPersonsSvc.getTags).toHaveBeenCalledWith('p1', 'tag');
     expect(component['person']()?.first_name).toBe('John');
     expect(component['tags']()).toContain('volunteer');
@@ -393,13 +393,17 @@ describe('PersonForm', () => {
     fixture.componentRef.setInput('mode', 'edit');
     fixture.componentRef.setInput('id', 'p1');
     await component['loadOnInit']();
-    expect(mockAlertSvc.showError).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(fixture.nativeElement.textContent).toContain('We couldn’t load this person.');
+    });
+    expect(mockAlertSvc.showError).not.toHaveBeenCalled();
 
     component['payload'].update((prev) => ({ ...prev, mobile: '555-0100' }));
     expect(await component.save()).toBe(false);
 
     expect(mockPersonsSvc.update).not.toHaveBeenCalled();
-    expect(mockAlertSvc.showError).toHaveBeenCalledTimes(2);
+    expect(mockAlertSvc.showError).toHaveBeenCalledTimes(1);
   });
 
   it('should remove household address with confirmation', async () => {

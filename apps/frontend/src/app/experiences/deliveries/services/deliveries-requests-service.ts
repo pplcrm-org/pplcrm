@@ -21,6 +21,9 @@ export type DeliveryRequestRow = RouterOutputs['deliveries']['getAllRequests']['
  * intake. The old planning/routes half retired with the driving-route system
  * (turfs-absorb-deliveries Phase 4) — delivery work goes out as delivery-mode turfs.
  */
+/** The pages that read these say it themselves when it fails, and a badge just stays empty. */
+const CALLER_SHOWS_FAILURE = { context: { skipErrorHandler: true } };
+
 @Service()
 export class DeliveriesRequestsService extends AbstractAPIService<'delivery_requests', UpdateDeliveryRequestType> {
   protected override readonly endpointName = 'deliveries';
@@ -35,19 +38,26 @@ export class DeliveriesRequestsService extends AbstractAPIService<'delivery_requ
     const campaignId = await selectedCampaignId(this.campaignContext);
     return this.api.deliveries.getAllRequests.query(campaignId ? { ...(options ?? {}), campaignId } : options, {
       signal,
+      ...CALLER_SHOWS_FAILURE,
     });
   }
 
   public async getStatusCounts(): Promise<RouterOutputs['deliveries']['getRequestCounts']> {
     const signal = this.ac.signal;
     const campaignId = await selectedCampaignId(this.campaignContext);
-    return this.api.deliveries.getRequestCounts.query(campaignId ? { campaignId } : undefined, { signal });
+    return this.api.deliveries.getRequestCounts.query(campaignId ? { campaignId } : undefined, {
+      signal,
+      ...CALLER_SHOWS_FAILURE,
+    });
   }
 
   public async getReadyCount(): Promise<number> {
     const signal = this.ac.signal;
     const campaignId = await selectedCampaignId(this.campaignContext);
-    return this.api.deliveries.getReadyCount.query(campaignId ? { campaignId } : undefined, { signal });
+    return this.api.deliveries.getReadyCount.query(campaignId ? { campaignId } : undefined, {
+      signal,
+      ...CALLER_SHOWS_FAILURE,
+    });
   }
 
   /** Files the request under the selected campaign unless the caller names one. */

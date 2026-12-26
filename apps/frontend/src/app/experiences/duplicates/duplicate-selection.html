@@ -8,10 +8,11 @@
     </div>
 
     @if (status() === 'failed') {
-    <div class="pc-panel mb-6 flex flex-wrap items-center justify-between gap-3 p-4" role="alert">
-      <p class="text-sm">We couldn’t check how many duplicates are waiting.</p>
-      <button type="button" class="btn btn-sm btn-outline btn-primary" (click)="loadOnInit()">Try again</button>
-    </div>
+    <pc-load-failed
+      message="We couldn’t check how many duplicates are waiting."
+      [compact]="true"
+      (retry)="loadOnInit()"
+    />
     }
 
     <div class="pc-table-shell divide-y divide-line">
@@ -29,7 +30,7 @@
               @if (isLoading()) {
               <div class="skeleton h-5 w-8 rounded-full opacity-50"></div>
               } @else if (counts().people > 0) {
-              <span class="badge badge-warning badge-sm tabular-nums">{{ counts().people }} found</span>
+              <span class="badge badge-warning badge-sm tabular-nums">{{ counts().people | number }} found</span>
               } @else if (status() === 'loaded') {
               <span class="badge badge-success badge-sm">Clean</span>
               }
@@ -58,7 +59,7 @@
               @if (isLoading()) {
               <div class="skeleton h-5 w-8 rounded-full opacity-50"></div>
               } @else if (counts().households > 0) {
-              <span class="badge badge-warning badge-sm tabular-nums">{{ counts().households }} found</span>
+              <span class="badge badge-warning badge-sm tabular-nums">{{ counts().households | number }} found</span>
               } @else if (status() === 'loaded') {
               <span class="badge badge-success badge-sm">Clean</span>
               }
@@ -85,7 +86,7 @@
               @if (isLoading()) {
               <div class="skeleton h-5 w-8 rounded-full opacity-50"></div>
               } @else if (counts().companies > 0) {
-              <span class="badge badge-warning badge-sm tabular-nums">{{ counts().companies }} found</span>
+              <span class="badge badge-warning badge-sm tabular-nums">{{ counts().companies | number }} found</span>
               } @else if (status() === 'loaded') {
               <span class="badge badge-success badge-sm">Clean</span>
               }

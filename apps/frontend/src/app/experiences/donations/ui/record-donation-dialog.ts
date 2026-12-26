@@ -242,6 +242,23 @@ export class RecordDonationDialog {
     );
   }
 
+  /** Everything that can be filled in here, as one text to compare. */
+  private readonly entered = computed(() =>
+    JSON.stringify([
+      this.donorSearch().trim(),
+      this.selectedDonor()?.id,
+      this.addingPerson() && this.newPerson(),
+      this.amount(),
+      this.method(),
+      this.giftDate(),
+      [this.street(), this.apt(), this.city(), this.province(), this.postal(), this.country()],
+    ]),
+  );
+  /** What the dialog filled in by itself. */
+  private readonly untouched = signal('');
+  /** Closing asks first when something was filled in for a gift that is not recorded. */
+  protected readonly hasUnsavedWork = computed(() => !this.submitting() && this.entered() !== this.untouched());
+
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly searchGuard = createRequestGuard();
 
@@ -253,6 +270,7 @@ export class RecordDonationDialog {
     this.openedFor = donor ?? null;
     this.resetForm();
     if (donor) this.selectDonor(donor);
+    this.untouched.set(this.entered());
     void this.context.ensureLoaded();
     void this.applyWorkspaceCountry();
     this.dlgRef().show();
@@ -273,7 +291,10 @@ export class RecordDonationDialog {
       }
     }
     const code = this.workspaceCountry();
-    if (code && !this.country().trim()) this.country.set(code);
+    if (!code || this.country().trim()) return;
+    const isUntouched = !this.hasUnsavedWork();
+    this.country.set(code);
+    if (isUntouched) this.untouched.set(this.entered());
   }
 
   public close(): void {
@@ -501,6 +522,7 @@ export class RecordDonationDialog {
       this.resetAddress();
       if (this.openedFor) this.selectDonor(this.openedFor);
     }
+    this.untouched.set(this.entered());
     this.focusField(this.openedFor ? 'rd-amount' : 'rd-donor');
   }
 

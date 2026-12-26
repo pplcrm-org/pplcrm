@@ -380,7 +380,17 @@ export class EmailClient {
   public async onReplyAll(email: EmailType): Promise<void> {
     const inReplyTo = this.replyLink(email, true);
     const stillWanted = this.beginAnswer(email);
-    const original = (await this.loadOriginal(email)) ?? this.fallbackOriginal(email);
+    const original = await this.loadOriginal(email);
+    if (!original?.recipientsKnown) {
+      // Without them this would be a reply to the sender alone that looks like a reply to all.
+      if (stillWanted()) {
+        this.alertSvc.showError('We couldn’t load the other recipients, so the reply to all was not opened.', {
+          label: 'Try again',
+          run: () => void this.onReplyAll(email),
+        });
+      }
+      return;
+    }
     const campaignId = original.campaignId ?? email.campaign_id;
     const own = await this.ownAddresses(campaignId);
     if (!stillWanted()) return;
@@ -438,7 +448,7 @@ export class EmailClient {
 
   /**
    * The message being answered, with its Reply-To header, recipients and body. Null when it
-   * cannot be loaded: the reply then opens without a quote rather than not at all.
+   * cannot be loaded: a reply to the sender then opens without a quote rather than not at all.
    */
   private async loadOriginal(email: EmailType): Promise<AnsweredMessage | null> {
     try {
@@ -456,24 +466,12 @@ export class EmailClient {
         toList: recipientAddresses(fields['to_list']),
         ccList: recipientAddresses(fields['cc_list']),
         html: body ?? '',
+        recipientsKnown: isRecord(stored),
       };
     } catch (e) {
       console.warn('Could not load the original message to quote it', e);
       return null;
     }
-  }
-
-  private fallbackOriginal(email: EmailType): AnsweredMessage {
-    return {
-      fromEmail: email.from_email ?? null,
-      fromName: email.from_name ?? null,
-      replyTo: null,
-      subject: email.subject ?? null,
-      date: null,
-      toList: [],
-      ccList: [],
-      html: '',
-    };
   }
 
   /** The signed-in user's address and the campaign's connected mailboxes: a reply to all leaves them out. */
@@ -635,7 +633,11 @@ export class EmailClient {
 }
 
 /** The email being answered, with the campaign whose mailbox holds it: the answer leaves through that mailbox. */
-type AnsweredMessage = OriginalMessage & { campaignId?: string };
+type AnsweredMessage = OriginalMessage & {
+  campaignId?: string;
+  /** False when the server answered without the record that holds the To and Cc addresses. */
+  recipientsKnown: boolean;
+};
 
 /** True when Enter on this element already does something. */
 function isPressable(target: EventTarget | null): boolean {

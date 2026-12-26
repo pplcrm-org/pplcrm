@@ -13,6 +13,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { form, validateStandardSchema } from '@angular/forms/signals';
 import { Router, RouterModule } from '@angular/router';
 import { type IAuthUser, UpdatePersonsType, UpdatePersonsObj } from '../../../../../../../libs/common/src';
@@ -47,7 +48,7 @@ import { TagOptionsService } from '@frontend/shared/components/datagrid/services
 import { SideDrawer } from '@uxcommon/components/side-drawer/side-drawer';
 import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
-import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
 import { PersonCampaignFacts } from './person-campaign-facts';
 import { PersonStandingDraft } from './person-standing-draft';
 import { CampaignContextService } from '../../../services/campaign-context.service';
@@ -79,6 +80,7 @@ const EMPTY_FORM = {
 @Component({
   selector: 'pc-person-form',
   imports: [
+    LoadFailed,
     LoadingBlock,
     PcInput,
     PcSelect,
@@ -221,6 +223,8 @@ export class PersonForm implements OnInit {
   /** What the server is known to hold of the fields below, as `values()` builds it. A save sends the differences. */
   private stored: Partial<UpdatePersonsType> | null = null;
   protected readonly loadFailed = signal(false);
+  /** The server's reason, when it refused. */
+  protected readonly loadFailedReason = signal<string | null>(null);
   protected readonly users = signal<IAuthUser[]>([]);
   protected readonly companies = signal<any[]>([]);
   protected readonly volunteerStats = signal<{ shifts_count: number; total_hours: number } | null>(null);
@@ -868,7 +872,8 @@ export class PersonForm implements OnInit {
   private async loadPerson(id: string, isCurrent: () => boolean): Promise<void> {
     using _ = this._loading.begin();
     try {
-      const person = (await this.personsSvc.getById(id)) as Selectable<Persons> | null | undefined;
+      const person = (await this.personsSvc.getById(id, { skipErrorHandler: true })) as
+        Selectable<Persons> | null | undefined;
       if (!isCurrent()) return;
       if (!person) throw new Error('The server sent no person');
       this.person.set(person);
@@ -886,8 +891,9 @@ export class PersonForm implements OnInit {
       if (isCurrent()) await this.loadVolunteerInfo(id);
     } catch (err) {
       if (!isCurrent()) return;
+      this.loadFailedReason.set(loadFailureReason(err) ?? null);
       this.loadFailed.set(true);
-      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load the person. Refresh the page to try again.'));
+      console.error('Failed to load the person', err);
     }
   }
 

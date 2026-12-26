@@ -149,8 +149,8 @@ describe('leaving a task with text that is not saved', () => {
     it.each([
       ['comment', 'Write a comment'],
       ['subtask', 'Add a subtask'],
-      ['attachment', 'File name'],
-      ['attachment', 'Link, optional'],
+      ['link', 'Name, for example'],
+      ['link', 'Address, for example'],
     ])('asks about an unsent %s (%s)', async (name, placeholder) => {
       type(placeholder, 'ladder');
 

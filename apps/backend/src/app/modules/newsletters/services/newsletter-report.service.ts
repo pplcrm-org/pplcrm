@@ -36,6 +36,12 @@ interface BounceEntry {
   kind: 'hard' | 'soft' | 'dropped';
 }
 
+/** How many bounced addresses the report page gets. The export asks for all of them, see `getBounces`. */
+const MAX_BOUNCE_ROWS = 500;
+
+/** Addresses per query when people are looked up by email: a query takes a limited number of values. */
+const EMAILS_PER_QUERY = 5000;
+
 /** The counts and rows `summariseTotals` works out for the end of the report. */
 interface ReportTotals {
   hard: number;
@@ -50,6 +56,26 @@ interface ReportTotals {
 /** Which kind of bounce an address had: hard wins over soft, soft over dropped; null when none. */
 const bounceKind = (e: EmailEngagement): 'hard' | 'soft' | 'dropped' | null =>
   e.hard ? 'hard' : e.soft ? 'soft' : e.dropped ? 'dropped' : null;
+
+type ReportPerson = NonNullable<NewsletterReportBounceType['person']>;
+
+function toBounceRows(entries: BounceEntry[], people: Map<string, ReportPerson>): NewsletterReportBounceType[] {
+  return entries.map((b) => ({
+    email: b.email,
+    kind: b.kind,
+    reason: b.e.reason,
+    occurred_at: b.e.bouncedAt,
+    person: people.get(b.email.toLowerCase()) ?? null,
+  }));
+}
+
+/** The addresses that bounced or were dropped, newest first. */
+function bounceEntriesOf(byEmail: Map<string, EmailEngagement>): BounceEntry[] {
+  return [...byEmail.entries()]
+    .map(([email, e]) => ({ email, e, kind: bounceKind(e) }))
+    .filter((b): b is BounceEntry => b.kind !== null)
+    .sort((a, b) => (b.e.bouncedAt?.getTime() ?? 0) - (a.e.bouncedAt?.getTime() ?? 0));
+}
 
 /**
  * The report totals: bounce counts by kind, unsubscribes, spam reports and the addresses that clicked.
@@ -119,6 +145,19 @@ export class NewsletterReportService extends NewsletterService {
       previous_sends: previousSends,
       from: fromName || fromEmail ? { name: fromName, email: fromEmail } : null,
     };
+  }
+
+  /** Every address of the newsletter that bounced or was dropped, newest first, matched to a CRM person by email. */
+  public async getBounces(tenant_id: string, id: string): Promise<NewsletterReportBounceType[]> {
+    const newsletter = await this.getOneById({ tenant_id, id });
+    if (!newsletter) throw new NotFoundError('We couldn’t find that newsletter. It may have been deleted.');
+
+    const entries = bounceEntriesOf(await this.loadEngagementByEmail(tenant_id, id));
+    const people = await this.loadPeopleByEmail(
+      tenant_id,
+      entries.map((entry) => entry.email),
+    );
+    return toBounceRows(entries, people);
   }
 
   /**
@@ -241,56 +280,51 @@ export class NewsletterReportService extends NewsletterService {
     mostEngaged: NewsletterReportEngagedType[];
   }> {
     // --- bounce rows, CRM-matched --------------------------------------------
-    const MAX_BOUNCE_ROWS = 500;
-    const bounceEntries = [...byEmail.entries()]
-      .map(([email, e]) => ({ email, e, kind: bounceKind(e) }))
-      .filter((b): b is { email: string; e: EmailEngagement; kind: 'hard' | 'soft' | 'dropped' } => b.kind !== null)
-      .sort((a, b) => (b.e.bouncedAt?.getTime() ?? 0) - (a.e.bouncedAt?.getTime() ?? 0));
+    const bounceEntries = bounceEntriesOf(byEmail);
+    const shownBounces = bounceEntries.slice(0, MAX_BOUNCE_ROWS);
 
     const engagedEntries = [...byEmail.entries()]
       .filter(([, e]) => e.opens + e.clicks > 0)
       .sort(([, a], [, b]) => b.clicks - a.clicks || b.opens - a.opens)
       .slice(0, 5);
 
-    const matchEmails = [
-      ...new Set(
-        [...bounceEntries.slice(0, MAX_BOUNCE_ROWS).map((b) => b.email), ...engagedEntries.map(([email]) => email)].map(
-          (m) => m.toLowerCase(),
-        ),
-      ),
-    ];
-    const personsByEmail = new Map<string, { id: string; public_id: string | null; name: string }>();
-    if (matchEmails.length > 0) {
-      const matches = await this.getRepo().findPersonsByLowercasedEmail({ tenant_id, emails: matchEmails });
-      for (const p of matches) {
-        if (!p.email) continue;
-        const name = [p.first_name, p.last_name].filter(Boolean).join(' ').trim();
-        personsByEmail.set(String(p.email).toLowerCase(), {
-          id: String(p.id),
-          public_id: p.public_id,
-          name: name || 'Unnamed person',
-        });
-      }
-    }
-    const personFor = (email: string) => personsByEmail.get(email.toLowerCase()) ?? null;
-
-    const bounceRows: NewsletterReportBounceType[] = bounceEntries.slice(0, MAX_BOUNCE_ROWS).map((b) => ({
-      email: b.email,
-      kind: b.kind,
-      reason: b.e.reason,
-      occurred_at: b.e.bouncedAt,
-      person: personFor(b.email),
-    }));
+    const people = await this.loadPeopleByEmail(tenant_id, [
+      ...shownBounces.map((b) => b.email),
+      ...engagedEntries.map(([email]) => email),
+    ]);
+    const bounceRows = toBounceRows(shownBounces, people);
 
     const mostEngaged: NewsletterReportEngagedType[] = engagedEntries.map(([email, e]) => ({
       email,
       opens: e.opens,
       clicks: e.clicks,
       links: e.links,
-      person: personFor(email),
+      person: people.get(email.toLowerCase()) ?? null,
     }));
 
     return { bounceEntries, bounceRows, mostEngaged };
+  }
+
+  /** The CRM person behind each address, keyed by lower-case address. Addresses without one are left out. */
+  private async loadPeopleByEmail(tenant_id: string, addresses: string[]): Promise<Map<string, ReportPerson>> {
+    const emails = [...new Set(addresses.map((address) => address.toLowerCase()))];
+    const people = new Map<string, ReportPerson>();
+    for (let i = 0; i < emails.length; i += EMAILS_PER_QUERY) {
+      const matches = await this.getRepo().findPersonsByLowercasedEmail({
+        tenant_id,
+        emails: emails.slice(i, i + EMAILS_PER_QUERY),
+      });
+      for (const p of matches) {
+        if (!p.email) continue;
+        const name = [p.first_name, p.last_name].filter(Boolean).join(' ').trim();
+        people.set(String(p.email).toLowerCase(), {
+          id: String(p.id),
+          public_id: p.public_id,
+          name: name || 'Unnamed person',
+        });
+      }
+    }
+    return people;
   }
 
   /**

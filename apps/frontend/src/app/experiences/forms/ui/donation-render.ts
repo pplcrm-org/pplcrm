@@ -74,7 +74,7 @@ export type DonationPagePreview = Pick<FormDetail, 'name' | 'description' | 'for
             </div>
           }
 
-          <button class="btn btn-primary mt-1 w-full" type="button" tabindex="-1">Next</button>
+          <button class="btn btn-primary mt-1 w-full" type="button" tabindex="-1">Continue to payment</button>
         </div>
       }
 

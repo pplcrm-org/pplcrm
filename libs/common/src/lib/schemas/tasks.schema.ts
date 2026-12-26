@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MAX_BULK_IDS, nameSchema, notesSchema, idSchema, optionalIdSchema } from './core.schema';
+import { isSafeRedirectUrl } from './web-forms.schema';
 
 /**
  * Canonical task status vocabulary (spec §4). This is the single source of truth —
@@ -151,6 +152,26 @@ export const ReorderSubtasksObj = z.object({
   task_id: idSchema,
   ids: z.array(idSchema).min(1, 'At least one subtask is required').max(1000, 'Too many subtasks'),
 });
+
+/** The longest web address a task keeps. */
+const MAX_LINK_LENGTH = 2048;
+
+/**
+ * A link added to a task: a name and a web address. It is stored as a task attachment without a type or a
+ * size, because no file is uploaded. Older attachments can have no address.
+ */
+export const AddTaskLinkObj = z.object({
+  task_id: idSchema,
+  filename: z.string().trim().min(1, 'Enter a name for the link.').max(255, 'Enter a shorter name for the link.'),
+  url: z
+    .string()
+    .trim()
+    .max(MAX_LINK_LENGTH, 'That address is too long.')
+    .refine(isSafeRedirectUrl, 'Enter an address that starts with http:// or https://.'),
+});
+
+/** `today` is the user's own calendar date (YYYY-MM-DD): a task is overdue from the day after its due date. */
+export const TaskSummaryCountsObj = z.object({ today: z.string().date().optional() }).optional();
 
 export type BulkUpdateTasksType = z.infer<typeof BulkUpdateTasksObj>;
 export type ReorderTasksType = z.infer<typeof ReorderTasksObj>;

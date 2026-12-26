@@ -1,5 +1,5 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { Router, RouterModule } from '@angular/router';
+import { RouterModule } from '@angular/router';
 import { RecordActivities } from '@experiences/activity/ui/record-activities/record-activities';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -27,13 +27,16 @@ import { OrgModeService } from '../../../services/org-mode.service';
 import { WorkspaceCurrencyService } from '../../../shared/services/currency.service';
 import { giftStatusBadge, receiptBadge, receiptStateBadge } from './donation-badges';
 import { DateFormatService } from '../../../shared/services/date-format.service';
-import { getUserErrorMessage } from '../../../services/api/user-message';
+import { getServerErrorCode, getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
 import { RecordColumns } from '@uxcommon/components/record-columns/record-columns';
 import { Section } from '@uxcommon/components/section/section';
 import { DetailItem } from '@uxcommon/components/detail-item/detail-item';
 
 type DonationDetail = Awaited<ReturnType<DonationsService['getDonation']>>;
 type ReceiptRowT = Awaited<ReturnType<DonationReceiptsService['listReceipts']>>[number];
+
+/** The page itself says that it could not be loaded. */
+const QUIET = { skipErrorHandler: true };
 
 /** Widened copy for comparing against a row's `kind` string: the constant is a readonly tuple. */
 const OFFICIAL_KINDS: readonly string[] = OFFICIAL_RECEIPT_KINDS;
@@ -58,7 +61,6 @@ export class DonationViewComponent {
   private readonly dialogs = inject(ConfirmDialogService);
   private readonly auth = inject(AuthService);
   private readonly tokenSvc = inject(TokenService);
-  private readonly router = inject(Router);
   private readonly money = inject(WorkspaceCurrencyService);
   private readonly orgMode = inject(OrgModeService);
 
@@ -281,22 +283,34 @@ export class DonationViewComponent {
 
   private readonly loadGuard = createRequestGuard();
 
+  protected retry(): void {
+    void this.load(this.id());
+  }
+
   private async load(id: string): Promise<void> {
     const isCurrent = this.loadGuard.begin();
     using _ = this._loading.begin();
     try {
-      const donation = await this.donationsSvc.getDonation(id);
+      const donation = await this.donationsSvc.getDonation(id, QUIET);
       if (!isCurrent()) return; // the user has moved to another gift
-      this.donation.set(donation);
       // listReceipts is admin/owner-only server-side; other roles get status from the row itself.
       if (this.isAdmin()) {
-        const receipts = await this.receiptsSvc.listReceipts({ donationId: id });
-        if (isCurrent()) this.receipts.set(receipts);
+        const receipts = await this.receiptsSvc.listReceipts({ donationId: id }, QUIET);
+        if (!isCurrent()) return;
+        this.receipts.set(receipts);
       }
+      // Last, so that a gift is never shown with the receipts missing or those of another gift.
+      this.donation.set(donation);
     } catch (err) {
       if (!isCurrent()) return;
-      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load this gift. Refresh the page to try again.'));
-      void this.router.navigate(['/donations']);
+      // A failed reload keeps this gift on screen; another gift must not stand under this address.
+      if (this.donation()?.id !== id) this.donation.set(null);
+      const missing = getServerErrorCode(err) === 'NOT_FOUND';
+      if (missing) this.donation.set(null);
+      else this._loading.fail(loadFailureReason(err));
+      if (this.donation()) {
+        this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t refresh this gift. Try again.'));
+      }
     }
   }
 }

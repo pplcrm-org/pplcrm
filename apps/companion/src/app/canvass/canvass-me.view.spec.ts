@@ -3,8 +3,11 @@ import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { TurfMode } from '@common/companion';
+
 import { CanvassMe } from './canvass-me';
 import { CanvassStore } from './canvass-store';
+import { outingWords, type OutingWords } from './outing-words';
 
 const NOW = new Date('2026-06-01T12:00:00Z');
 const MINUTE = 60_000;
@@ -16,7 +19,8 @@ describe('CanvassMe view', () => {
     households: signal<{ delivery_status: string }[]>([]),
     lastSyncedAt: signal<Date | null>(null),
     locationSharing: signal(false),
-    mode: signal('canvass'),
+    mode: signal<TurfMode>('canvass'),
+    words: (): OutingWords => outingWords(state.mode(), 'walk'),
     myDoorCount: signal(0),
     othersWaiting: signal(0),
     payload: signal({ campaign_name: 'Vote Rivera', canvasser_name: 'Jordan Rivera', turf_name: 'Turf 4' }),
@@ -70,7 +74,7 @@ describe('CanvassMe view', () => {
   });
 
   it('says what stays on the phone and for how long', () => {
-    expect(text()).toContain('This phone keeps a copy of the names and addresses in your turf');
+    expect(text()).toContain('It keeps a copy of the names and addresses on your list');
     expect(text()).toContain('Ending your shift signs this phone out and deletes that copy.');
     expect(text()).not.toContain('No voter data stays');
   });
@@ -81,7 +85,7 @@ describe('CanvassMe view', () => {
     for (const [status, label] of [
       ['offline', 'No signal'],
       ['syncing', 'Syncing…'],
-      ['error', 'Sync issue'],
+      ['error', 'Couldn’t sync'],
     ] as const) {
       state.syncStatus.set(status);
       fixture.detectChanges();
@@ -120,7 +124,7 @@ describe('CanvassMe view', () => {
     expect(state.retryBlocked).toHaveBeenCalled();
   });
 
-  it("counts another volunteer's unsent results separately", () => {
+  it('counts another volunteer’s unsent results separately', () => {
     state.othersWaiting.set(2);
     fixture.detectChanges();
     expect(text()).toContain(
@@ -132,7 +136,7 @@ describe('CanvassMe view', () => {
     state.mode.set('delivery');
     state.households.set(['delivered', 'undeliverable', 'pending'].map((delivery_status) => ({ delivery_status })));
     fixture.detectChanges();
-    expect(text()).toContain("Couldn't deliver");
+    expect(text()).toContain('Couldn’t deliver');
     expect(text()).toContain('Still waiting');
     state.mode.set('gotv');
     fixture.detectChanges();

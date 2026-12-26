@@ -76,11 +76,59 @@
         }
       })();
     </script>
+
+    <!-- Supporter pages, sign-in and the pages opened from an email must not show the outline of the
+         staff app while they load. The addresses are those of PUBLIC_ROUTE_PREFIXES in
+         app/routing/public-routes.ts, and the domain is publicBaseDomain in environment.prod.ts.
+         app/routing/loading-screen.spec.ts compares them. -->
+    <script>
+      (function () {
+        var pages = [
+          '/signin',
+          '/signup',
+          '/resetpassword',
+          '/new-password',
+          '/verify-sender-email',
+          '/verify-email',
+          '/confirm-subscription',
+          '/cancel-deletion',
+          '/resume-account',
+          '/volunteer',
+          '/f/',
+          '/e/',
+          '/v/',
+          '/g',
+        ];
+        var path = location.pathname;
+        var isPublic =
+          /(^|\.)pplforms\.com$/.test(location.hostname) ||
+          pages.some(function (page) {
+            return path === page || path.indexOf(page.slice(-1) === '/' ? page : page + '/') === 0;
+          });
+        if (isPublic) document.documentElement.setAttribute('data-public-page', '');
+      })();
+    </script>
+    <style>
+      .public-loading,
+      [data-public-page] .staff-outline {
+        display: none;
+      }
+      [data-public-page] .public-loading {
+        display: flex;
+        min-height: 100vh;
+        align-items: center;
+        justify-content: center;
+      }
+    </style>
   </head>
 
   <body class="min-h-full grid">
     <pc-root class="min-h-screen">
-      <div class="flex flex-row">
+      <div class="public-loading" role="status">
+        <span class="loading loading-spinner loading-lg text-primary" aria-hidden="true"></span>
+        <span class="sr-only">Loading…</span>
+      </div>
+      <div class="staff-outline flex flex-row">
         <div class="w-64 animate-pulse flex-col space-y-5 p-4 shadow">
           <div class="skeleton mb-4 mt-2 h-6 rounded-md"></div>
           <div class="flex flex-row gap-6">

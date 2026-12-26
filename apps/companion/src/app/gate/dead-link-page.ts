@@ -9,7 +9,7 @@ import { Component, input } from '@angular/core';
   selector: 'pc-dead-link-page',
   template: `
     <div class="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-3 p-6 text-center">
-      <h1 class="text-lg font-semibold">This link isn't active</h1>
+      <h1 class="text-lg font-semibold">This link isn’t active</h1>
       @if (organizerName()) {
         <p class="text-base-content/70">
           It may have expired or been replaced. Contact {{ organizerName() }} to get a new link.
@@ -17,6 +17,7 @@ import { Component, input } from '@angular/core';
       } @else {
         <p class="text-base-content/70">It may have expired or been replaced. Ask your organizer to send a new one.</p>
       }
+      <ng-content />
     </div>
   `,
 })

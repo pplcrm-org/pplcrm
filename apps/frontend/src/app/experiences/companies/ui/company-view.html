@@ -6,6 +6,8 @@
   [crumbs]="crumbs()"
   [gate]="_loading"
   [hasRecord]="!!company()"
+  loadFailedText="We couldn’t load this company."
+  (retry)="retry()"
   [showDelete]="true"
   deleteText="Delete company"
   btn1Text="Edit company"

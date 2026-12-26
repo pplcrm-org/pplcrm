@@ -25,7 +25,7 @@ import { CompanionGate } from './companion-gate';
   template: `
     <pc-companion-gate kind="join" [token]="code()" (ready)="onReady()">
       <div class="flex min-h-screen items-center justify-center">
-        <span class="loading loading-spinner loading-md opacity-40" aria-label="Opening your turf"></span>
+        <span class="loading loading-spinner loading-md opacity-40" aria-label="Opening your assignment"></span>
       </div>
     </pc-companion-gate>
   `,

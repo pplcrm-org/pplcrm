@@ -4,6 +4,8 @@
   [crumbs]="crumbs()"
   [gate]="_loading"
   [hasRecord]="!!campaign()"
+  loadFailedText="We couldn’t load the campaign."
+  (retry)="load(id())"
   [showDelete]="false"
   [showActions]="!isArchived()"
   btn1Text="Edit campaign"

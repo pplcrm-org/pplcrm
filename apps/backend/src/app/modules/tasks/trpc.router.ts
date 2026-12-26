@@ -1,8 +1,10 @@
 import {
+  AddTaskLinkObj,
   AddTaskObj,
   BulkUpdateTasksObj,
   ReorderSubtasksObj,
   ReorderTasksObj,
+  TaskSummaryCountsObj,
   TasksImportMappingObj,
   UpdateTaskObj,
   exportCsvInput,
@@ -48,7 +50,9 @@ export const TasksRouter = router({
 
   count: authProcedure.query(({ ctx }) => tasks.getCount(ctx.auth.tenant_id)),
   countSlaBreaches: authProcedure.query(({ ctx }) => tasks.countSlaBreaches(ctx.auth)),
-  getSummaryCounts: authProcedure.query(({ ctx }) => tasks.getSummaryCounts(ctx.auth)),
+  getSummaryCounts: authProcedure
+    .input(TaskSummaryCountsObj)
+    .query(({ input, ctx }) => tasks.getSummaryCounts(ctx.auth, input?.today)),
   delete: authProcedure
     .input(idSchema)
     .mutation(({ input, ctx }) => tasks.delete(ctx.auth.tenant_id, input, ctx.auth.user_id)),
@@ -104,28 +108,16 @@ export const TasksRouter = router({
     .query(({ input, ctx }) =>
       new TaskAttachmentsController().getByTaskId({ tenant_id: ctx.auth.tenant_id, task_id: input }),
     ),
-  addAttachment: authProcedure
-    .input(
-      z.object({
-        task_id: idSchema,
-        filename: z.string().trim().min(1, 'Filename cannot be empty').max(255, 'Filename is too long'),
-        url: z.string().url('Invalid URL format').optional(),
-        content_type: z.string().trim().max(100).optional(),
-        size_bytes: z.number().int().nonnegative().optional(),
-      }),
-    )
-    .mutation(({ input, ctx }) =>
-      new TaskAttachmentsController().add({
-        tenant_id: ctx.auth.tenant_id,
-        task_id: input.task_id,
-        filename: input.filename,
-        url: input.url,
-        content_type: input.content_type,
-        size_bytes: input.size_bytes ?? null,
-        createdby_id: ctx.auth.user_id,
-        updatedby_id: ctx.auth.user_id,
-      }),
-    ),
+  addAttachment: authProcedure.input(AddTaskLinkObj).mutation(({ input, ctx }) =>
+    new TaskAttachmentsController().add({
+      tenant_id: ctx.auth.tenant_id,
+      task_id: input.task_id,
+      filename: input.filename,
+      url: input.url,
+      createdby_id: ctx.auth.user_id,
+      updatedby_id: ctx.auth.user_id,
+    }),
+  ),
   getSubtasks: authProcedure
     .input(idSchema)
     .query(({ input, ctx }) =>

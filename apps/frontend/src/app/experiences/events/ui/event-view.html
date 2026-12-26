@@ -13,6 +13,8 @@
   [hasNext]="recordNav.hasNext()"
   [prevLabel]="recordNav.prevLabel()"
   [nextLabel]="recordNav.nextLabel()"
+  [loadFailedText]="loadFailedText()"
+  (retry)="loadAllData(id())"
   (save)="editEvent()"
   (delete)="deleteEvent()"
   (prevRecord)="recordNav.goToPrev()"
@@ -260,7 +262,11 @@
               </thead>
               <tbody>
                 @for (reg of shownRegistrations(); track reg.id) {
-                <tr class="hover:bg-base-200/50" [class.opacity-50]="reg.status === 'cancelled'">
+                <tr
+                  class="hover:bg-base-200/50"
+                  [class.opacity-50]="reg.status === 'cancelled' || isBusy(reg)"
+                  [attr.aria-busy]="isBusy(reg)"
+                >
                   <td>
                     <a [routerLink]="['/people', reg.person_id]" class="link link-primary font-bold">
                       {{ reg.first_name }} {{ reg.last_name }}
@@ -281,17 +287,18 @@
                     <select
                       attr.aria-label="Status of {{ reg.first_name }} {{ reg.last_name }}"
                       class="select select-bordered select-xs font-medium"
-                      [disabled]="!canWrite()"
+                      [disabled]="!canWrite() || isBusy(reg)"
                       [value]="reg.status"
                       (change)="onStatusChange(reg, $event)"
                       [class.select-success]="reg.status === 'attended'"
                       [class.select-warning]="reg.status === 'registered'"
                       [class.select-error]="reg.status === 'no_show'"
                     >
-                      <option value="registered">Registered</option>
-                      <option value="attended">Attended</option>
-                      <option value="no_show">No show</option>
-                      <option value="cancelled">Cancelled</option>
+                      @for (status of statuses; track status.value) {
+                      <option [value]="status.value" [selected]="status.value === reg.status">
+                        {{ status.label }}
+                      </option>
+                      }
                     </select>
                   </td>
                   <td class="font-mono text-2xs">
@@ -305,6 +312,7 @@
                         type="button"
                         class="btn btn-outline btn-primary btn-xs whitespace-nowrap"
                         attr.aria-label="Check in {{ reg.first_name }} {{ reg.last_name }}"
+                        [disabled]="isBusy(reg)"
                         (click)="checkIn(reg)"
                       >
                         Check in
@@ -316,6 +324,7 @@
                         class="btn btn-ghost btn-xs text-error"
                         title="Remove"
                         attr.aria-label="Remove {{ reg.first_name }} {{ reg.last_name }}"
+                        [disabled]="isBusy(reg)"
                         (click)="deleteRegistration(reg)"
                       >
                         <pc-icon name="trash" [size]="4"></pc-icon>

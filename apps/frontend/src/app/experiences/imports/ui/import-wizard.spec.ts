@@ -159,11 +159,64 @@ describe('ImportWizard', () => {
       expect(confirm.mock.calls[0]?.[0].message).toContain('canvass-signups.csv');
     });
 
+    it('asks after an import that failed, because the file can still be tried again', async () => {
+      await createComponent();
+      await uploadSampleFile();
+      component['run'].set({ status: 'error', message: 'Server exploded' });
+      vi.spyOn(TestBed.inject(ConfirmDialogService), 'confirm').mockResolvedValue(false);
+      expect(await component.canDeactivate()).toBe(false);
+    });
+
     it('does not ask once the import has started', async () => {
       await createComponent();
       await uploadSampleFile();
       component['run'].set({ status: 'running' });
       expect(component.canDeactivate()).toBe(true);
+    });
+  });
+
+  describe('what the wizard says about the file', () => {
+    const text = (): string => {
+      fixture.detectChanges();
+      return ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
+    };
+
+    it('says that it is reading the file, not that the file has 0 rows', async () => {
+      await createComponent();
+      let answer: (parsed: unknown) => void = () => undefined;
+      (component as any).parseCsv = () => new Promise((resolve) => (answer = resolve));
+      void component['readFile'](makeCsvFile('Email\na@example.com\n', 'signups.csv'));
+      await flushAsync();
+      expect(text()).toContain('Reading signups.csv…');
+      expect(text()).not.toContain('0 rows');
+
+      answer(splitCsv('Email\na@example.com\n'));
+      await flushAsync();
+      expect(text()).toContain('signups.csv · 1 row · 1 column');
+      expect(text()).not.toContain('Reading signups.csv');
+    });
+
+    it('says why a file without rows cannot be continued with', async () => {
+      await createComponent();
+      await uploadFile('First Name,Email\n');
+      expect(text()).toContain('This file has no rows under its headings. Choose another file.');
+    });
+
+    it('says why the review cannot be opened when no column is mapped', async () => {
+      await createComponent();
+      await uploadFile('Colour\nred\n');
+      component['goToStep']('map');
+      expect(text()).toContain('Choose a field for at least one column to continue.');
+    });
+
+    it('names what the rows that will be skipped are missing', async () => {
+      queryParams = { type: 'companies' };
+      await createComponent();
+      await uploadFile('Name,Website\nAcme,a.example\n,b.example\n,c.example\n');
+      component['goToStep']('review');
+      expect(text()).toMatch(/2 rows have no [a-z ]*name and will be skipped/);
+      component['goToStep']('confirm');
+      expect(text()).toMatch(/2 rows have no [a-z ]*name and will be skipped/);
     });
   });
 

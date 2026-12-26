@@ -34,7 +34,10 @@ function routes(): Routes {
 describe('leaving the donation page editor', () => {
   let harness: RouterTestingHarness;
   let choose: ReturnType<typeof vi.fn>;
-  let forms: Record<'add' | 'update' | 'getById' | 'deleteDraft' | 'triggerRefresh', ReturnType<typeof vi.fn>>;
+  let forms: Record<
+    'add' | 'update' | 'getById' | 'getSubmissionsCount' | 'deleteDraft' | 'triggerRefresh',
+    ReturnType<typeof vi.fn>
+  >;
 
   const page = (): HTMLElement => harness.fixture.nativeElement as HTMLElement;
   const where = () => ({ url: TestBed.inject(Router).url, text: page().textContent?.trim() });
@@ -75,6 +78,7 @@ describe('leaving the donation page editor', () => {
       add: vi.fn().mockResolvedValue({ id: '77' }),
       update: vi.fn().mockResolvedValue({}),
       getById: vi.fn().mockResolvedValue({ id: '5', name: 'Gala', status: 'draft', target_lists: ['1'] }),
+      getSubmissionsCount: vi.fn().mockResolvedValue(0),
       deleteDraft: vi.fn().mockResolvedValue(true),
       triggerRefresh: vi.fn(),
     };

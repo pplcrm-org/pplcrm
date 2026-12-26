@@ -1,11 +1,12 @@
-import { Icon } from '@icons/icon';
-import { PublicOrgHeader } from '../../../shared/components/public-org-header/public-org-header';
-import { NgTemplateOutlet } from '@angular/common';
 import { Component, ElementRef, Injector, OnInit, afterNextRender, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { FormField, contactFieldInput, safeRedirectUrl } from '../../../../../../../libs/common/src';
+import { FormField, safeRedirectUrl } from '@common';
 
-import { answerErrorId, answerErrors, answerHelpId, answerId, focusFirstError } from '../../../shared/public-answers';
+import { PublicOrgHeader } from '../../../shared/components/public-org-header/public-org-header';
+import { PublicField } from '../../../shared/components/public-page/public-field';
+import { PublicMessage } from '../../../shared/components/public-page/public-message';
+import { PublicPage } from '../../../shared/components/public-page/public-page';
+import { answerErrors, focusFirstError } from '../../../shared/public-answers';
 import { apiBase, submitRefusalMessage, tenantQuery } from '../../../shared/public-pages';
 import { PublicPageMeta } from '../../../shared/public-page-meta';
 
@@ -29,188 +30,65 @@ type PageState = 'loading' | 'open' | 'closed' | 'notfound' | 'error' | 'thanks'
  */
 @Component({
   selector: 'pc-public-form',
-  imports: [Icon, NgTemplateOutlet, PublicOrgHeader],
+  imports: [PublicField, PublicMessage, PublicOrgHeader, PublicPage],
   host: { '(window:pageshow)': 'onPageShow($event)' },
   template: `
-    <div class="flex min-h-screen items-center justify-center bg-base-200 px-4 py-10">
+    <pc-public-page [loading]="state() === 'loading'">
       @let currentState = state();
       @switch (currentState) {
-        @case ('loading') {
-          <span class="loading loading-spinner loading-lg text-primary"></span>
-        }
+        @case ('loading') {}
         @case ('open') {
-          <div class="w-full max-w-[440px] pc-panel p-8">
+          <div class="pc-panel p-8">
             <pc-public-org-header class="mb-4 block" [name]="orgName()" />
 
-            <h1 class="mb-1 text-xl font-bold text-base-content">{{ form()!.name }}</h1>
+            <h1 class="text-xl font-bold">{{ form()!.name }}</h1>
             @if (form()!.description) {
-              <p class="mb-6 text-sm leading-relaxed text-base-content/60">{{ form()!.description }}</p>
-            } @else {
-              <div class="mb-6"></div>
+              <p class="mt-1 text-sm leading-relaxed text-base-content/75">{{ form()!.description }}</p>
             }
 
-            <form class="flex flex-col gap-5" (submit)="$event.preventDefault(); submit()" novalidate>
+            <form class="mt-6 flex flex-col gap-5" (submit)="$event.preventDefault(); submit()" novalidate>
               @for (field of form()!.fields; track field.key) {
-                @let error = errors()[field.key];
-                @if (field.type === 'checks') {
-                  <fieldset class="flex flex-col gap-2" [attr.aria-describedby]="describedBy(field)">
-                    <legend class="mb-2 text-sm font-medium text-base-content">
-                      {{ field.label }}
-                      @if (field.required) {
-                        <span class="text-error" aria-hidden="true">*</span>
-                        <span class="sr-only">(required)</span>
-                      }
-                    </legend>
-                    @for (opt of field.options ?? []; track opt; let first = $first) {
-                      <label class="flex items-center gap-2 text-sm text-base-content">
-                        <input
-                          type="checkbox"
-                          class="checkbox checkbox-sm"
-                          [attr.data-answer]="first ? field.key : null"
-                          [attr.aria-describedby]="first && error ? answerErrorId(field.key) : null"
-                          (change)="toggleCheck(field.key, opt)"
-                        />
-                        {{ opt }}
-                      </label>
-                    }
-                    <ng-container [ngTemplateOutlet]="notes" [ngTemplateOutletContext]="{ field, error }" />
-                  </fieldset>
-                } @else {
-                  <div class="flex flex-col gap-2">
-                    <label
-                      class="text-sm font-medium text-base-content"
-                      [attr.id]="answerId(field.key) + '-label'"
-                      [attr.for]="answerId(field.key)"
-                    >
-                      {{ field.label }}
-                      @if (field.required) {
-                        <span class="text-error" aria-hidden="true">*</span>
-                      }
-                    </label>
-
-                    @switch (field.type) {
-                      @case ('area') {
-                        <textarea
-                          class="textarea textarea-bordered min-h-[76px] w-full resize-none text-sm"
-                          [class.textarea-error]="!!error"
-                          [id]="answerId(field.key)"
-                          [attr.data-answer]="field.key"
-                          [attr.aria-required]="field.required"
-                          [attr.aria-invalid]="!!error"
-                          [attr.aria-describedby]="describedBy(field)"
-                          [placeholder]="field.placeholder ?? ''"
-                          (input)="setValue(field.key, $any($event.target).value)"
-                        ></textarea>
-                      }
-                      @case ('select') {
-                        <select
-                          class="select select-bordered w-full text-sm"
-                          [class.select-error]="!!error"
-                          [id]="answerId(field.key)"
-                          [attr.data-answer]="field.key"
-                          [attr.aria-required]="field.required"
-                          [attr.aria-invalid]="!!error"
-                          [attr.aria-describedby]="describedBy(field)"
-                          (change)="setValue(field.key, $any($event.target).value)"
-                        >
-                          <option value="">Choose…</option>
-                          @for (opt of field.options ?? []; track opt) {
-                            <option [value]="opt">{{ opt }}</option>
-                          }
-                        </select>
-                      }
-                      @case ('checkbox') {
-                        <label class="flex items-center gap-2 text-sm text-base-content">
-                          <input
-                            type="checkbox"
-                            class="checkbox checkbox-sm"
-                            [id]="answerId(field.key)"
-                            [attr.data-answer]="field.key"
-                            [attr.aria-labelledby]="answerId(field.key) + '-label ' + answerId(field.key) + '-yes'"
-                            [attr.aria-required]="field.required"
-                            [attr.aria-invalid]="!!error"
-                            [attr.aria-describedby]="describedBy(field)"
-                            (change)="setValue(field.key, $any($event.target).checked ? 'yes' : '')"
-                          />
-                          <span [attr.id]="answerId(field.key) + '-yes'">Yes</span>
-                        </label>
-                      }
-                      @default {
-                        @let kind = contactFieldInput(field.key);
-                        <input
-                          class="input input-bordered w-full text-sm"
-                          [class.input-error]="!!error"
-                          [id]="answerId(field.key)"
-                          [type]="kind.type"
-                          [attr.autocomplete]="kind.autocomplete"
-                          [attr.data-answer]="field.key"
-                          [attr.aria-required]="field.required"
-                          [attr.aria-invalid]="!!error"
-                          [attr.aria-describedby]="describedBy(field)"
-                          [placeholder]="field.placeholder ?? ''"
-                          (input)="setValue(field.key, $any($event.target).value)"
-                        />
-                      }
-                    }
-                    <ng-container [ngTemplateOutlet]="notes" [ngTemplateOutletContext]="{ field, error }" />
-                  </div>
-                }
+                <pc-public-field
+                  [question]="field"
+                  [error]="errors()[field.key]"
+                  (answered)="setValue(field.key, $event)"
+                />
               }
-
-              <ng-template #notes let-field="field" let-error="error">
-                @if (error) {
-                  <span class="text-xs text-error" [id]="answerErrorId(field.key)">{{ error }}</span>
-                }
-                @if (field.help) {
-                  <span class="text-xs text-base-content/60" [id]="answerHelpId(field.key)">{{ field.help }}</span>
-                }
-              </ng-template>
 
               @if (submitError()) {
                 <p class="text-sm text-error" role="alert">{{ submitError() }}</p>
               }
 
-              <button class="btn btn-primary mt-1 w-full" [disabled]="submitting()" type="submit">
+              <button class="btn btn-primary min-h-11 w-full" [disabled]="submitting()" type="submit">
                 @if (submitting()) {
                   <span class="loading loading-spinner loading-sm"></span>
                 }
                 {{ form()!.submit_label || 'Submit' }}
               </button>
             </form>
-
-            <p class="mt-6 text-center text-xs text-base-content/60">Powered by pplCRM</p>
           </div>
         }
         @case ('thanks') {
-          <div class="w-full max-w-[440px] pc-panel p-8 text-center">
-            <div class="mx-auto mb-4 flex size-12 items-center justify-center rounded-full bg-success/10 text-success">
-              <pc-icon name="check-circle" [size]="7"></pc-icon>
-            </div>
-            <h1 class="mb-2 text-xl font-bold text-base-content">{{ form()?.thanks_title || 'Thank you!' }}</h1>
-            <p class="text-sm text-base-content/60">{{ form()?.thanks_body || 'Your response has been recorded.' }}</p>
-          </div>
+          <pc-public-message outcome="done" [heading]="form()?.thanks_title || 'Thank you!'" [orgName]="orgName()">
+            <p>{{ form()?.thanks_body || 'Your response has been recorded.' }}</p>
+          </pc-public-message>
         }
         @case ('error') {
-          <div class="w-full max-w-[440px] pc-panel p-8 text-center" role="alert">
-            <h1 class="mb-2 text-xl font-bold text-base-content">We couldn’t load this form</h1>
-            <p class="text-sm text-base-content/60">Refresh the page to try again.</p>
-          </div>
+          <pc-public-message outcome="failed" heading="We couldn’t load this form" [canRetry]="true" (retry)="load()" />
         }
         @case ('notfound') {
-          <div class="w-full max-w-[440px] pc-panel p-8 text-center">
-            <h1 class="mb-2 text-xl font-bold text-base-content">Form not found</h1>
-            <p class="text-sm text-base-content/60">Check the address and try again.</p>
-          </div>
+          <pc-public-message heading="Form not found">
+            <p>Check the address, or ask the organization that sent you here for a new link.</p>
+          </pc-public-message>
         }
         @case ('closed') {
-          <div class="w-full max-w-[440px] pc-panel p-8 text-center">
-            <h1 class="mb-2 text-xl font-bold text-base-content">This form is closed</h1>
-            <p class="text-sm text-base-content/60">{{ orgName() }} isn’t taking new responses here right now.</p>
-          </div>
+          <pc-public-message heading="This form is closed" [orgName]="orgName()">
+            <p>{{ orgName() || 'The organization' }} isn’t taking new responses here right now.</p>
+          </pc-public-message>
         }
         @default never;
       }
-    </div>
+    </pc-public-page>
   `,
 })
 export class PublicFormComponent implements OnInit {
@@ -218,27 +96,22 @@ export class PublicFormComponent implements OnInit {
   private readonly injector = inject(Injector);
   private readonly route = inject(ActivatedRoute);
 
-  protected readonly answerErrorId = answerErrorId;
-  protected readonly answerHelpId = answerHelpId;
-  protected readonly answerId = answerId;
-  protected readonly contactFieldInput = contactFieldInput;
-
   protected readonly state = signal<PageState>('loading');
   private readonly pageMeta = inject(PublicPageMeta);
-  protected readonly orgName = signal('Our organization');
+  protected readonly orgName = signal('');
   protected readonly form = signal<PublicForm | null>(null);
   protected readonly errors = signal<Record<string, string>>({});
   protected readonly submitError = signal<string | null>(null);
   protected readonly submitting = signal(false);
 
   private readonly values = new Map<string, string>();
-  private readonly checks = new Map<string, Set<string>>();
 
   public ngOnInit(): void {
     void this.load();
   }
 
-  private async load(): Promise<void> {
+  protected async load(): Promise<void> {
+    this.state.set('loading');
     const slug = this.route.snapshot.paramMap.get('slug');
     if (!slug) {
       this.state.set('notfound');
@@ -283,32 +156,8 @@ export class PublicFormComponent implements OnInit {
     if (event.persisted) this.submitting.set(false);
   }
 
-  /** The texts a screen reader reads after the label: what is wrong, then the help. */
-  protected describedBy(field: FormField): string | null {
-    const ids = [
-      ...(this.errors()[field.key] ? [answerErrorId(field.key)] : []),
-      ...(field.help ? [answerHelpId(field.key)] : []),
-    ];
-    return ids.length ? ids.join(' ') : null;
-  }
-
   protected setValue(key: string, value: string): void {
     this.values.set(key, value);
-    if (this.errors()[key]) {
-      this.errors.update((e) => {
-        const next = { ...e };
-        delete next[key];
-        return next;
-      });
-    }
-  }
-
-  protected toggleCheck(key: string, opt: string): void {
-    const set = this.checks.get(key) ?? new Set<string>();
-    if (set.has(opt)) set.delete(opt);
-    else set.add(opt);
-    this.checks.set(key, set);
-    this.values.set(key, Array.from(set).join(', '));
     if (this.errors()[key]) {
       this.errors.update((e) => {
         const next = { ...e };

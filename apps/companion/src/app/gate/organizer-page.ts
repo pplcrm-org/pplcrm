@@ -70,7 +70,7 @@ const POLL_MS = 20_000;
 
           @if (p.full) {
             <p class="rounded-lg border border-error/40 bg-error/10 p-3 text-sm" role="alert">
-              This link has reached its limit, so new people can't join with it. An admin can allow more people or
+              This link has reached its limit, so new people can’t join with it. An admin can allow more people or
               create another link in pplCRM.
             </p>
           }
@@ -82,7 +82,7 @@ const POLL_MS = 20_000;
           <section class="flex flex-col gap-2">
             <h2 class="text-sm font-semibold">Waiting for you</h2>
             @for (person of p.pending ?? []; track person.volunteer_id) {
-              <div class="flex items-center gap-3 rounded-lg border border-base-300 bg-base-100 p-3">
+              <div class="flex items-center gap-3 pc-panel p-3">
                 <span class="min-w-0 flex-1">
                   <span class="block truncate font-medium">{{ person.name }}</span>
                   <span class="block truncate text-xs text-base-content/60">{{ line(person) }}</span>
@@ -110,7 +110,7 @@ const POLL_MS = 20_000;
             } @empty {
               <!-- Empty is the normal state for most of a launch, so it says what to do
                    next rather than reading as something being wrong (§3). -->
-              <div class="rounded-lg border border-base-300 bg-base-100 p-5 text-center">
+              <div class="pc-panel p-5 text-center">
                 <p class="text-sm text-base-content/70">
                   Nobody is waiting right now. Names appear here within a few seconds of someone scanning.
                 </p>
@@ -124,7 +124,7 @@ const POLL_MS = 20_000;
           </footer>
         } @else {
           <div class="flex flex-1 flex-col items-center justify-center gap-3 text-center">
-            <h1 class="text-lg font-semibold">This organizer link isn't active</h1>
+            <h1 class="text-lg font-semibold">This organizer link isn’t active</h1>
             <p class="text-base-content/70">
               It may have expired, or the join code was rotated. Open Volunteer access in pplCRM and send yourself a new
               one.

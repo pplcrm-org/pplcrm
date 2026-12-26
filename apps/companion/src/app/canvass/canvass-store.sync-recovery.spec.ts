@@ -32,7 +32,7 @@ const COPY_KEY = 'pc-canvass-turf';
 const START = new Date('2026-06-01T09:00:00Z');
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
-const NOT_ON_TURF = 'You are not on this turf.';
+const NOT_ON_TURF = 'You are not assigned to these doors.';
 
 const at = (minutes: number): string => new Date(START.getTime() + minutes * MINUTE).toISOString();
 
@@ -223,7 +223,7 @@ describe('results recorded on the phone', () => {
 
   // S6:FIELD-1, O1:OFF-4, P1:FE-2
   describe('on a turf that others walk too', () => {
-    it("shows a teammate's newer result over this phone's accepted one", async () => {
+    it('shows a teammate’s newer result over this phone’s accepted one', async () => {
       store.doorOutcome('10', 'no_answer');
       await settle();
       await refreshWith({ households: [alicesDoor({ door_outcome: 'refused', door_recorded_at: at(5) })] });
@@ -241,7 +241,7 @@ describe('results recorded on the phone', () => {
       expect(store.householdById('10')?.door_outcome).toBe('no_answer');
     });
 
-    it("shows a teammate's delivery over this phone's failed attempt", async () => {
+    it('shows a teammate’s delivery over this phone’s failed attempt', async () => {
       await refreshWith({ mode: 'delivery', households: [door('10', { delivery_status: 'pending' })] });
       store.deliveryResult('10', 'Gate locked');
       await settle();
@@ -283,7 +283,7 @@ describe('results recorded on the phone', () => {
       expect(server.types()).toEqual(['door_outcome', 'person_result']);
     });
 
-    it("does not hide a teammate's later delivery behind a failed attempt or an undo that is still waiting", async () => {
+    it('does not hide a teammate’s later delivery behind a failed attempt or an undo that is still waiting', async () => {
       const outing = (delivery_status: 'pending' | 'delivered', minutes: number): Partial<CompanionTurfPayload> => ({
         mode: 'delivery',
         households: [door('10', { delivery_status, door_recorded_at: at(minutes) })],

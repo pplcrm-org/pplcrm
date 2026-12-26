@@ -76,6 +76,33 @@ describe('createLoadingGate', () => {
     expect(gate.visible()).toBe(false);
   });
 
+  it('reports a failed load as failed, not as loaded, until a retry succeeds', () => {
+    const gate = createLoadingGate();
+    const endFirst = gate.begin();
+    gate.fail('You can only open lists of your own campaign.');
+    endFirst();
+    expect(gate.failed()).toBe(true);
+    expect(gate.failedReason()).toBe('You can only open lists of your own campaign.');
+    expect(gate.loaded()).toBe(false);
+
+    const endRetry = gate.begin();
+    expect(gate.failed()).toBe(true); // stays on screen while the retry runs
+    endRetry();
+    expect(gate.failed()).toBe(false);
+    expect(gate.failedReason()).toBeNull();
+    expect(gate.loaded()).toBe(true);
+  });
+
+  it('stays failed when another load on the same gate succeeds after it', () => {
+    const gate = createLoadingGate();
+    const endA = gate.begin();
+    const endB = gate.begin();
+    gate.fail();
+    endA();
+    endB();
+    expect(gate.failed()).toBe(true);
+  });
+
   it('ends a `using` operation when the block is left, by return or by throw', async () => {
     const gate = createLoadingGate();
     const run = async (work: () => Promise<void>): Promise<void> => {

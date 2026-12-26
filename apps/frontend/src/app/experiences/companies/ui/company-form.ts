@@ -1,3 +1,4 @@
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterModule } from '@angular/router';
 import { form, validateStandardSchema } from '@angular/forms/signals';
@@ -19,7 +20,7 @@ import { Card as PcCard } from '@uxcommon/components/card/card';
 import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 import { changedValues } from '../../../shared/changed-values';
-import { getUserErrorMessage } from '../../../services/api/user-message';
+import { getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 const EMPTY_FORM = {
@@ -34,7 +35,7 @@ const EMPTY_FORM = {
 
 @Component({
   selector: 'pc-company-form',
-  imports: [LoadingBlock, PcInput, PcTextarea, PcIcon, RouterModule, PcDetailHeader, PcStatusBadge, PcCard],
+  imports: [LoadFailed, LoadingBlock, PcInput, PcTextarea, PcIcon, RouterModule, PcDetailHeader, PcStatusBadge, PcCard],
   templateUrl: './company-form.html',
 })
 export class CompanyForm {
@@ -67,6 +68,8 @@ export class CompanyForm {
   /** The fields as loaded or last saved. A save sends the differences. */
   private stored: typeof EMPTY_FORM | null = null;
   protected readonly loadFailed = signal(false);
+  /** The server's reason, when it refused. */
+  protected readonly loadFailedReason = signal<string | null>(null);
 
   /** People employed here — feeds the Overview rail (§7). */
   protected readonly employeeCount = signal(0);
@@ -159,7 +162,7 @@ export class CompanyForm {
   private async loadCompany(id: string, isCurrent: () => boolean): Promise<void> {
     using _ = this._loading.begin();
     try {
-      const data = await this.companiesSvc.getById(id);
+      const data = await this.companiesSvc.getById(id, { skipErrorHandler: true });
       if (!isCurrent()) return;
       if (!data) throw new Error('The server sent no company');
       this.company.set(data);
@@ -178,7 +181,9 @@ export class CompanyForm {
       if (isCurrent()) this.employeeCount.set(employees);
     } catch (err) {
       console.error('Failed to load company details:', err);
-      if (isCurrent()) this.loadFailed.set(true);
+      if (!isCurrent()) return;
+      this.loadFailedReason.set(loadFailureReason(err) ?? null);
+      this.loadFailed.set(true);
     }
   }
 

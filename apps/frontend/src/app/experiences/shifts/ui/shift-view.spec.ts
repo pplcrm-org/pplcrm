@@ -105,9 +105,48 @@ describe('ShiftViewComponent', () => {
 
     // F5:REC-15: the page reports a failure itself, and only while this record is still wanted.
     expect(mockShiftsSvc.getById).toHaveBeenCalledWith('1', { skipErrorHandler: true });
-    expect(mockVolunteerSvc.getShiftsForEvent).toHaveBeenCalledWith('1');
+    expect(mockVolunteerSvc.getShiftsForEvent).toHaveBeenCalledWith('1', { skipErrorHandler: true });
     expect(component['event']()).toEqual(mockShiftData);
     expect(component['roster']()).toHaveLength(1);
+  });
+
+  const page = (): string => String((fixture.nativeElement as HTMLElement).textContent);
+
+  it('keeps the shift and claims no numbers when only its volunteers cannot be loaded', async () => {
+    await fixture.whenStable();
+    mockVolunteerSvc.getShiftsForEvent.mockRejectedValueOnce(new TypeError('offline'));
+    mockShiftsSvc.getById.mockResolvedValue({ ...mockShiftData, id: '2' });
+    fixture.componentRef.setInput('id', '2');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(page()).toContain('We couldn’t load the volunteers of this shift.');
+    });
+    expect(page()).toContain('Weekend Canvass');
+    expect(page()).not.toContain('No volunteers have signed up yet');
+    expect(component['eventTabs']()[0]?.badge).toBeUndefined();
+    expect(component['remainingCapacity']()).toBe('—');
+    expect(mockAlertSvc.showError).not.toHaveBeenCalled();
+
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('pc-load-failed button')?.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(page()).toContain('Jane');
+    expect(component['remainingCapacity']()).toBe(4);
+  });
+
+  it('says that the shift could not be loaded, not that it was deleted', async () => {
+    await fixture.whenStable();
+    mockShiftsSvc.getById.mockRejectedValueOnce(new TypeError('offline'));
+    fixture.componentRef.setInput('id', '2');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(page()).toContain('We couldn’t load this shift.');
+    expect(page()).not.toContain('It may have been deleted');
   });
 
   it('should compute remaining capacity from the roster size', async () => {

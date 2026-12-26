@@ -27,6 +27,7 @@ import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-f
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 import { changedValues } from '../../../shared/changed-values';
 import { getUserErrorMessage } from '../../../services/api/user-message';
+import { deleteTitle } from '../../../shared/delete-title';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 /** Saved together: a new start with the end that somebody else moved is a time nobody chose. */
@@ -203,7 +204,7 @@ export class ShiftFormComponent implements OnInit {
   protected async deleteEvent() {
     if (!this.id()) return;
     const confirmed = await this.dialogs.confirm({
-      title: 'Delete this shift?',
+      title: deleteTitle('shift', this.detail()?.name),
       message: 'Everyone’s sign-ups for it are deleted too. You can’t undo this.',
       variant: 'danger',
       confirmText: 'Delete',

@@ -131,9 +131,8 @@ describe('WorkflowFormComponent save guard for unloaded steps', () => {
     await settle();
     expect(component['stepsState']()).toEqual({ status: 'error' });
     expect(component['steps']()).toHaveLength(0);
-    expect(alertSvc.showError).toHaveBeenCalledWith(
-      'We couldn’t load the steps of this automation. Saving will leave them unchanged.',
-    );
+    // The page says it in place of the steps, so there is no message on top of it.
+    expect(alertSvc.showError).not.toHaveBeenCalled();
 
     await expect(component['save']()).resolves.toBe(true);
 
@@ -258,7 +257,7 @@ describe('WorkflowFormComponent save guard for unloaded steps', () => {
     fixture.detectChanges();
     const page: HTMLElement = fixture.nativeElement;
 
-    expect(page.textContent).toContain('We could not load the steps of this automation');
+    expect(page.textContent).toContain('We couldn’t load the steps of this automation');
     // The step editor is withheld: no "Add a step" control and no "No steps yet" empty state.
     expect(page.querySelector('[title="Add a step"]')).toBeNull();
     expect(page.textContent).not.toContain('No steps yet');
@@ -270,7 +269,7 @@ describe('WorkflowFormComponent save guard for unloaded steps', () => {
     expect(wfSvc.getSteps).toHaveBeenCalledTimes(2);
     fixture.detectChanges();
 
-    expect(page.textContent).not.toContain('We could not load the steps of this automation');
+    expect(page.textContent).not.toContain('We couldn’t load the steps of this automation');
     expect(page.querySelectorAll('[title="Add a step"]').length).toBe(2);
   });
 
@@ -356,7 +355,7 @@ describe('WorkflowFormComponent save guard for unloaded steps', () => {
       await settle();
       fixture.detectChanges();
       const page: HTMLElement = fixture.nativeElement;
-      expect(page.textContent).toContain('We could not load this automation');
+      expect(page.textContent).toContain('We couldn’t load this automation');
       expect(page.querySelector('pc-form-actions')).toBeNull();
       expect(page.querySelector('pc-tabs')).toBeNull();
 

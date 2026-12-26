@@ -38,6 +38,9 @@ export type LiveTurf = CanvassLive['turfs'][number];
 export type PersonCanvassLive = RouterOutputs['canvassing']['getPersonLive'];
 export type TurfLive = RouterOutputs['canvassing']['getTurfLive'];
 
+/** For a read whose caller shows the failure itself: without it the shared client shows a message too. */
+const CALLER_SHOWS_FAILURE = { context: { skipErrorHandler: true } };
+
 @Service()
 export class CanvassingService extends TRPCService<unknown> {
   private readonly campaignContext = inject(CampaignContextService);
@@ -48,25 +51,27 @@ export class CanvassingService extends TRPCService<unknown> {
     return campaignId ? { ...input, campaign_id: campaignId } : input;
   }
 
+  /** Both pages that list turfs show a failed load themselves, and one of them reads this on a timer. */
   public getTurfs(): Promise<TurfListItem[]> {
-    return this.api.canvassing.getTurfs.query();
+    return this.api.canvassing.getTurfs.query(undefined, CALLER_SHOWS_FAILURE);
   }
 
+  /** Every caller shows a failure itself, or tries again on its own. */
   public getTurfDetail(turfId: string): Promise<TurfDetail> {
-    return this.api.canvassing.getTurfDetail.query(turfId);
+    return this.api.canvassing.getTurfDetail.query(turfId, CALLER_SHOWS_FAILURE);
   }
 
   public getFieldSummary(): Promise<FieldSummary> {
-    return this.api.canvassing.getFieldSummary.query();
+    return this.api.canvassing.getFieldSummary.query(undefined, CALLER_SHOWS_FAILURE);
   }
 
   public getInFieldToday(): Promise<InFieldToday> {
-    return this.api.canvassing.getInFieldToday.query();
+    return this.api.canvassing.getInFieldToday.query(undefined, CALLER_SHOWS_FAILURE);
   }
 
-  /** The whole Live tab in one read. Admin/owner only — the server refuses editors. */
+  /** The whole Live tab in one read. Admin/owner only — the server refuses editors. The tab reads it on a timer and shows a failure itself. */
   public getLive(): Promise<CanvassLive> {
-    return this.api.canvassing.getLive.query();
+    return this.api.canvassing.getLive.query(undefined, CALLER_SHOWS_FAILURE);
   }
 
   public getPersonLive(personId: string): Promise<PersonCanvassLive> {
@@ -77,8 +82,9 @@ export class CanvassingService extends TRPCService<unknown> {
     return this.api.canvassing.getTurfLive.query({ turf_id: turfId });
   }
 
+  /** The Canvassing page shows a failed report itself. */
   public getFieldReport(input: FieldReportRangeType): Promise<FieldReport> {
-    return this.api.canvassing.getFieldReport.query(input);
+    return this.api.canvassing.getFieldReport.query(input, CALLER_SHOWS_FAILURE);
   }
 
   public exportFieldReport(input: FieldReportRangeType): Promise<{ filename: string; content: string }> {
@@ -95,7 +101,7 @@ export class CanvassingService extends TRPCService<unknown> {
    * many doors as it has households, which is far more than a browser can draw.
    */
   public getCoverage(input: CoverageRequestType): Promise<Coverage> {
-    return this.api.canvassing.getCoverage.query(input);
+    return this.api.canvassing.getCoverage.query(input, CALLER_SHOWS_FAILURE);
   }
 
   /**
@@ -141,8 +147,9 @@ export class CanvassingService extends TRPCService<unknown> {
     return this.api.canvassing.getAssignableVolunteers.query(input, { context: { skipErrorHandler: true } });
   }
 
+  /** Who is on a turf. The roster dialog, the only caller, shows a failure itself. */
   public getCanvassers(turfId: string): Promise<TurfCanvasser[]> {
-    return this.api.canvassing.getCanvassers.query(turfId);
+    return this.api.canvassing.getCanvassers.query(turfId, CALLER_SHOWS_FAILURE);
   }
 
   public removeCanvasser(input: RemoveCanvasserType): Promise<void> {

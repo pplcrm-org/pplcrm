@@ -12,6 +12,7 @@ import {
 import { Router, RouterLink } from '@angular/router';
 
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { createRequestGuard } from '@uxcommon/request-guard';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
@@ -46,6 +47,7 @@ import {
 } from '../services/canvassing-service';
 import { AuthService } from '../../../auth/auth-service';
 import { saveCsvText } from '../../../shared/csv-download';
+import { pollWhileVisible } from './poll-while-visible';
 import { AssignTurfDialog } from './assign-turf-dialog';
 import { CanvassLiveTab } from './live-tab';
 import { CompanionSettingsDialog } from './companion-settings-dialog';
@@ -70,6 +72,7 @@ import {
   refreshResultMessage,
   renameResultMessage,
   renameTurfPrompt,
+  retireTurfQuestion,
   turfRenameIntent,
 } from './turf-vocabulary';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
@@ -79,8 +82,9 @@ import { OrgModeService } from '../../../services/org-mode.service';
 import { injectTabInAddress } from '../../../shared/tab-in-address';
 import { PcDateTimePipe } from '../../../shared/pipes/pc-date-time.pipe';
 import { DateFormatService } from '../../../shared/services/date-format.service';
-import { getUserErrorMessage } from '../../../services/api/user-message';
+import { getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
 import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 import { StatCard } from '@uxcommon/components/stat-card/stat-card';
 
@@ -159,6 +163,11 @@ function lowerFirst(label: string): string {
   return label.charAt(0).toLowerCase() + label.slice(1);
 }
 
+/** The turfs are plain rows from the server, so equal text means nothing changed. */
+function sameTurfs(a: TurfListItem[], b: TurfListItem[]): boolean {
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
+}
+
 const RANGES: { key: ReportRange; label: string }[] = [
   { key: 'today', label: 'Today' },
   { key: 'yesterday', label: 'Yesterday' },
@@ -171,6 +180,7 @@ const RANGES: { key: ReportRange; label: string }[] = [
   selector: 'pc-canvassing-page',
   imports: [
     StatCard,
+    LoadFailed,
     LoadingBlock,
     ProgressBar,
     CanWriteDirective,
@@ -212,7 +222,11 @@ export class CanvassingPage implements OnInit {
   /** Which mode card the cut wizard opens on; null = the normal first step. */
   protected readonly cutInitialMode = signal<TurfMode | null>(null);
 
-  private readonly _loading = createLoadingGate();
+  /** Reading the turfs, and the actions on them. */
+  protected readonly _loading = createLoadingGate();
+  /** Only the newest read of the turfs may land, whether a person or the timer asked for it. */
+  private readonly turfsGuard = createRequestGuard(this.destroyRef);
+  protected readonly reportGate = createLoadingGate();
   protected readonly loading = this._loading.visible;
 
   /**
@@ -230,7 +244,9 @@ export class CanvassingPage implements OnInit {
    * the module; the server refuses editors regardless). Its dot + count pill render only
    * while somebody is actually out — a plain "Live" label otherwise.
    */
-  protected readonly canSeeLive = computed<boolean>(() => isPrivilegedRole(this.auth.getUserSignal()()?.role));
+  protected readonly canSeeLive = computed<boolean>(() => this.isAdmin());
+  /** An admin or the owner. The server refuses the live board and the survey settings to everyone else. */
+  protected readonly isAdmin = computed<boolean>(() => isPrivilegedRole(this.auth.getUserSignal()()?.role));
 
   /** The open tab. An address can name a tab this person or workspace does not have. */
   protected readonly tab = computed<Tab>(() => {
@@ -265,7 +281,8 @@ export class CanvassingPage implements OnInit {
 
   /** Approved-and-located request count for the Requests tab badge; null until it loads. */
   protected readonly requestsReadyCount = signal<number | null>(null);
-  protected readonly turfs = signal<TurfListItem[]>([]);
+  /** An automatic refresh that found nothing new must not redraw the table and the map. */
+  protected readonly turfs = signal<TurfListItem[]>([], { equal: sameTurfs });
   protected readonly summary = signal<FieldSummary | null>(null);
   protected readonly today = signal<InFieldToday | null>(null);
 
@@ -329,9 +346,15 @@ export class CanvassingPage implements OnInit {
   protected readonly gettingStarted = GETTING_STARTED;
 
   /** First load has answered. Guards the getting-started panel against a false empty flash. */
-  protected readonly loaded = signal(false);
-  /** The last read of the turfs failed. While none have been read, the page offers another try. */
-  protected readonly loadFailed = signal(false);
+  protected readonly loaded = this._loading.loaded;
+  /** When the figures on screen were read. */
+  private readonly readAt = signal<string | null>(null);
+  private readonly refreshFailed = signal(false);
+  /** The time of the figures on screen when the last automatic refresh failed, else null. */
+  protected readonly outOfDateSince = computed<string | null>(() => {
+    const at = this.readAt();
+    return this.refreshFailed() && at ? this.dates.format(at, 'time') : null;
+  });
 
   constructor() {
     // Also when a link, a reload or Back opened the tab.
@@ -350,6 +373,8 @@ export class CanvassingPage implements OnInit {
       const wanted = untracked(() => this.wantedCoverageFrame);
       if (map && wanted) map.focusOn(wanted);
     });
+
+    pollWhileVisible(() => this.refreshQuietly(), this.destroyRef);
 
     this.destroyRef.onDestroy(() => {
       // A pan waiting out its timer is a fetch for a page nobody is on any more, and an answer
@@ -426,6 +451,13 @@ export class CanvassingPage implements OnInit {
 
   protected readonly hasTurfs = computed<boolean>(() => this.turfs().some((t) => t.status !== 'retired'));
 
+  /** The strip map frames its pins again when the turfs change, not after every automatic refresh. */
+  protected readonly mapFitKey = computed<string>(() =>
+    this.mapMarkers()
+      .map((m) => m.id)
+      .join(','),
+  );
+
   protected readonly hasMap = computed<boolean>(() => this.mapMarkers().length > 0);
 
   /** A pin on the strip map carries its turf id — clicking it opens that turf. */
@@ -439,26 +471,55 @@ export class CanvassingPage implements OnInit {
   }
 
   protected async loadTurfs(): Promise<void> {
+    const isCurrent = this.turfsGuard.begin();
     using _ = this._loading.begin();
-    this.loadFailed.set(false);
     try {
-      const [turfs, summary, today] = await Promise.all([
-        this.svc.getTurfs(),
-        this.svc.getFieldSummary(),
-        this.svc.getInFieldToday(),
-      ]);
-      this.turfs.set(turfs);
-      this.summary.set(summary);
-      this.today.set(today);
-      this.loaded.set(true);
+      await this.readTurfs(isCurrent);
     } catch (err) {
-      this.loadFailed.set(true);
-      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t load canvassing. Refresh the page to try again.'));
+      if (!isCurrent()) return;
+      this._loading.fail(loadFailureReason(err));
+      // Before the first answer the page itself says it.
+      if (this.loaded()) {
+        this.refreshFailed.set(true);
+        this.alerts.showError(getUserErrorMessage(err, 'We couldn’t refresh the turfs. Try again.'));
+      }
     }
   }
 
+  /**
+   * The automatic refresh. It shows no loading state and no message: the table stays, and the page says
+   * how old it is until a later refresh works. It never replaces a read or an action a person started.
+   */
+  private async refreshQuietly(): Promise<void> {
+    if (this._loading.active()) return;
+    if (!this.loaded()) return this.loadTurfs();
+    const isCurrent = this.turfsGuard.begin();
+    try {
+      await this.readTurfs(isCurrent);
+    } catch {
+      if (isCurrent()) this.refreshFailed.set(true);
+    }
+  }
+
+  private async readTurfs(isCurrent: () => boolean): Promise<void> {
+    const [turfs, summary, today] = await Promise.all([
+      this.svc.getTurfs(),
+      this.svc.getFieldSummary(),
+      this.svc.getInFieldToday(),
+    ]);
+    if (!isCurrent()) return;
+    this.turfs.set(turfs);
+    this.summary.set(summary);
+    this.today.set(today);
+    this.readAt.set(new Date().toISOString());
+    this.refreshFailed.set(false);
+  }
+
   protected async loadReport(): Promise<void> {
-    using _ = this._loading.begin();
+    using _ = this.reportGate.begin();
+    // Figures of the period being left must not stand under the name of the new one.
+    this.report.set(null);
+    this.coverage.set(null);
     const range = { range: this.reportRange(), from: null, to: null };
     // A pan still waiting out its timer belongs to the range being replaced, so it is dropped here.
     this.cancelCoverageRefresh();
@@ -478,10 +539,7 @@ export class CanvassingPage implements OnInit {
       // Frame what was just loaded. After this the map moves only when the reader moves it.
       this.frameCoverageMap();
     } catch (err) {
-      if (seq !== this.coverageSeq) return;
-      this.alerts.showError(
-        getUserErrorMessage(err, 'We couldn’t load the field report. Refresh the page to try again.'),
-      );
+      if (seq === this.coverageSeq) this.reportGate.fail(loadFailureReason(err));
     }
   }
 
@@ -764,11 +822,7 @@ export class CanvassingPage implements OnInit {
   }
 
   protected async retire(t: TurfListItem): Promise<void> {
-    const ok = await this.dialog.confirm({
-      title: 'Retire this turf?',
-      message: `"${t.name}" will stop accepting knocks. Its totals stay in the field report.`,
-      confirmText: 'Retire turf',
-    });
+    const ok = await this.dialog.confirm(retireTurfQuestion(t.name));
     if (!ok) return;
     using _ = this._loading.begin();
     try {

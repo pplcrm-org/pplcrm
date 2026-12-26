@@ -247,7 +247,7 @@ export class RecordActivities {
           return `${meta['status'] === 'done' ? 'completed' : 'reopened'} subtask "${meta['subtask_name']}" on this ${ent}`;
         }
         if (meta['action'] === 'add_attachment') {
-          return `attached file "${meta['filename']}" to this ${ent}`;
+          return `added the link "${meta['filename']}" to this ${ent}`;
         }
         if (meta['action'] === 'change_due_date') {
           if (meta['due_at']) {

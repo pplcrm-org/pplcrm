@@ -106,13 +106,12 @@ describe('what to do about a refused newsletter is readable on a phone', () => {
       if (count > 1) expect(message).toContain('and 2 more');
     });
 
-    it('of a newsletter whose resend is not sent', async () => {
-      const original = await addNewsletter(w, { status: 'sent' });
-      await addNewsletter(w, { name: LONG_NAME, resendOf: original });
+    it('of a scheduled newsletter', async () => {
+      const id = await addNewsletter(w, { name: LONG_NAME, status: 'scheduled' });
 
-      const message = await refusalOf(new NewslettersController().delete(w.tenantId, original, w.userId));
+      const message = await refusalOf(new NewslettersController().delete(w.tenantId, id, w.userId));
 
-      expect(readable(message)).toMatch(/Send or delete its resend “Everyone who.*” first/);
+      expect(readable(message)).toMatch(/“Everyone who.*” is scheduled\. Cancel its schedule first/);
     });
   });
 });

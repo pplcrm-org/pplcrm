@@ -405,8 +405,43 @@ describe('web-forms public route (/api/forms)', () => {
       // A phone offers saved contact details, and a number pad for the phone number.
       expect(res.body).toContain('<input type="email" autocomplete="email" id="email"');
       expect(res.body).toContain('<input type="tel" autocomplete="tel" id="mobile"');
+      // The donor reads who gets the money before typing anything.
+      expect(res.body).toContain('Your donation goes to <strong>Spec Org</strong>.');
+      expect(res.body).not.toContain('The payment was cancelled');
       // Submit action carries the tenant subdomain back to /submit/:slug.
       expect(res.body).toContain(`/api/forms/submit/${seed.donationSlug}?t=${seed.tenantSlug}`);
+    });
+
+    it('tells a donor who came back from the payment page that nothing was charged', async () => {
+      vi.spyOn(DonationsController.prototype, 'mayAcceptDonations').mockResolvedValue(true as any);
+      const res = await app.inject({
+        method: 'GET',
+        url: `/api/forms/d/${seed.donationSlug}?t=${seed.tenantSlug}&checkout_cancel=true`,
+        remoteAddress: nextIp(),
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.body).toContain('The payment was cancelled and you were not charged.');
+      expect(res.body).toContain('id="donation-form"');
+    });
+
+    it('says a page is not available for a wrong link, and names the organization when it is known', async () => {
+      const wrongForm = await app.inject({
+        method: 'GET',
+        url: `/api/forms/d/no-such-form?t=${seed.tenantSlug}`,
+        remoteAddress: nextIp(),
+      });
+      expect(wrongForm.statusCode).toBe(404);
+      expect(wrongForm.body).toContain('This page is not available');
+      expect(wrongForm.body).toContain('Spec Org');
+
+      const wrongOrganization = await app.inject({
+        method: 'GET',
+        url: `/api/forms/d/${seed.donationSlug}?t=no-such-organization`,
+        remoteAddress: nextIp(),
+      });
+      expect(wrongOrganization.statusCode).toBe(404);
+      expect(wrongOrganization.body).toContain('This page is not available');
+      expect(wrongOrganization.body).not.toContain('Spec Org');
     });
 
     it('403s with friendly copy when the residency gate fails (fail-closed)', async () => {
@@ -803,7 +838,7 @@ describe('web-forms public route (/api/forms)', () => {
       });
 
       expect(res.statusCode).toBe(302);
-      expect(res.headers.location).toBe('/api/forms/success');
+      expect(res.headers.location).toBe(`/api/forms/success?t=${seed.tenantSlug}`);
       expect(await submissions()).toHaveLength(1);
     });
 
@@ -917,7 +952,7 @@ describe('web-forms public route (/api/forms)', () => {
       );
 
       expect(blocked.statusCode).toBe(429);
-      expect(blocked.json().error).toBe('Rate limit exceeded. Please try again in a minute.');
+      expect(blocked.json().error).toBe('Too many tries. Try again in a minute.');
       // Only the five allowed submissions persisted (all merged onto one person).
       expect(await submissions()).toHaveLength(5);
       expect(await persons()).toHaveLength(1);
@@ -1204,7 +1239,7 @@ describe('web-forms public route (/api/forms)', () => {
         const res = await postForm('legacy-bad-redirect');
 
         expect(res.statusCode).toBe(302);
-        expect(res.headers.location).toBe('/api/forms/success');
+        expect(res.headers.location).toBe(`/api/forms/success?t=${seed.tenantSlug}`);
         // The submission itself still succeeded — the refusal drops the redirect, not the response.
         expect(await submissions()).toHaveLength(1);
       });
@@ -1242,7 +1277,7 @@ describe('web-forms public route (/api/forms)', () => {
         const res = await postForm(seed.publishedSlug);
 
         expect(res.statusCode).toBe(302);
-        expect(res.headers.location).toBe('/api/forms/success');
+        expect(res.headers.location).toBe(`/api/forms/success?t=${seed.tenantSlug}`);
       });
 
       it('refuses a credential-carrying URL handed to it by the controller', async () => {
@@ -1253,7 +1288,7 @@ describe('web-forms public route (/api/forms)', () => {
         const res = await postForm(seed.publishedSlug);
 
         expect(res.statusCode).toBe(302);
-        expect(res.headers.location).toBe('/api/forms/success');
+        expect(res.headers.location).toBe(`/api/forms/success?t=${seed.tenantSlug}`);
       });
 
       it('passes through an http(s) value handed to it by the controller', async () => {
@@ -1300,7 +1335,7 @@ describe('web-forms public route (/api/forms)', () => {
         });
 
         expect(res.statusCode).toBe(200);
-        expect(res.body).toContain('Submission Successful');
+        expect(res.body).toContain('Thank you!');
         // Attacker-controlled params must not mint donations unless mock payments are explicitly on.
         expect(spy).not.toHaveBeenCalled();
       } finally {

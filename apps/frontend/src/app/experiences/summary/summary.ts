@@ -744,7 +744,7 @@ export class Summary implements OnInit {
         this.firstPageRequested.tasks = false;
         this.tasksState.set('failed');
       }
-      this.alertSvc.showError('We couldn’t load overdue tasks.');
+      this.alertSvc.showError('We couldn’t load the tasks past their target.');
     } finally {
       if (isCurrent()) this.isLoadingTasks.set(false);
     }

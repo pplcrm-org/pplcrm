@@ -14,7 +14,7 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 import { DonationsService } from '../../../services/api/donations-service';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { SettingsService } from '../services/settings-service';
-import { getUserErrorMessage } from '../../../services/api/user-message';
+import { getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
 import type { DonationPeriod, ResidencyContext, StripeConnectStatus, TaxCreditTier } from './donations-settings.model';
 
 const ALLOWED_COUNTRIES_KEY = 'donations.allowed_countries';
@@ -66,7 +66,9 @@ export class DonationsSettingsState {
   private readonly _loading = createLoadingGate();
 
   // Stripe Connect: no tenant-held keys — the tenant onboards on Stripe and we track status only.
+  /** Null until it has been read. That is not "not connected": see `stripeLoad.failed()`. */
   public readonly stripeStatus = signal<StripeConnectStatus | null>(null);
+  public readonly stripeLoad = createLoadingGate();
   public readonly stripeConnectCountries = STRIPE_CONNECT_COUNTRIES;
   public readonly stripeCountry = signal<StripeConnectCountry>('US');
 
@@ -164,14 +166,16 @@ export class DonationsSettingsState {
     await this.loadResidencyContext();
   }
 
-  /** Reads the Stripe connection status. Also called by the Stripe card after a disconnect. */
+  /** Reads the Stripe connection status. Also called by the Stripe card after a disconnect and for its Try again. */
   public async loadStripeStatus(): Promise<void> {
-    using _ = this._loading.begin();
+    using _ = this.stripeLoad.begin();
     try {
-      const status = await this.donationsSvc.getStripeConnectStatus();
+      // With nothing on screen the card itself says that the status could not be read.
+      const status = await this.donationsSvc.getStripeConnectStatus({ skipErrorHandler: !this.stripeStatus() });
       this.stripeStatus.set(status);
-    } catch {
-      // non-fatal — the card falls back to its "not connected" state
+    } catch (err) {
+      console.error('Failed to load the Stripe connection status', err);
+      this.stripeLoad.fail(loadFailureReason(err));
     }
   }
 

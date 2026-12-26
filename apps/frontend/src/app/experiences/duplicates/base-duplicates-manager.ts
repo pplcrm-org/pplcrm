@@ -17,6 +17,52 @@ export interface DuplicateGroup<T> {
   selectedSourceId?: string;
 }
 
+/** The kept record, the removed one, and `quiet` when the page itself reports a failure. */
+export type MergeArgs = [targetId: string, sourceId: string, options?: { quiet: boolean }];
+
+/** One pair of a "Merge selected", as it was when the button was pressed. */
+interface SelectedPair {
+  groupKey: string;
+  targetId: string;
+  sourceId: string;
+}
+
+/** "home phone, notes and website" */
+export function joinWithAnd(items: string[]): string {
+  if (items.length <= 1) return items[0] ?? '';
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
+
+/** A field of which the merge keeps one value: that of the kept record, or the other one's where that is blank. */
+export interface ComparedField<K extends string = string> {
+  key: K;
+  label: string;
+  /** Whether two different texts are the same value. Default: only when equal, spaces around them aside. */
+  same?: (a: string, b: string) => boolean;
+  /** Name the field only, without its value: a long text, or a value the page has no words for. */
+  nameOnly?: boolean;
+}
+
+type FieldValues<K extends string> = Partial<Record<K, unknown>>;
+
+/** The value as the merge sees it: a text of spaces counts as blank. */
+export function valueOf<K extends string>(item: FieldValues<K>, key: K): string {
+  return String(item[key] ?? '').trim();
+}
+
+/** The fields where both records have a value and the two differ, so the removed one's is deleted. */
+export function lostTextValues<K extends string>(
+  kept: FieldValues<K>,
+  removed: FieldValues<K>,
+  fields: readonly ComparedField<K>[],
+): string[] {
+  return fields.flatMap(({ key, label, same, nameOnly }) => {
+    const [a, b] = [valueOf(kept, key), valueOf(removed, key)];
+    if (!a || !b || a === b || same?.(a, b)) return [];
+    return [nameOnly ? label : `${label} ${b}`];
+  });
+}
+
 /** Spec §9.3: "Matched on same mobile number" / exact identifiers = high confidence; a
  * name-based heuristic match = possible. Derived from the sweep's own `reason` string rather
  * than a stored column — see `DuplicateMaintenanceService.recomputeAllDuplicates` for the
@@ -52,6 +98,19 @@ export abstract class BaseDuplicateManager<T extends { id: string; created_at: s
   public readonly totalGroups = signal(0);
   public readonly totalPages = computed(() => Math.ceil(this.totalGroups() / this.pageSize()));
 
+  /**
+   * True from a verdict or a merge until the list has been read again. The buttons are off meanwhile: the
+   * next pair moves to the place of the one that leaves, and a second click would land on it.
+   */
+  protected readonly busy = signal(false);
+  /** "Merging 3 of 20", while several pairs are merged. */
+  protected readonly progress = signal<string | null>(null);
+
+  private readonly selectedKeys = signal<ReadonlySet<string>>(new Set());
+  protected readonly selectedGroups = computed(() => this.groups().filter((g) => this.selectedKeys().has(g.groupKey)));
+  /** The selected groups that can be merged without a choice. The others have to be decided one by one. */
+  protected readonly mergeableGroups = computed(() => this.selectedGroups().filter((g) => this.needsNoChoice(g)));
+
   /** When the nightly sweep last ran — spec §9.3's "last sweep 3:04 AM" and the empty state's
    * "The sweep runs nightly at 3:00 AM." both want this. */
   public readonly lastSweepAt = signal<string | null>(null);
@@ -79,7 +138,13 @@ export abstract class BaseDuplicateManager<T extends { id: string; created_at: s
     pageSize: number;
   }): Promise<{ groups: any[]; total: number }>;
   protected abstract getItemsFromRawGroup(rawGroup: any): T[];
-  protected abstract mergeInService(targetId: string, sourceId: string): Promise<void>;
+  protected abstract mergeInService(...args: MergeArgs): Promise<unknown>;
+
+  /**
+   * The values of the removed record that a merge deletes, because the kept record has another value and
+   * no free field. The page names them before the merge, and "Merge selected" leaves such a pair out.
+   */
+  protected abstract lostValues(kept: T, removed: T): string[];
 
   /**
    * A consequence of THIS pair's merge that the confirmation must state, or null when there is
@@ -164,12 +229,12 @@ export abstract class BaseDuplicateManager<T extends { id: string; created_at: s
       this.loadFailed.set(false);
     } catch (_err) {
       if (!isCurrent()) return;
-      // A refresh behind the cards that fails leaves them in place; only a load the user is
-      // waiting for has nothing to show.
+      // A refresh behind the cards that fails leaves them in place, so a message is enough. A load the
+      // user is waiting for has nothing to show: the page says so and offers Try again.
       this.loadFailed.set(this.isLoading());
-      this.alertSvc.showError(
-        `We couldn’t check for ${this.getEntityName()} duplicates. Refresh the page to try again.`,
-      );
+      if (!this.isLoading()) {
+        this.alertSvc.showError('We couldn’t refresh the duplicates. Refresh the page to try again.');
+      }
     } finally {
       if (isCurrent()) this.isLoading.set(false);
     }
@@ -200,7 +265,58 @@ export abstract class BaseDuplicateManager<T extends { id: string; created_at: s
     });
   }
 
+  protected isSelected(groupKey: string): boolean {
+    return this.selectedKeys().has(groupKey);
+  }
+
+  protected toggleSelected(groupKey: string, selected: boolean): void {
+    this.selectedKeys.update((keys) => {
+      const next = new Set(keys);
+      if (selected) next.add(groupKey);
+      else next.delete(groupKey);
+      return next;
+    });
+  }
+
+  /** Selects every group on this page, or none. */
+  protected selectAllOnPage(selected: boolean): void {
+    this.selectedKeys.set(new Set(selected ? this.groups().map((g) => g.groupKey) : []));
+  }
+
+  /** Names what the merge of the two chosen records deletes for good, or '' when nothing is lost. */
+  protected lostSentence(group: DuplicateGroup<T>): string {
+    const lost = this.lostInMerge(group);
+    if (lost.length === 0) return '';
+    return `Will be deleted, because the record you keep has another value: ${joinWithAnd(lost)}.`;
+  }
+
+  private lostInMerge(group: DuplicateGroup<T>): string[] {
+    const target = group.items.find((i) => i.id === group.selectedTargetId);
+    const source = group.items.find((i) => i.id === group.selectedSourceId);
+    return target && source ? this.lostValues(target, source) : [];
+  }
+
+  /** Two records, both roles given, and no value that would be deleted. */
+  protected needsNoChoice(group: DuplicateGroup<T>): boolean {
+    return (
+      group.items.length === 2 &&
+      !!group.selectedTargetId &&
+      !!group.selectedSourceId &&
+      this.lostInMerge(group).length === 0
+    );
+  }
+
   public async mergeGroup(groupIndex: number) {
+    if (this.busy()) return;
+    this.busy.set(true);
+    try {
+      await this.mergeOne(groupIndex);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  private async mergeOne(groupIndex: number): Promise<void> {
     const group = this.groups()[groupIndex];
     if (!group) return;
     const targetId = group.selectedTargetId;
@@ -232,58 +348,197 @@ export abstract class BaseDuplicateManager<T extends { id: string; created_at: s
       this.recordLists.reload(this.recordKind);
       this.alertSvc.showSuccess(`Merged into "${primaryName}"`);
 
-      // The merged-away record leaves every group it appears in, including the one just merged.
-      // A cluster of three or more still has a pair left to review, so a group disappears only
-      // when fewer than two records remain in it — dropping the whole group hid that pair until
-      // the page was reloaded.
-      let updatedGroups = this.groups().map((g) => {
-        const items = g.items.filter((i) => i.id !== sourceId);
-        if (items.length === g.items.length) return g;
-        return {
-          ...g,
-          items,
-          selectedTargetId: g.selectedTargetId === sourceId ? undefined : g.selectedTargetId,
-          selectedSourceId: g.selectedSourceId === sourceId ? undefined : g.selectedSourceId,
-        };
-      });
-
-      const initialLength = updatedGroups.length;
-      updatedGroups = updatedGroups.filter((g) => g.items.length > 1);
-      const groupsRemovedCount = initialLength - updatedGroups.length;
-
-      this.groups.set(updatedGroups);
-      this.totalGroups.update((t) => Math.max(0, t - groupsRemovedCount));
-
+      this.removeMergedRecord(sourceId);
       await this.refreshAfterResolve();
     } catch (err) {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t merge these records. Try again.'));
     }
   }
 
+  private removeMergedRecord(sourceId: string): void {
+    // The merged-away record leaves every group it appears in, including the one just merged.
+    // A cluster of three or more still has a pair left to review, so a group disappears only
+    // when fewer than two records remain in it — dropping the whole group hid that pair until
+    // the page was reloaded.
+    let updatedGroups = this.groups().map((g) => {
+      const items = g.items.filter((i) => i.id !== sourceId);
+      if (items.length === g.items.length) return g;
+      return {
+        ...g,
+        items,
+        selectedTargetId: g.selectedTargetId === sourceId ? undefined : g.selectedTargetId,
+        selectedSourceId: g.selectedSourceId === sourceId ? undefined : g.selectedSourceId,
+      };
+    });
+
+    const initialLength = updatedGroups.length;
+    updatedGroups = updatedGroups.filter((g) => g.items.length > 1);
+    const groupsRemovedCount = initialLength - updatedGroups.length;
+
+    this.groups.set(updatedGroups);
+    this.totalGroups.update((t) => Math.max(0, t - groupsRemovedCount));
+  }
+
+  /**
+   * Merges the selected pairs that need no choice, one after the other: one page of pairs at most, and a
+   * pair that fails changes nothing for the others. A pair whose merge has a consequence of its own
+   * ({@link mergeWarning}) is left out as well.
+   */
+  protected async mergeSelected(): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    try {
+      const pairs = await this.pairsWithoutWarning(this.mergeableGroups());
+      if (pairs.length === 0) {
+        this.alertSvc.showWarn('None of these pairs can be merged together. Merge them one by one.');
+        return;
+      }
+      const confirmed = await this.dialogs.confirm({
+        title: `Merge ${this.countOfPairs(pairs.length)}?`,
+        message: this.mergeSelectedQuestion(pairs.length, this.selectedGroups().length - pairs.length),
+        variant: 'warning',
+        confirmText: `Merge ${this.countOfPairs(pairs.length)}`,
+        cancelText: 'Cancel',
+      });
+      if (confirmed) await this.mergePairs(pairs);
+    } finally {
+      this.progress.set(null);
+      this.busy.set(false);
+    }
+  }
+
+  private async pairsWithoutWarning(groups: DuplicateGroup<T>[]): Promise<SelectedPair[]> {
+    const checked = await Promise.all(
+      groups.map(async (group) => {
+        const target = group.items.find((i) => i.id === group.selectedTargetId);
+        const source = group.items.find((i) => i.id === group.selectedSourceId);
+        if (!target || !source) return null;
+        const names = { target: this.getItemDisplayName(target), source: this.getItemDisplayName(source) };
+        const warning = await this.mergeWarning(target.id, source.id, names);
+        return warning ? null : { groupKey: group.groupKey, targetId: target.id, sourceId: source.id };
+      }),
+    );
+    return checked.filter((pair) => pair !== null);
+  }
+
+  private countOfPairs(count: number): string {
+    return count === 1 ? '1 pair' : `${count.toLocaleString()} pairs`;
+  }
+
+  private mergeSelectedQuestion(merging: number, leftOut: number): string {
+    const removed = merging === 1 ? '1 duplicate is' : `${merging.toLocaleString()} duplicates are`;
+    const question = `In each pair the record marked to keep stays. ${removed} deleted for good. This cannot be undone.`;
+    if (leftOut === 0) return question;
+    const verb = leftOut === 1 ? 'is' : 'are';
+    return `${question}\n\n${leftOut.toLocaleString()} of your selection ${verb} left out and must be decided one by one.`;
+  }
+
+  private async mergePairs(pairs: SelectedPair[]): Promise<void> {
+    let merged = 0;
+    const failures: unknown[] = [];
+    for (const [index, { groupKey, targetId, sourceId }] of pairs.entries()) {
+      // An earlier merge in this run can have removed one of the two records.
+      const items = this.groups().find((g) => g.groupKey === groupKey)?.items ?? [];
+      if (!items.some((i) => i.id === targetId) || !items.some((i) => i.id === sourceId)) continue;
+      this.progress.set(`Merging ${index + 1} of ${pairs.length}`);
+      try {
+        await this.mergeInService(targetId, sourceId, { quiet: true });
+        merged++;
+        this.removeMergedRecord(sourceId);
+      } catch (err) {
+        failures.push(err);
+      }
+    }
+    if (merged > 0) this.recordLists.reload(this.recordKind);
+    this.reportMerged(merged, failures);
+    await this.refreshAfterResolve();
+  }
+
+  private reportMerged(merged: number, failures: unknown[]): void {
+    if (failures.length === 0) {
+      this.alertSvc.showSuccess(`${this.countOfPairs(merged)} merged.`);
+      return;
+    }
+    if (merged === 0) {
+      this.alertSvc.showError(getUserErrorMessage(failures[0], 'We couldn’t merge these pairs. Try again.'));
+      return;
+    }
+    const reason = getUserErrorMessage(failures[0], 'Try again.');
+    this.alertSvc.showWarn(`${merged} merged, ${failures.length} could not be merged. ${reason}`);
+  }
+
   /** Quiet "Not duplicates" verdict (spec §9.3) — remembered server-side (`dismissed_duplicate_groups`)
-   * so the nightly sweep never re-flags this exact group_key again. */
+   * so the nightly sweep never re-flags this exact group_key again. The toast offers Undo. */
   public async dismissGroup(groupIndex: number) {
     const group = this.groups()[groupIndex];
-    if (!group) return;
+    if (group) await this.dismiss([group]);
+  }
 
+  protected async dismissSelected(): Promise<void> {
+    await this.dismiss(this.selectedGroups());
+  }
+
+  private async dismiss(dismissed: DuplicateGroup<T>[]): Promise<void> {
+    if (this.busy() || dismissed.length === 0) return;
+    this.busy.set(true);
+    // Read now: the page can change while the request runs.
+    const page = this.currentPage();
+    const before = this.groups();
+    const keys = new Set(dismissed.map((g) => g.groupKey));
     try {
-      await this.duplicatesSvc.dismissGroup(group.groupKey);
-      this.alertSvc.showSuccess('Marked as not duplicates.');
+      await this.duplicatesSvc.dismissGroups([...keys]);
+      const text =
+        keys.size === 1 ? 'Marked as not duplicates.' : `${keys.size.toLocaleString()} pairs marked as not duplicates.`;
+      this.alertSvc.showSuccess(text, {
+        label: 'Undo',
+        run: () => void this.undoDismiss(dismissed, before, page),
+      });
 
       // By key, not by index: the cards may have moved while the request was running.
-      const updatedGroups = this.groups().filter((g) => g.groupKey !== group.groupKey);
-      if (updatedGroups.length < this.groups().length) this.totalGroups.update((t) => Math.max(0, t - 1));
+      const updatedGroups = this.groups().filter((g) => !keys.has(g.groupKey));
+      const removed = this.groups().length - updatedGroups.length;
+      this.totalGroups.update((t) => Math.max(0, t - removed));
       this.groups.set(updatedGroups);
 
       await this.refreshAfterResolve();
     } catch (err) {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t dismiss this pair. Try again.'));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /** Takes the verdict back. On the page where it was given, the groups return at their places at once. */
+  private async undoDismiss(dismissed: DuplicateGroup<T>[], before: DuplicateGroup<T>[], page: number): Promise<void> {
+    this.busy.set(true);
+    try {
+      await this.duplicatesSvc.restoreGroups(dismissed.map((g) => g.groupKey));
+      this.totalGroups.update((t) => t + dismissed.length);
+      if (this.currentPage() === page) {
+        const returning = new Set(dismissed.map((g) => g.groupKey));
+        const now = this.groups();
+        const shown = new Set(now.map((g) => g.groupKey));
+        const known = new Set(before.map((g) => g.groupKey));
+        this.groups.set([
+          ...before.filter((g) => returning.has(g.groupKey) || shown.has(g.groupKey)),
+          ...now.filter((g) => !known.has(g.groupKey)),
+        ]);
+      }
+      this.alertSvc.showSuccess(dismissed.length === 1 ? 'The pair is back.' : 'The pairs are back.');
+      await this.refreshAfterResolve();
+    } catch (err) {
+      this.alertSvc.showError(
+        getUserErrorMessage(err, 'We couldn’t undo this. The records are still marked as not duplicates.'),
+      );
+    } finally {
+      this.busy.set(false);
     }
   }
 
   public nextPage() {
     if (this.currentPage() < this.totalPages()) {
       this.currentPage.update((p) => p + 1);
+      this.selectAllOnPage(false);
       void this.loadDuplicates();
     }
   }
@@ -291,6 +546,7 @@ export abstract class BaseDuplicateManager<T extends { id: string; created_at: s
   public prevPage() {
     if (this.currentPage() > 1) {
       this.currentPage.update((p) => p - 1);
+      this.selectAllOnPage(false);
       void this.loadDuplicates();
     }
   }

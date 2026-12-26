@@ -71,7 +71,7 @@ type TabId = 'list' | 'map' | 'me';
       @if (store.shiftEnded()) {
         <div class="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-3 p-6 text-center">
           <h1 class="text-lg font-semibold">Shift ended</h1>
-          <p class="text-base-content/70">This phone is signed out, and your turf is deleted from it.</p>
+          <p class="text-base-content/70">This phone is signed out, and the names and addresses are deleted from it.</p>
           @if (store.unsyncedCount() > 0) {
             <p class="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm" role="status">
               {{ store.unsyncedCount() }} {{ store.unsyncedCount() === 1 ? 'result has' : 'results have' }} not reached
@@ -99,7 +99,7 @@ type TabId = 'list' | 'map' | 'me';
       } @else if (store.loadError() && !store.payload()) {
         <div class="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-3 p-6 text-center">
           <pc-icon name="exclamation-triangle" [size]="8" class="text-warning"></pc-icon>
-          <h1 class="text-lg font-semibold">We couldn’t load your turf</h1>
+          <h1 class="text-lg font-semibold">We couldn’t load your assignment</h1>
           <p class="text-base-content/70">{{ store.loadError() }}</p>
           @if (!store.online()) {
             <p class="font-medium" role="status">{{ noSignal() }}</p>
@@ -107,12 +107,14 @@ type TabId = 'list' | 'map' | 'me';
           <button type="button" class="btn btn-primary" (click)="retry()">Try again</button>
           <!-- A turf can be handed to someone else mid-shift. Ending at a dead end would
                be the wrong answer when they may well be on other turfs. -->
-          <button type="button" class="btn btn-outline btn-primary" (click)="openPicker()">Choose another turf</button>
+          <button type="button" class="btn btn-outline btn-primary" (click)="openPicker()">
+            Choose another assignment
+          </button>
           <ng-container [ngTemplateOutlet]="unsent"></ng-container>
         </div>
       } @else if (!store.payload()) {
         <div class="flex min-h-screen items-center justify-center">
-          <span class="loading loading-spinner loading-md opacity-40" aria-label="Loading your turf"></span>
+          <span class="loading loading-spinner loading-md opacity-40" aria-label="Loading your assignment"></span>
         </div>
       } @else {
         <div class="mx-auto flex min-h-screen w-full max-w-md flex-col" [class.pc-tab-page]="tabsVisible()">
@@ -139,11 +141,11 @@ type TabId = 'list' | 'map' | 'me';
             }
             @if (store.resultsNotSaved() && store.unsyncedCount() > 0) {
               <p class="bg-error px-4 py-2 text-center text-xs font-medium text-error-content" role="alert">
-                This phone can't store your results. Keep this page open until they are sent.
+                This phone can’t store your results. Keep this page open until they are sent.
               </p>
             } @else if (store.turfNotSaved()) {
               <p class="bg-warning px-4 py-2 text-center text-xs text-warning-content" role="status">
-                This phone can't store your turf. Keep this page open. With no signal, it won't open again.
+                This phone can’t store your list. Keep this page open. With no signal, it won’t open again.
               </p>
             }
             @if (store.blocked().length > 0) {
@@ -153,7 +155,8 @@ type TabId = 'list' | 'map' | 'me';
                 (click)="openTab('me')"
               >
                 <span>
-                  {{ store.blocked().length }} {{ store.blocked().length === 1 ? 'result' : 'results' }} couldn't sync
+                  We couldn’t sync {{ store.blocked().length }}
+                  {{ store.blocked().length === 1 ? 'result' : 'results' }}
                 </span>
                 <span class="underline">Review</span>
               </button>
@@ -163,7 +166,7 @@ type TabId = 'list' | 'map' | 'me';
                 class="flex w-full items-center justify-between gap-2 bg-warning px-4 py-2 text-left text-xs font-medium text-warning-content"
                 (click)="openTab('me')"
               >
-                <span>Results aren't syncing</span>
+                <span>We couldn’t sync your results</span>
                 <span class="underline">Review</span>
               </button>
             }
@@ -217,7 +220,7 @@ type TabId = 'list' | 'map' | 'me';
             aria-label="Sections"
           >
             <div class="mx-auto grid max-w-md grid-cols-3">
-              @for (tab of tabs; track tab.id) {
+              @for (tab of tabs(); track tab.id) {
                 <button
                   type="button"
                   class="flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs font-medium"
@@ -257,17 +260,17 @@ export class CanvassPage {
   protected readonly heldHeading = computed(() => {
     const held = this.store.blocked().length;
     return held === 1
-      ? "1 result couldn't sync. It is still on this phone."
-      : `${held} results couldn't sync. They are still on this phone.`;
+      ? 'We couldn’t sync 1 result. It is still on this phone.'
+      : `We couldn’t sync ${held} results. They are still on this phone.`;
   });
   protected readonly noSignal = computed(() => noSignalText(this.store.queue().length));
   protected readonly openOffline = (): boolean => this.store.canOpenOffline(this.token() ?? null, this.turf() ?? null);
 
-  protected readonly tabs: { id: TabId; label: string; icon: PcIconNameType }[] = [
-    { id: 'list', label: 'Turf', icon: 'queue-list' },
+  protected readonly tabs = computed<{ id: TabId; label: string; icon: PcIconNameType }[]>(() => [
+    { id: 'list', label: this.store.words().area === 'turf' ? 'Turf' : 'List', icon: 'queue-list' },
     { id: 'map', label: 'Map', icon: 'map' },
     { id: 'me', label: 'Me', icon: 'user-circle' },
-  ];
+  ]);
 
   protected readonly activeTab = computed<TabId | null>(() => {
     const kind = this.store.view().kind;

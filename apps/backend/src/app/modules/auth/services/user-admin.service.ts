@@ -246,6 +246,9 @@ export class AuthUserAdminService extends AuthServiceBase {
     if (callerRole === 'admin' && effectiveAuthRole(authUser) === 'owner') {
       throw new ForbiddenError('Admins cannot trigger password resets for owners.');
     }
+    if (authUser.deactivated_at != null) {
+      throw new BadRequestError('This user is deactivated. Reactivate them before you send a password reset.');
+    }
 
     return await this.getRepo()
       .transaction()
@@ -511,7 +514,8 @@ export class AuthUserAdminService extends AuthServiceBase {
     const authUser = record;
     const profile = (await this.profiles.getOneByAuthId(String(authUser.id))) as Models['profiles'] | undefined;
     const stats = await this.buildUserStats(auth, String(authUser.id));
-    const sanitized = this.sanitizeUser({ ...authUser, profile });
+    const last_active_at = await this.getRepo().getLastActiveAt({ tenant_id: auth.tenant_id, user_id: String(id) });
+    const sanitized = this.sanitizeUser({ ...authUser, profile, last_active_at });
     const avatar_url = profile?.['avatar_file_id']
       ? signedFileDownloadUrl(String(profile['avatar_file_id']), auth.tenant_id)
       : null;

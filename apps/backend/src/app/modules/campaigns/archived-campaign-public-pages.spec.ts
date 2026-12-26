@@ -155,7 +155,7 @@ describe('the public pages of an archived campaign', () => {
     });
     expect(res.statusCode).toBe(403);
     expect(res.body).toContain('This form is closed');
-    expect(res.body).not.toContain('Submission Failed');
+    expect(res.body).not.toContain('We couldn’t send your form');
   });
 
   it('a visitor who had the event page open reads that registration is closed', async () => {
@@ -235,7 +235,7 @@ describe('the public pages of an archived campaign', () => {
       .where('tenant_id', '=', w.tenantId)
       .execute();
     expect(gifts).toEqual([{ campaign_id: w.electionId, amount: 5000 }]);
-    expect((await get('forms/success')).body).toContain('Submission Successful');
+    expect((await get('forms/success')).body).toContain('Thank you!');
   });
 
   it('still confirm a subscription that was waiting when the campaign was archived', async () => {
@@ -253,7 +253,10 @@ describe('the public pages of an archived campaign', () => {
       .execute();
     const mail = jobs.find((job) => job.payload.type === 'send-subscription-confirmation');
     const token = new URL(String(mail?.payload.confirmUrl)).searchParams.get('token') ?? '';
-    expect(await new WebFormsController().confirmSubscription(token)).toEqual({ success: true });
+    expect(await new WebFormsController().confirmSubscription(token)).toEqual({
+      success: true,
+      orgName: 'Public forms',
+    });
     const consent = await db
       .selectFrom('campaign_subscriptions')
       .select('status')

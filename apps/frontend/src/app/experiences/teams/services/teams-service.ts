@@ -40,8 +40,11 @@ export class TeamsService extends AbstractAPIService<'teams', UpdateTeamType> {
     return Promise.resolve(false);
   }
 
-  public getAll(options?: getAllOptionsType): Promise<RouterOutputs['teams']['getAll']> {
-    return this.api.teams.getAll.query(options, { signal: this.ac.signal });
+  public getAll(
+    options?: getAllOptionsType,
+    context?: { skipErrorHandler: boolean },
+  ): Promise<RouterOutputs['teams']['getAll']> {
+    return this.api.teams.getAll.query(options, { signal: this.ac.signal, ...(context && { context }) });
   }
 
   public getTeamsForVolunteer(personId: string): Promise<RouterOutputs['teams']['getForVolunteer']> {

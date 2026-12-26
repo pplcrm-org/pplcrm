@@ -1,6 +1,7 @@
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
+import { TRPCClientError } from '@trpc/client';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -229,5 +230,53 @@ describe('CampaignViewComponent', () => {
     );
     expect(buttons).toContain('Edit campaign');
     expect(buttons.filter((label) => label?.includes('Save'))).toEqual([]);
+  });
+
+  describe('a campaign that does not load', () => {
+    const text = (): string => {
+      fixture.detectChanges();
+      return (fixture.nativeElement as HTMLElement).textContent ?? '';
+    };
+
+    it('says it could not be loaded, not that it was deleted, and opens it on Try again', async () => {
+      await createComponent({});
+      mockCampaignsSvc.getById.mockRejectedValueOnce(new Error('offline'));
+      fixture.componentRef.setInput('id', 'c-2');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(text()).toContain('We couldn’t load the campaign.');
+      expect(text()).not.toContain('may have been deleted');
+      // The campaign opened before must not stand under the address of this one.
+      expect(component['campaign']()).toBeNull();
+      expect(mockAlerts.showError).not.toHaveBeenCalled();
+
+      mockCampaignsSvc.getById.mockResolvedValue({ id: 'c-2', name: 'Second campaign' });
+      const buttons = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button'));
+      buttons.find((b) => b.textContent?.trim() === 'Try again')?.click();
+      await fixture.whenStable();
+      expect(text()).toContain('Second campaign');
+    });
+
+    it('says it does not exist when the server has no such campaign', async () => {
+      await createComponent({});
+      mockCampaignsSvc.getById.mockRejectedValueOnce(
+        new TRPCClientError('gone', {
+          result: { error: { message: 'gone', code: -32004, data: { code: 'NOT_FOUND' } } },
+        }),
+      );
+      fixture.componentRef.setInput('id', 'c-2');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(text()).toContain('may have been deleted');
+      expect(text()).not.toContain('Try again');
+    });
+
+    it('keeps the campaign on screen when reading it again fails', async () => {
+      await createComponent({ name: 'A campaign' });
+      mockCampaignsSvc.getById.mockRejectedValueOnce(new Error('offline'));
+      await component['load']('c-1');
+      expect(text()).toContain('A campaign');
+      expect(mockAlerts.showError).toHaveBeenCalledTimes(1);
+    });
   });
 });

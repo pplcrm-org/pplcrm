@@ -217,7 +217,7 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
           hours_worked: payload.hours_worked ?? null,
           notes: payload.notes ?? null,
           user_id: auth.user_id,
-          alreadySignedUp: () => new ConflictError('This person is already signed up for this event.'),
+          alreadySignedUp: () => new ConflictError('This person is already signed up for this shift.'),
         });
       });
 
@@ -510,7 +510,7 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
   public async getPublicEventConfig(tenantId: string, slug: string) {
     const event = await this.getEventPublic(tenantId, slug);
     if (!event) {
-      throw new TRPCError({ code: 'NOT_FOUND', message: 'We couldn’t find that event. It may have been deleted.' });
+      throw new TRPCError({ code: 'NOT_FOUND', message: 'We couldn’t find that shift. It may have been deleted.' });
     }
 
     const [orgName, timeZone] = await Promise.all([publicOrgName(tenantId), publicWorkspaceTimeZone(tenantId)]);
@@ -588,7 +588,7 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
       if (isRateLimited(`volunteer-signup:${clientIp}`, SIGNUP_RATE_LIMIT_MAX, SIGNUP_RATE_LIMIT_WINDOW_MS)) {
         throw new TRPCError({
           code: 'TOO_MANY_REQUESTS',
-          message: 'Rate limit exceeded. Please try again in a minute.',
+          message: 'Too many tries. Try again in a minute.',
         });
       }
     }
@@ -599,7 +599,7 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
     if (!event) {
       throw new TRPCError({
         code: 'NOT_FOUND',
-        message: 'We couldn’t find that event. It may have been deleted.',
+        message: 'We couldn’t find that shift. It may have been deleted.',
       });
     }
 
@@ -615,7 +615,7 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
     const email = requireSubmissionEmail(payload);
 
     if (new Date(event.end_time) < new Date()) {
-      throw new BadRequestError('This event has ended and sign-up is closed.');
+      throw new BadRequestError('This shift has ended and sign-up is closed.');
     }
 
     const answers = readPublicEventAnswers(payload, event.fields);
@@ -711,7 +711,7 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
             hours_worked: null,
             notes: existing ? notesWithAddress(answers) : notes,
             user_id: String(creatorId),
-            alreadySignedUp: () => new BadRequestError('You are already signed up for this event.'),
+            alreadySignedUp: () => new BadRequestError('You are already signed up for this shift.'),
           });
 
           // Add tag "volunteer" and "event: <event name>"

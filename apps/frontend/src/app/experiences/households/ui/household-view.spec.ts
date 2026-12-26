@@ -273,13 +273,28 @@ describe('HouseholdView', () => {
       mockHouseholdsSvc.getById.mockRejectedValueOnce(new Error('network'));
       await moveOn();
       expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Amphitheatre');
-      expect((fixture.nativeElement as HTMLElement).textContent).toContain("We couldn't open this record");
+      expect((fixture.nativeElement as HTMLElement).textContent).toContain('We couldn’t load this household.');
       // Item 304: "No Address Assigned" is a statement about a household, and none is on screen.
       expect(heading()).toBe('Household');
       expect(component['crumbs']().at(-1)).toEqual({ label: 'Household' });
       await component['deleteHousehold']();
       expect(mockPersonsSvc.getByHouseholdId).not.toHaveBeenCalled();
       expect(mockHouseholdsSvc.delete).not.toHaveBeenCalled();
+    });
+
+    it('loads the household on Try again', async () => {
+      mockHouseholdsSvc.getById.mockRejectedValueOnce(new Error('network'));
+      await moveOn();
+      const page = fixture.nativeElement as HTMLElement;
+      const calls = mockHouseholdsSvc.getById.mock.calls.length;
+      Array.from(page.querySelectorAll('button'))
+        .find((b) => b.textContent?.trim() === 'Try again')
+        ?.click();
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(page.textContent).not.toContain('We couldn’t load this household.');
+      });
+      expect(mockHouseholdsSvc.getById).toHaveBeenCalledTimes(calls + 1);
     });
 
     // Items 304, 305

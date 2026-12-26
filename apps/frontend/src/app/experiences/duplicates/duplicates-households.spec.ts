@@ -56,7 +56,8 @@ describe('HouseholdDuplicatesComponent', () => {
     mockDuplicatesSvc = {
       getSweepInfo: vi.fn().mockResolvedValue({ lastSweepAt: null, queueCount: 1 }),
       countQueue: vi.fn().mockResolvedValue(1),
-      dismissGroup: vi.fn().mockResolvedValue(undefined),
+      dismissGroups: vi.fn().mockResolvedValue(undefined),
+      restoreGroups: vi.fn().mockResolvedValue(undefined),
     };
 
     await TestBed.configureTestingModule({
@@ -78,7 +79,7 @@ describe('HouseholdDuplicatesComponent', () => {
     fixture.detectChanges();
     await fixture.whenStable();
 
-    expect(mockHouseholdsSvc.getPotentialDuplicates).toHaveBeenCalledWith({ page: 1, pageSize: 10 });
+    expect(mockHouseholdsSvc.getPotentialDuplicates).toHaveBeenCalledWith({ page: 1, pageSize: 25 });
     expect(component.groups()).toHaveLength(1);
     const [group] = component.groups();
     expect(group?.items).toEqual([household1, household2]);
@@ -122,5 +123,99 @@ describe('HouseholdDuplicatesComponent', () => {
     expect(mockHouseholdsSvc.mergeHouseholds).toHaveBeenCalledWith('h1', 'h2');
     expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Merged into "10 Pine St in Seattle, WA"');
     expect(component.groups()).toEqual([]);
+  });
+
+  describe('several pairs at once', () => {
+    const pair = (key: string, removed: Record<string, unknown> = {}) => ({
+      reason: 'Same address',
+      group_key: key,
+      households: [
+        { ...household1, id: `${key}-a`, home_phone: '555-0100' },
+        { ...household2, id: `${key}-b`, ...removed },
+      ],
+    });
+    const text = (): string => fixture.nativeElement.textContent as string;
+    const button = (label: string): HTMLButtonElement | undefined =>
+      [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].find((b) =>
+        b.textContent?.includes(label),
+      );
+
+    async function show(groups: ReturnType<typeof pair>[]): Promise<void> {
+      let queue = groups;
+      mockHouseholdsSvc.getPotentialDuplicates.mockImplementation(() =>
+        Promise.resolve({ groups: queue, total: queue.length }),
+      );
+      mockHouseholdsSvc.mergeHouseholds.mockImplementation((_target: string, source: string) => {
+        if (source === 'bad-b') return Promise.reject(new Error('This household is locked.'));
+        queue = queue.filter((g) => !g.households.some((h) => h.id === source));
+        return Promise.resolve({ success: true });
+      });
+      mockDuplicatesSvc.dismissGroups.mockImplementation((keys: string[]) => {
+        queue = queue.filter((g) => !keys.includes(g.group_key));
+        return Promise.resolve();
+      });
+      mockAlertSvc.showWarn = vi.fn();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      (fixture.nativeElement.querySelector('pc-duplicate-bulk-bar input') as HTMLInputElement).click();
+      fixture.detectChanges();
+    }
+
+    it('merges the selected pairs after a question that names the number', async () => {
+      await show([pair('g1'), pair('g2'), pair('g3')]);
+      button('Merge selected (3)')?.click();
+      await vi.waitFor(() => expect(component.groups()).toEqual([]));
+
+      const [question] = mockDialogSvc.confirm.mock.calls[0];
+      expect(question.title).toBe('Merge 3 pairs?');
+      expect(question.message).toContain('This cannot be undone.');
+      expect(mockHouseholdsSvc.mergeHouseholds.mock.calls.map((c: string[]) => c.slice(0, 2))).toEqual([
+        ['g1-a', 'g1-b'],
+        ['g2-a', 'g2-b'],
+        ['g3-a', 'g3-b'],
+      ]);
+      expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('3 pairs merged.');
+    });
+
+    it('says how many failed and keeps those in the list', async () => {
+      await show([pair('g1'), pair('bad'), pair('g3')]);
+      button('Merge selected (3)')?.click();
+      await vi.waitFor(() => expect(mockAlertSvc.showWarn).toHaveBeenCalled());
+
+      expect(mockAlertSvc.showWarn).toHaveBeenCalledWith('2 merged, 1 could not be merged. This household is locked.');
+      await vi.waitFor(() => expect(component.groups().map((g) => g.groupKey)).toEqual(['bad']));
+    });
+
+    it('leaves out a pair whose merge would delete a value, and says so', async () => {
+      await show([pair('g1'), pair('g2', { home_phone: '555-0199' })]);
+      expect(text()).toContain('home phone 555-0199');
+      expect(text()).toContain('1 of your selection can only be merged one by one');
+
+      button('Merge selected (1)')?.click();
+      await vi.waitFor(() => expect(component.groups().map((g) => g.groupKey)).toEqual(['g2']));
+      expect(mockHouseholdsSvc.mergeHouseholds).toHaveBeenCalledTimes(1);
+    });
+
+    it('merges nothing when the question is cancelled', async () => {
+      mockDialogSvc.confirm.mockResolvedValue(false);
+      await show([pair('g1')]);
+      button('Merge selected (1)')?.click();
+      await fixture.whenStable();
+      expect(mockHouseholdsSvc.mergeHouseholds).not.toHaveBeenCalled();
+      expect(component.groups()).toHaveLength(1);
+    });
+
+    it('dismisses the selected pairs together, with one Undo for all', async () => {
+      await show([pair('g1'), pair('g2')]);
+      button('Not duplicates (2)')?.click();
+      await vi.waitFor(() => expect(component.groups()).toEqual([]));
+
+      expect(mockDuplicatesSvc.dismissGroups).toHaveBeenCalledWith(['g1', 'g2']);
+      expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith(
+        '2 pairs marked as not duplicates.',
+        expect.objectContaining({ label: 'Undo' }),
+      );
+    });
   });
 });
