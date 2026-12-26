@@ -295,7 +295,6 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
         // The activity-history stats (engagement-stats.ts) — all correlated scalar subqueries,
         // so like hd_areas it returns exactly one row per person and never multiplies the
         // tag/issue array_agg below.
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- dynamic Kysely lateral (pplcrm-any-exceptions)
         .$if(includeStats, (qb2) =>
           qb2.leftJoinLateral(
             (eb) => personStatsLateral(eb, campaignId),

@@ -73,7 +73,8 @@ module.exports = [
       '@typescript-eslint/no-import-type-side-effects': 'warn',
       '@typescript-eslint/no-floating-promises': 'error',
       '@typescript-eslint/no-misused-promises': 'error',
-      '@typescript-eslint/no-explicit-any': 'warn',
+      /* What to write instead, and the few reviewed exceptions: the pplcrm-any-exceptions skill. */
+      '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/no-unused-vars': [
         'warn',
         { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_' },
@@ -89,8 +90,9 @@ module.exports = [
       eqeqeq: ['error', 'always', { null: 'ignore' }],
     },
   },
+  /* Test doubles, and migrations: those are applied history that is never edited. */
   {
-    files: ['**/*.spec.ts'],
+    files: ['**/*.spec.ts', '**/_migrations/**/*.ts'],
     rules: {
       '@typescript-eslint/no-explicit-any': 'off',
     },

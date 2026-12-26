@@ -38,7 +38,14 @@ that turns every generic `getById` in the frontend back into `any`.
 Why it matters: typing these pages uncovered real bugs, such as a team page that looked up a
 `createdby_id` the server never sends. A test had invented the same field, so it passed.
 
+## The lint rule
+
+`no-explicit-any` is an **error** (root `eslint.config.cjs`), so a new `any` stops the commit and fails
+the CI lint job. For the frontend, companion and uxcommon only the root config has the rule: `nx lint`
+of those projects does not report it, the pre-commit hook and CI's changed-files step do. Do not add an
+`eslint-disable` to get past it; a real new exception gets a named alias, a reason, and a line here.
+
 ## Tests
 
-`no-explicit-any` is off for `**/*.spec.ts` and `**/_migrations/**` (`apps/backend/eslint.config.cjs`).
+The rule is off for `**/*.spec.ts` and `**/_migrations/**` (also in the root config).
 The `test-utils` folders keep five, which reach the test database behind the repositories.
