@@ -1,9 +1,10 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "module": "commonjs",
-    "target": "es2016",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "target": "es2022",
     "types": ["node", "@playwright/test"]
   },
-  "include": ["src/**/*.ts", "playwright.config.ts"]
+  "include": ["src/**/*.ts", "playwright.config.ts", "companion-preview.config.mts"]
 }

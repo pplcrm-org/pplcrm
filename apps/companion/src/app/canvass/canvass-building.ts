@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 
 import type { CompanionHousehold } from '@common/companion';
 import { Icon } from '@icons/icon';
@@ -22,7 +22,6 @@ import { doorChipClass, doorChipLabel, stanceStyle, type StanceStyle } from './c
  */
 @Component({
   selector: 'pc-canvass-building',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon, CanvassMarkKey],
   template: `
     <div class="flex flex-1 flex-col gap-4 p-4">

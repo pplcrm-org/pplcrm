@@ -1,14 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  type OnInit,
-  computed,
-  effect,
-  inject,
-  signal,
-  untracked,
-  viewChild,
-} from '@angular/core';
+import { Component, type OnInit, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { Icon } from '@icons/icon';
@@ -64,7 +54,6 @@ function howReached(v: AssignableVolunteer): string {
  */
 @Component({
   selector: 'pc-assign-turfs-page',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [EmptyState, Icon, RouterLink, VolunteerPicker],
   templateUrl: './assign-turfs-page.html',
 })

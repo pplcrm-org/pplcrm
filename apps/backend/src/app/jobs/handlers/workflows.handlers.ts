@@ -939,7 +939,7 @@ export async function detectTaskSlaBreaches(db: Kysely<Models>): Promise<void> {
     }
     const chunk = await chunkQuery.execute();
     if (chunk.length === 0) break;
-    const lastTask = chunk[chunk.length - 1];
+    const lastTask = chunk.at(-1);
     // Unreachable: the length check above guarantees an element; satisfies noUncheckedIndexedAccess.
     if (!lastTask) break;
     cursor = String(lastTask.id);

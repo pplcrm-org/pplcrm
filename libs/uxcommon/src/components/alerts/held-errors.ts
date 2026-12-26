@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Service } from '@angular/core';
 
 /** How long a general error message waits for the page to report the same failure itself. */
 export const GENERAL_ERROR_HOLD_MS = 250;
@@ -38,7 +38,7 @@ interface HeldFailure {
  * and when no other failure could be meant. In every other case it is shown, so a failure can get a
  * message too many but never none.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class HeldErrors {
   /** Oldest first. */
   private held: HeldFailure[] = [];

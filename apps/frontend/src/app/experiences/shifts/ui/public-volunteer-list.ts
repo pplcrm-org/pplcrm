@@ -1,5 +1,5 @@
 import { PublicOrgHeader } from '../../../shared/components/public-org-header/public-org-header';
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { workspaceTimeZone } from '@common';
 
@@ -32,11 +32,11 @@ type PageState = 'loading' | 'open' | 'notfound' | 'error';
  */
 @Component({
   selector: 'pc-public-volunteer-list',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [PublicOrgHeader],
   template: `
     <div class="flex min-h-screen items-start justify-center bg-base-200 px-4 py-10">
-      @switch (state()) {
+      @let currentState = state();
+      @switch (currentState) {
         @case ('loading') {
           <span class="loading loading-spinner loading-lg mt-20 text-primary"></span>
         }
@@ -108,6 +108,7 @@ type PageState = 'loading' | 'open' | 'notfound' | 'error';
             <p class="text-sm text-base-content/60">Check the address and try again.</p>
           </div>
         }
+        @default never;
       }
     </div>
   `,

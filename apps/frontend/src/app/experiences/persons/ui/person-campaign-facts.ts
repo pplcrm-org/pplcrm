@@ -1,5 +1,5 @@
 import type { WritableSignal } from '@angular/core';
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, linkedSignal, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -111,13 +111,33 @@ export class PersonCampaignFacts {
   protected readonly loading = this._loading.visible;
   protected readonly saving = signal(false);
   protected readonly facts = signal<PersonCampaignFact[]>([]);
-  protected readonly doNotContact = signal(false);
+
+  // These five signals take the stored value until the user changes it here. Each also follows
+  // personId(): moving to a person whose stored value is the same does not change the input, and a
+  // choice just saved for the first person would stay on the card.
+  protected readonly doNotContact = linkedSignal({
+    source: () => ({ personId: this.personId(), stored: this.dncFlag() }),
+    computation: ({ stored }) => stored,
+  });
   /** Global volunteer/staff standing ('' = not one). Seeded from the person row. */
-  protected readonly volunteerSel = signal<string>('');
-  protected readonly staffSel = signal<string>('');
-  protected readonly deceased = signal(false);
+  protected readonly volunteerSel = linkedSignal({
+    source: () => ({ personId: this.personId(), stored: this.volunteerStatus() }),
+    computation: ({ stored }) => stored ?? '',
+  });
+  protected readonly staffSel = linkedSignal({
+    source: () => ({ personId: this.personId(), stored: this.staffStatus() }),
+    computation: ({ stored }) => stored ?? '',
+  });
+  protected readonly deceased = linkedSignal({
+    source: () => ({ personId: this.personId(), stored: this.deceasedAt() }),
+    computation: ({ stored }) => stored != null,
+  });
   /** '' = never asked, 'true' = 65+, 'false' = under 65. Three states, three values. */
-  protected readonly seniorSel = signal<string>('');
+  protected readonly seniorSel = linkedSignal({
+    source: () => ({ personId: this.personId(), stored: this.senior() }),
+    // '' is "never asked", which is a different answer from "no" — see the migration.
+    computation: ({ stored }) => (stored == null ? '' : String(stored)),
+  });
   protected readonly consent = signal<PersonSubscriptionsPayload | null>(null);
   /**
    * True when the last load threw. Everything on this card is read in one call, so a failure left
@@ -177,30 +197,6 @@ export class PersonCampaignFacts {
     effect(() => {
       const personId = this.personId();
       void untracked(() => this.load(personId));
-    });
-    // The effects below also read personId(). Moving to a person whose stored value is the same does
-    // not change the input, and a choice just saved for the first person would stay on the card.
-    effect(() => {
-      this.personId();
-      this.doNotContact.set(this.dncFlag());
-    });
-    effect(() => {
-      this.personId();
-      this.volunteerSel.set(this.volunteerStatus() ?? '');
-    });
-    effect(() => {
-      this.personId();
-      this.staffSel.set(this.staffStatus() ?? '');
-    });
-    effect(() => {
-      this.personId();
-      this.deceased.set(this.deceasedAt() != null);
-    });
-    effect(() => {
-      this.personId();
-      // '' is "never asked", which is a different answer from "no" — see the migration.
-      const senior = this.senior();
-      this.seniorSel.set(senior == null ? '' : String(senior));
     });
   }
 

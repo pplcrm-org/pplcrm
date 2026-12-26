@@ -475,7 +475,7 @@ export class TeamFormComponent implements OnInit {
     try {
       const res = await this.lists.getAll({ limit: 1000 });
       const rows: unknown[] = res?.rows ?? [];
-      this.availableLists.set(rows.map(toListOption).filter((list): list is TeamListOption => list !== null));
+      this.availableLists.set(rows.map(toListOption).filter((list) => list !== null));
     } catch (err) {
       console.error('Failed to load lists', err);
       this.availableLists.set([]);

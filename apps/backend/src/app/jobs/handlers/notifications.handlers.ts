@@ -760,7 +760,7 @@ export async function checkDueTasks(db: Kysely<Models>): Promise<void> {
       userTasks.push(row);
     }
 
-    const lastRow = page[page.length - 1];
+    const lastRow = page.at(-1);
     // The comparison of `due_at` in the WHERE clause already excludes null due_at rows.
     if (lastRow && lastRow.due_at != null) {
       cursor = { dueAt: new Date(lastRow.due_at), taskId: String(lastRow.task_id) };

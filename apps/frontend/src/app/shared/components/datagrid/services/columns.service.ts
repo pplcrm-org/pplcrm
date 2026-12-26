@@ -1,8 +1,8 @@
-import { Injectable } from '@angular/core';
+import { Service } from '@angular/core';
 
 export type PinState = 'left' | 'right' | false;
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class DataGridColumnsService {
   measureHeaderWidths(table: HTMLTableElement): {
     selectionWidth: number | null;

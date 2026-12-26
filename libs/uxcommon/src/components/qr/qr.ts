@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { Component, computed, input } from '@angular/core';
 
 /** 4 modules of white on every side — the spec's minimum for a scanner to lock on. */
 const QUIET_ZONE = 4;
@@ -17,7 +17,6 @@ const QUIET_ZONE = 4;
  */
 @Component({
   selector: 'pc-qr',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <svg
       class="h-full w-full"

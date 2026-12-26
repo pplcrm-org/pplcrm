@@ -20,7 +20,7 @@
       </p>
     </div>
   </div>
-  } @switch (step()) { @case ('email') {
+  } @let currentStep = step(); @switch (currentStep) { @case ('email') {
   <label class="label mb-1 font-semibold text-base-content">Email</label>
   <form (submit)="continueWithEmail($event)" novalidate>
     <div class="space-y-3">
@@ -241,5 +241,5 @@
       <button type="button" class="btn btn-ghost btn-sm" (click)="skipPasskeySetup()">Skip for now</button>
     </div>
   </div>
-  } }
+  } @default never; }
 </pc-auth-layout>

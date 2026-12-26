@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 import { Icon } from '@icons/icon';
 
@@ -86,10 +86,11 @@ export class ImportsPage {
   protected readonly importsLoaded = signal(false);
   protected readonly itemCount = computed(() => this.items().length);
   protected readonly pendingDelete = signal<ImportListItem | null>(null);
-  protected readonly deletePeople = signal(false);
-  protected readonly deleteHouseholds = signal(false);
-  protected readonly deleteCompanies = signal(false);
-  protected readonly deleteTasks = signal(false);
+  // The checkboxes of the delete dialog: off again each time it opens or closes.
+  protected readonly deletePeople = linkedSignal({ source: this.pendingDelete, computation: () => false });
+  protected readonly deleteHouseholds = linkedSignal({ source: this.pendingDelete, computation: () => false });
+  protected readonly deleteCompanies = linkedSignal({ source: this.pendingDelete, computation: () => false });
+  protected readonly deleteTasks = linkedSignal({ source: this.pendingDelete, computation: () => false });
   protected readonly error = signal<string | null>(null);
 
   // --- History sentence: "N imports this year · X records created · Y duplicates merged" ---
@@ -242,17 +243,6 @@ export class ImportsPage {
     // Also when a link opened the tab. The list is read again each time the tab is opened.
     effect(() => {
       if (this.tab() === 'exports') untracked(() => void this.loadExports());
-    });
-
-    // Reset checkbox when dialog closes
-    effect(() => {
-      const item = this.pendingDelete();
-      if (!item) {
-        this.deletePeople.set(false);
-        this.deleteHouseholds.set(false);
-        this.deleteCompanies.set(false);
-        this.deleteTasks.set(false);
-      }
     });
 
     // Poll only while an import or export is actually running: the effect starts the interval when

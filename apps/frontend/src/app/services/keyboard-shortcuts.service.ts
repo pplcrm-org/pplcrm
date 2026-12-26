@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Service, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { CAN_WRITE } from '@uxcommon/write-access';
 
@@ -36,7 +36,7 @@ const NAV_PREFIX = 'g';
  * the Inbox) handle their own single keys locally; this service only owns the
  * global chords and help overlay so the two never collide.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class KeyboardShortcutsService {
   private readonly router = inject(Router);
   private readonly orgMode = inject(OrgModeService);

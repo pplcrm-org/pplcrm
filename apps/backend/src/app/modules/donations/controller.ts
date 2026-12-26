@@ -379,7 +379,7 @@ export class DonationsController extends BaseController<'donations', DonationsRe
   ): number {
     if (!tiers || tiers.length === 0) return 0;
 
-    const sortedTiers = [...tiers].sort((a, b) => a.limit - b.limit);
+    const sortedTiers = tiers.toSorted((a, b) => a.limit - b.limit);
     let creditCents = 0;
     let remainingAmount = amountCents;
     let currentCumulative = cumulativeBeforeCents;

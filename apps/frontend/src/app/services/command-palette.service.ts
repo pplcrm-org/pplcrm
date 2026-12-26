@@ -1,5 +1,5 @@
 import type { PcIconNameType } from '@icons/icons.index';
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Service, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { CAN_WRITE } from '@uxcommon/write-access';
 import {
@@ -74,7 +74,7 @@ const CREATE_COMMANDS: readonly CreateCommand[] = [
  *
  * New screens can still call {@link register} to add one-off actions.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class CommandPaletteService {
   private readonly router = inject(Router);
   private readonly theme = inject(ThemeService);

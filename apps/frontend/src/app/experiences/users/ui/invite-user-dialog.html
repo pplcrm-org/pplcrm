@@ -1,4 +1,4 @@
-<pc-modal-shell #dlg title="Invite a user" icon="user-plus" [boxClass]="'max-w-md'" [dismissible]="false">
+<pc-modal-shell #dlg title="Invite a user" icon="user-plus" boxClass="max-w-md" [dismissible]="false">
   <form id="invite-user-form" class="flex flex-col gap-4" (submit)="submit($event)" novalidate>
     <pc-input label="Email" type="email" placeholder="name@example.org" [formField]="form.email"></pc-input>
 

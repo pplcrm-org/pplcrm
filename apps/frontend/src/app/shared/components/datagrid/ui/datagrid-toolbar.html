@@ -18,7 +18,7 @@
     [phoneCollapsed]="true"
     [enabled]="grid.canDelete() && grid.hasSelectionState()"
     [hidden]="!grid.canEditRows()"
-    [tip]="'Delete selected row(s)'"
+    tip="Delete selected row(s)"
     icon="trash"
     (action)="onDeleteSelected()"
   />
@@ -27,7 +27,7 @@
     [phoneCollapsed]="true"
     [enabled]="!!grid.canUndo()"
     [hidden]="!grid.canEditRows()"
-    [tip]="'Undo'"
+    tip="Undo"
     icon="arrow-uturn-left"
     (action)="onUndo()"
   />
@@ -36,7 +36,7 @@
     [phoneCollapsed]="true"
     [enabled]="!!grid.canRedo()"
     [hidden]="!grid.canEditRows()"
-    [tip]="'Redo'"
+    tip="Redo"
     icon="arrow-uturn-right"
     (action)="onRedo()"
   />
@@ -80,7 +80,7 @@
           (clear)="grid.clearTagsFilter()"
         >
           <pc-multiselect-filter
-            [label]="'Tags'"
+            label="Tags"
             [options]="grid.filteredAvailableTags()"
             [selected]="grid.selectedTags()"
             [searchQuery]="grid.tagSearchQuery()"
@@ -98,7 +98,7 @@
           (clear)="grid.clearIssuesFilter()"
         >
           <pc-multiselect-filter
-            [label]="'Issues'"
+            label="Issues"
             [options]="grid.filteredAvailableIssues()"
             [selected]="grid.selectedIssues()"
             [searchQuery]="grid.issueSearchQuery()"
@@ -116,10 +116,10 @@
           (clear)="grid.clearListFilter()"
         >
           <pc-singleselect-filter
-            [label]="'List'"
+            label="List"
             [options]="listOptions()"
             [selected]="grid.selectedListId()"
-            [radioName]="'selectedListMobile'"
+            radioName="selectedListMobile"
             (select)="grid.selectListFilter($event)"
           />
         </pc-dg-filter-section>
@@ -154,8 +154,8 @@
     #columnsBtn
     [touch]="true"
     [phoneCollapsed]="true"
-    [icon]="'view-column'"
-    [tip]="'Columns'"
+    icon="view-column"
+    tip="Columns"
     [hidden]="!grid.showColumnsButton()"
     [hasDropdown]="true"
     [hideCaret]="true"
@@ -356,13 +356,13 @@
     <pc-grid-tool-btn
       [enabled]="!grid.disableRefresh() && !grid.isRefreshing()"
       [spinning]="grid.isRefreshing()"
-      [tip]="'Refresh the grid'"
+      tip="Refresh the grid"
       icon="arrow-path"
       (action)="onRefresh()"
     />
     @if (grid.canEditRows()) {
-    <pc-grid-tool-btn [enabled]="!!grid.canUndo()" [tip]="'Undo'" icon="arrow-uturn-left" (action)="onUndo()" />
-    <pc-grid-tool-btn [enabled]="!!grid.canRedo()" [tip]="'Redo'" icon="arrow-uturn-right" (action)="onRedo()" />
+    <pc-grid-tool-btn [enabled]="!!grid.canUndo()" tip="Undo" icon="arrow-uturn-left" (action)="onUndo()" />
+    <pc-grid-tool-btn [enabled]="!!grid.canRedo()" tip="Redo" icon="arrow-uturn-right" (action)="onRedo()" />
     }
 
     <!-- Import + export merged into one dropdown (arrows-up-down-tray). -->
@@ -423,12 +423,7 @@
       (action)="grid.openAdvancedFilterBuilder()"
     />
 
-    <pc-grid-tool-btn
-      [icon]="'view-column'"
-      [tip]="'Columns'"
-      [hidden]="!grid.showColumnsButton()"
-      [hasDropdown]="true"
-    >
+    <pc-grid-tool-btn icon="view-column" tip="Columns" [hidden]="!grid.showColumnsButton()" [hasDropdown]="true">
       <pc-dg-columns-dropdown [grid]="grid" />
     </pc-grid-tool-btn>
 

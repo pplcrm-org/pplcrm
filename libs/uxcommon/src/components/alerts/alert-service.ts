@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Service, inject, signal } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
 
 import { HeldErrors } from './held-errors';
@@ -61,9 +61,7 @@ function toastToDrop(list: readonly AlertMessage[]): AlertMessage | undefined {
   return oldestFirst.find((m) => m.duration !== null) ?? oldestFirst[0];
 }
 
-@Injectable({
-  providedIn: 'root',
-})
+@Service()
 export class AlertService {
   private readonly alertsSignal = signal<AlertMessage[]>([]);
 

@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Service, inject, signal } from '@angular/core';
 import { TagsService } from '@experiences/tags/services/tags-service';
 import { TagPaletteService } from '@experiences/tags/ui/tag-palette.service';
 
@@ -15,7 +15,7 @@ const EMPTY_ANSWER_LIFETIME_MS = 30_000;
  * Counts how often the list of tag or issue names became a different one. A page that shows the
  * names reads them again then, whichever page made or removed a tag.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class TagNamesChangedService {
   private readonly _version = signal(0);
   public readonly version = this._version.asReadonly();
@@ -25,7 +25,7 @@ export class TagNamesChangedService {
   }
 }
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class TagOptionsService {
   private readonly tagsSvc = inject(TagsService);
   private readonly tagPaletteSvc = inject(TagPaletteService);

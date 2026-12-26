@@ -400,11 +400,11 @@
                   <span class="pc-eyebrow block mb-1">Tags:</span>
                   <pc-tags
                     [tags]="personTags()"
-                    [type]="'tag'"
+                    type="tag"
                     [readonly]="!canWrite()"
                     [canDelete]="canWrite()"
                     [compact]="true"
-                    [placeholder]="'Add tag...'"
+                    placeholder="Add tag..."
                     (tagAdded)="onTagAdded($event)"
                     (tagRemoved)="onTagRemoved($event)"
                   ></pc-tags>
@@ -419,11 +419,11 @@
                   <span class="pc-eyebrow block mb-1">Issues:</span>
                   <pc-tags
                     [tags]="personIssues()"
-                    [type]="'issue'"
+                    type="issue"
                     [readonly]="!canWrite()"
                     [canDelete]="canWrite()"
                     [compact]="true"
-                    [placeholder]="'Add issue...'"
+                    placeholder="Add issue..."
                     (tagAdded)="onIssueAdded($event)"
                     (tagRemoved)="onIssueRemoved($event)"
                   ></pc-tags>

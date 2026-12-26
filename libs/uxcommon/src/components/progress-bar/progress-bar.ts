@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { Component, computed, input } from '@angular/core';
 
 /** From this share of a limit the bar turns amber; at the limit itself it turns red. */
 const NEAR_LIMIT = 0.9;
@@ -13,7 +13,6 @@ const NEAR_LIMIT = 0.9;
  */
 @Component({
   selector: 'pc-progress-bar',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block w-full' },
   template: `
     <progress

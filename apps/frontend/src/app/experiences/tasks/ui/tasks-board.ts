@@ -140,7 +140,7 @@ export class TasksBoard implements OnInit {
       this.counts.set(counts);
 
       const rows = (res.rows || []) as unknown as Record<string, unknown>[];
-      const items: BoardTask[] = rows.map((r) => this.toBoardTask(r)).filter((t): t is BoardTask => t !== null);
+      const items: BoardTask[] = rows.map((r) => this.toBoardTask(r)).filter((t) => t !== null);
       this.tasks.set(items);
       this.serverTotal.set(Number(res.count ?? rows.length));
       this.loaded.set(true);
@@ -282,7 +282,7 @@ export class TasksBoard implements OnInit {
   }
 
   protected moveDisabledReason(direction: -1 | 1): string {
-    const edge = direction < 0 ? this.columns[0] : this.columns[this.columns.length - 1];
+    const edge = direction < 0 ? this.columns[0] : this.columns.at(-1);
     return edge ? `Already in ${this.statusLabels[edge]}` : '';
   }
 

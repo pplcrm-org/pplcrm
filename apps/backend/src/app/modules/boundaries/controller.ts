@@ -732,7 +732,7 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
         else if (hits > 1) multiplyMatched++;
       }
 
-      const lastRow = page[page.length - 1];
+      const lastRow = page.at(-1);
       if (!lastRow) break;
       cursor = lastRow.id;
       if (page.length < VALIDATION_PAGE_SIZE) break;

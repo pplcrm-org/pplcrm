@@ -1,5 +1,5 @@
 import { UpperCasePipe } from '@angular/common';
-import { Component, ElementRef, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, computed, inject, input, linkedSignal, output, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { PersonsService } from '@experiences/persons/services/persons-service';
 import { Tags } from '@experiences/tags/ui/tags';
@@ -60,8 +60,9 @@ export class EmailHeader {
   protected headerData = computed(() => this.store.getEmailHeaderById(this.email()?.id)());
   /** "You replied on …" / "Sam forwarded on …" lines for the open email. */
   protected readonly answerMarkers = computed(() => answerMarkers(this.email(), this.auth.getUser()?.id, this.dates));
-  protected isClosed = signal(false);
-  protected isFavourite = signal(false);
+  /** Both follow the open email, and are set at once when the user changes them here. */
+  protected readonly isClosed = linkedSignal(() => this.email().status === 'closed');
+  protected readonly isFavourite = linkedSignal(() => this.email().is_favourite);
 
   protected personTags = computed(() => {
     const person = this.headerData()?.person;
@@ -73,8 +74,13 @@ export class EmailHeader {
     return person?.issues?.map((t) => t.name) ?? [];
   });
 
-  protected editingName = signal(false);
-  protected nameDraft = signal({ first_name: '', last_name: '' });
+  // This component is reused for the next email: a name typed for one sender must not be saved onto
+  // another. Both follow the id, because the email object is also replaced when it is marked read.
+  protected readonly editingName = linkedSignal({ source: () => this.emailId(), computation: () => false });
+  protected readonly nameDraft = linkedSignal({
+    source: () => this.emailId(),
+    computation: () => ({ first_name: '', last_name: '' }),
+  });
   private savingName = false;
 
   private readonly firstNameInput = viewChild<ElementRef<HTMLInputElement>>('firstNameInput');
@@ -185,24 +191,6 @@ export class EmailHeader {
   private readonly emailId = computed(() => this.email().id);
 
   public isExpanded = this.store.isBodyExpanded;
-
-  constructor() {
-    // isFavourite and isClosed are settable, so can't use computed
-    effect(() => {
-      const email = this.email();
-
-      this.isFavourite.set(email.is_favourite);
-      this.isClosed.set(email.status === 'closed');
-    });
-
-    // This component is reused for the next email: a name typed for one sender must not be saved onto
-    // another. It follows the id, because the email object is also replaced when it is marked read.
-    effect(() => {
-      this.emailId();
-      this.editingName.set(false);
-      this.nameDraft.set({ first_name: '', last_name: '' });
-    });
-  }
 
   public getFavouriteIcon() {
     return this.isFavourite() ? 'star-filled' : 'star';

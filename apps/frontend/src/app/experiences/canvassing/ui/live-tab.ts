@@ -29,7 +29,7 @@ const CANVASSER_DOT_PX = 28;
 function initialsOf(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
   const first = words[0]?.charAt(0) ?? '';
-  const second = words.length > 1 ? (words[words.length - 1]?.charAt(0) ?? '') : '';
+  const second = words.length > 1 ? (words.at(-1)?.charAt(0) ?? '') : '';
   return (first + second).toUpperCase() || '?';
 }
 
@@ -136,7 +136,7 @@ export class CanvassLiveTab {
 
   protected readonly canvassers = computed<LiveCanvasser[]>(() => {
     const rows = this.live()?.canvassers ?? [];
-    return [...rows].sort((a, b) => (this.rowOrder.get(a.shift_id) ?? 0) - (this.rowOrder.get(b.shift_id) ?? 0));
+    return rows.toSorted((a, b) => (this.rowOrder.get(a.shift_id) ?? 0) - (this.rowOrder.get(b.shift_id) ?? 0));
   });
 
   protected readonly wrapped = computed<LiveWrappedShift[]>(() => this.live()?.wrapped ?? []);

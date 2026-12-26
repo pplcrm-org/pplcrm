@@ -542,7 +542,7 @@ export class Summary implements OnInit {
     this.linePoints.set(points);
 
     const firstPoint = points[0];
-    const lastPoint = points[points.length - 1];
+    const lastPoint = points.at(-1);
     if (firstPoint && lastPoint) {
       const lPath = points.map((p, i: number) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
       this.linePath.set(lPath);

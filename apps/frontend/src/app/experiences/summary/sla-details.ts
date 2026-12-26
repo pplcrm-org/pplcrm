@@ -11,7 +11,6 @@ export type SlaListState = 'loading' | 'loaded' | 'failed';
 
 @Component({
   selector: 'pc-sla-details',
-  standalone: true,
   imports: [Icon, RouterLink],
   templateUrl: './sla-details.html',
 })

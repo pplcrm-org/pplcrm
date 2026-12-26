@@ -1,13 +1,13 @@
 <pc-detail-layout
   [title]="team()?.name || 'Team'"
-  [eyebrow]="'Team'"
+  eyebrow="Team"
   [crumbs]="crumbs()"
   [gate]="_loading"
   [hasRecord]="!!team()"
   [showDelete]="true"
-  [deleteText]="'Delete team'"
-  [btn1Text]="'Edit team'"
-  [btn1Icon]="'pencil-square'"
+  deleteText="Delete team"
+  btn1Text="Edit team"
+  btn1Icon="pencil-square"
   [positionLabel]="recordNav.positionLabel()"
   [hasPrev]="recordNav.hasPrev()"
   [hasNext]="recordNav.hasNext()"
@@ -43,7 +43,7 @@
 
     <pc-tabs [tabs]="teamTabs()" [activeTab]="tabs.tab()" (activeTabChange)="tabs.open($event)">
       <pc-tab-panel id="activity" [activeTab]="tabs.tab()">
-        <pc-record-activities [entity]="'teams'" [entityId]="team()!.id"></pc-record-activities>
+        <pc-record-activities entity="teams" [entityId]="team()!.id"></pc-record-activities>
       </pc-tab-panel>
 
       <pc-tab-panel id="volunteers" [activeTab]="tabs.tab()">

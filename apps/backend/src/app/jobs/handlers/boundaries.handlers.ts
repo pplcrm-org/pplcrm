@@ -284,7 +284,7 @@ export async function handleMatchBoundaries(
   }
 
   const matchedRows = households.length;
-  const lastId = households[households.length - 1]?.id ?? null;
+  const lastId = households.at(-1)?.id ?? null;
 
   // A full page means there is very likely more; re-queue immediately, since this costs nothing.
   if (matchedRows === BOUNDARY_MATCH_BATCH_SIZE && lastId !== null) {

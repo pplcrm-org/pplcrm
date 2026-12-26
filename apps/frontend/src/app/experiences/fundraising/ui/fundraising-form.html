@@ -9,7 +9,7 @@
       [signalForm]="form"
       [disabled]="pageState() !== 'loaded'"
       (btn1Clicked)="save()"
-      [buttonsToShow]="'two'"
+      buttonsToShow="two"
       [btn1Text]="isNew() ? 'Create donation page' : 'Save donation page'"
     >
       @if (!isNew() && pageState() === 'loaded') {
@@ -356,7 +356,7 @@
 </div>
 
 <!-- Embed dialog: the same place as in the form editor -->
-<pc-modal-shell #embedDialog title="Embed this donation page" icon="file-code" [boxClass]="'max-w-2xl'">
+<pc-modal-shell #embedDialog title="Embed this donation page" icon="file-code" boxClass="max-w-2xl">
   <p class="mb-2 text-xs text-base-content/60">
     A plain HTML form that posts to pplCRM. After pressing the button, a donor may be asked to complete a security check
     on our own site before the payment. A hidden field rejects spam.

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { Component, input } from '@angular/core';
 
 import { Menu, MenuTrigger } from '../../directives/menu.directive';
 import { Icon } from '../icons/icon';
@@ -41,7 +41,6 @@ import { Icon } from '../icons/icon';
  */
 @Component({
   selector: 'pc-row-actions',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon, Menu, MenuTrigger],
   template: `
     <button type="button" class="btn btn-ghost btn-xs btn-circle" [pcMenuTrigger]="menu" [attr.aria-label]="label()">

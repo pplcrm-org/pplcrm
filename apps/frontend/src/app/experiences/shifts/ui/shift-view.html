@@ -1,13 +1,13 @@
 <pc-detail-layout
   [title]="event()?.name || 'Shift'"
-  [eyebrow]="'Shift'"
+  eyebrow="Shift"
   [crumbs]="crumbs()"
   [gate]="_loading"
   [hasRecord]="!!event()"
   [showDelete]="true"
-  [deleteText]="'Delete shift'"
-  [btn1Text]="'Edit shift'"
-  [btn1Icon]="'pencil-square'"
+  deleteText="Delete shift"
+  btn1Text="Edit shift"
+  btn1Icon="pencil-square"
   [positionLabel]="recordNav.positionLabel()"
   [hasPrev]="recordNav.hasPrev()"
   [hasNext]="recordNav.hasNext()"
@@ -77,7 +77,7 @@
       </pc-tab-panel>
 
       <pc-tab-panel id="activity" [activeTab]="tabs.tab()">
-        <pc-record-activities [entity]="'volunteer_events'" [entityId]="event()!.id"></pc-record-activities>
+        <pc-record-activities entity="volunteer_events" [entityId]="event()!.id"></pc-record-activities>
       </pc-tab-panel>
     </pc-tabs>
   </pc-record-columns>
