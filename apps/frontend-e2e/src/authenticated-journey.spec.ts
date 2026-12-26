@@ -15,12 +15,11 @@ import { enterPassword, stripViteErrorOverlay, withDatabase } from './support/wo
  *    tenant out of EVERY sign-in path (password, 2FA, passkey):
  *      1. email verification (`authusers.verified`),
  *      2. the closed-beta approval gate (`tenants.approval_status`).
- *    AUTO_APPROVE_TENANTS must stay UNSET in this spec's environment: with it, signUp
- *    issues session tokens immediately, the browser lands signed-in on the dashboard, and
- *    the sign-in steps below wait forever on a page that no longer exists (the 2026-08-22
- *    CI failure; verify.yml's e2e job documents the same rule). Unset, signup bounces to
- *    /signin and the documented dev/test way past the gates is flipping the rows directly
- *    (verify skill), which `unlockThrowawayTenant` below does for both, idempotently.
+ *    AUTO_APPROVE_TENANTS must be off: with it, signUp issues session tokens immediately and the
+ *    browser lands signed-in on the dashboard, so the sign-in steps below have no page to work on.
+ *    playwright.config.ts turns it off for the backend it starts; a backend that was already running
+ *    keeps its own setting. With it off, signup bounces to /signin and `unlockThrowawayTenant` below
+ *    flips the rows for both gates directly, the documented dev/test way (verify skill).
  *
  * Each run signs up a fresh tenant (timestamped email) so the test is rerunnable without
  * cleanup. Throwaway tenants accumulate in the dev DB by design: tenant DELETE does not

@@ -18,8 +18,9 @@ name: Verify
 #             (apps/backend/vite.config.ts globalSetup), there is no DB mocking layer.
 #   build   — the four deployables, production config, same command deploy.yml uses.
 #   e2e     — Playwright, the whole suite: the sign-in and session spec, the authenticated
-#             journeys and the volunteer phone app, against a REAL backend and Postgres (same service container and
-#             role provisioning as `test` — Playwright's webServer starts the backend itself).
+#             journeys and the volunteer phone app, against a REAL backend and Postgres (same
+#             service container and role provisioning as `test`; Playwright's webServer starts
+#             the backend itself).
 
 on:
   pull_request:
