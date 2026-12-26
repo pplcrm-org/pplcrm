@@ -1,7 +1,7 @@
 <pc-modal-shell
   [title]="request()?.title ?? 'Confirm it’s you'"
   icon="lock-closed"
-  [boxClass]="'max-w-md'"
+  boxClass="max-w-md"
   [dismissible]="!busy()"
   [open]="open()"
   (closed)="onClosed()"

@@ -1,4 +1,4 @@
-import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
+import { DestroyRef, Service, computed, inject, signal } from '@angular/core';
 
 import type { LatLng } from '@common/companion';
 
@@ -32,7 +32,7 @@ export interface GeoFix extends LatLng {
  * turf opens (the store starts the location broadcast — the volunteer has just been told
  * the campaign sees their position, so the prompt has its context).
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class GeoPosition {
   private readonly _fix = signal<GeoFix | null>(null);
   private readonly _state = signal<'unsupported' | 'prompt' | 'locating' | 'ready' | 'denied'>(

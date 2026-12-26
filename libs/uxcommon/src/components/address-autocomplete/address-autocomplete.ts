@@ -22,7 +22,6 @@ let nextErrorId = 0;
  */
 @Component({
   selector: 'pc-address-autocomplete',
-  standalone: true,
   template: `
     <div class="relative w-full">
       <input

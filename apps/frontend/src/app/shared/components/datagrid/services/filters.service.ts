@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Service } from '@angular/core';
 import type { ColumnDef as ColDef } from '../grid-defaults';
 
 export type Op =
@@ -19,7 +19,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class DataGridFiltersService {
   buildFilterModel(raw: Record<string, unknown>): Record<string, unknown> {
     const out: Record<string, unknown> = {};

@@ -1,10 +1,10 @@
-import { Injectable } from '@angular/core';
+import { Service } from '@angular/core';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class DataGridUtilsService {
   bucketByRoute(nodes: unknown[]): Map<string, unknown[]> {
     const map = new Map<string, unknown[]>();

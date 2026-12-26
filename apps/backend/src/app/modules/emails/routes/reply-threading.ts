@@ -70,7 +70,7 @@ export function cleanMessageId(value: string | null | undefined): string | null 
 /** Every valid Message-ID in a References (or In-Reply-To) header value, in order. */
 export function parseReferenceList(value: string | null | undefined): string[] {
   const ids = (value ?? '').match(/<[^<>\s]+>/g) ?? [];
-  return ids.map((id) => cleanMessageId(id)).filter((id): id is string => id !== null);
+  return ids.map((id) => cleanMessageId(id)).filter((id) => id !== null);
 }
 
 /** The References value stored in a `raw_headers` blob, unfolded; empty when there is none. */

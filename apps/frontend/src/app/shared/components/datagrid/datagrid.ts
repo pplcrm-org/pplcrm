@@ -1477,7 +1477,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   /** The first letters of the first and the last word of a name. */
   protected initialsOf(name: unknown): string {
     const words = typeof name === 'string' ? name.trim().split(/\s+/).filter(Boolean) : [];
-    const last = words.length > 1 ? words[words.length - 1] : '';
+    const last = words.length > 1 ? words.at(-1) : '';
     return `${words[0]?.charAt(0) ?? '?'}${last?.charAt(0) ?? ''}`.toUpperCase();
   }
 

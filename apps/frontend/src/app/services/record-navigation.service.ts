@@ -1,4 +1,4 @@
-import { computed, inject, Injectable, signal, Signal } from '@angular/core';
+import { computed, inject, Service, signal, Signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 
 import { TAB_PARAM } from '../shared/tab-in-address';
@@ -20,7 +20,7 @@ interface StoredRecordNavContext {
  * through the grid. Survives a deep link/refresh via sessionStorage since
  * the grid's own filter state (GridStoreService) is destroyed on navigation.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class RecordNavigationService {
   private readonly context = signal<RecordNavContext | null>(null);
 

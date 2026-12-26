@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal, type OnDestroy } from '@angular/core';
+import { Component, computed, inject, signal, type OnDestroy } from '@angular/core';
 
 import type { CompanionDoorOutcome, CompanionHousehold, CompanionPerson, CompanionYardSign } from '@common/companion';
 import { VOTED_STATUSES } from '@common/companion';
@@ -36,7 +36,6 @@ const CLOCK_TICK_MS = 30_000;
  */
 @Component({
   selector: 'pc-gotv-household',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon],
   template: `
     @if (household(); as h) {

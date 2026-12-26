@@ -119,7 +119,7 @@ export class ShiftFormComponent implements OnInit {
     this.form,
     this.payload,
     computed(() =>
-      JSON.stringify([...this.selectedFields()].sort()) === JSON.stringify([...this.savedFields()].sort())
+      JSON.stringify(this.selectedFields().toSorted()) === JSON.stringify(this.savedFields().toSorted())
         ? []
         : ['signup fields'],
     ),

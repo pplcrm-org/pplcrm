@@ -229,7 +229,7 @@ export class SettingsPage implements OnInit {
     const declared: SettingsNavGroup[] = WORKSPACE_NAV_GROUPS;
     const groups: NavGroup[] = declared.map((g) => ({
       label: g.label,
-      items: g.ids.map((id) => byId.get(id)).filter((item): item is NavItem => item != null),
+      items: g.ids.map((id) => byId.get(id)).filter((item) => item != null),
     }));
     const declaredIds = new Set(declared.flatMap((g) => g.ids));
     const leftovers = [...byId.values()].filter((item) => !declaredIds.has(item.id));

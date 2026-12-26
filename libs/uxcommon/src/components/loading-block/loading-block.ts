@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { Component, computed, input } from '@angular/core';
 
 export type LoadingBlockShape = 'rows' | 'form' | 'page';
 
@@ -17,12 +17,12 @@ export type LoadingBlockShape = 'rows' | 'form' | 'page';
  */
 @Component({
   selector: 'pc-loading-block',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block', '[class.pc-appear-late]': '!gated()', role: 'status' },
   template: `
     <span class="sr-only">{{ label() }}</span>
     <div aria-hidden="true">
-      @switch (shape()) {
+      @let currentShape = shape();
+      @switch (currentShape) {
         @case ('rows') {
           <div class="flex flex-col gap-3">
             @for (line of lines(); track line) {
@@ -49,6 +49,7 @@ export type LoadingBlockShape = 'rows' | 'form' | 'page';
             </div>
           </div>
         }
+        @default never;
       }
     </div>
   `,

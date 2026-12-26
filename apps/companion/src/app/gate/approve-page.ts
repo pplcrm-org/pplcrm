@@ -1,5 +1,5 @@
 import type { OnInit } from '@angular/core';
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 
 import type { CompanionApprovalPayload } from '@common/companion';
 import { Icon } from '@icons/icon';
@@ -20,7 +20,6 @@ import { LinkUnreachable } from './link-unreachable';
  */
 @Component({
   selector: 'pc-approve-page',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon, LinkUnreachable],
   template: `
     <div class="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-5 p-6">

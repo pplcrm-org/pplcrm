@@ -1,6 +1,6 @@
 import { PublicOrgHeader } from '../../../shared/components/public-org-header/public-org-header';
 import { Location } from '@angular/common';
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Alerts } from '@uxcommon/components/alerts/alerts';
@@ -27,7 +27,6 @@ type PageState = 'loading' | 'open' | 'dead' | 'error';
  */
 @Component({
   selector: 'pc-donor-portal-page',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     PublicOrgHeader,
     Alerts,

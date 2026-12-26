@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 
 import type { CompanionPerson, KnockResponse } from '@common/companion';
 import {
@@ -50,7 +50,6 @@ type QuickCode = 'not_home' | 'moved' | 'refused';
  */
 @Component({
   selector: 'pc-canvass-survey',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon],
   template: `
     <div class="flex flex-1 flex-col gap-4 p-4">
@@ -602,7 +601,7 @@ export class CanvassSurvey {
   /** Order-blind on issues: re-picking the same chips is the same survey. */
   private fingerprint(): string {
     const draft = this.currentDraft();
-    return JSON.stringify({ ...draft, issues: [...draft.issues].sort() });
+    return JSON.stringify({ ...draft, issues: draft.issues.toSorted() });
   }
 
   /**

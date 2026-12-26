@@ -70,9 +70,7 @@ const LIVE_POLL_MS = 30_000;
 
 function liveInitialsOf(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
-  return (
-    (words[0]?.charAt(0) ?? '') + (words.length > 1 ? (words[words.length - 1]?.charAt(0) ?? '') : '')
-  ).toUpperCase();
+  return ((words[0]?.charAt(0) ?? '') + (words.length > 1 ? (words.at(-1)?.charAt(0) ?? '') : '')).toUpperCase();
 }
 
 function liveAgoLabel(iso: string | null): string {

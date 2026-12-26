@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { Service, inject } from '@angular/core';
 import { ActivatedRouteSnapshot, NavigationEnd, Router } from '@angular/router';
 import { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { BreadcrumbsService } from '@uxcommon/components/breadcrumbs/breadcrumbs.service';
@@ -34,7 +34,7 @@ function isTermCrumb(raw: unknown): raw is { term: TermKey } {
  *
  * Started once by the Dashboard shell (the only layout that renders the navbar).
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class BreadcrumbDefaultsService {
   private readonly router = inject(Router);
   private readonly breadcrumbs = inject(BreadcrumbsService);

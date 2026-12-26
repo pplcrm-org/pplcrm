@@ -1,7 +1,7 @@
-import { Injectable, computed, inject } from '@angular/core';
+import { Service, computed, inject } from '@angular/core';
 import { GridStoreService } from '../services/grid-store.service';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class GridContextService {
   // Injected first: the derived fields below read this.store at initialization.
   public readonly store = inject(GridStoreService);

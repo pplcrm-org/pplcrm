@@ -24,7 +24,7 @@ function randomHexColor(): string {
 @Component({
   selector: 'pc-add-tag-dialog',
   imports: [PcInput, FormField, Icon, ModalShell],
-  template: `<pc-modal-shell #dlg title="New tag" icon="add-label" [boxClass]="'max-w-md'" [dismissible]="false">
+  template: `<pc-modal-shell #dlg title="New tag" icon="add-label" boxClass="max-w-md" [dismissible]="false">
     <form id="add-tag-form" (submit)="add($event)" class="flex flex-col gap-4" novalidate>
       <div class="flex flex-col gap-2">
         <p i18n class="text-xs text-base-content/65">Each tag needs a name that no other tag has.</p>

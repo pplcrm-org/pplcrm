@@ -278,7 +278,7 @@ export class CommandPalette {
     if (q) {
       const hits = this.recordHits();
       for (const { kind, icon, path, limit } of this.sources) {
-        const found = [...(hits[kind] ?? [])].sort((a, b) => matchRank(a.label, q) - matchRank(b.label, q));
+        const found = (hits[kind] ?? []).toSorted((a, b) => matchRank(a.label, q) - matchRank(b.label, q));
         for (const hit of found.slice(0, limit)) {
           rows.push({
             key: `${kind}:${hit.id}`,

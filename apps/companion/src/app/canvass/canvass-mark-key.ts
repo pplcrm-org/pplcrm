@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { Component, computed, input } from '@angular/core';
 
 import type { CompanionHousehold } from '@common/companion';
 import { Icon } from '@icons/icon';
@@ -21,7 +21,6 @@ const STANCES: DoorStance[] = ['supporter', 'undecided', 'mixed', 'non_supporter
  */
 @Component({
   selector: 'pc-canvass-mark-key',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon],
   template: `
     @if (items().length > 0) {

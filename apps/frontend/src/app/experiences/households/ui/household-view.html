@@ -1,15 +1,15 @@
 <pc-detail-layout
   [title]="streetLine()"
   [subtitle]="subtitle()"
-  [eyebrow]="'Household'"
+  eyebrow="Household"
   [crumbs]="crumbs()"
   [gate]="_loading"
   [hasRecord]="!!household()"
   [showActions]="!!(household() && !household()?.is_placeholder)"
   [showDelete]="true"
-  [deleteText]="'Delete household'"
-  [btn1Text]="'Edit household'"
-  [btn1Icon]="'pencil-square'"
+  deleteText="Delete household"
+  btn1Text="Edit household"
+  btn1Icon="pencil-square"
   [positionLabel]="recordNav.positionLabel()"
   [hasPrev]="recordNav.hasPrev()"
   [hasNext]="recordNav.hasNext()"
@@ -41,7 +41,7 @@
   </div>
   } @else {
   <pc-log-interaction-window
-    [entity]="'households'"
+    entity="households"
     [entityId]="h.id"
     (logged)="onInteractionLogged()"
   ></pc-log-interaction-window>
@@ -158,7 +158,7 @@
 
     <pc-tabs [tabs]="householdTabs()" [activeTab]="tabs.tab()" (activeTabChange)="tabs.open($event)">
       <pc-tab-panel id="activity" [activeTab]="tabs.tab()">
-        <pc-record-activities [entity]="'households'" [entityId]="h.id"></pc-record-activities>
+        <pc-record-activities entity="households" [entityId]="h.id"></pc-record-activities>
       </pc-tab-panel>
 
       <pc-tab-panel id="members" [activeTab]="tabs.tab()">

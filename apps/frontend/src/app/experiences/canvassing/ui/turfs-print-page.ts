@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { BreadcrumbsService } from '@uxcommon/components/breadcrumbs/breadcrumbs.service';
@@ -20,7 +20,6 @@ function turfIds(raw: string | undefined): string[] {
  */
 @Component({
   selector: 'pc-turfs-print-page',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [EmptyState, RouterLink, TurfWalkSheet],
   styles: [
     `

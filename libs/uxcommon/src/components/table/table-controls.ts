@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, input, viewChild } from '@angular/core';
+import { Component, ElementRef, computed, effect, input, viewChild } from '@angular/core';
 
 import { EmptyState } from '../empty-state/empty-state';
 import { Icon } from '../icons/icon';
@@ -10,7 +10,6 @@ import type { TableFilterable, TableSorter } from './table-view';
   // An attribute on the <th>: a browser drops any other element from a table row.
   // eslint-disable-next-line @angular-eslint/component-selector
   selector: 'th[pcSortHeader]',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon],
   host: { '[attr.aria-sort]': 'state()' },
   template: `
@@ -40,7 +39,6 @@ export class SortHeader<K extends string> {
 /** The filter box above a table, with "3 of 120 shown" beside it while something is typed. */
 @Component({
   selector: 'pc-table-filter',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon],
   template: `
     <div class="flex flex-wrap items-center gap-3">
@@ -87,7 +85,6 @@ export class TableFilter {
 /** What a table shows when the filter matches no row. Goes in a cell that spans the table. */
 @Component({
   selector: 'pc-table-no-match',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [EmptyState],
   template: `
     <pc-empty-state icon="funnel" [bordered]="false" [title]="title()">

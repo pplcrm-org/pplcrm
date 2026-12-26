@@ -32,7 +32,7 @@ export function haversineMeters(a: LatLng, b: LatLng): number {
  */
 export function decimatePath(points: LatLng[]): LatLng[] {
   const first = points[0];
-  const newest = points[points.length - 1];
+  const newest = points.at(-1);
   if (points.length <= 2 || first == null || newest == null) return points.slice();
   const kept: LatLng[] = [first];
   let anchor = first;
@@ -52,7 +52,7 @@ export function decimatePath(points: LatLng[]): LatLng[] {
     const p = kept[i];
     if (p != null) sampled.push(p);
   }
-  if (sampled[sampled.length - 1] !== newest) sampled.push(newest);
+  if (sampled.at(-1) !== newest) sampled.push(newest);
   return sampled;
 }
 

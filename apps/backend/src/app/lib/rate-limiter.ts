@@ -16,7 +16,7 @@ function sweep(now: number): void {
   if (now - lastSweep < SWEEP_INTERVAL_MS) return;
   lastSweep = now;
   for (const [key, hits] of store) {
-    const newest = hits[hits.length - 1] ?? 0;
+    const newest = hits.at(-1) ?? 0;
     if (now - newest > MAX_RETENTION_MS) {
       store.delete(key);
     }

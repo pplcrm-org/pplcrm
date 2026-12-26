@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 
 import { haversineKm, type CompanionTurfChoice, type CompanionTurfChoices } from '@common/companion';
 import { Icon } from '@icons/icon';
@@ -19,7 +19,6 @@ import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
  */
 @Component({
   selector: 'pc-canvass-turf-picker',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [LoadingBlock, Icon],
   template: `
     <div class="flex flex-col gap-4 p-4">
