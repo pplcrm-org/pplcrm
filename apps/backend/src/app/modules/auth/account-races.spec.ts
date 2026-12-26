@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type Transaction, sql } from 'kysely';
 
 import type { IAuthKeyPayload } from '@common';
-import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { ConflictError, NotFoundError, UnauthorizedError } from '../../errors/app-errors';
 import { BaseRepository } from '../../lib/base.repo';
+import { waitForBlockedConnections } from '../../lib/test-utils/lock-waits';
 import { hashToken } from '../../lib/token-hash';
 import { CampaignsController } from '../campaigns/controller';
 import { createTokens as createPasskeyTokens } from './auth-tokens';
@@ -26,8 +25,6 @@ const DAY_MS = 86_400_000;
 const OTP_LIFETIME_MS = 600_000;
 /** How long one caller waits for the other. A row lock keeps the other away, so then the wait ends here. */
 const MEETING_WAIT_MS = 700;
-const LOCK_POLL_MS = 25;
-const LOCK_POLLS = 120;
 
 /** Both callers must have finished `name` before either goes on. */
 function meetAfter(proto: any, name: string): void {
@@ -45,27 +42,6 @@ function meetAfter(proto: any, name: string): void {
   vi.spyOn(proto, name).mockImplementation(function (this: unknown, ...args: unknown[]): any {
     return meet(original.apply(this, args));
   });
-}
-
-/**
- * Resolves once `count` connections wait, directly or behind one another, for the transaction `holder`.
- * Spec files share the database, so a lock that another file waits for must not count.
- */
-async function waitForBlockedConnections(count: number, holder: Transaction<Models>): Promise<void> {
-  const own = await sql<{ pid: number }>`SELECT pg_backend_pid() AS pid`.execute(holder);
-  const holderPid = own.rows[0]?.pid ?? 0;
-  for (let i = 0; i < LOCK_POLLS; i += 1) {
-    const { rows } = await sql<{ blocked: number }>`
-      WITH RECURSIVE waiting(pid) AS (
-        SELECT ${holderPid}::int
-        UNION
-        SELECT a.pid FROM pg_stat_activity a JOIN waiting ON waiting.pid = ANY (pg_blocking_pids(a.pid))
-      )
-      SELECT count(*)::int - 1 AS blocked FROM waiting`.execute(db);
-    if ((rows[0]?.blocked ?? 0) >= count) return;
-    await sleep(LOCK_POLL_MS);
-  }
-  throw new Error(`Fewer than ${count} connections waited for a lock`);
 }
 
 describe('account actions at the same moment', () => {
