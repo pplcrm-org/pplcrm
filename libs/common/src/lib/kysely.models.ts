@@ -155,7 +155,7 @@ export interface DashboardStatsSnapshots {
   payload: Json;
 }
 
-export type AuthUsersType = Omit<AuthUsers, 'id'> & { id: string };
+export type AuthUsersType = Selectable<AuthUsers>;
 
 export type GetOperandType<
   T extends Keys<TablesOperationMap>,

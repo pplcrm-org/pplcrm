@@ -1,3 +1,4 @@
+import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import type { Kysely } from 'kysely';
 import { sql } from 'kysely';
 
@@ -11,8 +12,7 @@ import { personNotOptedOut } from '../../lib/email-opt-outs.repo';
  * Free-plan subscriber-cap send gate (newsletters/send-guards.ts) — its own module so the send
  * guards can use it without importing usage-limits (which imports send-guards back).
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- BigInt tenant_id filter needs an untyped handle; see pplcrm-any-exceptions
-export async function countEmailableSubscribers(tenantId: string, db: Kysely<any>): Promise<number> {
+export async function countEmailableSubscribers(tenantId: string, db: Kysely<Models>): Promise<number> {
   const suppressedEmails = db.selectFrom('email_suppressions').select('email').where('tenant_id', '=', tenantId);
   const row = await db
     .selectFrom('persons')

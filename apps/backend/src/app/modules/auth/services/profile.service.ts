@@ -66,7 +66,7 @@ export class AuthProfileService extends AuthServiceBase {
     if (!user) {
       throw new NotFoundError('We couldn’t find that user. They may have been deleted.');
     }
-    const authUser = user as AuthUsersType;
+    const authUser = user;
 
     if (!authUser.previous_email) {
       throw new BadRequestError('There is no email change in progress.');
@@ -307,7 +307,7 @@ export class AuthProfileService extends AuthServiceBase {
 
     const existing = await this.getRepo().getOneBy('id', { tenant_id: auth.tenant_id, value: String(id) });
     if (!existing) throw new NotFoundError('We couldn’t find that user. They may have been deleted.');
-    const existingUser = existing as AuthUsersType;
+    const existingUser = existing;
     // The stored id, not the submitted one: "007" finds user 7 but would not compare equal to it, and
     // the rules about your own account below depend on that comparison.
     const userId = String(existingUser.id);
@@ -473,7 +473,7 @@ export class AuthProfileService extends AuthServiceBase {
             trx,
           );
           if (!result) throw new InternalError('Update failed');
-          const updatedUser = result as unknown as AuthUsersType;
+          const updatedUser = result as AuthUsersType;
 
           await this.userAdmin.ensureAtLeastOneOwner(auth.tenant_id, trx, userId);
 

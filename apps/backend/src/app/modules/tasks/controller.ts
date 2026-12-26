@@ -180,7 +180,7 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
   public async getTask(input: { tenant_id: string; id: string }) {
     const task = await this.getOneById(input);
     if (!task) return task;
-    const person_id = (task as Selectable<Models['tasks']>).person_id;
+    const person_id = task.person_id;
     const person_name = person_id
       ? await this.getRepo().findPersonName({ tenant_id: input.tenant_id, person_id: String(person_id) })
       : null;

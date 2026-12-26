@@ -161,7 +161,7 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
   public async executeListRefresh(tenant_id: string, id: string, user_id: string): Promise<any> {
     // No synthetic auth payload is built here any more: membership now resolves through the
     // repository scans below, which take the tenant id directly.
-    const list = (await this.getOneById({ tenant_id, id })) as any;
+    const list = await this.getOneById({ tenant_id, id });
     if (!list) {
       throw new Error(`List ${id} not found`);
     }
@@ -281,7 +281,7 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
   }
 
   public async getListStats(auth: IAuthKeyPayload, id: string): Promise<any> {
-    const list = (await this.getOneById({ tenant_id: auth.tenant_id, id })) as any;
+    const list = await this.getOneById({ tenant_id: auth.tenant_id, id });
     if (!list) {
       throw new TRPCError({ code: 'NOT_FOUND', message: 'We couldn’t find that list. It may have been deleted.' });
     }
@@ -336,7 +336,7 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
   }
 
   public async getMemberCount(auth: IAuthKeyPayload, id: string): Promise<number> {
-    const list = (await this.getOneById({ tenant_id: auth.tenant_id, id })) as any;
+    const list = await this.getOneById({ tenant_id: auth.tenant_id, id });
     if (!list) return 0;
     if (list.is_dynamic && list.definition) {
       const opts = {
@@ -450,7 +450,7 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
     });
 
     // If the list is dynamic and definition or dynamics was updated, queue a refresh job
-    const list = (await this.getOneById({ tenant_id: auth.tenant_id, id })) as any;
+    const list = await this.getOneById({ tenant_id: auth.tenant_id, id });
     if (list && list.is_dynamic && (row.definition !== undefined || row.is_dynamic === true)) {
       // Update status to refreshing
       await this.update(

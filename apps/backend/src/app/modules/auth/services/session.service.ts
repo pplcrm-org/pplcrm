@@ -382,7 +382,7 @@ export class AuthSessionService extends AuthServiceBase {
       );
     }
 
-    if (!user.two_factor_expires_at || (user.two_factor_expires_at as unknown as Date).getTime() < Date.now()) {
+    if (!user.two_factor_expires_at || user.two_factor_expires_at.getTime() < Date.now()) {
       throw new BadRequestError('That code has expired. Sign in again to get a new one.');
     }
 

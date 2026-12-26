@@ -1,4 +1,5 @@
 import {
+  AVATAR_IMAGE_TYPES,
   InviteAuthUserObj,
   Verify2FAObj,
   getAllOptions,
@@ -221,7 +222,7 @@ function uploadAvatar() {
     .input(
       z.object({
         dataBase64: z.string().min(1),
-        mimeType: z.enum(['image/jpeg', 'image/png', 'image/gif', 'image/webp']),
+        mimeType: z.enum(AVATAR_IMAGE_TYPES),
         filename: z.string().min(1).max(255),
       }),
     )

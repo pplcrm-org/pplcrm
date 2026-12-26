@@ -10,6 +10,8 @@ export type {
 } from './lib/auth';
 
 export {
+  AVATAR_IMAGE_TYPES,
+  isAvatarImageType,
   AUTH_ROLES,
   AUTH_ROLE_LABELS,
   DEFAULT_AUTH_ROLE,
@@ -26,7 +28,7 @@ export {
   SIGNUP_BOT_CHECK_ACTION,
   signUpInputObj,
 } from './lib/auth';
-export type { AuthRole, EmailChangeTarget, PendingEmailChange } from './lib/auth';
+export type { AuthRole, AvatarImageType, EmailChangeTarget, PendingEmailChange } from './lib/auth';
 export type { ReauthProofType, ReauthPurpose } from './lib/schemas/auth.schema';
 
 export type {

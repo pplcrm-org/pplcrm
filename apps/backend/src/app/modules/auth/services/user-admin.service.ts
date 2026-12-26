@@ -51,7 +51,7 @@ export class AuthUserAdminService extends AuthServiceBase {
     const repo = this.getRepo();
     const user = await repo.getOneBy('id', { tenant_id: auth.tenant_id, value: targetId });
     if (!user) throw new NotFoundError('We couldn’t find that user. They may have been deleted.');
-    const authUser = user as AuthUsersType;
+    const authUser = user;
 
     if (callerRole === 'admin' && effectiveAuthRole(authUser) === 'owner') {
       throw new ForbiddenError('Admins cannot deactivate owner accounts.');
@@ -110,7 +110,7 @@ export class AuthUserAdminService extends AuthServiceBase {
     const repo = this.getRepo();
     const user = await repo.getOneBy('id', { tenant_id: auth.tenant_id, value: targetId });
     if (!user) throw new NotFoundError('We couldn’t find that user. They may have been deleted.');
-    const authUser = user as AuthUsersType;
+    const authUser = user;
 
     // A tombstoned row is not an account — its identity is gone; clearing deactivated_at would
     // resurrect a credential-less shell. The grid hides tombstones, so guard the endpoint too.
@@ -174,7 +174,7 @@ export class AuthUserAdminService extends AuthServiceBase {
     const repo = this.getRepo();
     const user = await repo.getOneBy('id', { tenant_id: auth.tenant_id, value: String(userId) });
     if (!user) throw new NotFoundError('We couldn’t find that user. They may have been deleted.');
-    const authUser = user as AuthUsersType;
+    const authUser = user;
 
     if (callerRole === 'admin' && effectiveAuthRole(authUser) === 'owner') {
       throw new ForbiddenError('Admins cannot resend invitations for owners.');
@@ -244,7 +244,7 @@ export class AuthUserAdminService extends AuthServiceBase {
 
     const user = await this.getRepo().getOneBy('id', { tenant_id: auth.tenant_id, value: userId });
     if (!user) throw new NotFoundError('We couldn’t find that user. They may have been deleted.');
-    const authUser = user as AuthUsersType;
+    const authUser = user;
 
     if (callerRole === 'admin' && effectiveAuthRole(authUser) === 'owner') {
       throw new ForbiddenError('Admins cannot trigger password resets for owners.');
@@ -295,7 +295,7 @@ export class AuthUserAdminService extends AuthServiceBase {
     const repo = this.getRepo();
     const user = await repo.getOneBy('id', { tenant_id: auth.tenant_id, value: userIdToDelete });
     if (!user) throw new NotFoundError('We couldn’t find that user. They may have been deleted.');
-    const authUser = user as AuthUsersType;
+    const authUser = user;
     if (authUser.deleted_at) throw new NotFoundError('We couldn’t find that user. They may have been deleted.');
 
     if (callerRole === 'admin' && effectiveAuthRole(authUser) === 'owner') {
@@ -523,7 +523,7 @@ export class AuthUserAdminService extends AuthServiceBase {
 
     const record = await this.getRepo().getOneBy('id', { tenant_id: auth.tenant_id, value: id });
     if (!record) throw new NotFoundError('We couldn’t find that user. They may have been deleted.');
-    const authUser = record as AuthUsersType;
+    const authUser = record;
     const profile = (await this.profiles.getOneByAuthId(String(authUser.id))) as Models['profiles'] | undefined;
     const stats = await this.buildUserStats(auth, String(authUser.id));
     const sanitized = this.sanitizeUser({ ...authUser, profile });

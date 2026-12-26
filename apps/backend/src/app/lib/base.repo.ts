@@ -445,17 +445,30 @@ export class BaseRepository<T extends keyof Models> {
 
   public getOneBy<C extends ColName<T>>(
     column: C,
+    input: { tenant_id: TypeTenantId<T>; value: OperandValueExpressionOrList<Models, T, C>; options?: undefined },
+    trx?: Transaction<Models>,
+  ): Promise<Selectable<Models[T]> | undefined>;
+  public getOneBy<C extends ColName<T>>(
+    column: C,
+    input: { tenant_id: TypeTenantId<T>; value: OperandValueExpressionOrList<Models, T, C>; options?: QueryParams<T> },
+    trx?: Transaction<Models>,
+  ): Promise<Partial<Selectable<Models[T]>> | undefined>;
+  public getOneBy<C extends ColName<T>>(
+    column: C,
     input: {
       tenant_id: TypeTenantId<T>;
       value: OperandValueExpressionOrList<Models, T, C>;
       options?: QueryParams<T>;
     },
     trx?: Transaction<Models>,
-  ) {
-    return this.selectBy(column, input, trx).executeTakeFirst();
+  ): Promise<Partial<Selectable<Models[T]>> | undefined> {
+    return this.selectBy(column, input, trx).executeTakeFirst() as Promise<Partial<Selectable<Models[T]>> | undefined>;
   }
 
-  public getOneById(input: { tenant_id: TypeTenantId<T>; id: string }, trx?: Transaction<Models>) {
+  public async getOneById(
+    input: { tenant_id: TypeTenantId<T>; id: string },
+    trx?: Transaction<Models>,
+  ): Promise<Selectable<Models[T]> | undefined> {
     let query = this.getSelectWithColumns(undefined, trx).where(
       'id' as ReferenceExpression<Models, T>,
       '=',
@@ -468,7 +481,7 @@ export class BaseRepository<T extends keyof Models> {
     if (campaignId) {
       query = query.where('campaign_id' as ReferenceExpression<Models, T>, '=', campaignId);
     }
-    return query.executeTakeFirst();
+    return (await query.executeTakeFirst()) as Selectable<Models[T]> | undefined;
   }
 
   protected getManyBy<C extends ColName<T>>(
