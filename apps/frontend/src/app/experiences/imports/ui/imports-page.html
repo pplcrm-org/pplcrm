@@ -165,7 +165,7 @@
             [bordered]="false"
             icon="document-text"
             title="No imports yet"
-            hint="Bring in people, companies, households or tasks from a spreadsheet to get started."
+            [hint]="canWrite() ? 'Bring in people, companies, households or tasks from a spreadsheet to get started.' : 'Imports that your team makes appear here.'"
           >
             <button *pcCanWrite type="button" class="btn btn-primary btn-sm mt-1" (click)="startNewImport()">
               Import CSV

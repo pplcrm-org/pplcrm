@@ -22,7 +22,7 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import { getServerErrorCode, getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
-import { CanWriteDirective } from '@uxcommon/write-access';
+import { CAN_WRITE, CanWriteDirective } from '@uxcommon/write-access';
 import { ONLY_SUBSCRIBED_TEXT, parseIdSets } from './newsletter-add.helpers';
 import { DELETE_DRAFT_FAILED, deleteDraftDialog } from '../services/draft-deletion';
 import { injectSendingSettings } from '../services/sending-settings';
@@ -154,6 +154,7 @@ interface CompareRow {
 export class NewsletterDetailComponent {
   readonly id = input.required<string>();
 
+  protected readonly canWrite = inject(CAN_WRITE);
   private readonly service = inject(NewslettersService);
   private readonly filesSvc = inject(FilesService);
   private readonly alertSvc = inject(AlertService);
@@ -304,6 +305,10 @@ export class NewsletterDetailComponent {
     }
     return steps;
   });
+  protected readonly unsentHeading = computed(() => {
+    if (this.email()?.status === 'scheduled') return 'Before it goes out';
+    return this.canWrite() ? 'What to do before you send it' : 'What it needs before it can be sent';
+  });
   protected readonly readyToSend = computed(() => this.sendSteps().every((step) => step.done));
 
   /** Only a finished send can say that every address accepted it. */
@@ -318,6 +323,7 @@ export class NewsletterDetailComponent {
     if (!email || email.status !== 'paused') return null;
     const left = peopleLeftToMail(email);
     const action = left > 0 ? 'continue' : 'check the audience again and finish the send';
+    if (!this.canWrite()) return `Sending is paused. ${remainingAudienceSentence(left)}`;
     return `Sending is paused. ${remainingAudienceSentence(left)} Choose Resume sending to ${action}.`;
   });
 

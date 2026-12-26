@@ -1,6 +1,8 @@
 import { Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { GateScreen } from '../gate/gate-screen';
+
 /**
  * The old delivery-route links (/r/:token) retired with the driving-route system
  * (turfs-absorb-deliveries Phase 4): delivery work now goes out as delivery outings in
@@ -11,17 +13,15 @@ import { RouterLink } from '@angular/router';
  */
 @Component({
   selector: 'pc-route-moved-page',
-  imports: [RouterLink],
+  imports: [GateScreen, RouterLink],
   template: `
-    <div class="flex min-h-dvh flex-col items-center justify-center gap-4 p-6 text-center">
-      <h1 class="text-xl font-bold">This link has moved</h1>
-      <p class="max-w-sm text-sm text-base-content/70">
+    <pc-gate-screen icon="paper-airplane" heading="This link has moved">
+      <p pcGateText class="text-base-content/70">
         Check your messages for a newer link from your organizer. If you have delivered with us before, your outing may
         already be waiting for you here.
       </p>
-      <a routerLink="/canvass" class="btn btn-primary min-h-11">Open my outings</a>
-      <p class="text-xs text-base-content/40">Powered by pplCRM</p>
-    </div>
+      <a routerLink="/canvass" class="btn btn-primary w-full">Open my outings</a>
+    </pc-gate-screen>
   `,
 })
 export class RouteMovedPage {}

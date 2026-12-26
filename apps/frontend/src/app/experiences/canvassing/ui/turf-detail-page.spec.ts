@@ -244,10 +244,10 @@ describe('TurfDetailPage', () => {
   });
 
   describe('what the statuses are called', () => {
-    it('calls an unknocked door "To walk" and an unanswered one "No answer"', async () => {
+    it('calls an unknocked door "To walk" and an unanswered one "Nobody home"', async () => {
       await open();
       expect(text()).toContain('To walk');
-      expect(text()).toContain('No answer');
+      expect(text()).toContain('Nobody home');
       expect(text()).toContain('Talked');
       expect(text()).not.toContain('Not yet knocked');
     });
@@ -266,14 +266,14 @@ describe('TurfDetailPage', () => {
       };
       expect(status('a218')).toBe('Refused');
       expect(status('a220')).toBe('Couldn’t reach');
-      expect(status('a219')).toBe('No answer');
+      expect(status('a219')).toBe('Nobody home');
       expect(component['markers']().find((m) => m.id === 'a218')?.tooltip).toContain('Refused');
 
       const tabs = component['doorFilterTabs']().map((t) => [t.label, t.badge]);
       expect(tabs).toEqual([
         ['All doors', 7],
         ['Talked', 1],
-        ['No answer', 2],
+        ['Nobody home', 2],
         ['Refused', 1],
         ['Couldn’t reach', 1],
         ['To walk', 2],
@@ -557,7 +557,7 @@ describe('TurfDetailPage', () => {
     svc.getTurfDetail.mockResolvedValue(detail({ mode: 'delivery', doors }));
     await open();
     expect(text()).toContain('Delivered');
-    expect(text()).not.toContain('No answer');
+    expect(text()).not.toContain('Nobody home');
     expect(text()).not.toContain('contact rate');
     expect(component['markers']().find((m) => m.id === 'b9')?.tooltip).toContain('Delivered');
   });

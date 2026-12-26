@@ -116,10 +116,9 @@ const REASON_PRESETS = ['No safe place to leave it', 'Gate locked', 'Dog at the 
                 @for (preset of reasonPresets; track preset) {
                   <button
                     type="button"
-                    class="btn btn-xs"
-                    [class.btn-warning]="reason() === preset"
+                    class="btn btn-primary btn-sm"
                     [class.btn-outline]="reason() !== preset"
-                    [class.btn-secondary]="reason() !== preset"
+                    [attr.aria-pressed]="reason() === preset"
                     (click)="reason.set(preset)"
                   >
                     {{ preset }}
@@ -141,7 +140,7 @@ const REASON_PRESETS = ['No safe place to leave it', 'Gate locked', 'Dog at the 
                 [disabled]="!reason().trim()"
                 (click)="cantDeliver(h)"
               >
-                Record "couldn’t deliver"
+                Record “couldn’t deliver”
               </button>
             </div>
           }
@@ -156,7 +155,7 @@ const REASON_PRESETS = ['No safe place to leave it', 'Gate locked', 'Dog at the 
       </div>
     } @else {
       <div class="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-        <p class="text-base-content/70">This door isn’t on your list anymore.</p>
+        <p class="text-base-content/70">This stop isn’t on your list anymore.</p>
         <button type="button" class="btn btn-primary" (click)="back()">Back to the {{ store.words().list }}</button>
       </div>
     }
@@ -196,18 +195,18 @@ export class DeliveryHousehold implements OnDestroy {
 
   protected deliver(h: CompanionHousehold): void {
     if (this.store.deliverDoor(h.id, true)) {
-      this.alerts.showSuccess('Marked delivered');
+      this.store.confirmResult('Marked delivered');
       this.back();
     }
   }
 
   protected undo(h: CompanionHousehold): void {
-    if (this.store.deliverDoor(h.id, false)) this.alerts.showSuccess('Delivery undone. The door is back on your list');
+    if (this.store.deliverDoor(h.id, false)) this.alerts.showSuccess('Delivery undone. The stop is back on your list');
   }
 
   protected cantDeliver(h: CompanionHousehold): void {
     if (this.store.deliveryResult(h.id, this.reason())) {
-      this.alerts.showSuccess('Recorded. The door stays on your list for a retry');
+      this.alerts.showSuccess('Recorded. The stop stays on your list for a retry');
       this.reason.set('');
       this.back();
     }
@@ -221,6 +220,7 @@ export class DeliveryHousehold implements OnDestroy {
     return lastVisitLabel(h.last_knock, {
       myName: this.store.payload()?.canvasser_name ?? null,
       now: this.now(),
+      delivery: true,
     });
   }
 

@@ -332,15 +332,14 @@
       <pc-stat-card title="Support IDs" [value]="r.supportIds" />
     </div>
 
-    <!-- Get-out-the-vote work in its own words, only when the range holds any. On such a turf a
-         'supporter' response is the reminder given, so folding it into the support IDs
-         above without this line would misname what those volunteers did. -->
+    <!-- Get-out-the-vote work in its own words, only when the range holds any. A reminder
+         is not a support ID, so the numbers above do not show what those volunteers did. -->
     @if (gotvReport(); as g) {
     <div class="mb-6">
       <div class="text-sm font-semibold text-base-content">Get out the vote</div>
       <div class="mt-1 flex flex-wrap gap-x-6 gap-y-1 text-sm">
         <span><span class="font-semibold">{{ g.doors | pcNumber }}</span> {{ g.doors === 1 ? 'door' : 'doors' }}</span>
-        <span><span class="font-semibold">{{ g.supporter | pcNumber }}</span> reminded to vote</span>
+        <span><span class="font-semibold">{{ g.reminded | pcNumber }}</span> reminded to vote</span>
         <span><span class="font-semibold">{{ g.already_voted | pcNumber }}</span> already voted</span>
       </div>
     </div>
@@ -483,7 +482,7 @@
       </div>
       <div class="mt-2 flex gap-3 text-xs text-base-content/60">
         <span class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-primary"></span> Conversation</span>
-        <span class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-base-300"></span> No answer</span>
+        <span class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-base-300"></span> Nobody home</span>
         @if (r.deliveries > 0) {
         <span class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-info"></span> Delivery</span>
         }

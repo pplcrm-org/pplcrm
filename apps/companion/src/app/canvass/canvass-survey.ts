@@ -5,7 +5,7 @@ import {
   COMPANION_SURVEY_NOTES_MAX,
   COMPANION_SURVEY_PHONE_MAX,
   CompanionSurveyObj,
-  KNOCK_RESPONSES,
+  SURVEY_RESPONSES,
   KNOCK_RESPONSE_LABELS,
 } from '@common/companion';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -95,10 +95,8 @@ type QuickCode = 'not_home' | 'moved' | 'refused';
           <button
             type="button"
             role="radio"
-            class="btn justify-start"
-            [class.btn-primary]="support() === response"
+            class="btn btn-primary justify-start"
             [class.btn-outline]="support() !== response"
-            [class.btn-secondary]="support() !== response"
             [attr.aria-checked]="support() === response"
             (click)="pickSupport(response)"
           >
@@ -114,10 +112,8 @@ type QuickCode = 'not_home' | 'moved' | 'refused';
             @for (issue of issueOptions(); track issue) {
               <button
                 type="button"
-                class="btn rounded-full"
-                [class.btn-primary]="issues().includes(issue)"
+                class="btn btn-primary rounded-full"
                 [class.btn-outline]="!issues().includes(issue)"
-                [class.btn-secondary]="!issues().includes(issue)"
                 [attr.aria-pressed]="issues().includes(issue)"
                 (click)="toggleIssue(issue)"
               >
@@ -258,8 +254,10 @@ type QuickCode = 'not_home' | 'moved' | 'refused';
 
           @if (correction() === null) {
             <div class="grid grid-cols-2 gap-2">
-              <button type="button" class="btn btn-ghost btn-sm" (click)="correction.set('deceased')">Deceased</button>
-              <button type="button" class="btn btn-ghost btn-sm" (click)="correction.set('data_error')">
+              <button type="button" class="btn btn-outline btn-primary btn-sm" (click)="correction.set('deceased')">
+                Deceased
+              </button>
+              <button type="button" class="btn btn-outline btn-primary btn-sm" (click)="correction.set('data_error')">
                 Error in data
               </button>
             </div>
@@ -304,11 +302,11 @@ export class CanvassSurvey {
   private readonly alerts = inject(AlertService);
   protected readonly store = inject(CanvassStore);
 
-  protected readonly responses: readonly KnockResponse[] = KNOCK_RESPONSES;
+  protected readonly responses: readonly KnockResponse[] = SURVEY_RESPONSES;
   protected readonly responseLabels = KNOCK_RESPONSE_LABELS;
   protected readonly quickCodes: { result: QuickCode; label: string }[] = [
     { result: 'not_home', label: 'Nobody home' },
-    { result: 'moved', label: 'Moved' },
+    { result: 'moved', label: 'Moved out' },
     { result: 'refused', label: 'Refused' },
   ];
 

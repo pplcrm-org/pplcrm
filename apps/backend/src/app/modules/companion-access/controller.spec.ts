@@ -290,7 +290,7 @@ describe('CompanionAccessController', () => {
     const wrong = code === '000000' ? '000001' : '000000';
 
     for (let i = 0; i < 5; i++) {
-      await expect(controller.verifyConfirm('turf', s.token, wrong, null)).rejects.toThrow(/didn't match/i);
+      await expect(controller.verifyConfirm('turf', s.token, wrong, null)).rejects.toThrow(/didn’t match/i);
     }
     // Sixth attempt — even the right code is dead now.
     await expect(controller.verifyConfirm('turf', s.token, code, null)).rejects.toThrow(/too many attempts/i);

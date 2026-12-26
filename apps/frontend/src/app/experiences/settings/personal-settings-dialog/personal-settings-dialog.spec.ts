@@ -1,6 +1,7 @@
-import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { NO_ERRORS_SCHEMA, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { CAN_WRITE } from '@uxcommon/write-access';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuthService } from '../../../auth/auth-service';
@@ -177,6 +178,21 @@ describe('PersonalSettingsDialog when the user record does not load', () => {
     fixture.detectChanges();
     fixture.componentRef.setInput('open', true);
     await vi.waitFor(() => expect(text()).not.toContain('Text alerts need a mobile number.'));
+  });
+
+  it('offers a Viewer no alert about work that only an editor does', async () => {
+    TestBed.overrideProvider(CAN_WRITE, { useValue: signal(false) });
+    auth.getCurrentUser.mockResolvedValue({ id: '1' });
+    users.getProfileById.mockResolvedValue({ id: '1', mobile: null, notification_preferences: {} });
+    const { fixture, switches } = openDialog();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(switches().every((box) => !box.disabled)).toBe(true);
+    });
+    const text = String(fixture.nativeElement.textContent);
+    expect(text).toContain('Task assigned');
+    expect(text).not.toContain('Volunteer waiting for approval');
+    expect(text).not.toContain('Text alerts need a mobile number.');
   });
 
   it('reads the profile after a save that is still running, so the reopened dialog shows the new value', async () => {

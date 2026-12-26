@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CompanionHousehold, CompanionTurfPayload } from '@common/companion';
 import { LOCATION_PING_INTERVAL_MS } from '@common/companion';
 
+import { CompanionSessionService } from '../gate/companion-api';
 import { OrganizerPage } from '../gate/organizer-page';
 import { CanvassStore } from './canvass-store';
 
@@ -103,10 +104,45 @@ describe('companion timers stop with their owner', () => {
     } as unknown as GeolocationPosition);
   }
 
+  it('asks for the location and sends it only after the start button', async () => {
+    TestBed.configureTestingModule({ providers: [CanvassStore] });
+    const store = TestBed.inject(CanvassStore);
+    await store.load(TOKEN);
+    await vi.advanceTimersByTimeAsync(LOCATION_PING_INTERVAL_MS * 2);
+    expect(onFix).toBeNull();
+    expect(locationPosts()).toBe(0);
+    expect(store.view()).toEqual({ kind: 'landing' });
+
+    store.startShift();
+    deliverFix();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(store.view()).toEqual({ kind: 'list' });
+    expect(store.locationSharing()).toBe(true);
+    expect(locationPosts()).toBeGreaterThanOrEqual(1);
+  });
+
+  it('continues a started shift after a reload, for the same volunteer only', async () => {
+    const reopen = async (session: string): Promise<CanvassStore> => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ providers: [CanvassStore] });
+      TestBed.inject(CompanionSessionService).saveSession(session, '2099-01-01T00:00:00Z');
+      const store = TestBed.inject(CanvassStore);
+      await store.load(TOKEN);
+      return store;
+    };
+    (await reopen('session-one')).startShift();
+    expect((await reopen('session-one')).view()).toEqual({ kind: 'list' });
+    onFix = null;
+    expect((await reopen('session-two')).view()).toEqual({ kind: 'landing' });
+    expect(onFix).toBeNull();
+  });
+
   it('location pings repeat every interval while the shift runs, then stop after end of shift', async () => {
     TestBed.configureTestingModule({ providers: [CanvassStore] });
     const store = TestBed.inject(CanvassStore);
     await store.load(TOKEN);
+    store.startShift();
     deliverFix();
 
     await vi.advanceTimersByTimeAsync(LOCATION_PING_INTERVAL_MS * 2);
@@ -129,6 +165,7 @@ describe('companion timers stop with their owner', () => {
     TestBed.configureTestingModule({ providers: [CanvassStore] });
     const store = TestBed.inject(CanvassStore);
     await store.load(TOKEN);
+    store.startShift();
     onGeoError?.({ code: 1, message: 'denied' } as GeolocationPositionError);
     await vi.advanceTimersByTimeAsync(LOCATION_PING_INTERVAL_MS * 2);
     expect(locationPosts()).toBeGreaterThanOrEqual(2);

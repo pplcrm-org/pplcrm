@@ -103,6 +103,8 @@ export interface LastAction {
   op_id: string;
   op: CompanionOpType;
   household_id: string;
+  /** It was this volunteer's first result at the door, so taking it back takes the door off their count. */
+  countedDoor: boolean;
 }
 
 /**

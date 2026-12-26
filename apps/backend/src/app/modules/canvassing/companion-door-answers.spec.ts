@@ -339,6 +339,29 @@ describe('answers given at the door', () => {
       .orderBy('id')
       .execute();
 
+  // "Reminded" was stored as the answer "supporter", so a reminder made anybody a strong supporter.
+  it('a reminder to vote is recorded, and changes nobody’s support level', async () => {
+    await survey(d.personId, { support: 'non_supporter' }, hoursAgo(2));
+    await survey(d.personId, { support: 'reminded' }, hoursAgo(1));
+    await survey(d.housemateId, { support: 'reminded' }, hoursAgo(1));
+
+    const facts = await db
+      .selectFrom('campaign_person_facts')
+      .select(['person_id', 'support_level'])
+      .where('tenant_id', '=', s.tenantId)
+      .where('person_id', 'in', [d.personId, d.housemateId])
+      .execute();
+    expect(facts).toEqual([{ person_id: d.personId, support_level: 'against' }]);
+    const knocks = await db
+      .selectFrom('turf_knocks')
+      .select('response')
+      .where('tenant_id', '=', s.tenantId)
+      .where('household_id', '=', d.doorId)
+      .orderBy('id')
+      .execute();
+    expect(knocks.map((knock) => knock.response)).toEqual(['non_supporter', 'reminded', 'reminded']);
+  });
+
   // C1:FIELD-1, D1:F2
   describe('"do not contact" on the household survey', () => {
     it('control: a resident’s own survey marks that resident only', async () => {

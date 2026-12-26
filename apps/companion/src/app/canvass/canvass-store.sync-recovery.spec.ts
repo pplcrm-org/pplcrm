@@ -715,7 +715,7 @@ describe('results recorded on the phone', () => {
       if (answer) server.fetch.mockImplementation(answer);
       await vi.advanceTimersByTimeAsync(5 * MINUTE);
       expect(store.payload()?.turf_id).toBe(TURF);
-      expect(store.view()).toEqual({ kind: 'list' });
+      expect(store.view()).toEqual({ kind: 'landing' });
       expect(store.loadError()).toBeNull();
     });
 

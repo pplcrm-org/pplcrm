@@ -233,7 +233,7 @@ describe('CompanionGate', () => {
 
     const text: string = fixture.nativeElement.textContent;
     expect(text).toContain('This link isn’t active');
-    expect(text).toContain('Contact Sam Chen to get a new link');
+    expect(text).toContain('Ask Sam Chen to send you a new one');
   });
 
   // S6:FIELD-2: this page has no sign-in field, so it must not tell the volunteer to sign in on it.
@@ -368,15 +368,19 @@ describe('CompanionGate', () => {
     expect(fixture.nativeElement.querySelector('input[name="contact"]')).not.toBeNull();
   });
 
-  it('does not ask the server for a code when the email address is incomplete', async () => {
+  it.each([
+    ['an email address without its ending', 'dana@example', 'complete email address'],
+    ['an email address without the @', 'dana.example.com', 'complete email address'],
+    ['a mobile number without the area code', '555-0142', 'complete mobile number'],
+  ])('does not ask the server for a code for %s, and says what is missing', async (_case, contact, message) => {
     getAccess.mockResolvedValue({ state: 'need_identity' });
     const fixture = await createGate('join', 'JOINCODE1');
     fixture.componentInstance['joinName'] = 'Dana';
-    fixture.componentInstance['joinContact'] = 'dana@example';
+    fixture.componentInstance['joinContact'] = contact;
     await fixture.componentInstance['submitIdentity'](new Event('submit'));
     await settle(fixture);
     expect(joinStart).not.toHaveBeenCalled();
-    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain('complete email address');
+    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(message);
   });
 
   it('shows the reason when the link filled up before the code was entered', async () => {

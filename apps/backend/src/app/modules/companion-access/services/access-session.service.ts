@@ -266,7 +266,7 @@ export class AccessSessionService extends CompanionAccessService {
     // Constant-time, and keyed+bound to this volunteer — see verification-code-hash.
     if (!verificationCodeMatches(volunteer.id, code, volunteer.verify_code_hash)) {
       await this.volunteersRepo.bumpVerifyAttempts({ tenant_id: link.tenant_id, id: volunteer.id });
-      throw new BadRequestError("That code didn't match. Check it and try again.");
+      throw new BadRequestError('That code didn’t match. Check it and try again.');
     }
 
     const wasApproved = volunteer.status === 'approved';

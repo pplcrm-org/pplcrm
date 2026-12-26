@@ -30,6 +30,7 @@
         class="select select-sm pc-prop-select"
         [class.ml-0!]="!!supportDot()"
         [value]="activeFact()?.support_level ?? ''"
+        [class.pc-prop-fixed]="!canWrite() || readonlyContext()"
         [disabled]="!canWrite() || saving() || readonlyContext()"
         (change)="onSupportChange($event)"
       >
@@ -49,6 +50,7 @@
     <select
       class="select select-sm pc-prop-select"
       [value]="activeFact()?.voting_status ?? ''"
+      [class.pc-prop-fixed]="!canWrite() || readonlyContext()"
       [disabled]="!canWrite() || saving() || readonlyContext()"
       (change)="onVotingChange($event)"
     >
@@ -154,6 +156,7 @@
     <select
       class="select select-sm pc-prop-select"
       [value]="volunteerSel()"
+      [class.pc-prop-fixed]="!canWrite()"
       [disabled]="!canWrite() || saving()"
       (change)="onVolunteerStatusChange($event)"
     >
@@ -169,6 +172,7 @@
     <select
       class="select select-sm pc-prop-select"
       [value]="staffSel()"
+      [class.pc-prop-fixed]="!canWrite()"
       [disabled]="!canWrite() || saving()"
       (change)="onStaffStatusChange($event)"
     >
@@ -207,6 +211,7 @@
     <select
       class="select select-sm pc-prop-select"
       [value]="seniorSel()"
+      [class.pc-prop-fixed]="!canWrite()"
       [disabled]="!canWrite() || saving()"
       (change)="onSeniorChange($event)"
     >
