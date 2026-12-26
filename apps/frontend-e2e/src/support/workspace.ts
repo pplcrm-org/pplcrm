@@ -98,8 +98,8 @@ export async function addCampaign(
 }
 
 /**
- * Forgets the sign-ins this computer has made. The backend allows 10 per address every 15 minutes, one
- * run of the suite makes 6, and a second run or a CI retry would be refused for that reason alone.
+ * Forgets the sign-ins this computer has made. The backend allows 20 address checks per computer
+ * every 15 minutes, and a second run of the suite or a CI retry would be refused for that reason alone.
  */
 async function clearLocalSignInCounts(client: Client): Promise<void> {
   await client.query(
@@ -150,17 +150,28 @@ export async function seedWorkspace(client: Client): Promise<SeededWorkspace> {
   return { tenantId, slug, owner, officeId };
 }
 
-/** The two-step sign-in, ending on the dashboard. */
-export async function signIn(page: Page, user: SeededUser): Promise<void> {
-  // A type error anywhere in the watched workspace puts a click-swallowing overlay on every page.
+/**
+ * Removes Vite's error overlay as it appears: a type error anywhere in the watched workspace puts one,
+ * which swallows clicks, on every page.
+ */
+export async function stripViteErrorOverlay(page: Page): Promise<void> {
   await page.addInitScript(() => {
     setInterval(() => document.querySelectorAll('vite-error-overlay').forEach((e) => e.remove()), 200);
   });
+}
+
+/** The two-step sign-in, up to and including the "Sign in" button. */
+export async function enterPassword(page: Page, user: Pick<SeededUser, 'email' | 'password'>): Promise<void> {
+  await stripViteErrorOverlay(page);
   await page.goto('/signin');
   await page.getByLabel('Email').fill(user.email);
   await page.getByRole('button', { name: 'Continue' }).click();
-  await expect(page.getByLabel('Password')).toBeVisible({ timeout: 30_000 });
   await page.getByLabel('Password').fill(user.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page).toHaveURL(/\/dashboard/, { timeout: 60_000 });
+}
+
+/** Signs in and waits for the dashboard. */
+export async function signIn(page: Page, user: SeededUser): Promise<void> {
+  await enterPassword(page, user);
+  await expect(page).toHaveURL(/\/dashboard/);
 }

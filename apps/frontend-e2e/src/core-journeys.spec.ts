@@ -62,7 +62,8 @@ async function addNewsletter(
 }
 
 test.describe('Core journeys (real backend)', () => {
-  test.setTimeout(180_000);
+  // The newsletter journey waits up to 90 seconds for the background worker.
+  test.setTimeout(120_000);
 
   test('someone who fills in a public form appears in the CRM', async ({ page }) => {
     const ws = await withDatabase(async (client) => {
@@ -73,14 +74,14 @@ test.describe('Core journeys (real backend)', () => {
     const surname = `Walker${uniqueSuffix()}`;
 
     await page.goto(`/f/join-us?t=${ws.slug}`);
-    await page.getByRole('textbox').first().fill(`Priya ${surname}`);
-    await page.getByRole('textbox').nth(1).fill(`priya.${surname.toLowerCase()}@example.com`);
+    await page.getByLabel(/Full name/i).fill(`Priya ${surname}`);
+    await page.getByLabel(/Email/i).fill(`priya.${surname.toLowerCase()}@example.com`);
     await page.getByRole('button', { name: 'Submit' }).click();
-    await expect(page.getByRole('heading', { name: 'Thank you!' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('heading', { name: 'Thank you!' })).toBeVisible();
 
     await signIn(page, ws.owner);
     await page.goto('/people');
-    await expect(page.locator('[data-row-id]').filter({ hasText: surname })).toHaveCount(1, { timeout: 60_000 });
+    await expect(page.locator('[data-row-id]').filter({ hasText: surname })).toHaveCount(1);
   });
 
   test('someone limited to one campaign cannot open another campaign or the admin pages', async ({ page, browser }) => {
@@ -98,16 +99,14 @@ test.describe('Core journeys (real backend)', () => {
 
     await signIn(page, member);
     await page.goto(`/newsletters/${ownId}`);
-    await expect(page.getByRole('heading', { name: 'East Ward update' })).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByRole('heading', { name: 'East Ward update' })).toBeVisible();
 
     await page.goto(`/newsletters/${otherId}`);
-    await expect(page.getByText('We couldn’t find this newsletter. It may have been deleted.')).toBeVisible({
-      timeout: 60_000,
-    });
+    await expect(page.getByText('We couldn’t find this newsletter. It may have been deleted.')).toBeVisible();
     await expect(page.getByText('Office update')).toHaveCount(0);
 
     await page.goto('/users');
-    await expect(page).toHaveURL(/\/dashboard/, { timeout: 60_000 });
+    await expect(page).toHaveURL(/\/dashboard/);
 
     // The same two addresses work for the owner, so the refusals above are about this person.
     const ownerContext = await browser.newContext();
@@ -115,9 +114,9 @@ test.describe('Core journeys (real backend)', () => {
       const ownerPage = await ownerContext.newPage();
       await signIn(ownerPage, ws.owner);
       await ownerPage.goto(`/newsletters/${otherId}`);
-      await expect(ownerPage.getByRole('heading', { name: 'Office update' })).toBeVisible({ timeout: 60_000 });
+      await expect(ownerPage.getByRole('heading', { name: 'Office update' })).toBeVisible();
       await ownerPage.goto('/users');
-      await expect(ownerPage.getByText(member.email)).toBeVisible({ timeout: 60_000 });
+      await expect(ownerPage.getByText(member.email)).toBeVisible();
     } finally {
       await ownerContext.close();
     }
@@ -165,7 +164,7 @@ test.describe('Core journeys (real backend)', () => {
     await page.goto(`/newsletters/${newsletterId}`);
     await page.getByRole('button', { name: 'Send now' }).click();
     await page.getByRole('button', { name: 'Send newsletter' }).click();
-    await expect(page.getByText('"March update" is queued to send.')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText('"March update" is queued to send.')).toBeVisible();
 
     // The background worker does the sending, so the page is reloaded until it reports the result.
     await expect(async () => {
@@ -188,22 +187,22 @@ test.describe('Core journeys (real backend)', () => {
     const surname = `Giver${uniqueSuffix()}`;
 
     await page.goto(`${API}/api/forms/d/give?t=${ws.slug}`);
-    await page.getByLabel(/Donation amount/).fill('42');
-    await page.getByLabel(/First name/).fill('Dana');
-    await page.getByLabel(/Last name/).fill(surname);
-    await page.getByLabel(/Email address/).fill(`dana.${surname.toLowerCase()}@example.com`);
-    await page.getByLabel(/Street address/).fill('10 Elgin Street');
-    await page.getByLabel(/City/).fill('Ottawa');
-    await page.getByLabel(/Country/).selectOption('CA');
-    await page.getByLabel(/State|Province/).fill('ON');
-    await page.getByLabel(/Zip|Postal/).fill('K1P 5W1');
+    await page.getByLabel(/Donation amount/i).fill('42');
+    await page.getByLabel(/First name/i).fill('Dana');
+    await page.getByLabel(/Last name/i).fill(surname);
+    await page.getByLabel(/Email address/i).fill(`dana.${surname.toLowerCase()}@example.com`);
+    await page.getByLabel(/Street address/i).fill('10 Elgin Street');
+    await page.getByLabel(/City/i).fill('Ottawa');
+    await page.getByLabel(/Country/i).selectOption('CA');
+    await page.getByLabel(/State|Province/i).fill('ON');
+    await page.getByLabel(/Zip|Postal/i).fill('K1P 5W1');
     await page.getByRole('button', { name: 'Next' }).click();
-    await expect(page).toHaveURL(/\/api\/forms\/success/, { timeout: 30_000 });
+    await expect(page).toHaveURL(/\/api\/forms\/success/);
 
     await signIn(page, ws.owner);
     await page.goto('/donations/one-time');
     const row = page.locator('[data-row-id]').filter({ hasText: surname });
-    await expect(row).toHaveCount(1, { timeout: 60_000 });
+    await expect(row).toHaveCount(1);
     await expect(row).toContainText('$42.00');
   });
 });
