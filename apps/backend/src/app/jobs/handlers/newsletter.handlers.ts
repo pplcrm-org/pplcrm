@@ -431,7 +431,7 @@ export async function handleSendNewsletter(
     // here (length === 0 breaks above) and walked in ascending email order, so its final element
     // is past every address in this batch under the `email > cursor` keyset semantics — hence the
     // non-null assertion.
-    const nextCursor = recipients[recipients.length - 1]!.email;
+    const nextCursor = recipients.at(-1)!.email;
     const nextOffset = offset + chunkRows.length;
     // deliveredCount is only knowable after the send, so the claim persists the pre-send value and
     // stays best-effort: a retry after a crash resumes past this batch but may undercount what it

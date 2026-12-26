@@ -17,7 +17,7 @@ import { CompanionApiError, CompanionSessionService } from './companion-api';
 @Component({
   imports: [CompanionGate],
   template: `
-    <pc-companion-gate kind="turf" [token]="'tok-1'" (ready)="onReady()">
+    <pc-companion-gate kind="turf" token="tok-1" (ready)="onReady()">
       <p>THE COMPANION APP CONTENT</p>
     </pc-companion-gate>
   `,

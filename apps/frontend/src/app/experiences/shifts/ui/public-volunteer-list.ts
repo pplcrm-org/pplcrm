@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { workspaceTimeZone } from '@common';
 
@@ -35,11 +35,12 @@ type PageState = 'loading' | 'open' | 'notfound' | 'error';
  */
 @Component({
   selector: 'pc-public-volunteer-list',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [PublicMessage, PublicOrgHeader, PublicPage, RouterLink],
   template: `
     <pc-public-page [wide]="state() === 'open'" [loading]="state() === 'loading'">
-      @switch (state()) {
+      @let currentState = state();
+      @switch (currentState) {
+        @case ('loading') {}
         @case ('open') {
           <pc-public-org-header class="mb-6 block" [name]="orgName()" />
 
@@ -101,6 +102,7 @@ type PageState = 'loading' | 'open' | 'notfound' | 'error';
             <p>Check the address, or ask the organization that sent you here for a new link.</p>
           </pc-public-message>
         }
+        @default never;
       }
     </pc-public-page>
   `,

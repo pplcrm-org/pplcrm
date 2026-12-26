@@ -488,7 +488,7 @@ function lintBody(html: string, out: PreflightFinding[]): void {
 
 /** Unfinished content: links and buttons that go nowhere, and template prompts left in the text. */
 function lintCompletion(html: string, anchors: AnchorRef[], out: PreflightFinding[]): void {
-  const deadLinks = anchors.map(placeholderLinkLabel).filter((label): label is string => label != null);
+  const deadLinks = anchors.map(placeholderLinkLabel).filter((label) => label != null);
   if (deadLinks.length > 0) {
     const n = deadLinks.length;
     out.push(

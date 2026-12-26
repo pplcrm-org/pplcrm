@@ -374,7 +374,7 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
       rows.push({ name, set_id, code: set_id === null ? null : (area.code ?? null) });
     }
 
-    const setIds = [...new Set(rows.map((row) => row.set_id).filter((id): id is string => id !== null))];
+    const setIds = [...new Set(rows.map((row) => row.set_id).filter((id) => id !== null))];
 
     await this.assertBoundarySetsBelongToTenant(trx, auth.tenant_id, setIds);
     await this.areasRepo.deleteAreasForCampaign({ tenant_id: auth.tenant_id, campaign_id: campaignId }, trx);

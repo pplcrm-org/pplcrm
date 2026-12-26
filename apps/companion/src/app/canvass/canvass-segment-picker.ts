@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, output, signal } from '@angular/core';
+import { Component, computed, effect, inject, output, signal } from '@angular/core';
 
 import { haversineKm } from '@common/companion';
 import { Icon } from '@icons/icon';
@@ -27,7 +27,6 @@ import { GeoPosition } from './geo-position';
  */
 @Component({
   selector: 'pc-canvass-segment-picker',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon],
   template: `
     <div class="flex flex-col gap-4 pc-panel p-4">
@@ -110,7 +109,7 @@ export class CanvassSegmentPicker {
   protected readonly ordered = computed<CanvassSegment[]>(() => {
     const segments = this.store.segments();
     if (!this.position.coords()) return segments;
-    return [...segments].sort((a, b) => (this.distanceKm(a) ?? Infinity) - (this.distanceKm(b) ?? Infinity));
+    return segments.toSorted((a, b) => (this.distanceKm(a) ?? Infinity) - (this.distanceKm(b) ?? Infinity));
   });
 
   /** Which street holds the next unattempted door, so narrowing to it is one tap. */

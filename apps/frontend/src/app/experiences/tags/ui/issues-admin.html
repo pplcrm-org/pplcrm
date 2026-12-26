@@ -54,7 +54,7 @@
             <div class="h-full bg-primary rounded-full" [style.width.%]="interestedPercent(entry.row)"></div>
           </div>
           <a
-            [routerLink]="'/people'"
+            routerLink="/people"
             [queryParams]="{ issue: entry.row.name }"
             class="link link-hover text-base-content underline decoration-base-content/20 underline-offset-[3px] hover:text-primary hover:decoration-primary tabular-nums"
           >

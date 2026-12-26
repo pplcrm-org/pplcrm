@@ -1,6 +1,6 @@
 <pc-detail-layout
   [title]="displayName() || 'User'"
-  [eyebrow]="'User'"
+  eyebrow="User"
   [subtitle]="detail()?.email"
   [avatarText]="initials()"
   [crumbs]="crumbs()"
@@ -10,7 +10,7 @@
   [hasRecord]="!!detail()"
   [showActions]="false"
   [showDelete]="canDelete()"
-  [deleteText]="'Delete user'"
+  deleteText="Delete user"
   [positionLabel]="recordNav.positionLabel()"
   [hasPrev]="recordNav.hasPrev()"
   [hasNext]="recordNav.hasNext()"
@@ -244,7 +244,7 @@
       }
 
       <pc-section title="Activity log">
-        <pc-record-activities [entity]="'authusers'" [entityId]="detail()!.id"></pc-record-activities>
+        <pc-record-activities entity="authusers" [entityId]="detail()!.id"></pc-record-activities>
       </pc-section>
     </div>
   </pc-record-columns>

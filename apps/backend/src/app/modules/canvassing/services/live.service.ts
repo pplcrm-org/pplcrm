@@ -274,7 +274,7 @@ export class LiveService extends CanvassingService {
   ): Promise<{ position: { lat: number; lng: number } | null; path: { lat: number; lng: number }[] | null }> {
     if (precision === 'turf' || shift.ended_at != null) return { position: null, path: null };
     const pings = await this.shifts.pingsForShift({ tenant_id, shift_id: shift.id });
-    const last = pings[pings.length - 1];
+    const last = pings.at(-1);
     if (last == null) return { position: null, path: null };
     return {
       position: { lat: last.lat, lng: last.lng },

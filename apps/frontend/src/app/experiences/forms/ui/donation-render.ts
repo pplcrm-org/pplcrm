@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { Component, computed, inject, input } from '@angular/core';
 import { ADDRESS_COUNTRIES, onlineDonationLimitsLabel } from '@common';
 
 import { WorkspaceCurrencyService } from '../../../shared/services/currency.service';
@@ -16,7 +16,6 @@ export type DonationPagePreview = Pick<FormDetail, 'name' | 'description' | 'for
  */
 @Component({
   selector: 'pc-donation-render',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="mx-auto w-full max-w-[440px] pc-panel p-8" [class.opacity-70]="closed()">
       @if (closed()) {

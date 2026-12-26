@@ -1,4 +1,4 @@
-import { afterNextRender, computed, Injectable, signal } from '@angular/core';
+import { afterNextRender, computed, Service, signal } from '@angular/core';
 import {
   currencyForCountry,
   currencyPriceSymbol,
@@ -36,7 +36,7 @@ interface CachedFx {
  * re-prices after hydration, so there's no server/client mismatch. Everything degrades safely —
  * if the geo/rate call fails we fall back to the browser locale, and with no rates we stay in USD.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class CurrencyService {
   /** The active display currency (USD until detection/override resolves after hydration). */
   public readonly currency = signal<CurrencyCode>('USD');

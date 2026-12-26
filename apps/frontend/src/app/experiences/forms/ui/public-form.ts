@@ -1,13 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  ElementRef,
-  Injector,
-  OnInit,
-  afterNextRender,
-  inject,
-  signal,
-} from '@angular/core';
+import { Component, ElementRef, Injector, OnInit, afterNextRender, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { FormField, safeRedirectUrl } from '@common';
 
@@ -41,10 +32,11 @@ type PageState = 'loading' | 'open' | 'closed' | 'notfound' | 'error' | 'thanks'
   selector: 'pc-public-form',
   imports: [PublicField, PublicMessage, PublicOrgHeader, PublicPage],
   host: { '(window:pageshow)': 'onPageShow($event)' },
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <pc-public-page [loading]="state() === 'loading'">
-      @switch (state()) {
+      @let currentState = state();
+      @switch (currentState) {
+        @case ('loading') {}
         @case ('open') {
           <div class="pc-panel p-8">
             <pc-public-org-header class="mb-4 block" [name]="orgName()" />
@@ -94,6 +86,7 @@ type PageState = 'loading' | 'open' | 'closed' | 'notfound' | 'error' | 'thanks'
             <p>{{ orgName() || 'The organization' }} isn’t taking new responses here right now.</p>
           </pc-public-message>
         }
+        @default never;
       }
     </pc-public-page>
   `,

@@ -206,7 +206,7 @@ export class ReceiptLookupsService extends ReceiptsService {
     donations: Selectable<Models['donations']>[],
     trx?: Transaction<Models>,
   ): Promise<ReceiptCampaignFacts> {
-    const campaignIds = [...new Set(donations.map((d) => d.campaign_id).filter((id): id is string => id != null))];
+    const campaignIds = [...new Set(donations.map((d) => d.campaign_id).filter((id) => id != null))];
     if (campaignIds.length === 0) return NO_CAMPAIGN;
     const campaigns = await this.relatedRepo.listCampaignKindsAndSeats(tenantId, campaignIds, trx);
     const election = campaigns.filter((c) => c.kind === 'election');

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal, type OnDestroy } from '@angular/core';
+import { Component, computed, inject, signal, type OnDestroy } from '@angular/core';
 
 import type { CompanionDoorOutcome, CompanionHousehold, CompanionPerson, CompanionYardSign } from '@common/companion';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -33,7 +33,6 @@ const CLOCK_TICK_MS = 30_000;
  */
 @Component({
   selector: 'pc-canvass-household',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon],
   template: `
     @if (household(); as h) {

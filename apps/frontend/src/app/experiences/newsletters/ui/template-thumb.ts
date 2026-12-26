@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { Component, computed, inject, input } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
 import type { SafeHtml } from '@angular/platform-browser';
 
@@ -16,7 +16,6 @@ import type { SafeHtml } from '@angular/platform-browser';
  */
 @Component({
   selector: 'pc-template-thumb',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block h-full w-full' },
   template: `
     <div class="pointer-events-none h-full w-full select-none overflow-hidden" aria-hidden="true">

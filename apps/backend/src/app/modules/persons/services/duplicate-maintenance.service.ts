@@ -277,9 +277,7 @@ export class DuplicateMaintenanceService {
       }
 
       for (const group of duplicateAddresses) {
-        const groupHouseholds = group.ids
-          .map((id) => hhMap.get(String(id)))
-          .filter((x): x is HouseholdRow => x != null);
+        const groupHouseholds = group.ids.map((id) => hhMap.get(String(id))).filter((x) => x != null);
 
         if (groupHouseholds.length > 1) {
           const first = groupHouseholds[0];
@@ -340,9 +338,7 @@ export class DuplicateMaintenanceService {
       }
 
       for (const group of duplicateNames) {
-        const groupCompanies = group.ids
-          .map((id) => companyMap.get(String(id)))
-          .filter((x): x is CompanyRow => x != null);
+        const groupCompanies = group.ids.map((id) => companyMap.get(String(id))).filter((x) => x != null);
 
         if (groupCompanies.length > 1) {
           const first = groupCompanies[0];

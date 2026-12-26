@@ -1,6 +1,6 @@
 <pc-detail-layout
   [title]="fullName() || 'Person'"
-  [eyebrow]="'Person'"
+  eyebrow="Person"
   [avatarText]="initials()"
   [statusChip]="statusChip()"
   [subtitle]="addressLine()"
@@ -10,9 +10,9 @@
   loadFailedText="We couldn’t load this person."
   (retry)="retry()"
   [showDelete]="true"
-  [deleteText]="'Delete person'"
-  [btn1Text]="'Edit person'"
-  [btn1Icon]="'pencil-square'"
+  deleteText="Delete person"
+  btn1Text="Edit person"
+  btn1Icon="pencil-square"
   [positionLabel]="recordNav.positionLabel()"
   [hasPrev]="recordNav.hasPrev()"
   [hasNext]="recordNav.hasNext()"
@@ -54,7 +54,7 @@
   </button>
   } @if (person(); as p) {
   <pc-log-interaction-window
-    [entity]="'persons'"
+    entity="persons"
     [entityId]="p.id"
     (logged)="onInteractionLogged()"
   ></pc-log-interaction-window>
@@ -196,7 +196,7 @@
     <pc-tabs [tabs]="personTabs()" [activeTab]="tabs.tab()" (activeTabChange)="tabs.open($event)">
       <pc-tab-panel id="activity" [activeTab]="tabs.tab()">
         <div class="flex flex-col flex-1 min-h-0 gap-4 pr-1">
-          <pc-record-activities class="flex-1" [entity]="'persons'" [entityId]="p.id"></pc-record-activities>
+          <pc-record-activities class="flex-1" entity="persons" [entityId]="p.id"></pc-record-activities>
         </div>
       </pc-tab-panel>
 
@@ -715,7 +715,7 @@
     (closed)="closeDonationModal()"
     title="Take a card payment"
     icon="currency-dollar"
-    [boxClass]="'max-w-md'"
+    boxClass="max-w-md"
   >
     <div class="space-y-4">
       <p class="text-xs text-base-content/60">We check residency and giving limits, then open the card payment page.</p>

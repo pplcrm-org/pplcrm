@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { emailSchema } from '@common';
 
 import { PublicField } from '../../../shared/components/public-page/public-field';
@@ -14,7 +14,6 @@ import { DonorPortalApiError, DonorPortalApiService, donorErrorMessage } from '.
 @Component({
   selector: 'pc-donor-link-request-page',
   imports: [PublicField, PublicMessage, PublicPage],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <pc-public-page>
       @if (sent()) {

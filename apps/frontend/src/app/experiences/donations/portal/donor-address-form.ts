@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { form, required } from '@angular/forms/signals';
 import { ADDRESS_COUNTRIES } from '@common';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -14,7 +14,6 @@ import { DonorPortalAddress, DonorPortalApiService, donorErrorMessage, isDeadLin
  */
 @Component({
   selector: 'pc-donor-address-form',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [PcInput, Select],
   template: `
     <form

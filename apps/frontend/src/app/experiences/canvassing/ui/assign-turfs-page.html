@@ -39,7 +39,7 @@
         target="_blank"
         >{{ printLabel() }}</a
       >
-      } @switch (step()) { @case ('choose') {
+      } @let currentStep = step(); @switch (currentStep) { @case ('choose') {
       <button type="button" class="btn btn-primary btn-sm" [disabled]="checking()" (click)="review()">
         {{ checking() ? 'Checking…' : 'Review and send links' }}
       </button>
@@ -63,7 +63,7 @@
       } @case ('sent') {
       <button type="button" class="btn btn-outline btn-primary btn-sm" (click)="choose()">Assign more</button>
       <a class="btn btn-primary btn-sm" routerLink="/canvassing">Back to canvassing</a>
-      } }
+      } @default never; }
     </div>
   </header>
 

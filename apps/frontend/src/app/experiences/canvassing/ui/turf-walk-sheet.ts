@@ -1,14 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  effect,
-  inject,
-  input,
-  output,
-  signal,
-  untracked,
-} from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Qr } from '@uxcommon/components/qr/qr';
@@ -142,7 +132,6 @@ function isDoNotContact(door: TurfDoor): boolean {
  */
 @Component({
   selector: 'pc-turf-walk-sheet',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [LoadingBlock, Qr, PcDatePipe],
   templateUrl: './turf-walk-sheet.html',
   styles: [
@@ -407,7 +396,7 @@ export class TurfWalkSheet {
 
     const tags: PrintTag[] = [];
     const first = toWalk[0];
-    const last = toWalk[toWalk.length - 1];
+    const last = toWalk.at(-1);
     if (first) {
       const at = project(first.point);
       tags.push({ id: 'start', x: at.x + DOT_RADIUS + 3, y: at.y - DOT_RADIUS, text: 'Start' });

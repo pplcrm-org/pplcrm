@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal, type OnDestroy } from '@angular/core';
+import { Component, computed, inject, signal, type OnDestroy } from '@angular/core';
 
 import type { CompanionHousehold } from '@common/companion';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -27,7 +27,6 @@ const REASON_PRESETS = ['No safe place to leave it', 'Gate locked', 'Dog at the 
  */
 @Component({
   selector: 'pc-delivery-household',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon],
   template: `
     @if (household(); as h) {

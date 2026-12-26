@@ -179,7 +179,7 @@ async function* matchingIdBatches(
       const ids: string[] = batch.rows.map((row) => String(row['id'] ?? '')).filter((id) => id.length > 0);
       if (ids.length > 0) yield ids;
       if (batch.rows.length < FULL_SCAN_BATCH_SIZE) return;
-      const lastId: string = ids[ids.length - 1] ?? '';
+      const lastId: string = ids.at(-1) ?? '';
       // Termination guarantee, same as scanMatchingPersonIds in the lists controller: the scan
       // orders by id and asks for ids strictly greater than the cursor, so it always advances.
       if (lastId === '' || lastId === afterId) return;

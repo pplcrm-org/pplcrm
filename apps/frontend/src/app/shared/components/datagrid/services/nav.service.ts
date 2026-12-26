@@ -1,7 +1,7 @@
-import { Injectable } from '@angular/core';
+import { Service } from '@angular/core';
 import type { ActivatedRoute, Router } from '@angular/router';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class DataGridNavService {
   navigateIfValid(router: Router, route: ActivatedRoute, path: string | null | undefined): void {
     if (path) {

@@ -1,7 +1,7 @@
 <pc-detail-layout
   [title]="company()?.name || 'Company'"
   [subtitle]="subtitle()"
-  [eyebrow]="'Company'"
+  eyebrow="Company"
   [avatarText]="initials()"
   [crumbs]="crumbs()"
   [gate]="_loading"
@@ -9,9 +9,9 @@
   loadFailedText="We couldn’t load this company."
   (retry)="retry()"
   [showDelete]="true"
-  [deleteText]="'Delete company'"
-  [btn1Text]="'Edit company'"
-  [btn1Icon]="'pencil-square'"
+  deleteText="Delete company"
+  btn1Text="Edit company"
+  btn1Icon="pencil-square"
   [positionLabel]="recordNav.positionLabel()"
   [hasPrev]="recordNav.hasPrev()"
   [hasNext]="recordNav.hasNext()"
@@ -26,7 +26,7 @@
   <pc-log-interaction *pcCanWrite pc-actions-prefix (chosen)="logInteraction($event)"></pc-log-interaction>
   } @if (company(); as c) {
   <pc-log-interaction-window
-    [entity]="'companies'"
+    entity="companies"
     [entityId]="c.id"
     (logged)="onInteractionLogged()"
   ></pc-log-interaction-window>
@@ -96,7 +96,7 @@
 
     <pc-tabs [tabs]="companyTabs()" [activeTab]="tabs.tab()" (activeTabChange)="tabs.open($event)">
       <pc-tab-panel id="activity" [activeTab]="tabs.tab()">
-        <pc-record-activities [entity]="'companies'" [entityId]="c.id"></pc-record-activities>
+        <pc-record-activities entity="companies" [entityId]="c.id"></pc-record-activities>
       </pc-tab-panel>
 
       <pc-tab-panel id="people" [activeTab]="tabs.tab()">

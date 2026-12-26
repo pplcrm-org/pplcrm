@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { Component, input, output } from '@angular/core';
 import { Icon } from '@icons/icon';
 
 import { PublicOrgHeader } from '../public-org-header/public-org-header';
@@ -10,7 +10,6 @@ import { PublicOrgHeader } from '../public-org-header/public-org-header';
 @Component({
   selector: 'pc-public-message',
   imports: [Icon, PublicOrgHeader],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="pc-panel p-8" [attr.role]="outcome() === 'failed' ? 'alert' : null">
       @if (orgName()) {

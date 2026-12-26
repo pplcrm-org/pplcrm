@@ -771,7 +771,7 @@ export async function ensureImportedBoundarySets(
   fields: readonly string[],
   jurisdiction: string,
 ): Promise<Map<string, string>> {
-  const specs = fields.map((f) => SPEC_BY_FIELD.get(f)).filter((s): s is ImportedAreaSetSpec => s != null);
+  const specs = fields.map((f) => SPEC_BY_FIELD.get(f)).filter((s) => s != null);
   if (specs.length === 0) return new Map();
 
   await db

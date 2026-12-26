@@ -74,7 +74,7 @@
       [class.max-w-3xl]="currentStepId() !== 'content'"
       [class.max-w-none]="currentStepId() === 'content'"
     >
-      @switch (currentStepId()) {
+      @let wizardStep = currentStepId(); @switch (wizardStep) {
 
       <!-- ============ TEMPLATE ============ -->
       @case ('template') {
@@ -112,7 +112,7 @@
         [preflightRunning]="preflightRunning()"
         (runPreflight)="runFullPreflight()"
       ></pc-newsletter-add-review-step>
-      } }
+      } @default never; }
     </form>
     }
   </div>

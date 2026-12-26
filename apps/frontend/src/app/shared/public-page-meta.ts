@@ -1,4 +1,4 @@
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Meta, Title } from '@angular/platform-browser';
 
 /**
@@ -15,7 +15,7 @@ import { Meta, Title } from '@angular/platform-browser';
  * The org name is only known after the page fetches its config, so callers invoke this once their
  * data lands. Routes still carry a static fallback title for the pre-load frame.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class PublicPageMeta {
   private readonly meta = inject(Meta);
   private readonly title = inject(Title);

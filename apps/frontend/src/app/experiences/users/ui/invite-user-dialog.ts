@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal, viewChild } from '@angular/core';
+import { Component, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { email, form, required } from '@angular/forms/signals';
 import { type AuthRole, DEFAULT_AUTH_ROLE, isAuthRole, planDisplayName } from '@common';
 
@@ -33,7 +33,6 @@ const EMPTY_INVITATION = { email: '', first_name: '', last_name: '', role: DEFAU
  */
 @Component({
   selector: 'pc-invite-user-dialog',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon, PcInput, PcSelect, ModalShell],
   templateUrl: './invite-user-dialog.html',
 })

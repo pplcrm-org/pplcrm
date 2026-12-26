@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
+import { Component, inject, input } from '@angular/core';
 import { Router } from '@angular/router';
 
 import { CompanionSessionService } from './companion-api';
@@ -21,7 +21,6 @@ import { CompanionGate } from './companion-gate';
  */
 @Component({
   selector: 'pc-join-page',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CompanionGate],
   template: `
     <pc-companion-gate kind="join" [token]="code()" (ready)="onReady()">

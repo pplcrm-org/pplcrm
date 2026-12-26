@@ -169,7 +169,7 @@ export async function runImportEmailVerification(
     }
 
     // 2. Resolve every unique domain (cached, bounded, fail-open), then classify each address.
-    const domains = emails.map((e) => domainOfEmail(e)).filter((d): d is string => d != null);
+    const domains = emails.map((e) => domainOfEmail(e)).filter((d) => d != null);
     const domainStatus = await verifier.verifyDomains(domains);
     const { summary, toSuppress } = classifyEmails(emails, domainStatus, alreadySuppressed);
 

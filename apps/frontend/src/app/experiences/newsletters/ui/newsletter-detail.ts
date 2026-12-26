@@ -498,7 +498,7 @@ export class NewsletterDetailComponent {
       { label: 'Bounce rate', values: sends.map((s) => s.bounce_rate), higherIsBetter: false },
     ];
     return metrics.map((m) => {
-      const current = m.values[m.values.length - 1] ?? 0;
+      const current = m.values.at(-1) ?? 0;
       const prior = m.values[m.values.length - 2] ?? 0;
       const delta = current - prior;
       const good = m.higherIsBetter ? delta > 0 : delta < 0;
@@ -934,7 +934,7 @@ export class NewsletterDetailComponent {
       .filter(Boolean);
     if (words.length === 0) return '?';
     const first = words[0]?.charAt(0) ?? '';
-    const last = words.length > 1 ? (words[words.length - 1]?.charAt(0) ?? '') : '';
+    const last = words.length > 1 ? (words.at(-1)?.charAt(0) ?? '') : '';
     return (first + last).toUpperCase() || '?';
   }
 

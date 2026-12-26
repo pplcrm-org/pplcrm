@@ -166,7 +166,7 @@ export class SettingsPage implements OnInit {
   protected readonly savingSectionId = signal<string | null>(null);
   protected readonly sectionStates: SectionState[];
   protected readonly sections = SETTINGS_SECTIONS;
-  protected readonly selectedSectionId = signal<string>('');
+  protected readonly selectedSectionId = computed(() => this.section() || 'organization');
 
   /** The section's own title, for the breadcrumb — falls back to the raw id so an
    *  unknown deep link still names something rather than showing a bare "Workspace". */
@@ -237,7 +237,7 @@ export class SettingsPage implements OnInit {
     const declared: SettingsNavGroup[] = WORKSPACE_NAV_GROUPS;
     const groups: NavGroup[] = declared.map((g) => ({
       label: g.label,
-      items: g.ids.map((id) => byId.get(id)).filter((item): item is NavItem => item != null),
+      items: g.ids.map((id) => byId.get(id)).filter((item) => item != null),
     }));
     const declaredIds = new Set(declared.flatMap((g) => g.ids));
     const leftovers = [...byId.values()].filter((item) => !declaredIds.has(item.id));
@@ -316,15 +316,6 @@ export class SettingsPage implements OnInit {
               { label: this.selectedSectionTitle(), route: `/workspace/${this.selectedSectionId()}` },
             ],
       );
-    });
-
-    effect(() => {
-      const s = this.section();
-      if (s) {
-        this.selectedSectionId.set(s);
-      } else {
-        this.selectedSectionId.set('organization');
-      }
     });
 
     effect(() => {

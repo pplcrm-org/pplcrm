@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
@@ -16,7 +16,6 @@ const CLOCK_TICK_MS = 30_000;
  */
 @Component({
   selector: 'pc-canvass-me',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CanvassHeldResults],
   template: `
     <div class="flex flex-col gap-4 p-4">

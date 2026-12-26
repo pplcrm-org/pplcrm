@@ -1,14 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  ElementRef,
-  Injector,
-  OnInit,
-  afterNextRender,
-  computed,
-  inject,
-  signal,
-} from '@angular/core';
+import { Component, ElementRef, Injector, OnInit, afterNextRender, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
   ADDRESS_COUNTRIES,
@@ -79,11 +69,12 @@ const COUNTRY_OPTIONS = ADDRESS_COUNTRIES.map(({ code, name }) => ({ value: code
  */
 @Component({
   selector: 'pc-public-event',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [PublicField, PublicMessage, PublicOrgHeader, PublicPage, RouterLink],
   template: `
     <pc-public-page [wide]="state() === 'open'" [loading]="state() === 'loading'">
-      @switch (state()) {
+      @let currentState = state();
+      @switch (currentState) {
+        @case ('loading') {}
         @case ('open') {
           @if (kind === 'volunteer' && !event()!.is_private) {
             <a
@@ -246,6 +237,7 @@ const COUNTRY_OPTIONS = ADDRESS_COUNTRIES.map(({ code, name }) => ({ value: code
             </p>
           </pc-public-message>
         }
+        @default never;
       }
     </pc-public-page>
   `,

@@ -1,5 +1,4 @@
 import {
-  ChangeDetectionStrategy,
   Component,
   DestroyRef,
   OnDestroy,
@@ -194,7 +193,6 @@ const FORM_NOT_OPENED = 'We couldn’t open that form. Showing your forms instea
 
 @Component({
   selector: 'pc-forms-page',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     Stepper,
     CanWriteDirective,

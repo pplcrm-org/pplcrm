@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 
 import type { CompanionHousehold } from '@common/companion';
 import { Icon } from '@icons/icon';
@@ -56,7 +56,6 @@ type ListFilter = 'all' | 'remaining' | 'visited';
  */
 @Component({
   selector: 'pc-canvass-list',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ProgressBar, Icon, CanvassSegmentPicker, CanvassMarkKey],
   template: `
     <div class="flex flex-col gap-4 p-4">

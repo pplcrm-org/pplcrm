@@ -1,5 +1,5 @@
 import type { OnInit } from '@angular/core';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
 
 import type { CompanionOrganizerPayload, CompanionOrganizerPending } from '@common/companion';
 import { Icon } from '@icons/icon';
@@ -28,7 +28,6 @@ const POLL_MS = 20_000;
  */
 @Component({
   selector: 'pc-organizer-page',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon, LinkUnreachable, Qr],
   template: `
     <div class="mx-auto flex min-h-screen max-w-md flex-col gap-5 p-5">

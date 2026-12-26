@@ -1,14 +1,5 @@
 import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  DestroyRef,
-  OnInit,
-  computed,
-  inject,
-  output,
-  signal,
-} from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { createLoadingGate } from '@uxcommon/loading-gate';
@@ -54,7 +45,6 @@ const STATUS_TONE: Record<string, PcStatusType> = {
  */
 @Component({
   selector: 'pc-deliveries-requests',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     CanWriteDirective,
     SentenceLabelPipe,

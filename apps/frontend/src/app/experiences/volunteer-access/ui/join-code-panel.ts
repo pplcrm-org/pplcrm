@@ -1,14 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  DestroyRef,
-  computed,
-  effect,
-  inject,
-  input,
-  signal,
-  untracked,
-} from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
@@ -37,7 +27,6 @@ import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
  */
 @Component({
   selector: 'pc-join-code-panel',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [LoadFailed, LoadingBlock, JoinLinkCard],
   template: `
     <section class="pc-panel flex flex-col gap-4 p-5">

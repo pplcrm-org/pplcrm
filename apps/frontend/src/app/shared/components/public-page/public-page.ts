@@ -1,9 +1,8 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { Component, input } from '@angular/core';
 
 /** The frame of every page a supporter opens: the background, the width, the loading state and the footer. */
 @Component({
   selector: 'pc-public-page',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="flex min-h-screen flex-col items-center bg-base-200 px-4 py-10 text-base-content">
       <main class="w-full" [class]="wide() ? 'max-w-[760px]' : 'max-w-[440px]'">

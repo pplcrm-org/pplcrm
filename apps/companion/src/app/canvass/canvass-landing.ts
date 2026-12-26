@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 
 import { CanvassStore } from './canvass-store';
 import { firstNameOf } from './canvass-ui';
@@ -10,7 +10,6 @@ import { firstNameOf } from './canvass-ui';
  */
 @Component({
   selector: 'pc-canvass-landing',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (store.payload(); as payload) {
       <div class="flex flex-1 flex-col justify-center gap-6 p-6">

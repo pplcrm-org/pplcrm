@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 import {
   formatMoney,
   isWithinOnlineDonationLimits,
@@ -28,7 +28,6 @@ import {
  */
 @Component({
   selector: 'pc-donor-pledge-card',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DatePipe, StatusBadge],
   template: `
     <div class="pc-panel flex flex-col gap-3 p-5">

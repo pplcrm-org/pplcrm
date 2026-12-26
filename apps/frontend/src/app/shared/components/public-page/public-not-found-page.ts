@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { Component, inject } from '@angular/core';
 
 import { PublicPageMeta } from '../../public-page-meta';
 import { PublicMessage } from './public-message';
@@ -8,7 +8,6 @@ import { PublicPage } from './public-page';
 @Component({
   selector: 'pc-public-not-found-page',
   imports: [PublicMessage, PublicPage],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <pc-public-page>
       <pc-public-message heading="Page not found">

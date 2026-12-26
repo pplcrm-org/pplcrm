@@ -1,6 +1,6 @@
 <pc-detail-layout
   [title]="formRecord()?.name || 'Form'"
-  [eyebrow]="'Form'"
+  eyebrow="Form"
   [crumbs]="crumbs()"
   [gate]="_loading"
   [hasRecord]="!!formRecord()"
@@ -8,8 +8,8 @@
   (retry)="retry()"
   [showDelete]="canDelete()"
   deleteText="Delete donation page"
-  [btn1Text]="'Edit form'"
-  [btn1Icon]="'pencil-square'"
+  btn1Text="Edit form"
+  btn1Icon="pencil-square"
   [positionLabel]="recordNav.positionLabel()"
   [hasPrev]="recordNav.hasPrev()"
   [hasNext]="recordNav.hasNext()"
@@ -95,7 +95,7 @@
 
     <pc-tabs [tabs]="formTabs()" [activeTab]="tabs.tab()" (activeTabChange)="tabs.open($event)">
       <pc-tab-panel id="activity" [activeTab]="tabs.tab()">
-        <pc-record-activities [entity]="'web_forms'" [entityId]="formRecord().id"></pc-record-activities>
+        <pc-record-activities entity="web_forms" [entityId]="formRecord().id"></pc-record-activities>
       </pc-tab-panel>
 
       <pc-tab-panel id="targetActions" [activeTab]="tabs.tab()">

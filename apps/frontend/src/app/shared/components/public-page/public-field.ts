@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { Component, computed, input, output } from '@angular/core';
 import { contactFieldInput } from '@common';
 
 import { answerErrorId, answerHelpId, answerId } from '../../public-answers';
@@ -21,7 +21,6 @@ export interface PublicQuestion {
  */
 @Component({
   selector: 'pc-public-field',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   template: `
     @let field = question();

@@ -172,9 +172,7 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
   protected readonly sliderStops = SUBSCRIBER_SLIDER_STOPS;
   protected readonly sliderIndex = signal(0);
   protected readonly sliderValue = computed(() => this.sliderStops[this.sliderIndex()] ?? this.sliderStops[0]);
-  protected readonly maxSliderStop = computed(
-    () => this.sliderStops[this.sliderStops.length - 1] ?? this.sliderStops[0],
-  );
+  protected readonly maxSliderStop = computed(() => this.sliderStops.at(-1) ?? this.sliderStops[0]);
 
   /** "12,340 emailable subscribers · billed for up to 15,000 at $89/mo" (or "at $890/yr" on
    * annual billing) — omits the billed clause for plans with no meaningful bracket (free,

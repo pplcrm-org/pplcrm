@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 
 import { JOIN_CODE_ALPHABET, JOIN_CODE_LENGTH } from '@common/companion';
@@ -19,7 +19,6 @@ import { CompanionSessionService } from './companion-api';
  */
 @Component({
   selector: 'pc-home-page',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-5 p-6">
       <header class="flex flex-col gap-1 text-center">

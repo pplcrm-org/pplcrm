@@ -515,7 +515,7 @@
 
       @if (recordId(); as taskId) {
       <pc-section title="Activity">
-        <pc-record-activities #activityHistory [entity]="'tasks'" [entityId]="taskId"></pc-record-activities>
+        <pc-record-activities #activityHistory entity="tasks" [entityId]="taskId"></pc-record-activities>
       </pc-section>
       }
     </div>

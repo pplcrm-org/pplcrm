@@ -1,14 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  DestroyRef,
-  OnInit,
-  computed,
-  inject,
-  input,
-  output,
-  signal,
-} from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
@@ -44,7 +34,6 @@ type GateView =
  */
 @Component({
   selector: 'pc-companion-gate',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DeadLinkPage, FormsModule, LinkUnreachable, RouterLink],
   template: `
     <!-- Unsent results outlive a session, so every screen that stands between the volunteer and
@@ -52,7 +41,8 @@ type GateView =
     @if (waitingText(); as text) {
       <p class="bg-warning px-4 py-2 text-center text-xs font-medium text-warning-content" role="status">{{ text }}</p>
     }
-    @switch (view()) {
+    @let currentView = view();
+    @switch (currentView) {
       @case ('ready') {
         <ng-content></ng-content>
       }
@@ -272,6 +262,7 @@ type GateView =
           }
         </div>
       }
+      @default never;
     }
   `,
 })

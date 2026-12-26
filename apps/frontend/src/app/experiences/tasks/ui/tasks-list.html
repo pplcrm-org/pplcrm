@@ -74,7 +74,7 @@
   } @else if (!filtered().length) {
   <div class="flex flex-col items-center gap-3 py-16 text-center">
     <pc-icon name="clipboard-document-list" [size]="8" class="opacity-30"></pc-icon>
-    @switch (tab()) { @case ('all') {
+    @let currentTab = tab(); @switch (currentTab) { @case ('all') {
     <span class="text-base font-medium">No tasks yet</span>
     } @case ('mine') {
     <span class="text-base font-medium">Nothing assigned to you yet</span>
@@ -82,7 +82,7 @@
     <span class="text-base font-medium">Every open task has an owner</span>
     } @case ('done') {
     <span class="text-base font-medium">Nothing completed yet</span>
-    } }
+    } @default never; }
     <button *pcCanWrite type="button" class="btn btn-primary btn-sm gap-1.5" (click)="newTask()">
       <pc-icon name="plus" [size]="4"></pc-icon>
       New task

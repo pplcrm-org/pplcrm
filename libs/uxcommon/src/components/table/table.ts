@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { Component, computed, input } from '@angular/core';
 
 /**
  * `pc-table` — the lightweight presentational table shell.
@@ -41,7 +41,6 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
  */
 @Component({
   selector: 'pc-table',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="pc-table-shell">
       <table class="table pc-table w-full">

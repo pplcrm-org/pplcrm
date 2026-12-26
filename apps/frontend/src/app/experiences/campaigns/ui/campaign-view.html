@@ -8,8 +8,8 @@
   (retry)="load(id())"
   [showDelete]="false"
   [showActions]="!isArchived()"
-  [btn1Text]="'Edit campaign'"
-  [btn1Icon]="'pencil-square'"
+  btn1Text="Edit campaign"
+  btn1Icon="pencil-square"
   (save)="editCampaign()"
 >
   <div pc-title-suffix class="flex shrink-0 items-center gap-1.5">
@@ -206,7 +206,7 @@
       </pc-section>
 
       <pc-section title="Activity" i18n-title>
-        <pc-record-activities [entity]="'campaigns'" [entityId]="id()"></pc-record-activities>
+        <pc-record-activities entity="campaigns" [entityId]="id()"></pc-record-activities>
       </pc-section>
     </div>
   </pc-record-columns>

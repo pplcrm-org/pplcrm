@@ -33,7 +33,7 @@ export class ColumnWidthController {
     if (textCol) return textCol.column.id;
     const flagged = headers.find((h) => this.grid.getColDefById(h.column.id)?.flex === true);
     if (flagged) return flagged.column.id;
-    return headers[headers.length - 1]?.column.id ?? null;
+    return headers.at(-1)?.column.id ?? null;
   }
 
   /**

@@ -48,7 +48,7 @@ function sortExportRows(
     if (a instanceof Date && b instanceof Date) return a.getTime() - b.getTime();
     return String(a).localeCompare(String(b));
   };
-  return [...rows].sort((a, b) => {
+  return rows.toSorted((a, b) => {
     for (const { colId, sort } of sortModel) {
       const cmp = compare(a[colId], b[colId]);
       if (cmp !== 0) return sort === 'desc' ? -cmp : cmp;
@@ -337,7 +337,7 @@ export class PersonsController extends BaseController<'persons', PersonsRepo> {
       });
       for (const row of batch.rows) rows.push(row);
       if (batch.rows.length < FULL_SCAN_BATCH_SIZE || rows.length > EXPORT_SCAN_CAP) break;
-      const lastRow = batch.rows[batch.rows.length - 1];
+      const lastRow = batch.rows.at(-1);
       const lastId = lastRow ? String(lastRow['id']) : '';
       // The cursor has to move or the next batch repeats this one for ever. It always does move —
       // the scan orders by id and asks for ids strictly greater than the cursor — so this is a

@@ -1,7 +1,7 @@
-import { Injectable } from '@angular/core';
+import { Service } from '@angular/core';
 import type { getAllOptionsType } from '../../../../../../../../libs/common/src';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class DataGridDataService {
   computeTotalPages(totalCountAll: number, pageSize: number): number {
     const size = pageSize || 1;
