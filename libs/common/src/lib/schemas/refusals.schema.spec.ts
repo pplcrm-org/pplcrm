@@ -1,31 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 
+import { CarryOverCampaignObj } from './campaigns.schema';
+import { COMPANION_OPS_MAX_PER_BATCH, CompanionResultsObj, LogKnockObj } from './canvassing.schema';
+import { MAX_BULK_IDS, MAX_SELECT_ALL_IDS, queueExportInput } from './core.schema';
+import { AddEventObj, AddTicketTypeObj, UpdateEventObj, UpdateTicketTypeObj } from './events.schema';
+import { ChangeListMembersObj } from './lists.schema';
+import { AddTaskObj, BulkUpdateTasksObj, UpdateTaskObj } from './tasks.schema';
 import {
-  AddEventObj,
-  AddTaskObj,
-  AddTicketTypeObj,
   AddVolunteerEventObj,
   AddVolunteerShiftObj,
-  BulkUpdateTasksObj,
-  CarryOverCampaignObj,
-  ChangeListMembersObj,
-  COMPANION_OPS_MAX_PER_BATCH,
-  CompanionResultsObj,
+  UpdateVolunteerEventObj,
+  UpdateVolunteerShiftObj,
+} from './volunteer.schema';
+import {
   FORM_SUBMISSION_MAX_FIELDS,
   FORM_SUBMISSION_MAX_KEY_LENGTH,
   FORM_SUBMISSION_MAX_VALUE_LENGTH,
   FormSubmissionPayloadObj,
-  LogKnockObj,
-  MAX_BULK_IDS,
-  MAX_SELECT_ALL_IDS,
-  queueExportInput,
-  UpdateEventObj,
-  UpdateTaskObj,
-  UpdateTicketTypeObj,
-  UpdateVolunteerEventObj,
-  UpdateVolunteerShiftObj,
-} from '../../index';
+} from './web-forms.schema';
 
 /** What the server must refuse before it stores anything, each next to the nearest value it takes. */
 const accepts = (schema: z.ZodType, value: unknown) => schema.safeParse(value).success;
