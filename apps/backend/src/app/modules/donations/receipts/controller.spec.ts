@@ -1,9 +1,12 @@
+import { sql } from 'kysely';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BaseRepository } from '../../../lib/base.repo';
+import { StorageService } from '../../../lib/storage.service';
 import { DB_TEST_LOCKS, useExclusiveDbLock } from '../../../lib/test-utils/exclusive-db-lock';
 import { DonationsController } from '../controller';
 import { torontoYear } from '../donation-time';
+import { DonationRelatedRepo } from '../repositories/donation-related.repo';
 import { ReceiptsRepo } from '../repositories/receipts.repo';
 import { DonationReceiptsController } from './controller';
 import { ReceiptLookupsService } from './services/receipt-lookups.service';
@@ -557,6 +560,31 @@ describe('DonationReceiptsController', () => {
       expect(await districtOf(successor.id)).toBe('Vancouver-Point Grey');
     });
 
+    it('is refused when the gifts went to campaigns in two different districts', async () => {
+      const second = await db
+        .insertInto('campaigns')
+        .values({
+          tenant_id: seed.tenantId,
+          admin_id: seed.userId,
+          name: 'Second candidate',
+          kind: 'election',
+          jurisdiction: 'ca_provincial',
+          office_region: 'BC',
+          seat_name: 'Burnaby North',
+          createdby_id: seed.userId,
+          updatedby_id: seed.userId,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      await db
+        .updateTable('donations')
+        .set({ campaign_id: second.id })
+        .where('tenant_id', '=', seed.tenantId)
+        .where('stripe_payment_intent_id', '=', paymentIntentId)
+        .execute();
+      await expect(controller.reissueReceipt(auth(), cumulativeId)).rejects.toThrow(/Missing: .*district/i);
+    });
+
     it('is refused, and uses no number, when no district is known', async () => {
       await db.updateTable('campaigns').set({ seat_name: null }).where('id', '=', seed.campaignId).execute();
       await expect(controller.reissueReceipt(auth(), cumulativeId)).rejects.toThrow(/Missing: .*district/i);
@@ -741,6 +769,32 @@ describe('DonationReceiptsController', () => {
       { kind: 'acknowledgement', n: 2 },
       { kind: 'official', n: 2 },
     ]);
+  });
+
+  it.each([
+    ['is issued', 2],
+    ['fails', 1],
+  ])('a receipt made while another %s waits for it and takes number %d', async (outcome, expected) => {
+    const receipts = new ReceiptsRepo();
+    const take = (trx: any): Promise<number> => receipts.nextSerial(trx, seed.tenantId, 2024, 'official');
+    let second: Promise<number> | undefined;
+    const first = db.transaction().execute(async (trx: any) => {
+      expect(await take(trx)).toBe(1);
+      const waiting = Promise.withResolvers<number>();
+      second = db.transaction().execute(async (other: any) => {
+        const { rows } = await sql<{ pid: number }>`SELECT pg_backend_pid() AS pid`.execute(other);
+        waiting.resolve(Number(rows[0]?.pid));
+        return take(other);
+      });
+      const pid = await waiting.promise;
+      await vi.waitFor(async () => {
+        const { rows } = await sql`SELECT 1 FROM pg_locks WHERE pid = ${pid} AND NOT granted`.execute(db);
+        expect(rows).toHaveLength(1);
+      });
+      if (outcome === 'fails') throw new Error('the first receipt was not made');
+    });
+    await (outcome === 'fails' ? expect(first).rejects.toThrow('was not made') : first);
+    expect(await second).toBe(expected);
   });
 
   /**
@@ -1125,5 +1179,206 @@ describe('DonationReceiptsController', () => {
     const doc = await controller.generateYearEndDocumentForDonor(seed.tenantId, seed.personId, year, seed.userId, null);
     expect(doc?.kind).toBe('statement');
     expect(doc?.regime).toBeNull();
+  });
+
+  /** A receipt is a retained record that names its gifts, so what may be deleted depends on it. */
+  describe('deleting a gift', () => {
+    const donations = new DonationsController();
+    const giftIds = async (): Promise<string[]> =>
+      (
+        await db.selectFrom('donations').select('id').where('tenant_id', '=', seed.tenantId).orderBy('id').execute()
+      ).map((row: { id: string }) => String(row.id));
+    const receiptRow = (id: string) =>
+      db
+        .selectFrom('donation_receipts')
+        .select(['status', 'cancelled_reason', 'cancelled_by'])
+        .where('tenant_id', '=', seed.tenantId)
+        .where('id', '=', id)
+        .executeTakeFirstOrThrow();
+    const coveredGifts = async (receiptId: string): Promise<string[]> =>
+      (
+        await db
+          .selectFrom('donation_receipt_items')
+          .select('donation_id')
+          .where('tenant_id', '=', seed.tenantId)
+          .where('receipt_id', '=', receiptId)
+          .execute()
+      ).map((row: { donation_id: string }) => String(row.donation_id));
+    const acknowledged = async (amountCents: number): Promise<{ giftId: string; receiptId: string }> => {
+      const giftId = await insertDonation(db, seed, amountCents);
+      const { receipt } = await controller.issueAcknowledgement(seed.tenantId, giftId, seed.userId, { email: false });
+      return { giftId, receiptId: String(receipt?.id) };
+    };
+
+    it.each([
+      ['one gift', (id: string) => donations.delete(seed.tenantId, id, seed.userId)],
+      ['a selection', (id: string) => donations.deleteMany(seed.tenantId, [id], seed.userId)],
+    ])('removes %s and cancels its acknowledgement, and no other', async (_name, remove) => {
+      const gone = await acknowledged(1000);
+      const kept = await acknowledged(2000);
+
+      await remove(gone.giftId);
+
+      expect(await giftIds()).toEqual([kept.giftId]);
+      expect(await receiptRow(gone.receiptId)).toEqual({
+        status: 'cancelled',
+        cancelled_reason: 'Donation deleted',
+        cancelled_by: seed.userId,
+      });
+      expect((await receiptRow(kept.receiptId)).status).toBe('issued');
+      expect(await coveredGifts(kept.receiptId)).toEqual([kept.giftId]);
+    });
+
+    it('is refused while a tax receipt names the gift, also after that receipt was cancelled', async () => {
+      const giftId = await insertDonation(db, seed, 10000);
+      const taxReceipt = await controller.issueReceipt(auth(), giftId, {});
+
+      await expect(donations.delete(seed.tenantId, giftId, seed.userId)).rejects.toThrow(/must be retained/);
+      await controller.cancelReceipt(auth(), taxReceipt.id, 'Wrong address');
+      await expect(donations.delete(seed.tenantId, giftId, seed.userId)).rejects.toThrow(/must be retained/);
+
+      expect(await giftIds()).toEqual([giftId]);
+      expect(await coveredGifts(taxReceipt.id)).toEqual([giftId]);
+    });
+
+    it('refuses the whole selection when one of its gifts is on a tax receipt', async () => {
+      const free = await acknowledged(1000);
+      const receipted = await insertDonation(db, seed, 10000);
+      await controller.issueReceipt(auth(), receipted, {});
+
+      await expect(donations.deleteMany(seed.tenantId, [free.giftId, receipted], seed.userId)).rejects.toThrow(
+        /must be retained/,
+      );
+
+      expect(await giftIds()).toEqual([free.giftId, receipted]);
+      expect((await receiptRow(free.receiptId)).status).toBe('issued');
+    });
+  });
+
+  describe('starting a year-end run', () => {
+    const lastYear = torontoYear(new Date()) - 1;
+    const runs = () => controller.listStatementRuns(seed.tenantId);
+    const jobs = async (): Promise<Record<string, unknown>[]> =>
+      (await db.selectFrom('background_jobs').select('payload').where('tenant_id', '=', seed.tenantId).execute()).map(
+        (row: { payload: Record<string, unknown> }) => row.payload,
+      );
+    const giveIn = (year: number, personId = seed.personId) =>
+      insertDonation(db, { ...seed, personId }, 5000, { created_at: new Date(`${year}-06-15T16:00:00Z`) });
+
+    it('records one run for the donors of that year and queues its job', async () => {
+      await giveIn(lastYear);
+      await giveIn(lastYear);
+      await giveIn(lastYear - 1);
+
+      const { runId } = await controller.runYearEndStatements(auth(), lastYear);
+
+      expect(await controller.getStatementRun(seed.tenantId, runId)).toMatchObject({ id: runId, status: 'running' });
+      await expect(controller.getStatementRun('1', runId)).rejects.toThrow(/couldn’t find that statement run/);
+      expect(await runs()).toMatchObject([
+        { id: runId, year: lastYear, status: 'running', donors_total: 1, requested_by: seed.userId },
+      ]);
+      expect(await jobs()).toEqual([
+        {
+          type: 'run-year-end-statements',
+          tenant_id: seed.tenantId,
+          run_id: runId,
+          user_id: seed.userId,
+          year: lastYear,
+        },
+      ]);
+    });
+
+    it('is refused while a run of the same year is going, and allowed for another year', async () => {
+      await giveIn(lastYear);
+      await giveIn(lastYear - 1);
+      await controller.runYearEndStatements(auth(), lastYear);
+
+      await expect(controller.runYearEndStatements(auth(), lastYear)).rejects.toThrow(/already in progress/);
+      expect(await jobs()).toHaveLength(1);
+
+      await controller.runYearEndStatements(auth(), lastYear - 1);
+      expect(await runs()).toHaveLength(2);
+    });
+
+    it('is refused for a year in which nobody gave, and records nothing', async () => {
+      await giveIn(lastYear - 1);
+      await expect(controller.runYearEndStatements(auth(), lastYear)).rejects.toThrow(
+        /No donors with successful gifts/,
+      );
+      expect(await runs()).toEqual([]);
+      expect(await jobs()).toEqual([]);
+    });
+
+    it('records no run when its job cannot be queued', async () => {
+      await giveIn(lastYear);
+      vi.spyOn(DonationRelatedRepo.prototype, 'insertPendingJob').mockRejectedValueOnce(new Error('queue down'));
+      await expect(controller.runYearEndStatements(auth(), lastYear)).rejects.toThrow('queue down');
+      expect(await runs()).toEqual([]);
+    });
+  });
+
+  it('lists the documents of one gift, whatever kind they are, and none of another gift', async () => {
+    const giftId = await insertDonation(db, seed, 10000);
+    const otherId = await insertDonation(db, seed, 5000);
+    const acknowledgement = await controller.issueAcknowledgement(seed.tenantId, giftId, seed.userId, { email: false });
+    const taxReceipt = await controller.issueReceipt(auth(), giftId, {});
+    await controller.issueReceipt(auth(), otherId, {});
+
+    const listed = await controller.listReceipts(seed.tenantId, { donationId: giftId });
+    expect(listed.map((row) => String(row.id)).sort()).toEqual(
+      [String(acknowledgement.receipt?.id), String(taxReceipt.id)].sort(),
+    );
+  });
+
+  describe('the sample receipt on the settings page', () => {
+    const setRegime = async (regime: string | undefined): Promise<void> => {
+      await db
+        .deleteFrom('settings')
+        .where('tenant_id', '=', seed.tenantId)
+        .where('key', 'like', 'receipts.%')
+        .execute();
+      await seedReceiptSettings(db, seed.tenantId, seed.userId, { 'receipts.regime': regime });
+    };
+
+    it('needs a set of rules, and is not made where the authority prints the receipts itself', async () => {
+      await setRegime(undefined);
+      await expect(controller.previewReceipt(seed.tenantId)).rejects.toThrow(/Choose a receipting regime/);
+      await setRegime('political_qc');
+      await expect(controller.previewReceipt(seed.tenantId)).rejects.toThrow(/Élections Québec/);
+    });
+
+    it('uses no number and leaves no receipt behind', async () => {
+      const { pdfBase64 } = await controller.previewReceipt(seed.tenantId);
+      expect(Buffer.from(pdfBase64, 'base64').subarray(0, 5).toString()).toBe('%PDF-');
+      expect(await controller.listReceipts(seed.tenantId, {})).toEqual([]);
+      const real = await controller.issueReceipt(auth(), await insertDonation(db, seed, 1000), {});
+      expect(real.serial).toBe(1);
+    });
+  });
+
+  it('prints the signature image that belongs to the workspace, and never one of another workspace', async () => {
+    const download = vi.spyOn(StorageService.prototype, 'download').mockResolvedValue(Buffer.from('signature'));
+    const file = await db
+      .insertInto('files')
+      .values({
+        tenant_id: seed.tenantId,
+        uploaded_by: seed.userId,
+        filename: 'signature.png',
+        storage_key: `${seed.tenantId}/signature.png`,
+        mime_type: 'image/png',
+        size_bytes: 9,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const other = await createSeed(db);
+    try {
+      expect(await controller.loadSignatureImage(other.tenantId, String(file.id))).toBeNull();
+      expect(download).not.toHaveBeenCalled();
+      expect(await controller.loadSignatureImage(seed.tenantId, String(file.id))).toEqual(Buffer.from('signature'));
+      expect(download).toHaveBeenCalledExactlyOnceWith(`${seed.tenantId}/signature.png`);
+    } finally {
+      download.mockRestore();
+      await cleanTenant(db, other.tenantId);
+    }
   });
 });

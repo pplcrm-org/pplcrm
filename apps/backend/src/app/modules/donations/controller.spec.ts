@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BaseRepository } from '../../lib/base.repo';
 import { torontoDateString } from '../../lib/pdf/pdf-common';
+import { runWithTenant } from '../../lib/tenant-context';
 import { DonationsController, parseGiftDate } from './controller';
 
 /** "YYYY-MM-DD" shifted by whole calendar days, without dragging in a timezone library. */
@@ -860,6 +861,164 @@ describe('DonationsController Unit & Integration', () => {
       });
       expect(restored).toBe(true); // idempotent no-op
       expect((await statusOf(id)).status).toBe('refunded');
+    });
+  });
+
+  describe('a gift recorded by hand', () => {
+    const address = { street: '12 Maple Ave', city: 'Ottawa', state: 'ON', zip: 'K1A 0A1', country: 'Canada' };
+    const auth = () => ({ tenant_id: tenantId, user_id: userId });
+    const gifts = () => db.selectFrom('donations').selectAll().where('tenant_id', '=', tenantId).execute();
+
+    it('keeps the amount, how it was paid, the day it was given and the mailing address', async () => {
+      await controller.recordManualDonation(auth(), personId, 1999, 'check', campaignId, address, '2024-12-31');
+
+      const rows = await gifts();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        person_id: personId,
+        campaign_id: campaignId,
+        amount: 1999,
+        method: 'check',
+        status: 'succeeded',
+        stripe_session_id: null,
+        ...address,
+      });
+      // The day a receipt prints, in the time zone every gift is read in.
+      expect(torontoDateString(rows[0].created_at)).toBe('2024-12-31');
+    });
+
+    it('is refused for a person of another workspace', async () => {
+      const other = await createTestSeed(db);
+      try {
+        await expect(
+          controller.recordManualDonation(auth(), other.personId, 1999, 'cash', campaignId, address),
+        ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+        expect(await gifts()).toEqual([]);
+      } finally {
+        await cleanTenant(db, other.tenantId, other.personId);
+      }
+    });
+
+    it.each(['street', 'city', 'state', 'zip', 'country'] as const)(
+      'is refused without the %s, which a receipt must print',
+      async (field) => {
+        await expect(
+          controller.recordManualDonation(auth(), personId, 1999, 'cash', campaignId, { ...address, [field]: '' }),
+        ).rejects.toThrow(/mailing address/);
+        expect(await gifts()).toEqual([]);
+      },
+    );
+  });
+
+  describe('changing and deleting a donation period', () => {
+    let other: Awaited<ReturnType<typeof createTestSeed>>;
+    const add = async (seed: { tenantId: string; userId: string }, name: string): Promise<string> =>
+      String(
+        (
+          await controller.createDonationPeriod(seed.tenantId, seed.userId, {
+            name,
+            start_date: '2020-01-01',
+            limit_amount: 10_000,
+          })
+        ).id,
+      );
+    const periods = async (tenant: string) =>
+      (await controller.getDonationPeriods(tenant)).map((row) => [row.name, row.limit_amount]).sort();
+
+    beforeEach(async () => {
+      other = await createTestSeed(db);
+    });
+    afterEach(async () => {
+      await cleanTenant(db, other.tenantId, other.personId);
+    });
+
+    it('changes the chosen period only', async () => {
+      const primary = await add({ tenantId, userId }, 'Primary');
+      await add({ tenantId, userId }, 'General');
+      const theirs = await add(other, 'Theirs');
+
+      await controller.updateDonationPeriod(tenantId, userId, primary, { limit_amount: 20_000 });
+      await expect(
+        controller.updateDonationPeriod(tenantId, userId, theirs, { limit_amount: 20_000 }),
+      ).rejects.toThrow();
+
+      expect(await periods(tenantId)).toEqual([
+        ['General', 10_000],
+        ['Primary', 20_000],
+      ]);
+      expect(await periods(other.tenantId)).toEqual([['Theirs', 10_000]]);
+    });
+
+    it('deletes the chosen period only', async () => {
+      const primary = await add({ tenantId, userId }, 'Primary');
+      await add({ tenantId, userId }, 'General');
+      const theirs = await add(other, 'Theirs');
+
+      await controller.deleteDonationPeriod(tenantId, primary);
+      await controller.deleteDonationPeriod(tenantId, theirs);
+
+      expect(await periods(tenantId)).toEqual([['General', 10_000]]);
+      expect(await periods(other.tenantId)).toEqual([['Theirs', 10_000]]);
+    });
+  });
+
+  // The people of a workspace are shared between its campaigns. Its money is not.
+  it('shows someone who works in one campaign only the gifts, pledges and limits of that campaign', async () => {
+    const election = String(
+      (
+        await db
+          .insertInto('campaigns')
+          .values({
+            tenant_id: tenantId,
+            admin_id: userId,
+            name: 'Election',
+            kind: 'election',
+            createdby_id: userId,
+            updatedby_id: userId,
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow()
+      ).id,
+    );
+    for (const [campaign, amount] of [
+      [campaignId, 1111],
+      [election, 2222],
+    ] as const) {
+      const by = { tenant_id: tenantId, campaign_id: campaign };
+      const audit = { createdby_id: userId, updatedby_id: userId };
+      await db
+        .insertInto('donations')
+        .values({ ...by, person_id: personId, amount, status: 'succeeded' })
+        .execute();
+      await db
+        .insertInto('donation_pledges')
+        .values({ ...by, ...audit, person_id: personId, monthly_amount: amount })
+        .execute();
+      await db
+        .insertInto('donation_periods')
+        .values({ ...by, ...audit, name: campaign, start_date: '2020-01-01', limit_amount: amount, is_active: true })
+        .execute();
+    }
+    const seen = async () => ({
+      gifts: (await controller.getPersonDonationsList(tenantId, personId)).map((row) => row.amount).sort(),
+      pledges: (await controller.getTenantPledgesList(tenantId)).map((row) => row.monthly_amount).sort(),
+      personPledges: (await controller.getPersonPledges(tenantId, personId)).map((row) => row.monthly_amount).sort(),
+      limits: (await controller.getDonationPeriods(tenantId)).map((row) => row.limit_amount).sort(),
+    });
+
+    expect(await runWithTenant(tenantId, seen, election)).toEqual({
+      gifts: [2222],
+      pledges: [2222],
+      personPledges: [2222],
+      limits: [2222],
+    });
+    // The same records are all there for someone who works across campaigns.
+    const both = [1111, 2222];
+    expect(await runWithTenant(tenantId, seen)).toEqual({
+      gifts: both,
+      pledges: both,
+      personPledges: both,
+      limits: both,
     });
   });
 });
