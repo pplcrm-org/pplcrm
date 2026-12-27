@@ -1,4 +1,4 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, computed, input, signal } from '@angular/core';
 import { Icon } from '@icons/icon';
 import type { PcIconNameType } from '@icons/icons.index';
 
@@ -26,16 +26,38 @@ const LOOK: Record<NoticeTone, { box: string; icon: string; iconName: PcIconName
       [class]="look().box"
       [attr.role]="tone() === 'error' ? 'alert' : null"
     >
-      <div class="flex min-w-0 flex-1 basis-60 items-start gap-2.5">
-        <pc-icon [name]="icon() ?? look().iconName" [size]="4" class="mt-px shrink-0" [class]="look().icon" />
+      @if (foldOnPhone()) {
+        <button
+          type="button"
+          class="-my-3 flex min-h-12 w-full cursor-pointer items-center gap-3 text-left font-medium md:hidden"
+          [attr.aria-expanded]="unfolded()"
+          (click)="unfolded.set(!unfolded())"
+        >
+          <span class="min-w-0 flex-1">{{ heading() }}</span>
+          <pc-icon [name]="unfolded() ? 'chevron-up' : 'chevron-down'" [size]="4" class="text-base-content/60" />
+        </button>
+      }
+      <div
+        class="flex min-w-0 flex-1 basis-60 items-start gap-2.5"
+        [class.max-md:hidden]="foldOnPhone() && !unfolded()"
+      >
+        <pc-icon
+          [name]="icon() ?? look().iconName"
+          [size]="4"
+          class="mt-px shrink-0"
+          [class]="look().icon"
+          [class.max-md:hidden]="foldOnPhone()"
+        />
         <div class="min-w-0">
           @if (heading(); as text) {
-            <p class="font-semibold">{{ text }}</p>
+            <p class="font-semibold" [class.max-md:hidden]="foldOnPhone()">{{ text }}</p>
           }
           <ng-content />
         </div>
       </div>
-      <ng-content select="[pcNoticeAction]" />
+      <div class="contents" [class.max-md:hidden]="foldOnPhone() && !unfolded()">
+        <ng-content select="[pcNoticeAction]" />
+      </div>
     </div>
   `,
 })
@@ -45,5 +67,9 @@ export class Notice {
   /** Only when another icon says more than the one of the tone. */
   public readonly icon = input<PcIconNameType>();
 
+  /** On a phone, only the heading until it is tapped. For a long notice that is not urgent; needs a `heading`. */
+  public readonly foldOnPhone = input(false);
+
+  protected readonly unfolded = signal(false);
   protected readonly look = computed(() => LOOK[this.tone()]);
 }

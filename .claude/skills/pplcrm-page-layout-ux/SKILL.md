@@ -33,6 +33,9 @@ reference the header or breadcrumbs directly on a page — you feed the layout a
 - **`pc-prop`** with `pc-prop-label` / `pc-prop-select` (`styles.css`) is one property: name left, value right.
   `pc-prop-select` looks like the value it holds until the pointer or the focus is on it.
 - **`pc-stat-strip`** holds `pc-stat-card`s: one number each, between two lines, without a box or a colour.
+- **`pc-phone-rows`** (`styles.css`) beside the wide layout's classes turns its children into one outlined list of
+  rows below `md`. In it, a `pc-stat-card` takes `phoneRow="link"` (inside a link or button: ends in an arrow) or
+  `"plain"` (opens nothing, no arrow). The Dashboard uses it: a phone has no hover to show what can be tapped.
 - **`pc-card`** (`card/card.ts`) is a titled part of a **form**. In spite of its name it has no box.
 - Pages that are not record pages use the `pc-page` utility for their edges and `pc-part` for their parts.
 
