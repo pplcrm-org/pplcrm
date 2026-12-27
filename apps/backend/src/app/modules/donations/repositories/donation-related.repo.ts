@@ -194,6 +194,17 @@ export class DonationRelatedRepo extends BaseRepository<'user_activity'> {
     return this.db.selectFrom('tenants').select('country').where('id', '=', tenantId).executeTakeFirst();
   }
 
+  /** The donation page with this id, if it is one of this workspace's. */
+  public findDonationPageId(tenantId: string, formId: string): Promise<Columns<'web_forms', 'id'> | undefined> {
+    return this.db
+      .selectFrom('web_forms')
+      .select('id')
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', formId)
+      .where('form_type', 'in', ['donation', 'recurring_donation'])
+      .executeTakeFirst();
+  }
+
   public findCampaignKindAndSeat(
     tenantId: string,
     campaignId: string,

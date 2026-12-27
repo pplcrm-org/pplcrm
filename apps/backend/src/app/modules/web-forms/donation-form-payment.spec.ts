@@ -5,6 +5,7 @@ import { handleSendWebformNotifications } from '../../jobs/handlers/notification
 import { BaseRepository } from '../../lib/base.repo';
 import { WebhookEventWorker } from '../../lib/jobs/webhook-worker';
 import { trackRequestScope } from '../../lib/request-scope';
+import { runWithTenant } from '../../lib/tenant-context';
 import {
   addForm,
   randomId,
@@ -13,6 +14,7 @@ import {
   submitForm,
   type FormWorkspace,
 } from './test-utils/public-form-workspace';
+import { DonationsController } from '../donations/controller';
 import { DonationsService, type PublicFormCheckout } from '../donations/services/donations.service';
 import webFormsPublicRoute from './routes/web-forms-public.route';
 
@@ -73,6 +75,32 @@ describe('a public donation form and its payment', () => {
     return (await jobs('send-transactional-email')).map((mail) => JSON.stringify(mail.payload));
   };
 
+  /** Stores a Stripe event and processes it as the webhook worker does. */
+  const deliver = async (type: string, object: object): Promise<void> => {
+    const event = {
+      id: `evt_${randomId()}`,
+      type,
+      account: 'acct_spec',
+      created: Math.floor(Date.now() / 1000),
+      data: { object },
+    };
+    const stored = await db
+      .insertInto('webhook_events')
+      .values({
+        tenant_id: w.tenantId,
+        stripe_event_id: event.id,
+        type: event.type,
+        payload: JSON.stringify(event),
+        status: 'pending',
+        max_attempts: 1,
+        run_at: new Date(Date.now() - 60_000),
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const worker = new WebhookEventWorker() as unknown as { processNextEvent(id: string): Promise<boolean> };
+    await worker.processNextEvent(String(stored.id));
+  };
+
   describe.each([
     ['one gift', 'donation', 'createCheckoutSession'],
     ['a monthly gift', 'recurring_donation', 'createRecurringCheckoutSession'],
@@ -90,43 +118,21 @@ describe('a public donation form and its payment', () => {
         .where('tenant_id', '=', w.tenantId)
         .where('email', '=', donor)
         .executeTakeFirstOrThrow();
-      const event = {
-        id: `evt_${randomId()}`,
-        type: 'checkout.session.completed',
-        account: 'acct_spec',
-        created: Math.floor(Date.now() / 1000),
-        data: {
-          object: {
-            id: `cs_spec_${randomId()}`,
-            subscription: `sub_${randomId()}`,
-            currency: 'cad',
-            metadata: {
-              tenantId: w.tenantId,
-              personId: String(person.id),
-              amount: '5000',
-              monthlyAmount: '5000',
-              createdBy: w.userId,
-              ...(form_type === 'recurring_donation' ? { isRecurring: 'true' } : {}),
-              ...(checkout.formMailJobId ? { formMailJobId: checkout.formMailJobId } : {}),
-            },
-          },
+      await deliver('checkout.session.completed', {
+        id: `cs_spec_${randomId()}`,
+        subscription: `sub_${randomId()}`,
+        currency: 'cad',
+        metadata: {
+          tenantId: w.tenantId,
+          personId: String(person.id),
+          amount: '5000',
+          monthlyAmount: '5000',
+          createdBy: w.userId,
+          ...(form_type === 'recurring_donation' ? { isRecurring: 'true' } : {}),
+          ...(checkout.formMailJobId ? { formMailJobId: checkout.formMailJobId } : {}),
+          formId: checkout.formId,
         },
-      };
-      const stored = await db
-        .insertInto('webhook_events')
-        .values({
-          tenant_id: w.tenantId,
-          stripe_event_id: event.id,
-          type: event.type,
-          payload: JSON.stringify(event),
-          status: 'pending',
-          max_attempts: 1,
-          run_at: new Date(Date.now() - 60_000),
-        })
-        .returning('id')
-        .executeTakeFirstOrThrow();
-      const worker = new WebhookEventWorker() as unknown as { processNextEvent(id: string): Promise<boolean> };
-      await worker.processNextEvent(String(stored.id));
+      });
     };
 
     // X1:FE-02
@@ -197,6 +203,181 @@ describe('a public donation form and its payment', () => {
       const page = await app.inject({ method: 'GET', url: pathname + search, remoteAddress: '10.60.0.1' });
       expect(page.statusCode).toBe(302);
       expect(page.headers.location).toBe('https://example.org/thanks');
+    });
+  });
+
+  describe('the donation page a gift was made through', () => {
+    const PERSON_EMAIL = 'pages@example.com';
+
+    const donor = async (): Promise<string> => {
+      await addForm(w, 'join');
+      await submitForm(w, 'join', { email: PERSON_EMAIL });
+      const person = await db
+        .selectFrom('persons')
+        .select('id')
+        .where('tenant_id', '=', w.tenantId)
+        .where('email', '=', PERSON_EMAIL)
+        .executeTakeFirstOrThrow();
+      return String(person.id);
+    };
+    const checkoutObject = (personId: string, formId: string, extra: object = {}): object => ({
+      id: `cs_spec_${randomId()}`,
+      currency: 'cad',
+      metadata: { tenantId: w.tenantId, personId, amount: '5000', monthlyAmount: '2500', createdBy: w.userId, formId },
+      ...extra,
+    });
+    const gifts = (): Promise<{ web_form_id: string | null; pledge_id: string | null }[]> =>
+      db
+        .selectFrom('donations')
+        .select(['web_form_id', 'pledge_id'])
+        .where('tenant_id', '=', w.tenantId)
+        .orderBy('id')
+        .execute();
+
+    it('is stored on a one-time gift', async () => {
+      const personId = await donor();
+      const formId = await addForm(w, 'give', { form_type: 'donation', fields: FIELDS });
+      await deliver('checkout.session.completed', checkoutObject(personId, formId));
+      expect(await gifts()).toEqual([{ web_form_id: formId, pledge_id: null }]);
+    });
+
+    it('is stored on a monthly pledge, and each payment of it takes it from the pledge', async () => {
+      const personId = await donor();
+      const formId = await addForm(w, 'give', { form_type: 'recurring_donation', fields: FIELDS });
+      const subscription = `sub_${randomId()}`;
+      const checkout = checkoutObject(personId, formId, { subscription });
+      (checkout as { metadata: Record<string, string> }).metadata['isRecurring'] = 'true';
+      await deliver('checkout.session.completed', checkout);
+      const pledge = await db
+        .selectFrom('donation_pledges')
+        .select(['id', 'web_form_id'])
+        .where('tenant_id', '=', w.tenantId)
+        .executeTakeFirstOrThrow();
+      expect(pledge.web_form_id).toBe(formId);
+
+      await deliver('invoice.payment_succeeded', {
+        id: `in_spec_${randomId()}`,
+        subscription,
+        amount_paid: 2500,
+        currency: 'cad',
+      });
+      expect(await gifts()).toEqual([{ web_form_id: formId, pledge_id: String(pledge.id) }]);
+    });
+
+    it('is left empty, and the gift still recorded, for a form that is not a donation page of this workspace', async () => {
+      const personId = await donor();
+      const signup = await addForm(w, 'signup');
+      const other = await seedFormWorkspace();
+      try {
+        const theirs = await addForm(other, 'give', { form_type: 'donation', fields: FIELDS });
+        for (const formId of [signup, theirs, 'not-a-form-id', '00000000-0000-0000-0000-000000000000']) {
+          await deliver('checkout.session.completed', checkoutObject(personId, formId));
+        }
+      } finally {
+        await removeFormWorkspace(other);
+      }
+      expect(await gifts()).toEqual(Array(4).fill({ web_form_id: null, pledge_id: null }));
+    });
+
+    it('travels through the Mock Mode payment address', async () => {
+      const formId = await addForm(w, 'give', { form_type: 'donation', fields: FIELDS });
+      // The real checkout runs here, and it takes money only once residency is confirmed.
+      await db
+        .insertInto('settings')
+        .values({
+          tenant_id: w.tenantId,
+          key: 'donations.residency_acknowledged',
+          value: JSON.stringify(true),
+          createdby_id: w.userId,
+          updatedby_id: w.userId,
+        })
+        .execute();
+      const { redirect_url } = await submitForm(w, 'give', { ...DONOR, email: PERSON_EMAIL });
+      const { pathname, search } = new URL(String(redirect_url));
+      await app.inject({ method: 'GET', url: pathname + search, remoteAddress: '10.60.0.4' });
+      expect(await gifts()).toEqual([{ web_form_id: formId, pledge_id: null }]);
+    });
+
+    it('records a monthly gift made in Mock Mode as a pledge of the page, once', async () => {
+      const formId = await addForm(w, 'monthly', { form_type: 'recurring_donation', fields: FIELDS });
+      await db
+        .insertInto('settings')
+        .values({
+          tenant_id: w.tenantId,
+          key: 'donations.residency_acknowledged',
+          value: JSON.stringify(true),
+          createdby_id: w.userId,
+          updatedby_id: w.userId,
+        })
+        .execute();
+      const { redirect_url } = await submitForm(w, 'monthly', { ...DONOR, email: PERSON_EMAIL });
+      const { pathname, search } = new URL(String(redirect_url));
+      // Twice: the donor may reload the thank-you page.
+      await app.inject({ method: 'GET', url: pathname + search, remoteAddress: '10.60.0.5' });
+      await app.inject({ method: 'GET', url: pathname + search, remoteAddress: '10.60.0.5' });
+
+      const pledges = await db
+        .selectFrom('donation_pledges')
+        .select(['web_form_id', 'status'])
+        .where('tenant_id', '=', w.tenantId)
+        .execute();
+      expect(pledges).toEqual([{ web_form_id: formId, status: 'active' }]);
+      // The pledge is not a gift: in Mock Mode no invoice follows it.
+      expect(await gifts()).toEqual([]);
+    });
+
+    it('adds up the gifts of each page as the ledger does, within the workspace and the campaign', async () => {
+      const spring = await addForm(w, 'spring', { form_type: 'donation', fields: FIELDS });
+      const autumn = await addForm(w, 'autumn', { form_type: 'donation', fields: FIELDS });
+      const other = await seedFormWorkspace();
+      try {
+        const theirs = await addForm(other, 'give', { form_type: 'donation', fields: FIELDS });
+        const gift = (space: FormWorkspace, formId: string | null, amount: number, extra: object = {}): object => ({
+          tenant_id: space.tenantId,
+          campaign_id: space.officeId,
+          web_form_id: formId,
+          amount,
+          currency: 'CAD',
+          status: 'succeeded',
+          ...extra,
+        });
+        await db
+          .insertInto('donations')
+          .values([
+            gift(w, spring, 5000),
+            gift(w, spring, 3000, { refunded_amount: 1000 }),
+            gift(w, spring, 700, { currency: 'USD' }),
+            gift(w, spring, 9000, { status: 'refunded' }),
+            gift(w, spring, 9000, { status: 'disputed' }),
+            gift(w, autumn, 100, { campaign_id: w.electionId }),
+            gift(w, null, 4000),
+            gift(other, theirs, 8000),
+          ])
+          .execute();
+
+        const controller = new DonationsController();
+        const read = () => controller.getDonationPageTotals(w.tenantId);
+        const springTotals = {
+          webFormId: spring,
+          giftCount: 3,
+          byCurrency: [
+            { currency: 'CAD', totalCents: 7000 },
+            { currency: 'USD', totalCents: 700 },
+          ],
+        };
+        const all = await runWithTenant(w.tenantId, read);
+        expect(all).toHaveLength(2);
+        expect(all).toEqual(
+          expect.arrayContaining([
+            springTotals,
+            { webFormId: autumn, giftCount: 1, byCurrency: [{ currency: 'CAD', totalCents: 100 }] },
+          ]),
+        );
+        // A caller pinned to one campaign counts only its gifts, as in the ledger.
+        expect(await runWithTenant(w.tenantId, read, w.officeId)).toEqual([springTotals]);
+      } finally {
+        await removeFormWorkspace(other);
+      }
     });
   });
 

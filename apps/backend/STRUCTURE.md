@@ -63,6 +63,7 @@ apps/
           2026-12-26-pledge-card-session-created-at.ts
           2026-12-26-stall-sign-up.ts
           2026-12-26-z-event-checkin-links.ts
+          2026-12-27-donation-page-gifts.ts
           schema.sql
         config/
           email-folders.config.ts

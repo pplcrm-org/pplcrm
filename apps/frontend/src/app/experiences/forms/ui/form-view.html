@@ -56,6 +56,11 @@
         @if (formRecord()!.redirect_url) {
         <pc-detail-item label="Goes on to" [value]="formRecord()!.redirect_url" [copyable]="true"></pc-detail-item>
         }
+        <pc-detail-item label="Gifts" [value]="giftTotals()?.gifts ?? '—'"></pc-detail-item>
+        <pc-detail-item label="Raised" [value]="giftTotals()?.raised ?? '—'"></pc-detail-item>
+        <p class="mt-2 text-xs text-base-content/70">
+          Counts gifts made through this page. Gifts from before pages were tracked are not included.
+        </p>
         <p class="mt-2 text-xs text-base-content/70">Gifts made on this page are listed with all your other gifts.</p>
         @if (formRecord()!.form_type === 'recurring_donation') {
         <a routerLink="/donations/pledges" class="link link-primary text-xs">See monthly pledges in Donations</a>

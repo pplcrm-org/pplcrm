@@ -8,7 +8,7 @@ import { BaseController } from '../../lib/base.controller';
 import { pinnedCampaignId } from '../../lib/tenant-context';
 import { CampaignsRepo } from '../campaigns/repositories/campaigns.repo';
 import { DonationRelatedRepo } from './repositories/donation-related.repo';
-import { DonationsRepo } from './repositories/donations.repo';
+import { DonationsRepo, type DonationPageTotals } from './repositories/donations.repo';
 import { DonationPeriodsRepo } from './repositories/periods.repo';
 import { DonationPledgesRepo } from './repositories/pledges.repo';
 import { ReceiptsRepo } from './repositories/receipts.repo';
@@ -237,6 +237,11 @@ export class DonationsController extends BaseController<'donations', DonationsRe
   /** Header-tile aggregates for the donations page, computed in SQL (see repo). */
   public async getDonationsLedgerSummary(tenantId: string, scope: 'all' | 'one-time') {
     return this.getRepo().getLedgerSummary(tenantId, scope);
+  }
+
+  /** Gifts and money raised for each donation page that has a counted gift. */
+  public getDonationPageTotals(tenantId: string): Promise<DonationPageTotals[]> {
+    return this.getRepo().getPageTotals(tenantId);
   }
 
   /** One gift with its receipt state and campaign label — the donation detail page. */
@@ -557,6 +562,7 @@ export class DonationsController extends BaseController<'donations', DonationsRe
       session.metadata?.['campaignId'],
       session.customer_details ?? undefined,
       session.metadata?.['formMailJobId'],
+      session.metadata?.['formId'],
     );
     return { success: true, donation: record };
   }
@@ -571,6 +577,8 @@ export class DonationsController extends BaseController<'donations', DonationsRe
     country: string,
     /** The emails of the public form that took the payment, which waited for it. */
     formMailJobId?: string,
+    /** The public donation form that took the payment. */
+    formId?: string,
   ) {
     // First, before any read or write: outside local Mock Mode this path must do nothing at all.
     assertMockPaymentAllowed(amountCents);
@@ -599,6 +607,7 @@ export class DonationsController extends BaseController<'donations', DonationsRe
       undefined,
       undefined,
       formMailJobId,
+      formId,
     );
     return { success: true, donation: record };
   }
@@ -614,10 +623,29 @@ export class DonationsController extends BaseController<'donations', DonationsRe
     mockSubId: string,
     province: string,
     country: string,
+    /** The emails of the public form that took the payment, which waited for it. */
+    formMailJobId?: string,
+    /** The public donation form that took the payment. */
+    formId?: string,
   ) {
     assertMockPaymentAllowed(monthlyAmountCents);
 
-    return this.recordNewPledge(tenantId, personId, monthlyAmountCents, mockSubId, null, province, country, userId);
+    return this.service.recordNewPledge(
+      tenantId,
+      personId,
+      monthlyAmountCents,
+      mockSubId,
+      null,
+      province,
+      country,
+      userId,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      formMailJobId,
+      formId,
+    );
   }
 
   // ── Internal Write Helpers ───────────────────────────────────────────────────
@@ -733,6 +761,8 @@ export class DonationsController extends BaseController<'donations', DonationsRe
     paymentPageDonor?: PaymentPageDonor,
     /** The emails of the donation form that took the payment, which waited for it. */
     formMailJobId?: string | null,
+    /** The donation form that took the payment, read back from Stripe. */
+    paidFormId?: string | null,
   ): Promise<Selectable<Models['donations']>> {
     return this.service.recordSuccessfulDonation(
       tenantId,
@@ -752,6 +782,7 @@ export class DonationsController extends BaseController<'donations', DonationsRe
       paidCampaignId,
       paymentPageDonor,
       formMailJobId,
+      paidFormId,
     );
   }
 

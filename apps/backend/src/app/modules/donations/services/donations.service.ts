@@ -148,6 +148,8 @@ const CENTS_PER_DOLLAR = 100;
 
 /** A campaign id as stored in Stripe metadata; anything else must not reach a bigint column. */
 const CAMPAIGN_ID = /^\d{1,18}$/;
+/** A `web_forms.id`. */
+const FORM_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Payments counted for a monthly gift under a period with no end date, which has no last payment. */
 const OPEN_PERIOD_PAYMENTS = MONTHS_PER_YEAR;
@@ -207,6 +209,8 @@ export interface PublicFormCheckout {
   campaignId: string | null;
   /** The job with the form's thank-you and staff alert. It waits until the payment is recorded. */
   formMailJobId?: string | null;
+  /** The form itself (`web_forms.id`). The gift or pledge is recorded as made through it. */
+  formId: string;
 }
 
 /** What `createRecurringCheckoutSession` answers: where to send the donor (`mock` only in Mock Mode). */
@@ -539,6 +543,7 @@ export class DonationsService {
       address,
       customUrls,
       campaignId,
+      formId: publicForm?.formId,
       formMailJobId: publicForm?.formMailJobId,
     });
   }
@@ -581,6 +586,9 @@ export class DonationsService {
       if (customUrls?.successUrl) {
         const sep = successUrl.includes('?') ? '&' : '?';
         successUrl += `${sep}is_mock=true&person_id=${personId}&monthly_amount_cents=${monthlyAmountCents}&province=${encodeURIComponent(address.state || '')}&country=${encodeURIComponent(address.country || '')}&tenant_id=${auth.tenant_id}&user_id=${auth.user_id}&mock_sub_id=${mockSubId}`;
+        // What the real path keeps in Stripe's metadata: the form whose emails wait, and the page itself.
+        if (publicForm?.formMailJobId) successUrl += `&form_mail_job_id=${publicForm.formMailJobId}`;
+        if (publicForm) successUrl += `&form_id=${publicForm.formId}`;
       }
 
       return { url: successUrl, mock: true };
@@ -589,8 +597,9 @@ export class DonationsService {
     // Create a one-off price for this amount (monthly) — a Connect direct charge on the tenant's
     // account; the platform fee on recurring gifts is percent-only (application_fee_percent).
     const currency = await this.resolveStripeCurrency(auth.tenant_id);
-    // The webhook records the pledge under this campaign, and every later payment under the pledge's.
-    const campaignMetadata = { campaignId };
+    // The webhook records the pledge under this campaign and donation page, and every later payment
+    // under the pledge's.
+    const attributionMetadata = { campaignId, ...(publicForm ? { formId: publicForm.formId } : {}) };
     const session = await getStripe().checkout.sessions.create(
       {
         payment_method_types: ['card'],
@@ -621,7 +630,7 @@ export class DonationsService {
             residencyProvince: address.state || '',
             residencyCountry: address.country || '',
             createdBy: auth.user_id,
-            ...campaignMetadata,
+            ...attributionMetadata,
           },
         },
         metadata: {
@@ -632,7 +641,7 @@ export class DonationsService {
           residencyCountry: address.country || '',
           createdBy: auth.user_id,
           isRecurring: 'true',
-          ...campaignMetadata,
+          ...attributionMetadata,
           ...(publicForm?.formMailJobId ? { formMailJobId: publicForm.formMailJobId } : {}),
         },
       },
@@ -663,6 +672,21 @@ export class DonationsService {
       logger.warn({ tenantId, paidCampaignId }, 'Payment names a campaign this workspace does not have; ignoring it');
     }
     return this.campaignsRepo.resolveForWrite({ tenant_id: tenantId, campaign_id: campaignId });
+  }
+
+  /**
+   * The donation page a gift or pledge is recorded under. `paidFormId` is read back from Stripe (or,
+   * in Mock Mode, from the address), so like a campaign id it counts only when it is one of this
+   * workspace's donation pages. Anything else is ignored: the payment must still be recorded.
+   */
+  private async resolveGiftPage(tenantId: string, paidFormId: string | null | undefined): Promise<string | null> {
+    if (!paidFormId) return null;
+    // The shape is checked first: Postgres throws on a uuid it cannot read.
+    if (FORM_ID.test(paidFormId) && (await this.relatedRepo.findDonationPageId(tenantId, paidFormId))) {
+      return paidFormId;
+    }
+    logger.warn({ tenantId, paidFormId }, 'Payment names a donation page this workspace does not have; ignoring it');
+    return null;
   }
 
   /**
@@ -699,6 +723,8 @@ export class DonationsService {
     paymentPageDonor?: PaymentPageDonor,
     /** The emails of the donation form that took the payment, which waited for it. */
     formMailJobId?: string | null,
+    /** The donation form that took the payment; see resolveGiftPage. */
+    paidFormId?: string | null,
   ): Promise<Selectable<Models['donation_pledges']>> {
     const existing = await this.pledgesRepo.findByStripeSubscriptionId(tenantId, stripeSubscriptionId);
 
@@ -707,6 +733,7 @@ export class DonationsService {
     // Which fund the pledge belongs to (§15); Stripe-path pledges without an
     // explicit campaign land in the office context.
     const resolvedCampaignId = await this.resolveGiftCampaign(tenantId, campaignId, paidCampaignId);
+    const webFormId = await this.resolveGiftPage(tenantId, paidFormId);
 
     const person = personId
       ? await this.relatedRepo.findPersonNameAndEmail(tenantId, personId)
@@ -722,6 +749,7 @@ export class DonationsService {
         person_id: personId,
         stripe_subscription_id: stripeSubscriptionId,
         stripe_customer_id: stripeCustomerId,
+        web_form_id: webFormId,
         monthly_amount: monthlyAmountCents,
         currency,
         status: 'active',
@@ -800,17 +828,22 @@ export class DonationsService {
     paymentPageDonor?: PaymentPageDonor,
     /** The emails of the donation form that took the payment, which waited for it. */
     formMailJobId?: string | null,
+    /** The donation form that took the payment; see resolveGiftPage. An installment uses its pledge's. */
+    paidFormId?: string | null,
   ): Promise<Selectable<Models['donations']>> {
     // Which fund the gift belongs to (§15); Stripe-path gifts without an
     // explicit campaign land in the office context.
     const resolvedCampaignId = await this.resolveGiftCampaign(tenantId, campaignId, paidCampaignId);
 
+    const pledge = pledgeId ? await this.pledgesRepo.findPledgeById(tenantId, pledgeId) : undefined;
+    // An installment was made through the page its pledge started on.
+    const webFormId = pledgeId ? (pledge?.web_form_id ?? null) : await this.resolveGiftPage(tenantId, paidFormId);
+
     // The donor's name and email now. When the donor's record is gone: the copy kept on the pledge, or
     // what the donor typed on the payment page.
-    const pledgeDonor = !personId && pledgeId ? await this.pledgesRepo.findPledgeById(tenantId, pledgeId) : undefined;
     const person = personId
       ? await this.relatedRepo.findPersonNameAndEmail(tenantId, personId)
-      : (pledgeDonor ?? donorFromPaymentPage(paymentPageDonor));
+      : (pledge ?? donorFromPaymentPage(paymentPageDonor));
 
     const currency = await this.resolveStoredCurrency(tenantId, chargedCurrency);
     return this.getRepo()
@@ -843,6 +876,7 @@ export class DonationsService {
           zip: address?.zip || null,
           country: address?.country || country || null,
           pledge_id: pledgeId ? pledgeId : null,
+          web_form_id: webFormId,
           method,
           // Only set for a backdated entry; otherwise the column default (now) stands.
           ...(receivedAt ? { created_at: receivedAt } : {}),
