@@ -117,6 +117,7 @@ apps/
           jobs/
             application-fee-queue.ts
             cron-registry.ts
+            failed-workspaces.ts
             job-claim.ts
             job-created-at.ts
             job-errors.ts
