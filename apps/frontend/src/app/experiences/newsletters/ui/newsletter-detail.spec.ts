@@ -1124,12 +1124,36 @@ describe('NewsletterDetailComponent', () => {
       expect(pageText()).toContain('No files attached to this newsletter.');
     });
 
-    // KNOWN DEFECT TR-A8-6: when the files cannot be read, the page says that there are none
-    // (newsletter-detail.ts, loadAttachments drops the failure).
-    it.fails('does not say that there are none when they could not be read', async () => {
+    it('does not say that there are none when they could not be read', async () => {
       mockFilesSvc.getAll.mockRejectedValue(new Error('Could not reach the server'));
       await showAs({ status: 'scheduled' });
       expect(pageText()).not.toContain('No files attached to this newsletter.');
+    });
+
+    it('says that they could not be loaded when a second reading fails, and lists them after Try again', async () => {
+      mockFilesSvc.getAll.mockRejectedValue(new Error('Could not reach the server'));
+      await showAs({ status: 'scheduled' });
+      expect(pageText()).toContain('We couldn’t load the attachments.');
+
+      mockFilesSvc.getAll.mockResolvedValue({ rows: [{ id: 'f-1', filename: 'plan.pdf', size_bytes: 10 }], count: 1 });
+      buttonNamed('Try again')?.click();
+      await settle();
+      expect(pageText()).toContain('plan.pdf');
+      expect(pageText()).not.toContain('We couldn’t load the attachments.');
+    });
+
+    it('does not keep a file on the list that it could not confirm after the file was removed', async () => {
+      mockFilesSvc.getAll.mockResolvedValue({ rows: [{ id: 'f-1', filename: 'plan.pdf', size_bytes: 10 }], count: 1 });
+      await showAs({ status: 'draft' });
+      expect(pageText()).toContain('plan.pdf');
+
+      mockFilesSvc.delete.mockResolvedValue(undefined);
+      mockFilesSvc.getAll.mockRejectedValue(new Error('Could not reach the server'));
+      await component['removeAttachment']({ id: 'f-1', filename: 'plan.pdf', size_bytes: 10 });
+      fixture.detectChanges();
+
+      expect(pageText()).not.toContain('plan.pdf');
+      expect(pageText()).toContain('We couldn’t load the attachments.');
     });
   });
 });

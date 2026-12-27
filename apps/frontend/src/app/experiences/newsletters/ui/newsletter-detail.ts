@@ -1054,8 +1054,9 @@ export class NewsletterDetailComponent {
       originalId === null ? Promise.resolve([]) : this.filesAttachedTo(originalId),
     ]);
     if (this.shownId !== id) return;
-    if (own.status === 'fulfilled') this.attachments.set(own.value);
-    if (original.status === 'fulfilled') this.originalAttachments.set(original.value);
+    // A list that could not be read again is not kept: it may name a removed file, or lack a new one.
+    this.attachments.set(own.status === 'fulfilled' ? own.value : null);
+    this.originalAttachments.set(original.status === 'fulfilled' ? original.value : null);
     if (own.status === 'rejected' || original.status === 'rejected') this.attachmentsLoading.fail();
   }
 
