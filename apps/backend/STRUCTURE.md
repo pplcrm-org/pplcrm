@@ -231,6 +231,7 @@ apps/
           import-rows.ts
           like-escape.ts
           link-tokens.ts
+          list-campaign.ts
           local-time.ts
           merge-pair.ts
           newsletter-audience.ts
