@@ -19,6 +19,7 @@ import {
   referencesElectoralAreas,
 } from '../../households/electoral-areas';
 import { PERSON_OPTED_OUT_SQL } from '../../../lib/email-opt-outs.repo';
+import { listMemberIds } from '../../../lib/list-campaign';
 import {
   PERSON_STATS_RULE_FIELDS,
   personStatsLateral,
@@ -321,11 +322,7 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
         .$if(!!volunteerStatus?.length, (q) => q.where('persons.volunteer_status', 'in', volunteerStatus ?? []))
         .$if(!!options.listId, (qb) =>
           qb.where('persons.id', 'in', (eb: AnyEB) =>
-            eb
-              .selectFrom('map_lists_persons')
-              .select('person_id')
-              .where('list_id', '=', options.listId ?? '')
-              .where('tenant_id', '=', tenantId),
+            listMemberIds(eb, 'people', { tenant_id: tenantId, list_id: options.listId ?? '' }),
           ),
         )
         .$if(!!searchStr, (qb) => {

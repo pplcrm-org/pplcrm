@@ -722,6 +722,69 @@ describe('WorkflowFormComponent, editing an existing automation', () => {
     });
   });
 
+  /** "Is at least" compares numbers, so the server counts it as not met for a name or an email. */
+  describe('the comparisons of an "Only enroll if" condition', () => {
+    const atLeast = (op: string) => ({
+      kind: 'group',
+      id: 'g',
+      conjunction: 'AND',
+      rules: [{ kind: 'rule', id: 'r', field: 'last_name', op, value: 'Price' }],
+    });
+    const selects = (label: string): HTMLSelectElement[] =>
+      Array.from(page().querySelectorAll<HTMLSelectElement>(`select[aria-label="${label}"]`));
+    const offered = (select: HTMLSelectElement | undefined): string[] =>
+      Array.from(select?.options ?? []).map((option) => `${option.value}: ${option.textContent?.trim()}`);
+    const choose = async (select: HTMLSelectElement | undefined, value: string): Promise<void> => {
+      if (!select) throw new Error('no such select');
+      select.value = value;
+      select.dispatchEvent(new Event('change'));
+      await settle();
+    };
+    const TEXT_COMPARISONS = ['is: is', 'is_not: is not', 'contains: contains'];
+
+    it('are "is", "is not" and "contains" for every field of a new condition', async () => {
+      await open();
+      buttonNamed('Add condition')?.click();
+      await settle();
+
+      const fields = Array.from(selects('Field')[0]?.options ?? []).map((option) => option.value);
+      expect(fields).toEqual(['first_name', 'last_name', 'email']);
+      for (const field of fields) {
+        await choose(selects('Field')[0], field);
+        expect(offered(selects('Condition')[0])).toEqual(TEXT_COMPARISONS);
+      }
+    });
+
+    it.each(['at_least', 'gte'])('still show the stored "is at least" (%s), and save it unchanged', async (op) => {
+      wfSvc.getById.mockResolvedValue(stored({ conditions: atLeast(op) }));
+      await open();
+
+      const comparison = selects('Condition')[0];
+      expect(offered(comparison)).toEqual([...TEXT_COMPARISONS, `${op}: is at least`]);
+      expect(comparison?.value).toBe(op);
+      expect(comparison?.selectedOptions[0]?.textContent?.trim()).toBe('is at least');
+
+      component['payload'].update((payload) => ({ ...payload, name: 'Follow-up 2' }));
+      expect(await component['save']()).toBe(true);
+      expect(wfSvc.updateWithSteps.mock.calls.at(-1)?.[1].conditions).toEqual(atLeast(op));
+    });
+
+    it('do not offer the stored "is at least" for a second condition, or again once it was changed', async () => {
+      wfSvc.getById.mockResolvedValue(stored({ conditions: atLeast('at_least') }));
+      await open();
+      buttonNamed('Add condition')?.click();
+      await settle();
+      await choose(selects('Field')[1], 'last_name');
+      expect(offered(selects('Condition')[1])).toEqual(TEXT_COMPARISONS);
+
+      await choose(selects('Condition')[0], 'contains');
+      expect(offered(selects('Condition')[0])).toEqual(TEXT_COMPARISONS);
+      expect(await component['save']()).toBe(true);
+      const saved = wfSvc.updateWithSteps.mock.calls.at(-1)?.[1].conditions;
+      expect(saved.rules[0]).toEqual({ kind: 'rule', id: 'r', field: 'last_name', op: 'contains', value: 'Price' });
+    });
+  });
+
   // A05-2: every save sent the status as it was when the page opened.
   describe('when the status was changed elsewhere while the page is open', () => {
     /** The status the server holds. It stores the one it is sent and keeps its own when none is sent. */

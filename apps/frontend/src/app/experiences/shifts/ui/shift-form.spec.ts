@@ -207,6 +207,23 @@ describe('ShiftFormComponent', () => {
     });
   });
 
+  it('deletes the shift the question named when the page has another address by the time of the answer', async () => {
+    mockShiftsSvc.getById.mockResolvedValue({ id: 'v-1', name: 'Weekend Canvass' });
+    mockShiftsSvc.delete.mockResolvedValue(true);
+    mockConfirmDialogSvc.confirm.mockImplementation(() => {
+      fixture.componentRef.setInput('id', 'v-2');
+      fixture.detectChanges();
+      return Promise.resolve(true);
+    });
+    await createComponent('v-1');
+    await fixture.whenStable();
+
+    await component['deleteEvent']();
+
+    expect(mockConfirmDialogSvc.confirm.mock.calls[0]?.[0].title).toContain('Weekend Canvass');
+    expect(mockShiftsSvc.delete.mock.calls).toEqual([['v-1']]);
+  });
+
   it('deletes nothing when the user says no, and keeps the page when the server refuses', async () => {
     mockShiftsSvc.getById.mockResolvedValue({ id: 'v-1', ...validPayload });
     mockConfirmDialogSvc.confirm.mockResolvedValueOnce(false);

@@ -60,6 +60,7 @@ apps/
           2026-12-24-drop-unused-search-indexes.ts
           2026-12-25-sending-resumed-at.ts
           2026-12-26-email-opt-outs.ts
+          2026-12-26-pledge-card-session-created-at.ts
           2026-12-26-stall-sign-up.ts
           2026-12-26-z-event-checkin-links.ts
           schema.sql
@@ -232,6 +233,7 @@ apps/
           import-rows.ts
           like-escape.ts
           link-tokens.ts
+          list-campaign.ts
           local-time.ts
           merge-pair.ts
           newsletter-audience.ts

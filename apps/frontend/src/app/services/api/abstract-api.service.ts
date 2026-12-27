@@ -66,8 +66,12 @@ export abstract class AbstractAPIService<T extends keyof Models, U> extends TRPC
     let allOk = true;
     const FALLBACK_DELETE_CHUNK = 25;
     for (let i = 0; i < ids.length; i += FALLBACK_DELETE_CHUNK) {
-      const results = await Promise.all(ids.slice(i, i + FALLBACK_DELETE_CHUNK).map((id) => this.delete(id)));
-      allOk = results.every(Boolean) && allOk;
+      // All of them are awaited, also after a refusal: the caller reads the list again when this
+      // ends, and a deletion still on its way would remove a row that the list has just shown.
+      const results = await Promise.allSettled(ids.slice(i, i + FALLBACK_DELETE_CHUNK).map((id) => this.delete(id)));
+      const refused = results.find((result) => result.status === 'rejected');
+      if (refused) throw refused.reason;
+      allOk = results.every((result) => result.status === 'fulfilled' && result.value) && allOk;
     }
     return allOk;
   }

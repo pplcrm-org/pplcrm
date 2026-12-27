@@ -324,6 +324,7 @@ export class ListsService {
       tenant_id: auth.tenant_id,
       campaign_id: payload.campaign_id,
     });
+    await this.getRepo().assertRuleListWithinPin(auth.tenant_id, payload.definition);
 
     // List names are unique within a campaign. This check is the friendly path; two concurrent
     // creates can both pass it, so uq_lists_tenant_campaign_name is the real guarantee and the

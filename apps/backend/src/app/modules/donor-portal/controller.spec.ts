@@ -1021,7 +1021,7 @@ describe('DonorPortalController (integration)', () => {
 
     describe('the return address of an earlier card page, opened again after a later change', () => {
       /** The first page gave pm_first, the second, later one pm_second. */
-      const changeTwice = async (): Promise<void> => {
+      const twoCardPages = (): void => {
         platform.sessionRetrieve.mockImplementation((id: string) =>
           Promise.resolve(
             id === 'cs_card_1'
@@ -1032,22 +1032,169 @@ describe('DonorPortalController (integration)', () => {
         platform.setupIntentRetrieve.mockImplementation((id: string) =>
           Promise.resolve({ payment_method: id === 'seti_first' ? 'pm_first' : 'pm_second' }),
         );
+      };
+      const changeTwice = async (): Promise<void> => {
+        twoCardPages();
         await controller.confirmCardUpdate(link, 'cs_card_1');
         await controller.confirmCardUpdate(link, 'cs_card_2');
       };
       const cardInUse = () => platform.subscriptionUpdate.mock.lastCall?.[1];
+      /** The card page stored as the one confirmed last, with the time Stripe created it. */
+      const storedCardPage = async (): Promise<{ id: string | null; created: number | null }> => {
+        const row = await db
+          .selectFrom('donation_pledges')
+          .select(['last_card_session_id', 'last_card_session_created_at'])
+          .where('tenant_id', '=', seed.tenantId)
+          .where('id', '=', pledgeId)
+          .executeTakeFirstOrThrow();
+        return {
+          id: row.last_card_session_id,
+          created: row.last_card_session_created_at ? new Date(row.last_card_session_created_at).getTime() : null,
+        };
+      };
+      /** How many emails about a changed card wait to be sent to the donor. */
+      const cardMails = async (): Promise<number> => {
+        const rows = await db
+          .selectFrom('background_jobs')
+          .select('payload')
+          .where('tenant_id', '=', seed.tenantId)
+          .execute();
+        return rows
+          .map((row: { payload: unknown }) => parsePayload(row.payload))
+          .filter(
+            (payload: Record<string, unknown>) =>
+              payload['type'] === 'send-transactional-email' &&
+              /^The card for your monthly gift/.test(String(payload['subject'])),
+          ).length;
+      };
 
       it('control: the later card is in use after both changes', async () => {
         await changeTwice();
         expect(cardInUse()).toEqual({ default_payment_method: 'pm_second' });
+        expect(await storedCardPage()).toEqual({ id: 'cs_card_2', created: 1_700_086_400_000 });
       });
 
-      // KNOWN DEFECT TR-A2-1: confirmCardUpdate sends the card of any finished card page to Stripe, also of one
-      // older than the last change, so the monthly gift is charged to the card the donor had replaced.
-      it.fails('keeps the later card', async () => {
+      it('keeps the later card', async () => {
         await changeTwice();
         await controller.confirmCardUpdate(link, 'cs_card_1').catch(() => undefined);
         expect(cardInUse()).toEqual({ default_payment_method: 'pm_second' });
+      });
+
+      it('asks nothing of Stripe, stores nothing, sends no email, and tells the page so', async () => {
+        await changeTwice();
+        platform.subscriptionUpdate.mockClear();
+        platform.customerUpdate.mockClear();
+        const mailsBefore = await cardMails();
+
+        expect(await controller.confirmCardUpdate(link, 'cs_card_1')).toEqual({ status: 'superseded' });
+
+        expect(platform.subscriptionUpdate).not.toHaveBeenCalled();
+        expect(platform.customerUpdate).not.toHaveBeenCalled();
+        expect(await storedCardPage()).toEqual({ id: 'cs_card_2', created: 1_700_086_400_000 });
+        expect(mailsBefore).toBe(2);
+        expect(await cardMails()).toBe(2);
+      });
+
+      it('the newest page opened again: the same card stays, without an error and without a new request', async () => {
+        await changeTwice();
+        platform.subscriptionUpdate.mockClear();
+        platform.customerUpdate.mockClear();
+
+        expect(await controller.confirmCardUpdate(link, 'cs_card_2')).toEqual({ status: 'ok' });
+
+        expect(platform.subscriptionUpdate).not.toHaveBeenCalled();
+        expect(platform.customerUpdate).not.toHaveBeenCalled();
+        expect(await storedCardPage()).toEqual({ id: 'cs_card_2', created: 1_700_086_400_000 });
+        expect(await cardMails()).toBe(2);
+      });
+
+      it('a page that Stripe refused is not stored, so opening it again sets its card', async () => {
+        twoCardPages();
+        platform.customerUpdate.mockRejectedValueOnce(new Error('stripe down'));
+        await expect(controller.confirmCardUpdate(link, 'cs_card_2')).rejects.toThrow('stripe down');
+        expect(await storedCardPage()).toEqual({ id: null, created: null });
+
+        expect(await controller.confirmCardUpdate(link, 'cs_card_2')).toEqual({ status: 'ok' });
+        expect(platform.customerUpdate).toHaveBeenLastCalledWith(
+          customerId,
+          { invoice_settings: { default_payment_method: 'pm_second' } },
+          onAccount,
+        );
+        expect(await storedCardPage()).toEqual({ id: 'cs_card_2', created: 1_700_086_400_000 });
+      });
+
+      describe('when two confirmations arrive together', () => {
+        /** Long enough for a request that does not wait for the other one to finish. */
+        const NOT_WAITING_MS = 400;
+        let releaseFirst: () => void;
+        let firstReachedStripe: Promise<void>;
+        /** The cards Stripe was given for the gift, in the order of the requests. */
+        const cardsSent = (): unknown[] =>
+          platform.subscriptionUpdate.mock.calls.map(
+            ([, body]) => (body as { default_payment_method: string }).default_payment_method,
+          );
+        /** Starts `second` while `first` waits for Stripe, lets the first finish, and returns the second's result. */
+        const overlap = async (first: Promise<unknown>, second: () => Promise<unknown>): Promise<unknown> => {
+          await firstReachedStripe;
+          const late = second().catch((err: unknown) => err);
+          await Promise.race([late, new Promise((resolve) => setTimeout(resolve, NOT_WAITING_MS))]);
+          releaseFirst();
+          expect(await first).toEqual({ status: 'ok' });
+          return late;
+        };
+
+        beforeEach(() => {
+          twoCardPages();
+          // The first request to Stripe takes effect there at once, and its answer waits for `releaseFirst`.
+          let reached = (): void => undefined;
+          firstReachedStripe = new Promise((resolve) => (reached = resolve));
+          const released = new Promise<void>((resolve) => (releaseFirst = resolve));
+          let isFirst = true;
+          platform.subscriptionUpdate.mockReset().mockImplementation(async () => {
+            if (isFirst) {
+              isFirst = false;
+              reached();
+              await released;
+            }
+            return {};
+          });
+        });
+
+        it('the same page twice: Stripe gets the card once, and the donor one email', async () => {
+          const second = await overlap(controller.confirmCardUpdate(link, 'cs_card_2'), () =>
+            controller.confirmCardUpdate(link, 'cs_card_2'),
+          );
+          expect(second).toEqual({ status: 'ok' });
+          expect(cardsSent()).toEqual(['pm_second']);
+          expect(platform.customerUpdate).toHaveBeenCalledTimes(1);
+          expect(await storedCardPage()).toEqual({ id: 'cs_card_2', created: 1_700_086_400_000 });
+          expect(await cardMails()).toBe(1);
+        });
+
+        it('the later page first, the earlier one while Stripe answers: the earlier one changes nothing', async () => {
+          const second = await overlap(controller.confirmCardUpdate(link, 'cs_card_2'), () =>
+            controller.confirmCardUpdate(link, 'cs_card_1'),
+          );
+          expect(second).toEqual({ status: 'superseded' });
+          expect(cardsSent()).toEqual(['pm_second']);
+          expect(platform.customerUpdate).toHaveBeenCalledTimes(1);
+          expect(await storedCardPage()).toEqual({ id: 'cs_card_2', created: 1_700_086_400_000 });
+          expect(await cardMails()).toBe(1);
+        });
+
+        it('the earlier page first, the later one while Stripe answers: the later card is set last', async () => {
+          const second = await overlap(controller.confirmCardUpdate(link, 'cs_card_1'), () =>
+            controller.confirmCardUpdate(link, 'cs_card_2'),
+          );
+          expect(second).toEqual({ status: 'ok' });
+          expect(cardsSent()).toEqual(['pm_first', 'pm_second']);
+          expect(platform.customerUpdate).toHaveBeenLastCalledWith(
+            customerId,
+            { invoice_settings: { default_payment_method: 'pm_second' } },
+            onAccount,
+          );
+          expect(await storedCardPage()).toEqual({ id: 'cs_card_2', created: 1_700_086_400_000 });
+        });
       });
     });
 

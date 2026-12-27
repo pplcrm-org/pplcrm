@@ -11,6 +11,7 @@ import type { Models } from '../../../../../../../libs/common/src/lib/kysely.mod
 import type { GridFilterModel } from '../../../../../../../libs/common/src';
 
 const IN_ANOTHER_CAMPAIGN = 'Another campaign';
+const NUMERIC_ID = /^\d+$/;
 
 /** What a refresh of a smart list depends on, and when the last one ended. */
 export type ListRefreshBasis = Pick<
@@ -239,6 +240,16 @@ export class ListsRepo extends BaseRepository<'lists'> {
     }));
 
     return { rows, count };
+  }
+
+  /**
+   * Refuse rules that filter by a list of a campaign other than the caller's. The rules of a smart list
+   * are run again later by a job, which has no caller to follow, so they are checked when they are saved.
+   */
+  public async assertRuleListWithinPin(tenantId: string, definition: { listId?: string } | null | undefined) {
+    const listId = definition?.listId;
+    if (!listId || !NUMERIC_ID.test(listId)) return;
+    await this.assertWithinPin({ tenant_id: tenantId, ids: [listId] });
   }
 
   /** The list with this name, limited to one campaign when `pin` is set. */

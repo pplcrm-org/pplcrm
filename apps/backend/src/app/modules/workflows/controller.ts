@@ -8,6 +8,7 @@ import {
   resolveWorkflowMessageClass,
 } from '@common';
 import { BaseController } from '../../lib/base.controller';
+import { assertListsInCallersCampaign } from '../../lib/list-campaign';
 import { WorkflowsRepo } from './repositories/workflows.repo';
 import { WorkflowEnrollmentsRepo } from './repositories/workflow-enrollments.repo';
 import { WorkflowRunsRepo } from './repositories/workflow-runs.repo';
@@ -23,6 +24,30 @@ import { automationEmailProblemQuick, type AutomationEmailContent } from '../../
 /** The subject stored for an email step that was saved without one. */
 const DEFAULT_EMAIL_SUBJECT = 'Automated message';
 
+const NUMERIC_ID = /^\d+$/;
+
+/** The list a trigger reads: the one people join, or the one whose members a date enrolls. */
+function triggerListId(triggerType: string | undefined, triggerEventId: string | null | undefined): string | null {
+  if (triggerType === 'list_joined') return triggerEventId || null;
+  if (triggerType === 'date_arrives') return parseDateArrivesConfig(triggerEventId)?.list_id ?? null;
+  return null;
+}
+
+/** The list an "add to list" step writes to. A stored step has its settings as an object or as JSON text. */
+function stepListId(step: { kind: string; config?: unknown }): string | null {
+  if (step.kind !== 'add_to_list') return null;
+  let config: unknown = step.config;
+  if (typeof config === 'string') {
+    try {
+      config = JSON.parse(config);
+    } catch {
+      return null;
+    }
+  }
+  const listId = (config as { list_id?: unknown } | null | undefined)?.list_id;
+  return listId == null || listId === '' ? null : String(listId);
+}
+
 function alreadyEnrolledError(): TRPCError {
   return new TRPCError({ code: 'BAD_REQUEST', message: 'This person is already enrolled in this automation.' });
 }
@@ -34,6 +59,22 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
 
   constructor() {
     super(new WorkflowsRepo());
+  }
+
+  /**
+   * A list named by an automation follows the campaign of the caller (Campaigns §15): somebody who
+   * belongs to one campaign may name that campaign's lists only. The automation runs later in a job,
+   * which has no caller, so the lists are checked when they are saved. A list the automation named
+   * before this save is left alone, so that an automation set up by an administrator can still be edited.
+   */
+  private async assertListsWithinPin(
+    tenantId: string,
+    named: (string | null)[],
+    alreadyNamed: (string | null)[],
+    trx?: Transaction<Models>,
+  ): Promise<void> {
+    const ids = named.filter((id): id is string => id !== null && NUMERIC_ID.test(id) && !alreadyNamed.includes(id));
+    await assertListsInCallersCampaign(trx ?? this.getRepo().db, { tenant_id: tenantId, ids: [...new Set(ids)] });
   }
 
   /** node-postgres serializes JS arrays as Postgres array literals, not JSON — a raw
@@ -73,6 +114,12 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
     WorkflowsController.stringifyExitConditions(row as Record<string, unknown>);
     WorkflowsController.assertLapsedDays(row.trigger_type, row.trigger_event_id);
     WorkflowsController.assertDateArrivesConfig(row.trigger_type, row.status ?? 'draft', row.trigger_event_id);
+    await this.assertListsWithinPin(
+      String(row.tenant_id),
+      [triggerListId(row.trigger_type, row.trigger_event_id)],
+      [],
+      trx,
+    );
     // Server-side message-class enforcement (REVIEW3 two-class plan): a trigger that determines
     // the class always wins over whatever the client sent — the win-back trigger cannot be made
     // 'relationship' through the API — and an omitted class falls back to the trigger's default.
@@ -107,6 +154,11 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
       // Not for a bare status change, which must stay possible with an older number.
       if (row.trigger_type !== undefined || row.trigger_event_id !== undefined) {
         WorkflowsController.assertLapsedDays(triggerType, triggerEventId);
+        await this.assertListsWithinPin(
+          input.tenant_id,
+          [triggerListId(triggerType, triggerEventId)],
+          [triggerListId(stored?.trigger_type, stored?.trigger_event_id)],
+        );
       }
     }
     // Same enforcement as add(). A partial update may carry only one of the pair, so the
@@ -283,6 +335,8 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
     if (steps.length === 0 && oldSteps.length > 0 && options.confirmRemoveAll !== true) {
       throw new BadRequestError(REMOVE_ALL_STEPS_REFUSED_MESSAGE);
     }
+
+    await this.assertListsWithinPin(tenantId, steps.map(stepListId), oldSteps.map(stepListId), trx);
 
     await this.stepsRepo.deleteStepsForWorkflow({ tenant_id: tenantId, workflow_id: workflowId }, trx);
 
@@ -999,7 +1053,7 @@ interface WorkflowListRow {
 // Spec §16 "ONLY ENROLL IF" — best-effort evaluation of a QueryBuilder group against a person
 // row. We resolve scalar person columns only; a rule that names a field we can't read is skipped
 // (permissive) rather than silently blocking enrollment. Supported ops: is / is_not / contains /
-// at_least (>=, numeric). TODO(§16): richer field sources (tags, lists, donation totals) once the
+// at_least (>=, numeric; not met unless both sides are numbers). TODO(§16): richer field sources (tags, lists, donation totals) once the
 // enrollment context carries them — evaluating those needs joins this person-row check doesn't do.
 function passesConditions(conditions: unknown, person: Record<string, unknown>): boolean {
   if (conditions == null || typeof conditions !== 'object') return true;
@@ -1015,6 +1069,13 @@ function passesConditions(conditions: unknown, person: Record<string, unknown>):
 
   const conjunction = group.conjunction === 'OR' ? 'OR' : 'AND';
   return conjunction === 'OR' ? results.some(Boolean) : results.every(Boolean);
+}
+
+/** The number that a value holds, or null when it is missing, blank or not a number. */
+function toNumber(value: unknown): number | null {
+  if (typeof value !== 'number' && (typeof value !== 'string' || value.trim() === '')) return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
 function evaluateRule(node: unknown, person: Record<string, unknown>): boolean {
@@ -1038,9 +1099,11 @@ function evaluateRule(node: unknown, person: Record<string, unknown>): boolean {
       return actualStr.includes(expected);
     case 'at_least':
     case 'gte': {
-      const a = Number(actual);
-      const b = Number(rule.value);
-      return Number.isFinite(a) && Number.isFinite(b) ? a >= b : true;
+      // Not met when either side is missing or not a number: "last name is at least Price" has no
+      // answer, and counting it as met would start the automation for everybody.
+      const a = toNumber(actual);
+      const b = toNumber(rule.value);
+      return a !== null && b !== null && a >= b;
     }
     default:
       return true; // unknown op — don't block.

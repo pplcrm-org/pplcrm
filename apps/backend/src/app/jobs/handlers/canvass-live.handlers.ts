@@ -50,8 +50,15 @@ export async function purgeCanvassPingsForTenant(
  * TODAY-ONLY, in each workspace's own local time. Hourly rather than nightly because
  * "midnight" differs per workspace — each run purges only tenants already past theirs,
  * so coordinates live at most one hour beyond it.
+ *
+ * One workspace's failure does not stop the others: it is logged and the run carries on. Once every
+ * workspace has been tried, the job throws if any failed, so the worker retries it and, once the
+ * attempts are used up, marks it failed, which the ops watchdog reports. A retry is safe: a purged
+ * workspace has nothing left to delete. The next hourly run is queued in `finally` either way;
+ * `scheduleNextRun` skips the insert when a pending run already exists.
  */
 export async function handlePurgeCanvassPings(db: Kysely<Models>): Promise<void> {
+  const failedTenantIds: string[] = [];
   try {
     // Cross-tenant on purpose — scheduled platform maintenance with no caller, the same
     // as the other sweeps in this directory. Selects tenant ids and nothing else.
@@ -66,10 +73,21 @@ export async function handlePurgeCanvassPings(db: Kysely<Models>): Promise<void>
 
     let purged = 0;
     for (const row of tenants.rows) {
-      purged += await purgeCanvassPingsForTenant(db, String(row.tenant_id));
+      const tenantId = String(row.tenant_id);
+      try {
+        purged += await purgeCanvassPingsForTenant(db, tenantId);
+      } catch (err) {
+        logger.error({ err, tenantId }, 'Canvass location purge failed for one workspace; continuing');
+        failedTenantIds.push(tenantId);
+      }
     }
     if (purged > 0) {
       logger.info({ tenants: tenants.rows.length, purged }, 'Canvass location pings purged');
+    }
+    if (failedTenantIds.length > 0) {
+      throw new Error(
+        `Canvass location purge failed for ${failedTenantIds.length} workspace(s): ${failedTenantIds.join(', ')}`,
+      );
     }
   } finally {
     // In a finally so a run that dies mid-loop still seeds its successor.

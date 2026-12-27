@@ -368,24 +368,36 @@ export class DonorPortalRepo extends BaseRepository<'persons'> {
       .execute();
   }
 
-  /**
-   * Store the card-update session on the pledge, unless it is already the stored one. Returns the
-   * pledge id when the row changed, undefined when this session was recorded before.
-   */
-  public recordPledgeCardSession(
-    input: { tenant_id: string; pledge_id: string; session_id: string },
+  /** Read the card page a pledge confirmed last and lock its row until the transaction ends. Throws if absent. */
+  public lockPledgeCardSession(
+    tenantId: string,
+    pledgeId: string,
     trx: Transaction<Models>,
-  ): Promise<Columns<'donation_pledges', 'id'> | undefined> {
+  ): Promise<Columns<'donation_pledges', 'last_card_session_id' | 'last_card_session_created_at'>> {
     return trx
+      .selectFrom('donation_pledges')
+      .select(['last_card_session_id', 'last_card_session_created_at'])
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', pledgeId)
+      .forUpdate()
+      .executeTakeFirstOrThrow();
+  }
+
+  /** Store the card page whose card the pledge uses now. The caller holds the row lock. */
+  public async recordPledgeCardSession(
+    input: { tenant_id: string; pledge_id: string; session_id: string; session_created_at: Date | null },
+    trx: Transaction<Models>,
+  ): Promise<void> {
+    await trx
       .updateTable('donation_pledges')
-      .set({ last_card_session_id: input.session_id, updated_at: new Date() })
+      .set({
+        last_card_session_id: input.session_id,
+        last_card_session_created_at: input.session_created_at,
+        updated_at: new Date(),
+      })
       .where('tenant_id', '=', input.tenant_id)
       .where('id', '=', input.pledge_id)
-      .where((eb) =>
-        eb.or([eb('last_card_session_id', 'is', null), eb('last_card_session_id', '!=', input.session_id)]),
-      )
-      .returning('id')
-      .executeTakeFirst();
+      .execute();
   }
 
   // ── Mailing address ─────────────────────────────────────────────────────────

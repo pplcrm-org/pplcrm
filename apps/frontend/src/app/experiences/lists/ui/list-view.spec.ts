@@ -100,17 +100,42 @@ describe('deleting the list on its page', () => {
     expect(lists.delete).not.toHaveBeenCalled();
   });
 
-  // KNOWN DEFECT TR-A8-8 — apps/frontend/src/app/experiences/lists/ui/list-view.ts:254: after a yes, the
-  // page deletes the list of its present address, which is another one when the page has moved on meanwhile.
-  it.fails('deletes the list the question was asked about', async () => {
-    let answer: (yes: boolean) => void = () => undefined;
-    dialogs.confirm.mockReturnValue(new Promise<boolean>((resolve) => (answer = resolve)));
+  describe('when the page moves to another list while the question is open', () => {
+    async function answerYesAfterMoving(): Promise<void> {
+      let answer: (yes: boolean) => void = () => undefined;
+      dialogs.confirm.mockReturnValue(new Promise<boolean>((resolve) => (answer = resolve)));
+      await open();
+      press();
+      await vi.waitFor(() => expect(dialogs.confirm).toHaveBeenCalledTimes(1));
+      await show('2');
+      answer(true);
+      await vi.waitFor(() => expect(lists.delete).toHaveBeenCalledTimes(1));
+    }
+
+    it('deletes the list the question was asked about', async () => {
+      await answerYesAfterMoving();
+      expect(lists.delete.mock.calls).toEqual([['1']]);
+    });
+
+    it('stays on the list that is open now', async () => {
+      await answerYesAfterMoving();
+      await vi.waitFor(() => expect(alerts.showSuccess).toHaveBeenCalledWith('List deleted'));
+      await fixture.whenStable();
+      expect(router.navigate).not.toHaveBeenCalled();
+      expect(fixture.nativeElement.querySelector('h1').textContent).toBe('List 2');
+    });
+  });
+
+  it('names the list that was on screen when Delete was pressed, also when the page moves before the question', async () => {
+    let answer: (consumers: object) => void = () => undefined;
+    lists.getConsumers.mockReturnValue(new Promise((resolve) => (answer = resolve)));
     await open();
     press();
-    await vi.waitFor(() => expect(dialogs.confirm).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(lists.getConsumers).toHaveBeenCalledWith('1'));
     await show('2');
-    answer(true);
+    answer({ newsletters: [{ name: 'Spring update' }], forms: [], teams: [] });
     await vi.waitFor(() => expect(lists.delete).toHaveBeenCalledTimes(1));
+    expect(dialogs.confirm.mock.calls[0]?.[0].message).toContain('List 1 is used by');
     expect(lists.delete.mock.calls).toEqual([['1']]);
   });
 });

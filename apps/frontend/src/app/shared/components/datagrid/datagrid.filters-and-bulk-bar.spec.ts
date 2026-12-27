@@ -390,9 +390,9 @@ describe('DataGrid: filters and bulk actions', () => {
       expect(ticked()).toEqual([]);
     });
 
-    // KNOWN DEFECT TR-A7-1: records without a bulk delete (companies, lists, tags) are deleted one by one. When one
-    // is refused the others are gone, but the list keeps showing them, still ticked, and offers to delete them again.
-    it.fails('shows the rows again when one deletion was refused after others went through', async () => {
+    // Records without a bulk delete (companies, lists, tags) are deleted one by one. When one is refused, the others
+    // are gone.
+    it('shows the rows again when one deletion was refused after others went through', async () => {
       deleteMany.mockRejectedValue(new Error('This list is used by a newsletter.'));
       await tick(0);
       await tick(1);
@@ -401,6 +401,14 @@ describe('DataGrid: filters and bulk actions', () => {
       await settle();
       expect(deleteMany).toHaveBeenCalledTimes(1);
       expect(getAll).toHaveBeenCalledTimes(1);
+    });
+
+    it('says which deletion was refused, does not say that the rows are gone, and leaves none ticked', async () => {
+      deleteMany.mockRejectedValue(new Error('This list is used by a newsletter.'));
+      await deleteRowsOneAndTwo();
+      expect(alerts.showError.mock.calls).toEqual([['This list is used by a newsletter.']]);
+      expect(alerts.showSuccess).not.toHaveBeenCalled();
+      expect(ticked()).toEqual([]);
     });
 
     // The people and household pages ask their own question first.

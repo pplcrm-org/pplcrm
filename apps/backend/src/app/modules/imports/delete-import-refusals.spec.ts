@@ -53,6 +53,7 @@ describe('who may delete an import, and when', () => {
 
   afterEach(async () => {
     vi.restoreAllMocks();
+    await db.deleteFrom('donation_pledges').where('tenant_id', '=', w.tenantId).execute();
     await removeMergeWorkspace(w);
   });
 
@@ -70,16 +71,24 @@ describe('who may delete an import, and when', () => {
   const remove = (auth: IAuthKeyPayload = w.auth, deletePeople = true) =>
     imports.deleteImport({ id: importId, deletePeople }, auth);
 
+  /** Allowed by decision of the owner, as on the People page: the receipt has its own copy of the donor's details. */
   describe('while one of its people holds an issued donation receipt', () => {
-    const cancelReceipt = () =>
+    const DONOR_DETAILS = {
+      donor_name: 'Dana Donor',
+      donor_email: 'dana@example.com',
+      donor_address_line1: '12 Elm St',
+      donor_address_line2: 'Unit 4',
+      donor_city: 'Ottawa',
+      donor_province: 'ON',
+      donor_postal_code: 'K1A 0B1',
+      donor_country: 'CA',
+    };
+    const RECEIPT = { receipt_number: 'S-2026-00001', status: 'issued', amount_cents: 1000, ...DONOR_DETAILS };
+
+    const receipts = () =>
       db
-        .updateTable('donation_receipts')
-        .set({
-          status: 'cancelled',
-          cancelled_at: new Date(),
-          cancelled_reason: 'Wrong amount',
-          cancelled_by: w.userId,
-        })
+        .selectFrom('donation_receipts')
+        .select(['person_id', ...Object.keys(RECEIPT)])
         .where('tenant_id', '=', w.tenantId)
         .execute();
 
@@ -87,17 +96,14 @@ describe('who may delete an import, and when', () => {
       await db
         .insertInto('donation_receipts')
         .values({
+          ...RECEIPT,
           tenant_id: w.tenantId,
           campaign_id: w.campaignId,
           kind: 'per_gift',
           regime: 'cra_charity',
           year: 2026,
           serial: 1,
-          receipt_number: 'S-2026-00001',
-          status: 'issued',
           person_id: donor,
-          donor_name: 'Dana Donor',
-          amount_cents: 1000,
           advantage_cents: 0,
           eligible_cents: 1000,
           issuer_snapshot: JSON.stringify({}),
@@ -107,25 +113,45 @@ describe('who may delete an import, and when', () => {
         .execute();
     });
 
-    it('the people are not deleted until the receipt is cancelled', async () => {
-      await expect(remove()).rejects.toThrow(/^1 issued donation receipt belong/);
-      expect(await left()).toEqual(EVERYTHING);
-      expect(deletedFiles).toEqual([]);
+    it('the people are deleted, and the receipt stays issued with the name and address of the donor', async () => {
+      expect(await remove()).toEqual({ deleted: true, contactsRemoved: true });
 
-      await cancelReceipt();
-      await remove();
       expect(await left()).toEqual(NOTHING);
+      expect(await receipts()).toEqual([{ ...RECEIPT, person_id: null }]);
+    });
+
+    it('a member limited to one campaign may delete them too', async () => {
+      await runWithTenant(w.tenantId, () => remove(), w.campaignId);
+
+      expect(await left()).toEqual(NOTHING);
+      expect(await receipts()).toEqual([{ ...RECEIPT, person_id: null }]);
     });
 
     it('the import alone can be deleted, and the donor stays', async () => {
       await remove(w.auth, false);
       expect(await left()).toEqual({ imports: 0, people: 1 });
+      expect(await receipts()).toEqual([{ ...RECEIPT, person_id: donor }]);
     });
 
-    it('a member limited to one campaign is refused without the number of receipts', async () => {
-      const refusal = runWithTenant(w.tenantId, () => remove(), w.campaignId);
-      await expect(refusal).rejects.toThrow(/^Some people from this import have issued donation receipts/);
+    it('nothing is deleted while the donor also has a monthly gift that is still running', async () => {
+      await db
+        .insertInto('donation_pledges')
+        .values({
+          tenant_id: w.tenantId,
+          campaign_id: w.campaignId,
+          person_id: donor,
+          monthly_amount: 2500,
+          status: 'active',
+          createdby_id: w.userId,
+          updatedby_id: w.userId,
+        })
+        .execute();
+
+      await expect(remove()).rejects.toThrow(/monthly gift that is still running/);
+
       expect(await left()).toEqual(EVERYTHING);
+      expect(await receipts()).toEqual([{ ...RECEIPT, person_id: donor }]);
+      expect(deletedFiles).toEqual([]);
     });
   });
 

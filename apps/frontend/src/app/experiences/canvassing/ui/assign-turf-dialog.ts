@@ -235,6 +235,8 @@ export class AssignTurfDialog implements OnInit {
   }
 
   protected async remove(c: TurfCanvasser): Promise<void> {
+    // Taken before the question: the page behind the window can move to another turf while it is open.
+    const turfId = this.turfId();
     const ok = await this.confirm.confirm({
       confirmText: 'Remove from turf',
       message: `${c.name}'s link stops working right away. Doors they already knocked stay on the turf, credited to them.`,
@@ -245,7 +247,7 @@ export class AssignTurfDialog implements OnInit {
 
     this.busyPersonId.set(c.person_id);
     try {
-      await this.svc.removeCanvasser({ turf_id: this.turfId(), volunteer_person_id: c.person_id });
+      await this.svc.removeCanvasser({ turf_id: turfId, volunteer_person_id: c.person_id });
       this.roster.update((list) => list.filter((r) => r.person_id !== c.person_id));
       this.alerts.showSuccess(`Removed ${c.name} from this turf.`);
       await this.loadRoster();

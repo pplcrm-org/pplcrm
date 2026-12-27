@@ -10,6 +10,11 @@ export interface QueryBuilderField {
   name: string;
   label: string;
   operators: { value: string; label: string }[];
+  /**
+   * Comparisons that are no longer offered for this field. A stored condition that uses one still shows
+   * it, selected, so that opening the condition does not change it. A new condition cannot choose one.
+   */
+  retiredOperators?: { value: string; label: string }[];
   inputType: 'text' | 'autocomplete' | 'select' | 'number' | 'none';
   choices?: { value: string; label: string }[];
 }
@@ -125,6 +130,15 @@ export class QueryBuilderComponent {
     return this.fields().find((f) => f.name === fieldName);
   }
 
+  /** The comparisons to offer for this condition: those of its field, and a retired one if the condition uses it. */
+  protected operatorsFor(node: QueryBuilderRuleNode): { value: string; label: string }[] {
+    const fieldDef = this.getFieldDef(node.field);
+    const offered = fieldDef?.operators ?? [];
+    if (offered.some((operator) => operator.value === node.op)) return offered;
+    const retired = fieldDef?.retiredOperators?.find((operator) => operator.value === node.op);
+    return retired ? [...offered, retired] : offered;
+  }
+
   public showValueInput(node: QueryBuilderRuleNode): boolean {
     return !['empty', 'notempty', 'isEmpty', 'isNotEmpty'].includes(node.op);
   }
@@ -148,7 +162,7 @@ export class QueryBuilderComponent {
       // Read the summary back in the words the pickers used ("is “Active”"),
       // not the wire values ("eq active") — it is the same sentence the Lists
       // table shows under DEFINITION.
-      const opLabel = fieldDef?.operators.find((o) => o.value === node.op)?.label ?? node.op;
+      const opLabel = this.operatorsFor(node).find((o) => o.value === node.op)?.label ?? node.op;
       if (['empty', 'notempty', 'isEmpty', 'isNotEmpty'].includes(node.op)) {
         return `${fieldLabel} ${opLabel}`;
       }

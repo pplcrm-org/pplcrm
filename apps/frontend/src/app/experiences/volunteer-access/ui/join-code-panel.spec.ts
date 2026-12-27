@@ -207,6 +207,22 @@ describe('JoinCodePanel', () => {
       expect(limitBoxes()).toHaveLength(1);
     });
 
+    it('creates the link for the turf and campaign that were open when its name was asked for', async () => {
+      await render([], { campaignId: '5', turfId: '7', turfName: 'Riverside' });
+      dialog.prompt.mockImplementation(() => {
+        fixture.componentRef.setInput('turfId', '8');
+        fixture.componentRef.setInput('campaignId', '6');
+        fixture.detectChanges();
+        return Promise.resolve('Launch');
+      });
+      svc.create.mockResolvedValue(link({ id: '2', turf_id: '7', label: 'Launch' }));
+      await click('Create a join link');
+
+      expect(svc.create.mock.calls).toEqual([[{ turf_id: '7', label: 'Launch' }, undefined, '5']]);
+      // The link of the turf that was left is not listed under the turf that is open now.
+      expect(limitBoxes()).toHaveLength(0);
+    });
+
     it('can create another link but not change the one that is there', async () => {
       await render([link()]);
       expect(buttons()).toEqual(['Copy link', 'Show fullscreen', 'Create another link']);

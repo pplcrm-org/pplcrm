@@ -124,8 +124,9 @@ export class DonorPortalApiService {
   /**
    * Confirm a finished Stripe card-update session. Not nested under a pledge: the return URL only
    * carries the session id, and the backend derives the pledge from the session's own metadata.
+   * `superseded`: the page is older than the last one confirmed, so the gift keeps its later card.
    */
-  public confirmCardUpdate(token: string, sessionId: string): Promise<{ status: 'ok' }> {
+  public confirmCardUpdate(token: string, sessionId: string): Promise<{ status: 'ok' | 'superseded' }> {
     return this.post(`/${encodeURIComponent(token)}/card/confirm`, { session_id: sessionId });
   }
 

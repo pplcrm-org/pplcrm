@@ -239,7 +239,7 @@ export class TurfCuttingService extends CanvassingService {
       // Continue turf numbering from the workspace-wide count, so two campaigns' new turfs do not
       // share a name even when the caller can see only one campaign's. Counted under the lock, so
       // two cuts at once do not hand out the same numbers either.
-      let n = await repo.count(auth.tenant_id, trx);
+      let n = await repo.countInWorkspace(auth.tenant_id, trx);
       for (const cluster of plan.turfs) {
         n += 1;
         const row = {

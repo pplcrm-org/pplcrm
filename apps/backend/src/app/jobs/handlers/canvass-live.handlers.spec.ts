@@ -167,9 +167,7 @@ describe('handlePurgeCanvassPings', () => {
     expect(scheduleNextRun).toHaveBeenCalledTimes(1);
   });
 
-  // KNOWN DEFECT TR-A4-1: a workspace that fails ends the run, so the workspaces after it keep the positions
-  // of their volunteers for as long as that workspace fails. The other nightly jobs go on with the next one.
-  it.fails('deletes the positions in the other workspaces when one workspace fails', async () => {
+  it('deletes the positions in the other workspaces when one workspace fails', async () => {
     const workspaces = [await addWorkspace(), await addWorkspace()];
     const failed = failTheFirstVisited();
 
@@ -177,5 +175,18 @@ describe('handlePurgeCanvassPings', () => {
 
     const [other] = workspaces.filter((id) => id !== failed());
     expect(await oldPositions(other ?? '')).toBe(0);
+  });
+
+  it('reports the failure, so that the job is tried again, after it has visited every workspace', async () => {
+    const workspaces = [await addWorkspace(), await addWorkspace()];
+    const failed = failTheFirstVisited();
+
+    await expect(handlePurgeCanvassPings(db)).rejects.toThrow(
+      /^Canvass location purge failed for 1 workspace\(s\): \d+$/,
+    );
+
+    const [other] = workspaces.filter((id) => id !== failed());
+    expect(await oldPositions(other ?? '')).toBe(0);
+    expect(await oldPositions(failed() ?? '')).toBe(1);
   });
 });

@@ -60,7 +60,7 @@ interface TeamListOption {
 
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { PcDayPipe } from '../../../shared/pipes/pc-day.pipe';
-import { getUserErrorMessage } from '../../../services/api/user-message';
+import { getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
 import { deleteTitle } from '../../../shared/delete-title';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
@@ -144,6 +144,10 @@ export class TeamFormComponent implements OnInit {
 
   private readonly _loading = createLoadingGate();
   protected readonly loading = this._loading.visible;
+  /** One for each list to choose from: a list that could not be read is not an empty list. */
+  protected readonly peopleLoading = createLoadingGate();
+  protected readonly usersLoading = createLoadingGate();
+  protected readonly listsLoading = createLoadingGate();
   protected signalPeople = signal<PersonOption[]>([]);
   protected readonly countOf = countOf;
   protected readonly taskStatusType = taskStatusType;
@@ -362,7 +366,9 @@ export class TeamFormComponent implements OnInit {
   }
 
   protected async deleteTeam() {
-    if (!this.id()) return;
+    // Taken before the question: the address can change while it is open.
+    const id = this.id();
+    if (!id) return;
     const confirmed = await this.dialogs.confirm({
       title: deleteTitle('team', this.detail()?.name),
       message: 'Its volunteers, lists and tasks are kept. You can’t undo this.',
@@ -372,7 +378,7 @@ export class TeamFormComponent implements OnInit {
     if (!confirmed) return;
     this.saving.set(true);
     try {
-      await this.teams.delete(this.id()!);
+      await this.teams.delete(id);
       this.form().reset(); // there is no team left to save, so leaving must not ask
       this.teams.triggerRefresh();
       this.alerts.showSuccess('Team deleted');
@@ -466,7 +472,8 @@ export class TeamFormComponent implements OnInit {
     }
   }
 
-  private async loadPeople() {
+  protected async loadPeople(): Promise<void> {
+    using _ = this.peopleLoading.begin();
     try {
       const res = await this.persons.getAll(ADDABLE_VOLUNTEERS);
       const people = (res?.rows ?? []).map(toPersonOption);
@@ -474,20 +481,24 @@ export class TeamFormComponent implements OnInit {
       this.volunteerTotal.set(Number(res?.count ?? people.length));
     } catch (err) {
       console.error('Failed to load volunteers list', err);
+      this.peopleLoading.fail(loadFailureReason(err));
     }
   }
 
-  private async loadUsers() {
+  protected async loadUsers(): Promise<void> {
+    using _ = this.usersLoading.begin();
     try {
       const us = await this.userService.getUsers();
       this.users.set(us || []);
     } catch (err) {
       console.error('Failed to load teammates list', err);
       this.users.set([]);
+      this.usersLoading.fail(loadFailureReason(err));
     }
   }
 
-  private async loadLists() {
+  protected async loadLists(): Promise<void> {
+    using _ = this.listsLoading.begin();
     try {
       const res = await this.lists.getAll({ limit: 1000 });
       const rows: unknown[] = res?.rows ?? [];
@@ -495,6 +506,7 @@ export class TeamFormComponent implements OnInit {
     } catch (err) {
       console.error('Failed to load lists', err);
       this.availableLists.set([]);
+      this.listsLoading.fail(loadFailureReason(err));
     }
   }
 

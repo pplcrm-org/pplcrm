@@ -182,7 +182,8 @@ export class ImportsController extends BaseController<'data_imports', ImportsRep
 
     const wantsPeopleDeletion = Boolean(input.deletePeople || input.deleteContacts);
     if (wantsPeopleDeletion) {
-      await this.assertNoIssuedReceipts(auth.tenant_id, stats.id);
+      // An issued receipt does not stop the deletion, as on the People page: the receipt row stays and
+      // holds its own copy of the donor's name and address.
       if (await this.importedRecords.hasOngoingPledges(auth.tenant_id, stats.id)) {
         throw new BadRequestError(
           "Some people from this import have a monthly gift that is still running, so they can't be deleted. " +
@@ -274,31 +275,6 @@ export class ImportsController extends BaseController<'data_imports', ImportsRep
     await this.deleteImportBlobs(auth.tenant_id, stats.id, [stats.source_file_key, payloadKey]);
 
     return { deleted: true, contactsRemoved: wantsPeopleDeletion };
-  }
-
-  /**
-   * Refuse a people-delete while any of those people holds an issued donation receipt.
-   *
-   * An issued receipt is a tax document that names a donor; deleting the person leaves it pointing
-   * at a record that no longer exists. Receipts are immutable once issued, so the only correct
-   * order is to cancel them first — hence a refusal rather than a cascade.
-   */
-  private async assertNoIssuedReceipts(tenantId: string, importId: string): Promise<void> {
-    const count = await this.importedRecords.countIssuedReceiptsForImport(tenantId, importId);
-    if (count > 0) {
-      // Receipts belong to campaigns and only Admins and Owners cancel them, so a limited member
-      // learns what to do without the number.
-      if (pinnedCampaignId() !== null) {
-        throw new BadRequestError(
-          "Some people from this import have issued donation receipts, so they can't be deleted. " +
-            'Ask an Admin or Owner to cancel those receipts first.',
-        );
-      }
-      throw new BadRequestError(
-        `${count} issued donation receipt${count === 1 ? '' : 's'} belong to people from this import. ` +
-          'Cancel those receipts first. An issued receipt must keep pointing at a real donor record.',
-      );
-    }
   }
 
   /**

@@ -32,6 +32,14 @@ const CHANGE_EMAIL_RETRY_MS = 7 * 24 * 60 * 60 * 1000;
 
 const SUBSCRIPTION_SAVEPOINT = 'portal_subscription';
 
+const MS_PER_SECOND = 1000;
+
+/**
+ * What confirming a card page did: `ok` when the gift uses the card of that page, `superseded` when
+ * the page is older than the last one confirmed for the gift, so that its card was not used.
+ */
+export type CardUpdateStatus = 'ok' | 'superseded';
+
 /** What the /g/:token page renders. Everything in here is the donor's OWN data only. */
 export interface DonorPortalSummary {
   org_name: string;
@@ -510,8 +518,14 @@ export class DonorPortalController {
    * Confirm the setup session and point the subscription (and future invoices) at the new card.
    * The return URL carries only the session id, so the pledge is derived from the session's own
    * metadata — and then verified to belong to the token's person before anything is written.
+   *
+   * The return URL stays valid, so it can be opened again. Only a card page newer than the last one
+   * confirmed for the gift changes the card: the same page again, or an older one, changes nothing.
    */
-  public async confirmCardUpdate(link: ResolvedPortalLink, sessionId: string): Promise<{ status: 'ok' } | null> {
+  public async confirmCardUpdate(
+    link: ResolvedPortalLink,
+    sessionId: string,
+  ): Promise<{ status: CardUpdateStatus } | null> {
     if (isMockMode || sessionId.startsWith('cs_mock_setup_')) {
       const mockPledgeId = sessionId.replace(/^cs_mock_setup_/, '');
       const mockPledge = mockPledgeId ? await this.ownedPledge(link, mockPledgeId) : null;
@@ -533,46 +547,62 @@ export class DonorPortalController {
     }
     const pledge = await this.ownedPledge(link, pledgeId);
     if (!pledge) return null;
-    if (!pledge.stripe_customer_id || !pledge.stripe_subscription_id) return null;
+    const { stripe_customer_id: customerId, stripe_subscription_id: subscriptionId } = pledge;
+    if (!customerId || !subscriptionId) return null;
     const setupIntentId = typeof session.setup_intent === 'string' ? session.setup_intent : session.setup_intent?.id;
     if (!setupIntentId) throw new BadRequestError('We couldn’t confirm this card update.');
     const setupIntent = await stripe.setupIntents.retrieve(setupIntentId, {}, { stripeAccount: accountId });
     const paymentMethod =
       typeof setupIntent.payment_method === 'string' ? setupIntent.payment_method : setupIntent.payment_method?.id;
     if (!paymentMethod) throw new BadRequestError('We couldn’t confirm this card update.');
+    // Stripe sends the time with every session. A page without one cannot be put in order, and counts as new.
+    const sessionCreatedAt = Number.isFinite(session.created) ? new Date(session.created * MS_PER_SECOND) : null;
 
-    // Idempotent: re-confirming sets the same payment method again.
-    await stripe.subscriptions.update(
-      pledge.stripe_subscription_id,
-      { default_payment_method: paymentMethod },
-      { stripeAccount: accountId },
-    );
-    await stripe.customers.update(
-      pledge.stripe_customer_id,
-      { invoice_settings: { default_payment_method: paymentMethod } },
-      { stripeAccount: accountId },
-    );
-    // Refreshing the page confirms the same session again. Only the first time is a change.
-    const changed = await this.repo.transaction().execute(async (trx) => {
-      const updated = await this.repo.recordPledgeCardSession(
-        { tenant_id: link.tenant_id, pledge_id: pledgeId, session_id: sessionId },
+    const status = await this.repo.transaction().execute(async (trx): Promise<CardUpdateStatus | 'changed'> => {
+      // The row stays locked while Stripe gets the card. A second confirmation waits here and then
+      // sees which card page was confirmed last, so an older page never replaces a newer card.
+      const last = await this.repo.lockPledgeCardSession(link.tenant_id, pledgeId, trx);
+      // Refreshing the page confirms the same session again. Only the first time is a change.
+      if (last.last_card_session_id === sessionId) return 'ok';
+      if (
+        sessionCreatedAt &&
+        last.last_card_session_created_at &&
+        sessionCreatedAt.getTime() < last.last_card_session_created_at.getTime()
+      ) {
+        return 'superseded';
+      }
+      await stripe.subscriptions.update(
+        subscriptionId,
+        { default_payment_method: paymentMethod },
+        { stripeAccount: accountId },
+      );
+      await stripe.customers.update(
+        customerId,
+        { invoice_settings: { default_payment_method: paymentMethod } },
+        { stripeAccount: accountId },
+      );
+      await this.repo.recordPledgeCardSession(
+        {
+          tenant_id: link.tenant_id,
+          pledge_id: pledgeId,
+          session_id: sessionId,
+          session_created_at: sessionCreatedAt,
+        },
         trx,
       );
-      if (!updated) return false;
       await this.emailPledgeChange(trx, link, pledge, {
         kind: 'card',
         amountCents: pledge.monthly_amount,
         paymentsStopped: pledge.status === 'unpaid',
       });
-      return true;
+      return 'changed';
     });
-    if (changed) {
-      await this.logDonorActivity(
-        link.tenant_id,
-        link.person_id,
-        'Donor updated the card behind their monthly gift via the donor portal',
-      );
-    }
+    if (status !== 'changed') return { status };
+    await this.logDonorActivity(
+      link.tenant_id,
+      link.person_id,
+      'Donor updated the card behind their monthly gift via the donor portal',
+    );
     return { status: 'ok' };
   }
 

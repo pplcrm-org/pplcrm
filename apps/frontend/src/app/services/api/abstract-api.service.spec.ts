@@ -134,6 +134,25 @@ describe('AbstractAPIService', () => {
 
       expect(result).toBe(false);
     });
+
+    // The caller reads the list again after a refusal. A deletion that is still on its way would then
+    // remove a row that the list has just shown.
+    it('reports a refused delete only when the other deletes it sent have ended', async () => {
+      let finishSecond: (row: object) => void = () => undefined;
+      const refusal = new Error('This list is used by a newsletter.');
+      mockApi.persons.delete.mutate
+        .mockRejectedValueOnce(refusal)
+        .mockReturnValueOnce(new Promise((resolve) => (finishSecond = resolve)));
+      let outcome: unknown = 'pending';
+      const running = service.deleteMany(['1', '2']).catch((err: unknown) => (outcome = err));
+
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(outcome).toBe('pending');
+
+      finishSecond({ id: '2' });
+      await running;
+      expect(outcome).toBe(refusal);
+    });
   });
 
   // UX-01. The grid reported "Added tag" for records whose service saves no tags.

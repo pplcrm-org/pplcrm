@@ -233,25 +233,25 @@ function deleteAvatar() {
 
 function adminTriggerPasswordReset() {
   return adminOrOwnerProcedure
-    .input(z.object({ id: z.string() }))
+    .input(z.object({ id: idSchema }))
     .mutation(({ input, ctx }) => controller.adminTriggerPasswordReset(ctx.auth, input.id));
 }
 
 function deactivateUser() {
   return adminOrOwnerProcedure
-    .input(z.object({ id: z.string() }))
+    .input(z.object({ id: idSchema }))
     .mutation(({ input, ctx }) => controller.adminDeactivateUser(ctx.auth, input.id));
 }
 
 function reactivateUser() {
   return adminOrOwnerProcedure
-    .input(z.object({ id: z.string() }))
+    .input(z.object({ id: idSchema }))
     .mutation(({ input, ctx }) => controller.adminReactivateUser(ctx.auth, input.id));
 }
 
 function resendInvite() {
   return adminOrOwnerProcedure
-    .input(z.object({ id: z.string() }))
+    .input(z.object({ id: idSchema }))
     .mutation(({ input, ctx }) => controller.adminResendInvite(ctx.auth, input.id));
 }
 
@@ -459,13 +459,13 @@ function listPasskeys() {
 
 function deletePasskey() {
   return authProcedure
-    .input(z.object({ id: z.string() }))
+    .input(z.object({ id: idSchema }))
     .mutation(({ input, ctx }) => passkeyController.deletePasskey(ctx.auth, input.id));
 }
 
 function updatePasskeyName() {
   return authProcedure
-    .input(z.object({ id: z.string(), friendlyName: z.string().min(1).max(100) }))
+    .input(z.object({ id: idSchema, friendlyName: z.string().min(1).max(100) }))
     .mutation(({ input, ctx }) => passkeyController.updatePasskeyName(ctx.auth, input.id, input.friendlyName));
 }
 

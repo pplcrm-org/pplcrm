@@ -244,10 +244,30 @@ export class BaseRepository<T extends keyof Models> {
       .executeTakeFirst() as unknown as Selectable<Models[T]> | undefined;
   }
 
+  /**
+   * How many rows the caller may read. For a caller who belongs to one campaign, and a table whose rows
+   * belong to a campaign, that is the campaign's rows only, as in `getAll`.
+   */
   public async count(tenant_id: TypeTenantId<T>, trx?: Transaction<Models>): Promise<number> {
+    return this.countRows(tenant_id, this.campaignPin(), trx);
+  }
+
+  /** How many rows the workspace has, in every campaign. Not for a number that is shown to the caller. */
+  public async countInWorkspace(tenant_id: TypeTenantId<T>, trx?: Transaction<Models>): Promise<number> {
+    return this.countRows(tenant_id, null, trx);
+  }
+
+  private async countRows(
+    tenant_id: TypeTenantId<T>,
+    campaignId: string | null,
+    trx?: Transaction<Models>,
+  ): Promise<number> {
     let query = this.getSelect(trx).select(({ fn }) => [fn.countAll<string>().as('count')]);
     if (this.table !== 'tenants') {
       query = query.where('tenant_id' as ReferenceExpression<Models, T>, '=', tenant_id);
+    }
+    if (campaignId) {
+      query = query.where('campaign_id' as ReferenceExpression<Models, T>, '=', campaignId);
     }
     const result = await query.executeTakeFirst();
     return Number(result?.count ?? 0);

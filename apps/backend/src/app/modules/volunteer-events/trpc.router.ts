@@ -27,7 +27,8 @@ export const VolunteerRouter = router({
   add: authProcedure.input(AddVolunteerEventObj).mutation(({ input, ctx }) => ctrl.addEvent(input, ctx.auth)),
 
   checkSlugUnique: authProcedure
-    .input(z.object({ slug: z.string(), excludeId: z.string().nullable().optional() }))
+    // "" is taken as no id, as it was before the id was checked.
+    .input(z.object({ slug: z.string(), excludeId: idSchema.or(z.literal('')).nullable().optional() }))
     .query(({ input, ctx }) => ctrl.checkSlugUnique(input.slug, input.excludeId || null, ctx.auth)),
 
   update: authProcedure

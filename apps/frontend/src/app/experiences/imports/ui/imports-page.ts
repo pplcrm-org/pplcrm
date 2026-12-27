@@ -164,7 +164,8 @@ export class ImportsPage {
    *
    * Event registrations and email consent records are removed with the person (the database
    * cascades them). Donations are not removed — the gift survives, but its link back to the donor
-   * is cleared — so they are stated separately rather than folded into the same sentence.
+   * is cleared — so they are stated separately rather than folded into the same sentence. An issued
+   * receipt does not stop the deletion either: it is kept with its own copy of the donor's details.
    */
   protected peopleDeleteImpact(item: ImportListItem): string | null {
     const removed: string[] = [];
@@ -182,6 +183,10 @@ export class ImportsPage {
     if (item.donationCount > 0) {
       const gifts = this.countLabel(item.donationCount, 'donation');
       sentences.push(`${gifts} would be kept but would no longer be linked to a donor.`);
+    }
+    if (item.issuedReceiptCount > 0) {
+      const receipts = this.countLabel(item.issuedReceiptCount, 'issued donation receipt');
+      sentences.push(`${receipts} would be kept, with the donor’s name and address as issued.`);
     }
     if (item.hasOtherCampaignRecords) {
       sentences.push('These people also have records in other campaigns, which would change too.');

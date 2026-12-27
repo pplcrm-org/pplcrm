@@ -330,12 +330,6 @@
     </label>
     @if (peopleDeleteImpact(item); as impact) {
     <p class="text-xs text-warning ml-9 -mt-2">{{ impact }}</p>
-    } @if (item.issuedReceiptCount > 0) {
-    <p class="text-xs text-error ml-9 -mt-2">
-      {{ countLabel(item.issuedReceiptCount, 'issued donation receipt') }} {{ item.issuedReceiptCount === 1 ? 'belongs'
-      : 'belong' }} to these people. Cancel {{ item.issuedReceiptCount === 1 ? 'it' : 'them' }} first. Until then these
-      people can’t be deleted.
-    </p>
     } } @if (item.householdCount > 0) {
     <label class="flex items-center gap-3 text-sm cursor-pointer hover:bg-base-200/50 p-2 rounded transition-colors">
       <input

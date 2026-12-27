@@ -179,6 +179,40 @@ describe('a filtered background export', () => {
     expect(await lastExport()).toMatchObject({ status: 'completed', row_count: 2 });
   });
 
+  describe('of tags, in a workspace that also has issues', () => {
+    let ids: string[];
+
+    beforeEach(async () => {
+      const added = await db
+        .insertInto('tags')
+        .values(
+          [
+            { name: 'donor', type: 'tag' },
+            { name: 'housing', type: 'issue' },
+          ].map((row) => ({ ...row, ...audit })),
+        )
+        .returning('id')
+        .execute();
+      ids = added.map((row: { id: unknown }) => String(row.id));
+    });
+
+    it('holds the tag only, and the export of issues the issue only', async () => {
+      expect(await run('tags', {})).toEqual(['donor']);
+      expect(await lastExport()).toMatchObject({ status: 'completed', row_count: 1 });
+      expect(await run('tags', {}, 'name', undefined, 'issues')).toEqual(['housing']);
+    });
+
+    it('holds the tag only when a search matches the tag and the issue', async () => {
+      expect(await run('tags', { searchStr: 'o' })).toEqual(['donor']);
+      expect(await run('tags', { searchStr: 'o' }, 'name', undefined, 'issues')).toEqual(['housing']);
+    });
+
+    it('holds the tag only when the selected rows include the issue', async () => {
+      expect(await run('tags', {}, 'name', ids)).toEqual(['donor']);
+      expect(await run('tags', {}, 'name', ids, 'issues')).toEqual(['housing']);
+    });
+  });
+
   describe('tasks', () => {
     beforeEach(async () => {
       await addTasks([

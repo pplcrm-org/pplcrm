@@ -654,9 +654,9 @@ export class NewsletterDetailComponent {
 
   protected async createClickersList(): Promise<void> {
     const report = this.report();
-    if (!report || report.unique_clickers === 0 || this.isCreatingList()) return;
+    const id = this.shownId;
+    if (!report || id === null || report.unique_clickers === 0 || this.isCreatingList()) return;
     this.isCreatingList.set(true);
-    const id = this.id();
     try {
       const result = await this.service.createClickersList(id);
       this.alertSvc.showSuccess(`List "${result.name}" created with ${this.formatNumber(result.members)} people`);
@@ -670,8 +670,8 @@ export class NewsletterDetailComponent {
 
   protected async deleteDraft(): Promise<void> {
     const email = this.email();
-    if (!email || email.status !== 'draft' || this.isDeleting()) return;
-    const id = this.id();
+    const id = this.shownId;
+    if (!email || id === null || email.status !== 'draft' || this.isDeleting()) return;
     const name = this.pageTitle();
     if (!(await this.dialogs.confirm(deleteDraftDialog(name))) || this.isDeleting()) return;
     this.isDeleting.set(true);
@@ -689,7 +689,8 @@ export class NewsletterDetailComponent {
   /** Send a scheduled newsletter immediately instead of waiting for its slot. */
   protected async sendNow(): Promise<void> {
     const email = this.email();
-    if (!email || email.status !== 'scheduled') return;
+    const id = this.shownId;
+    if (!email || id === null || email.status !== 'scheduled') return;
     const name = email.name || 'this newsletter';
     const confirmed = await this.dialogs.confirm({
       title: `Send "${name}" now?`,
@@ -702,9 +703,9 @@ export class NewsletterDetailComponent {
     if (!confirmed || this.scheduleAction()) return;
     this.scheduleAction.set('send');
     try {
-      await this.service.send(this.id());
+      await this.service.send(id);
       this.alertSvc.showSuccess(`"${name}" is queued to send.`);
-      await this.load(this.id());
+      await this.reloadAfter(id);
     } catch (err: unknown) {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t send the newsletter. Try again.'));
     } finally {
@@ -715,15 +716,16 @@ export class NewsletterDetailComponent {
   /** Continue a paused newsletter with the people it has not reached. */
   protected async resumeSending(): Promise<void> {
     const email = this.email();
-    if (!email || email.status !== 'paused' || this.isResuming()) return;
+    const id = this.shownId;
+    if (!email || id === null || email.status !== 'paused' || this.isResuming()) return;
     const name = email.name || 'this newsletter';
     const confirmed = await this.dialogs.confirm(resumeSendingDialog(name, peopleLeftToMail(email)));
     if (!confirmed) return;
     this.isResuming.set(true);
     try {
-      await this.service.send(this.id());
+      await this.service.send(id);
       this.alertSvc.showSuccess(`"${name}" is queued to resume.`);
-      await this.load(this.id());
+      await this.reloadAfter(id);
     } catch (err: unknown) {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t resume sending this newsletter.'));
     } finally {
@@ -734,7 +736,8 @@ export class NewsletterDetailComponent {
   /** Take this scheduled newsletter off the calendar; it moves back to drafts. */
   protected async cancelSchedule(): Promise<void> {
     const email = this.email();
-    if (!email || email.status !== 'scheduled') return;
+    const id = this.shownId;
+    if (!email || id === null || email.status !== 'scheduled') return;
     const name = email.name || 'this newsletter';
     const confirmed = await this.dialogs.confirm({
       title: `Cancel the schedule for "${name}"?`,
@@ -745,9 +748,9 @@ export class NewsletterDetailComponent {
     if (!confirmed || this.scheduleAction()) return;
     this.scheduleAction.set('cancel');
     try {
-      await this.service.cancelSchedule(this.id());
+      await this.service.cancelSchedule(id);
       this.alertSvc.showSuccess(`"${name}" is back in drafts`);
-      await this.load(this.id());
+      await this.reloadAfter(id);
     } catch (err: unknown) {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t cancel the schedule. Try again.'));
     } finally {
@@ -769,7 +772,8 @@ export class NewsletterDetailComponent {
 
   protected async confirmResend(): Promise<void> {
     const email = this.email();
-    if (!email || this.isResending()) return;
+    const id = this.shownId;
+    if (!email || id === null || this.isResending()) return;
     const subject = this.resendSubject().trim();
     if (!subject) {
       this.alertSvc.showError('Give the resend a subject line.');
@@ -780,7 +784,6 @@ export class NewsletterDetailComponent {
       return;
     }
     this.isResending.set(true);
-    const id = this.id();
     try {
       const result = await this.service.resendToNonOpeners(id, subject);
       this.resendOpen.set(false);
@@ -795,9 +798,9 @@ export class NewsletterDetailComponent {
 
   protected async duplicateNewsletter(): Promise<void> {
     const email = this.email();
-    if (!email || this.isDuplicating()) return;
+    const id = this.shownId;
+    if (!email || id === null || this.isDuplicating()) return;
     this.isDuplicating.set(true);
-    const id = this.id();
     try {
       const copy = await this.service.duplicate(id);
       this.alertSvc.showSuccess(`Draft "${copy.name}" created`);
@@ -812,6 +815,11 @@ export class NewsletterDetailComponent {
   /** Opens a page that follows from an action on newsletter `id`, unless the user has moved on since. */
   private async openFrom(id: string, commands: string[]): Promise<void> {
     if (!this.destroyed && this.id() === id) await this.router.navigate(commands);
+  }
+
+  /** Reads newsletter `id` again after an action on it, unless the page has moved to another one since. */
+  private async reloadAfter(id: string): Promise<void> {
+    if (!this.destroyed && this.id() === id) await this.load(id);
   }
 
   protected exportReportCsv(): void {
@@ -844,11 +852,12 @@ export class NewsletterDetailComponent {
 
   /** Every bounced address, asked for separately: the report holds the first 500 only. */
   protected async exportBouncesCsv(): Promise<void> {
-    if (this.isExportingBounces()) return;
+    const id = this.shownId;
+    if (id === null || this.isExportingBounces()) return;
     this.isExportingBounces.set(true);
     const fileName = this.csvFileName('bounces');
     try {
-      downloadCsv(fileName, this.bounceLines(await this.service.getBounces(this.id())));
+      downloadCsv(fileName, this.bounceLines(await this.service.getBounces(id)));
     } catch (err: unknown) {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t export the bounced addresses. Try again.'));
     } finally {
@@ -873,8 +882,8 @@ export class NewsletterDetailComponent {
   protected async onAttachmentSelected(event: Event): Promise<void> {
     const inputEl = event.target as HTMLInputElement;
     const file = inputEl?.files?.[0];
-    const newsletterId = this.id();
-    if (!file || !newsletterId) return;
+    const newsletterId = this.shownId;
+    if (!file || newsletterId === null) return;
 
     const files = [
       ...(this.originalAttachments() ?? []),
@@ -1051,8 +1060,9 @@ export class NewsletterDetailComponent {
       originalId === null ? Promise.resolve([]) : this.filesAttachedTo(originalId),
     ]);
     if (this.shownId !== id) return;
-    if (own.status === 'fulfilled') this.attachments.set(own.value);
-    if (original.status === 'fulfilled') this.originalAttachments.set(original.value);
+    // A list that could not be read again is not kept: it may name a removed file, or lack a new one.
+    this.attachments.set(own.status === 'fulfilled' ? own.value : null);
+    this.originalAttachments.set(original.status === 'fulfilled' ? original.value : null);
     if (own.status === 'rejected' || original.status === 'rejected') this.attachmentsLoading.fail();
   }
 

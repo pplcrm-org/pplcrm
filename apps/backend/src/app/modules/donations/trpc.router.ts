@@ -75,7 +75,7 @@ export const DonationsRouter = router({
   checkEligibility: authProcedure
     .input(
       z.object({
-        personId: z.string(),
+        personId: idSchema,
         amountCents: donationAmountCentsSchema,
         address: z.object({
           country: z.string().optional(),
@@ -98,7 +98,7 @@ export const DonationsRouter = router({
   createCheckout: authProcedure
     .input(
       z.object({
-        personId: z.string(),
+        personId: idSchema,
         amountCents: donationAmountCentsSchema,
         address: z.object({
           country: z.string().optional(),
@@ -145,7 +145,7 @@ export const DonationsRouter = router({
   createRecurringCheckout: authProcedure
     .input(
       z.object({
-        personId: z.string(),
+        personId: idSchema,
         monthlyAmountCents: donationAmountCentsSchema,
         address: z.object({
           country: z.string().optional(),
@@ -183,11 +183,11 @@ export const DonationsRouter = router({
   listPledges: authProcedure.query(({ ctx }) => controller.getTenantPledgesList(ctx.auth.tenant_id)),
 
   getPersonPledges: authProcedure
-    .input(z.string())
+    .input(idSchema)
     .query(({ ctx, input }) => controller.getPersonPledges(ctx.auth.tenant_id, input)),
 
   cancelPledge: authProcedure
-    .input(z.object({ pledgeId: z.string() }))
+    .input(z.object({ pledgeId: idSchema }))
     .mutation(({ ctx, input }) => controller.cancelPledge(ctx.auth.tenant_id, input.pledgeId, ctx.auth.user_id)),
 
   // ── Donation periods ────────────────────────────────────────────────────────
@@ -202,7 +202,7 @@ export const DonationsRouter = router({
         end_date: z.string().nullable().optional(),
         limit_amount: z.number().int().positive(),
         // Campaigns §15 — contribution-limit windows are per campaign; defaults to the office.
-        campaign_id: z.string().optional(),
+        campaign_id: idSchema.optional(),
       }),
     )
     .mutation(({ ctx, input }) => controller.createDonationPeriod(ctx.auth.tenant_id, ctx.auth.user_id, input)),
@@ -210,7 +210,7 @@ export const DonationsRouter = router({
   updateDonationPeriod: adminAuthProcedure
     .input(
       z.object({
-        id: z.string(),
+        id: idSchema,
         name: z.string().min(1).optional(),
         start_date: z.string().optional(),
         end_date: z.string().nullable().optional(),
@@ -224,7 +224,7 @@ export const DonationsRouter = router({
     }),
 
   deleteDonationPeriod: adminAuthProcedure
-    .input(z.object({ id: z.string() }))
+    .input(z.object({ id: idSchema }))
     .mutation(({ ctx, input }) => controller.deleteDonationPeriod(ctx.auth.tenant_id, input.id)),
 
   // ── Stripe Connect (hosted onboarding; no tenant-held secrets) ────────────────

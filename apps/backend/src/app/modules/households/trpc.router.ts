@@ -9,7 +9,7 @@ import {
 
 import { z } from 'zod';
 
-import { authProcedure, router } from '../../../trpc';
+import { adminOrOwnerProcedure, authProcedure, router } from '../../../trpc';
 import { HouseholdsController } from './controller';
 import { createCrudRouter } from '../../lib/crud-router';
 
@@ -158,14 +158,14 @@ export const HouseholdsRouter = router({
   // campaign-worded grain sentence around it. Absent (older clients), the workspace fallback
   // set is used.
   countDistinctWards: authProcedure
-    .input(z.object({ campaignId: z.string().optional() }).optional())
+    .input(z.object({ campaignId: idSchema.optional() }).optional())
     .query(({ input, ctx }) => households.countDistinctWards(ctx.auth, input?.campaignId)),
 
   // Whether one address is in the campaign's territory, for the household and person record pages.
   // `campaignId` is explicit for the same reason it is above: the request's pinned campaign is only
   // set for non-admin users, so relying on it would answer nothing for an owner or admin.
   seatStatus: authProcedure
-    .input(z.object({ householdId: z.string(), campaignId: z.string().nullable().optional() }))
+    .input(z.object({ householdId: z.string(), campaignId: idSchema.nullable().optional() }))
     .query(({ input, ctx }) => households.seatStatus(ctx.auth, input)),
 
   getUnhoused: authProcedure.query(({ ctx }) => households.getUnhoused(ctx.auth)),
@@ -195,7 +195,8 @@ export const HouseholdsRouter = router({
     households.getLastFingerprintRecomputation(ctx.auth.tenant_id),
   ),
 
-  recomputeAddressFingerprints: authProcedure.mutation(({ ctx }) =>
+  // Maintenance of the whole workspace, started from Workspace settings, which only admins and owners open.
+  recomputeAddressFingerprints: adminOrOwnerProcedure.mutation(({ ctx }) =>
     households.recomputeAddressFingerprints(ctx.auth.tenant_id),
   ),
 });

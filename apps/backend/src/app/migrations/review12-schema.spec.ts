@@ -275,6 +275,9 @@ describe('migrations 2026-12-23-r12', () => {
       .values({ tenant_id, newsletter_id: newsletter, email: 'opened-long-ago@example.com', open_count: 1 })
       .execute();
 
+    // The migration fills a table that it has just created. Here other spec files have stored rows in
+    // it, which the filling would meet as duplicates, so this transaction starts from the empty table.
+    await sql`DELETE FROM public.newsletter_recipients`.execute(trx);
     await fillFromHistory(trx);
 
     const sentTo = async (): Promise<string[][]> =>

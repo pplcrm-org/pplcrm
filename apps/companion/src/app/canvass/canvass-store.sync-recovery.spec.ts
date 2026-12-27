@@ -12,6 +12,7 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 
 import { CompanionSessionService } from '../gate/companion-api';
 import { isAttempted } from './canvass-derive';
+import { MY_DOORS_KEY_PREFIX } from './canvass-queue-storage';
 import { performQuickAction, type QuickActionId } from './canvass-quick-actions';
 import { CanvassStore, type BlockedOp, type QueuedOp, type SurveyDraft } from './canvass-store';
 import { CanvassSurvey } from './canvass-survey';
@@ -553,9 +554,41 @@ describe('results recorded on the phone', () => {
       expect(store.payload()?.turf_id).toBe(OTHER_TURF);
     });
 
+    // The control is "are counted for the turf on which they were recorded", where the app is reloaded.
     it('starts the tally of a turf on which nothing was recorded at zero', async () => {
       store.doorOutcome('10', 'refused');
       await settle();
+      expect(await store.switchTurf(OTHER_TURF)).toBe(true);
+      expect(store.myDoorCount()).toBe(0);
+    });
+
+    it('shows the tally of the first turf again when the volunteer goes back to it', async () => {
+      store.doorOutcome('10', 'refused');
+      await settle();
+      expect(store.myDoorCount()).toBe(1);
+      expect(await store.switchTurf(OTHER_TURF)).toBe(true);
+      expect(await store.switchTurf(TURF)).toBe(true);
+      expect(store.myDoorCount()).toBe(1);
+    });
+
+    it('starts the tally at zero when what is stored for the next turf cannot be read', async () => {
+      store.doorOutcome('10', 'refused');
+      await settle();
+      localStorage.setItem(`${MY_DOORS_KEY_PREFIX}${OTHER_TURF}`, '{not a list');
+      expect(await store.switchTurf(OTHER_TURF)).toBe(true);
+      expect(store.myDoorCount()).toBe(0);
+    });
+
+    it('keeps the tally of a turf that is opened again when the phone could not store it', async () => {
+      const setItem = Storage.prototype.setItem;
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
+        if (key.startsWith(MY_DOORS_KEY_PREFIX)) throw new Error('The storage is full');
+        setItem.call(this, key, value);
+      });
+      store.doorOutcome('10', 'refused');
+      await settle();
+      expect(await store.switchTurf(TURF)).toBe(true);
+      expect(store.myDoorCount()).toBe(1);
       expect(await store.switchTurf(OTHER_TURF)).toBe(true);
       expect(store.myDoorCount()).toBe(0);
     });

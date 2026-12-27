@@ -15,6 +15,13 @@ const FIELDS: QueryBuilderField[] = [
     ],
   },
   { name: 'age', label: 'Age', inputType: 'number', operators: [{ value: 'gt', label: 'is over' }] },
+  {
+    name: 'name',
+    label: 'Name',
+    inputType: 'text',
+    operators: [{ value: 'eq', label: 'is' }],
+    retiredOperators: [{ value: 'gte', label: 'is at least' }],
+  },
 ];
 
 /** The rules decide who is on a list and who gets an email, so the tests compare the whole definition. */
@@ -81,6 +88,49 @@ describe('QueryBuilderComponent', () => {
     choose('Condition', 0, 'isEmpty');
     expect(group.rules[0]).toEqual({ kind: 'rule', id: 'r1', field: 'city', op: 'isEmpty', value: undefined });
     expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  describe('a comparison that is no longer offered', () => {
+    const comparisons = (index: number): string[] =>
+      Array.from(all<HTMLSelectElement>('select[aria-label="Condition"]')[index]?.options ?? []).map(
+        (option) => option.value,
+      );
+
+    beforeEach(() => {
+      group.rules = [
+        { kind: 'rule', id: 'old', field: 'name', op: 'gte', value: 'Price' },
+        { kind: 'rule', id: 'new', field: 'name', op: 'eq', value: 'Price' },
+      ];
+      fixture.componentRef.setInput('group', { ...group });
+      fixture.detectChanges();
+    });
+
+    it('is shown, selected, for the stored condition that uses it, and for no other condition', () => {
+      expect(comparisons(0)).toEqual(['eq', 'gte']);
+      expect(all<HTMLSelectElement>('select[aria-label="Condition"]')[0]?.value).toBe('gte');
+      expect(comparisons(1)).toEqual(['eq']);
+      expect(group.rules[0]).toMatchObject({ op: 'gte', value: 'Price' });
+      expect(changed).not.toHaveBeenCalled();
+    });
+
+    it('is named in the summary by its label', () => {
+      expect((fixture.nativeElement as HTMLElement).textContent).toContain('Name is at least “Price”');
+    });
+
+    it('is gone once the condition uses another comparison', () => {
+      choose('Condition', 0, 'eq');
+      fixture.detectChanges();
+      expect(group.rules[0]).toMatchObject({ op: 'eq', value: 'Price' });
+      expect(comparisons(0)).toEqual(['eq']);
+    });
+
+    it('is not chosen for a condition that is changed to its field', () => {
+      choose('Field', 1, 'city');
+      choose('Field', 1, 'name');
+      fixture.detectChanges();
+      expect(group.rules[1]).toMatchObject({ field: 'name', op: 'eq' });
+      expect(comparisons(1)).toEqual(['eq']);
+    });
   });
 
   it('joins with OR only the group where that is chosen', () => {

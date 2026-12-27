@@ -166,6 +166,8 @@ describe('an action the server refuses once', () => {
   const report = (status: string): Page => {
     const view = page(NewsletterDetailComponent, { id: '7' });
     view['email'].set({ ...NEWSLETTER, status });
+    // The page acts on the newsletter it shows, so the stand-in for a loaded page names it too.
+    view['shownId'] = '7';
     view['report'].set(REPORT);
     return view;
   };

@@ -19,6 +19,7 @@ import {
   seatStatusExpression,
   seatStatusSelect,
 } from '../electoral-areas';
+import { listMemberIds } from '../../../lib/list-campaign';
 import {
   HOUSEHOLD_STATS_RULE_FIELDS,
   householdStatsLateral,
@@ -280,11 +281,7 @@ export class HouseholdsGridQueryRepo extends BaseRepository<'households'> {
         )
         .$if(!!options.listId, (qb) =>
           qb.where('households.id', 'in', (eb: AnyEB) =>
-            eb
-              .selectFrom('map_lists_households')
-              .select('household_id')
-              .where('list_id', '=', options.listId ?? '')
-              .where('tenant_id', '=', tenantId),
+            listMemberIds(eb, 'households', { tenant_id: tenantId, list_id: options.listId ?? '' }),
           ),
         )
         .where('households.tenant_id', '=', tenantId)

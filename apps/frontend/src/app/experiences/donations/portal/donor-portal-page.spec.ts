@@ -309,6 +309,25 @@ describe('DonorPortalPage', () => {
     expect(replaced).not.toContain('card_session_id');
   });
 
+  it('says that nothing was changed when the card page is older than a later card change', async () => {
+    cardSessionId = 'cs_old';
+    apiMock.confirmCardUpdate.mockResolvedValue({ status: 'superseded' });
+    const alerts = TestBed.inject(AlertService);
+    const showSuccess = vi.spyOn(alerts, 'showSuccess');
+    const showInfo = vi.spyOn(alerts, 'showInfo');
+    const showError = vi.spyOn(alerts, 'showError');
+    const replaceState = vi.spyOn(TestBed.inject(Location), 'replaceState');
+
+    await render();
+
+    expect(showInfo).toHaveBeenCalledExactlyOnceWith(
+      'Your monthly gift already uses a card you added later, so nothing was changed.',
+    );
+    expect(showSuccess).not.toHaveBeenCalled();
+    expect(showError).not.toHaveBeenCalled();
+    expect(String(replaceState.mock.calls[0][0])).not.toContain('card_session_id');
+  });
+
   it('does not call the confirm endpoint when there is no card_session_id', async () => {
     await render();
     expect(apiMock.confirmCardUpdate).not.toHaveBeenCalled();
