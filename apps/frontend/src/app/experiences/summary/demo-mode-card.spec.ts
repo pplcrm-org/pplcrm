@@ -43,7 +43,10 @@ describe('DemoModeCard', () => {
     fixture.detectChanges();
   });
 
-  const exitButton = (): HTMLButtonElement | null => (fixture.nativeElement as HTMLElement).querySelector('button');
+  const exitButton = (): HTMLButtonElement | null =>
+    Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Remove demo data'),
+    ) ?? null;
 
   it('is visible while the tenant demo flag is set', () => {
     expect(exitButton()).not.toBeNull();
@@ -56,7 +59,16 @@ describe('DemoModeCard', () => {
     fixture.detectChanges();
     const card = fixture.nativeElement as HTMLElement;
     expect(card.textContent).toContain('Ask a workspace admin to remove the demo data and choose a plan.');
-    expect(card.querySelector('button, a')).toBeNull();
+    expect(exitButton()).toBeNull();
+    expect(card.querySelector('a')).toBeNull();
+  });
+
+  it('opens and closes its explanation from the heading, for a phone', () => {
+    const heading = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('button[aria-expanded]');
+    expect(heading?.getAttribute('aria-expanded')).toBe('false');
+    heading?.click();
+    fixture.detectChanges();
+    expect(heading?.getAttribute('aria-expanded')).toBe('true');
   });
 
   it('hides when the tenant is not in demo mode', () => {
