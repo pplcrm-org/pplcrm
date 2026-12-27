@@ -197,6 +197,8 @@ export const SidebarItems: ISidebarItem[] = [
         termKey: 'nav.donations',
         moduleId: 'donations',
         route: '/donations',
+        // A donation page opens under its own top-level route.
+        alsoActiveFor: ['/donation-pages'],
         icon: 'currency-dollar',
         shortcut: 'd',
       },

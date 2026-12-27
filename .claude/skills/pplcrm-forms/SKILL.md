@@ -21,7 +21,9 @@ grid + form-editor model is gone; `forms-grid.ts` and `form-editor.ts` were dele
 4. **Responses are people.** `form_submissions` (answers jsonb + `person_id` FK) is written inside the
    existing submit transaction; the Responses tab links each row to the person record.
 5. **Types are chips, not nav.** `type ∈ signup|pledge|rsvp|request|survey` is a creation template +
-   display chip. One Forms page.
+   display chip. One Forms page. The stored types `pledge` and `rsvp` are SHOWN as **Promise to give** and
+   **Headcount** (2026-12-27: "Pledge" and "RSVP" read as the monthly pledges of Donations and the
+   registration of Events). The chip takes its text from the template card's title (`typeChip`).
 
 ## Where things live
 

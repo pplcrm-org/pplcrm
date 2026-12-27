@@ -177,4 +177,10 @@ describe('isSidebarRouteActive', () => {
     expect(entry && isSidebarRouteActive('/tags', entry)).toBe(true);
     expect(entry && isSidebarRouteActive('/issues', entry)).toBe(true);
   });
+
+  it('lights the Donations entry while a donation page is open', () => {
+    const entry = flatten(SidebarItems).find((item) => item.name === 'Donations');
+    expect(entry && isSidebarRouteActive('/donation-pages/7', entry)).toBe(true);
+    expect(entry && isSidebarRouteActive('/donation-pages/7/edit', entry)).toBe(true);
+  });
 });

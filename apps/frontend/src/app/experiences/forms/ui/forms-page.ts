@@ -100,14 +100,16 @@ const TEMPLATE_CARDS: readonly TemplateCard[] = [
   {
     type: 'pledge',
     icon: 'banknotes',
-    title: 'Pledge',
-    description: 'Name, email and an amount. Collect commitments to give.',
+    // Not "Pledge": Donations has monthly pledges, which charge a card. This form takes no payment.
+    title: 'Promise to give',
+    description: 'Name, email and an amount. Records a promise and takes no payment. For card gifts, use Donations.',
   },
   {
     type: 'rsvp',
     icon: 'ticket',
-    title: 'RSVP',
-    description: 'Name, email and seats. Count heads before an event.',
+    // Not "RSVP": Events has registration. This form only counts who is coming.
+    title: 'Headcount',
+    description: 'Name, email and seats. Counts who is coming without an event page. For registration, use Events.',
   },
   {
     type: 'request',
@@ -1223,8 +1225,8 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   }
 
   protected typeChip(form: FormDetail): string {
-    if (!form.type) return 'Form';
-    return form.type.charAt(0).toUpperCase() + form.type.slice(1);
+    // The name the template card has, so a row and the card it came from read the same.
+    return TEMPLATE_CARDS.find((card) => card.type === form.type)?.title ?? 'Form';
   }
 }
 

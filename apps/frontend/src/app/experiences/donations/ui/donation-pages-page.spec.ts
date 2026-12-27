@@ -3,8 +3,10 @@ import { provideRouter } from '@angular/router';
 import { NO_ERRORS_SCHEMA, signal } from '@angular/core';
 import type { FormDetail } from '@experiences/forms/services/forms-service';
 import { FormsService } from '@experiences/forms/services/forms-service';
+import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { vi } from 'vitest';
 
+import { AuthService } from '../../../auth/auth-service';
 import { DonationPagesPageComponent } from './donation-pages-page';
 import { DonationsHeader } from './donations-header';
 
@@ -26,6 +28,8 @@ describe('DonationPagesPageComponent', () => {
       providers: [
         provideRouter([]),
         { provide: FormsService, useValue: { listForms: vi.fn().mockResolvedValue(rows), refreshCount: signal(0) } },
+        { provide: AuthService, useValue: { getUser: () => ({ tenant_slug: 'testorg' }) } },
+        { provide: AlertService, useValue: { showError: vi.fn(), showSuccess: vi.fn() } },
       ],
     });
     TestBed.overrideComponent(DonationPagesPageComponent, {
@@ -53,5 +57,16 @@ describe('DonationPagesPageComponent', () => {
     expect(text).toContain('Spring appeal');
     expect(text).toContain('Monthly circle');
     expect(text).not.toContain('June signup');
+  });
+
+  it('offers Copy link on a published page and not on a draft', async () => {
+    const element = await render([
+      page({ slug: 'spring-appeal' }),
+      page({ id: 'p2', name: 'Autumn appeal', slug: 'autumn-appeal', status: 'draft' }),
+    ]);
+    const rowOf = (name: string) =>
+      Array.from(element.querySelectorAll('tr')).find((row) => row.textContent?.includes(name));
+    expect(rowOf('Spring appeal')?.textContent).toContain('Copy link');
+    expect(rowOf('Autumn appeal')?.textContent).not.toContain('Copy link');
   });
 });
