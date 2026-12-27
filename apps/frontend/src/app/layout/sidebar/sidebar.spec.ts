@@ -14,7 +14,7 @@ import { VolunteerAccessService } from '@experiences/volunteer-access/services/v
 import { EmailsService } from '@experiences/emails/services/emails-service';
 import { EmailFoldersStore } from '@experiences/emails/services/store/email-folders.store';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { Router, provideRouter } from '@angular/router';
+import { NavigationStart, Router, provideRouter } from '@angular/router';
 import { Component, signal, type WritableSignal } from '@angular/core';
 
 describe('Sidebar Component', () => {
@@ -24,17 +24,21 @@ describe('Sidebar Component', () => {
   let mockAuthService: any;
   let mockTasksSvc: any;
 
-  /** The component samples matchMedia('(min-width: 1024px)') once, at construction — so call this
-   *  before creating the fixture you want to test. */
-  function setLargeScreen(matches: boolean): void {
+  /** The component reads the width of the window at construction, so call this before creating the
+   *  fixture you want to test. */
+  function setScreen(screen: 'phone' | 'narrow' | 'large'): void {
     Object.defineProperty(window, 'matchMedia', {
       writable: true,
-      value: vi.fn().mockReturnValue({
-        matches,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: query === '(width < 40rem)' ? screen === 'phone' : screen === 'large',
         addEventListener: vi.fn(),
         removeEventListener: vi.fn(),
-      }),
+      })),
     });
+  }
+
+  function setLargeScreen(matches: boolean): void {
+    setScreen(matches ? 'large' : 'narrow');
   }
 
   beforeEach(async () => {
@@ -104,16 +108,109 @@ describe('Sidebar Component', () => {
     expect(desktop['isVisuallyCollapsed']('section1')).toBe(true);
   });
 
-  it('should ignore collapse state in the full-screen mobile menu', () => {
+  it('should ignore collapse state in the menu of a phone', () => {
+    setScreen('phone');
     mockSidebarSvc.isCollapsed.mockReturnValue(true);
-    // isMobileOpen is true in the default mock. The mobile menu has no chevrons, so a collapsed
-    // section would be a dead end — it always shows everything.
-    expect(component['isVisuallyCollapsed']('section1')).toBe(false);
+    // The menu has no chevrons, so a collapsed section would be a dead end — it always shows everything.
+    const phone = TestBed.createComponent(Sidebar).componentInstance;
+    expect(phone['isVisuallyCollapsed']('section1')).toBe(false);
+    expect(phone['isEffectivelyNarrow']()).toBe(false);
+  });
+
+  describe('the menu of a phone', () => {
+    let page: ComponentFixture<Sidebar>;
+    let open: WritableSignal<boolean>;
+
+    const menu = (): HTMLDialogElement => page.nativeElement.querySelector('dialog');
+
+    // jsdom has no PointerEvent with a pointer type.
+    const touch = (type: string, x: number, y: number, pointerType = 'touch'): void => {
+      const event = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y });
+      Object.defineProperty(event, 'pointerType', { value: pointerType });
+      menu().querySelector('.modal-box')?.dispatchEvent(event);
+    };
+
+    beforeEach(() => {
+      setScreen('phone');
+      open = signal(false);
+      mockSidebarSvc.isMobileOpen.mockImplementation(() => open());
+      mockSidebarSvc.closeMobile.mockImplementation(() => open.set(false));
+      // jsdom has no modal dialogs.
+      HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+        this.open = true;
+      };
+      HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+        this.open = false;
+      };
+      page = TestBed.createComponent(Sidebar);
+      page.detectChanges();
+      open.set(true);
+      page.detectChanges();
+    });
+
+    it('opens and closes as a dialog, and takes the place of the sidebar', () => {
+      expect(menu().open).toBe(true);
+      expect(page.nativeElement.querySelectorAll('nav')).toHaveLength(1);
+
+      open.set(false);
+      page.detectChanges();
+      expect(menu().open).toBe(false);
+    });
+
+    it('closes with its button, a tap beside it, and Escape or the back gesture', () => {
+      const ways = [
+        () => menu().querySelector<HTMLButtonElement>('button[aria-label="Close navigation menu"]')?.click(),
+        () =>
+          menu()
+            .querySelector('form')
+            ?.dispatchEvent(new Event('submit', { cancelable: true })),
+        () => menu().dispatchEvent(new Event('cancel', { cancelable: true })),
+      ];
+      for (const close of ways) {
+        open.set(true);
+        close();
+        expect(open()).toBe(false);
+      }
+    });
+
+    it('closes on a swipe to the left, and on no other movement', () => {
+      const move = (from: [number, number], to: [number, number], pointerType?: string): void => {
+        touch('pointerdown', ...from, pointerType);
+        touch('pointerup', ...to, pointerType);
+      };
+      move([200, 100], [170, 100]); // too short
+      move([100, 100], [200, 100]); // to the right
+      move([200, 100], [130, 300]); // mostly down
+      move([200, 100], [100, 100], 'mouse');
+      expect(open()).toBe(true);
+
+      touch('pointerdown', 200, 100);
+      touch('pointercancel', 190, 140); // the browser scrolls instead
+      touch('pointerup', 100, 140);
+      expect(open()).toBe(true);
+
+      move([200, 100], [130, 110]);
+      expect(open()).toBe(false);
+    });
+
+    it('closes when the browser goes back, but not when the page only updates its address', () => {
+      const events = TestBed.inject(Router).events as unknown as { next(event: NavigationStart): void };
+      events.next(new NavigationStart(1, '/people?q=a', 'imperative'));
+      expect(open()).toBe(true);
+      events.next(new NavigationStart(2, '/dashboard', 'popstate'));
+      expect(open()).toBe(false);
+    });
+  });
+
+  it('closes the menu when the window is too wide for it', () => {
+    setLargeScreen(false);
+    TestBed.createComponent(Sidebar).detectChanges();
+    expect(mockSidebarSvc.closeMobile).toHaveBeenCalled();
   });
 
   it('should ignore collapse state on the narrow icon rail', () => {
     mockSidebarSvc.isCollapsed.mockReturnValue(true);
-    // Mobile closed + small screen (matchMedia mock reports matches: false) = narrow rail
+    // The default screen of these tests is the narrow window.
     mockSidebarSvc.isMobileOpen.mockReturnValue(false);
     expect(component['isVisuallyCollapsed']('section1')).toBe(false);
   });
@@ -323,7 +420,7 @@ describe('Sidebar Component', () => {
      *  requests and messages in play are the ones each test sets up. */
     function build(initialUser: TestUser | null): void {
       TestBed.resetTestingModule();
-      setLargeScreen(false);
+      setLargeScreen(true);
       user = signal(initialUser);
       storeCount = signal(null);
       activeCampaignId = signal(null);

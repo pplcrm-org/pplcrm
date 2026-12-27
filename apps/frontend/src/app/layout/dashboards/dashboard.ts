@@ -18,7 +18,6 @@ import { AuthService } from '../../auth/auth-service';
 
 import { Navbar } from '../navbar/navbar';
 import { Sidebar } from '../sidebar/sidebar';
-import { SidebarService } from 'apps/frontend/src/app/layout/sidebar/sidebar-service';
 import { CommandPalette } from '../command-palette/command-palette';
 import { KeyboardShortcutsHelp } from '../keyboard-shortcuts/keyboard-shortcuts-help';
 import { ReportBugDialog } from '../report-bug/report-bug-dialog';
@@ -57,7 +56,6 @@ const PAGE_ANNOUNCEMENT_DELAY_MS = 1000;
 })
 export class Dashboard implements OnInit {
   private readonly connectivity = inject(ConnectivityService);
-  private readonly sidebarSvc = inject(SidebarService);
   private readonly auth = inject(AuthService);
   private readonly canWrite = inject(CAN_WRITE);
   private readonly shortcuts = inject(KeyboardShortcutsService);
@@ -119,10 +117,6 @@ export class Dashboard implements OnInit {
     // Every page formats money and dates with the workspace settings, so load them once here.
     void this.settings.loadOptional();
     void this.tour.maybeAutoStart();
-  }
-
-  protected isMobileOpen() {
-    return this.sidebarSvc.isMobileOpen();
   }
 
   /** The browser would resolve the link's `#` address against `<base href="/">` and leave the page. */

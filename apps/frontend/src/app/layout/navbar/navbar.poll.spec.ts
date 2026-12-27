@@ -57,7 +57,7 @@ describe('Navbar unread-count poll', () => {
           provide: SidebarService,
           useValue: {
             isMobileOpen: vi.fn().mockReturnValue(false),
-            toggleMobile: vi.fn(),
+            openMobile: vi.fn(),
             findItemForUrl: vi.fn().mockReturnValue(undefined),
             toggleFavourite: vi.fn().mockReturnValue(false),
           },
