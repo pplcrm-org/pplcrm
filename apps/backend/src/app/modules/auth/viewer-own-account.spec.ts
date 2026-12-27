@@ -6,6 +6,7 @@ import { StorageService } from '../../lib/storage.service';
 import { hashToken } from '../../lib/token-hash';
 import { NotificationsRouter } from '../notifications/trpc.router';
 import { UsersRouter } from '../users/trpc.router';
+import { PasskeyController } from './passkey.controller';
 import { AuthRouter } from './trpc.router';
 
 /**
@@ -181,6 +182,10 @@ describe('the own account of a Viewer', () => {
           .execute()
       ).map((row) => row.friendly_name);
 
+    beforeEach(async () => {
+      await db.deleteFrom('passkeys').where('tenant_id', '=', tenantId).execute();
+    });
+
     it('dismisses the question at sign-in', async () => {
       await expect(AuthRouter.createCaller(ctx(viewer)).dismissPasskeyPrompt()).resolves.toEqual({ success: true });
       expect((await account(viewer)).passkey_setup_dismissed_at).not.toBeNull();
@@ -204,6 +209,17 @@ describe('the own account of a Viewer', () => {
         .verifyPasskeyRegistration({ response })
         .catch((err: Error) => err.message);
       expect(failure).not.toContain('Viewers');
+    });
+
+    it('lists their own only, and offers a passkey sign-in to an address that has one', async () => {
+      const own = await addPasskey(viewer);
+      const offered = async (who: Person) =>
+        (await new PasskeyController().checkEmailPasskeys(`viewer-own-${who.userId}@example.com`)).hasPasskeys;
+      expect([await offered(viewer), await offered(colleague)]).toEqual([true, false]);
+
+      await addPasskey(colleague);
+      const listed = await AuthRouter.createCaller(ctx(viewer)).listPasskeys();
+      expect(listed.map((passkey) => String(passkey.id))).toEqual([own]);
     });
 
     it('renames and deletes their own, and not one of a colleague', async () => {

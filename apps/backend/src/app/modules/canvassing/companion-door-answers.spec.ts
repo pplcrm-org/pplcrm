@@ -447,6 +447,61 @@ describe('answers given at the door', () => {
     });
   });
 
+  describe('an answer about a person who does not live at the door it names', () => {
+    const answers = (personId: string) => [
+      surveyOp(personId, {
+        set_dnc: true,
+        contact_phone: '416-555-0142',
+        subscribe: true,
+        contact_email: 'x@example.com',
+      }),
+      {
+        op_id: `door-op-${s.tenantId}-${String(++opCount).padStart(6, '0')}`,
+        type: 'person_result',
+        payload: { household_id: d.doorId, person_id: personId, result: 'deceased' },
+      },
+    ];
+    const stored = async (personId: string) => ({
+      person: await db
+        .selectFrom('persons')
+        .select(['do_not_contact', 'mobile', 'deceased_at', 'email'])
+        .where('tenant_id', '=', s.tenantId)
+        .where('id', '=', personId)
+        .executeTakeFirstOrThrow(),
+      results: (
+        await db
+          .selectFrom('turf_knocks')
+          .select('outcome')
+          .where('tenant_id', '=', s.tenantId)
+          .where('person_id', '=', personId)
+          .orderBy('id')
+          .execute()
+      ).map((knock) => knock.outcome),
+    });
+
+    it.each(['at another door of the turf', 'at a door of no turf'])('is refused for someone %s', async (where) => {
+      const other = await addDoor(s, where === 'at a door of no turf' ? 'on the map' : 'on the turf');
+      const before = await stored(other.personId);
+      const sent = answers(other.personId);
+      expect(await post(sent)).toEqual(
+        sent.map((op) => ({ op_id: op.op_id, status: 'rejected', error: 'That person is not at this door.' })),
+      );
+      expect(before).toEqual({
+        person: { do_not_contact: false, mobile: null, deceased_at: null, email: null },
+        results: [],
+      });
+      expect(await stored(other.personId)).toEqual(before);
+    });
+
+    it('control: is saved for someone who lives there', async () => {
+      expect((await post(answers(d.personId))).map((ack) => ack.status)).toEqual(['applied', 'applied']);
+      expect(await stored(d.personId)).toEqual({
+        person: expect.objectContaining({ do_not_contact: true, deceased_at: expect.any(Date) }),
+        results: ['conversation', 'deceased'],
+      });
+    });
+  });
+
   describe('a household marked do not contact', () => {
     const mark = (doorId: string) =>
       db
@@ -846,6 +901,21 @@ describe('answers given at the door', () => {
         expect(await confirmationLinks()).toHaveLength(1);
       });
 
+      it('sends at most three emails a day to one address, and tells the volunteer when there is no fourth', async () => {
+        await persons().update({ id: d.personId, data: { email } });
+        await unsubscribeFromAll();
+        const warnings: (string | undefined)[] = [];
+        for (let i = 0; i < 4; i++) {
+          warnings.push((await survey(d.personId, { subscribe: true }))?.warning);
+          await survey(d.personId, { subscribe: false });
+        }
+        expect(await confirmationLinks()).toHaveLength(3);
+        expect(warnings[2]).toMatch(/not subscribed to updates yet/);
+        expect(warnings[3]).toMatch(/already got several emails/);
+        expect(await subscription()).toBeUndefined();
+        await db.deleteFrom('rate_limits').where('key', 'like', `form-confirm-link:${s.tenantId}:%`).execute();
+      });
+
       it('sends nothing when the answer is older than the unsubscribe', async () => {
         await persons().update({ id: d.personId, data: { email } });
         await unsubscribeFromAll();
@@ -915,6 +985,82 @@ describe('answers given at the door', () => {
   });
 
   // D1:F10
+  // §15: what is said at a door belongs to the campaign the turf is walked for, not to the office.
+  describe('on a turf of an election campaign, while the office campaign has turfs too', () => {
+    let electionId: string;
+    let turfId: string;
+
+    beforeAll(async () => {
+      electionId = rand();
+      const by = { tenant_id: s.tenantId, createdby_id: s.userId, updatedby_id: s.userId };
+      await db
+        .insertInto('campaigns')
+        .values({
+          ...by,
+          id: electionId,
+          admin_id: s.userId,
+          name: 'Election 2026',
+          kind: 'election',
+          canvass_script: 'Ask about the election',
+          canvass_issues: ['Transit'],
+        })
+        .execute();
+      turfId = (await controller.addTurf(s.auth, { name: 'Oak Street', campaign_id: electionId })).id;
+      await controller.assignTurf(s.auth, { turf_id: turfId, team_id: null, volunteer_person_id: s.volunteerId });
+    });
+    beforeEach(async () => {
+      await db
+        .updateTable('turf_households')
+        .set({ turf_id: turfId })
+        .where('tenant_id', '=', s.tenantId)
+        .where('household_id', '=', d.doorId)
+        .execute();
+    });
+
+    it('records the support level and the consent for the election campaign only', async () => {
+      const email = `voter-${d.personId}@example.com`;
+      const [ack] = await post(
+        [surveyOp(d.personId, { support: 'supporter', subscribe: true, contact_email: email })],
+        turfId,
+      );
+      expect(ack?.status).toBe('applied');
+      for (const table of ['campaign_person_facts', 'campaign_subscriptions'] as const) {
+        const rows = await db
+          .selectFrom(table)
+          .select('campaign_id')
+          .where('tenant_id', '=', s.tenantId)
+          .where('person_id', '=', d.personId)
+          .execute();
+        expect(rows.map((row) => String(row.campaign_id))).toEqual([electionId]);
+      }
+    });
+
+    it('shows the phone the name, issues and script of the election campaign', async () => {
+      expect(await controller.getCompanionTurfBySession(s.session, turfId)).toMatchObject({
+        campaign_name: 'Election 2026',
+        issues: ['Transit'],
+        script: 'Ask about the election',
+      });
+    });
+
+    it('tells the volunteer that a sign handed over was not recorded when the office handles the request', async () => {
+      const { id } = await deliveries.addRequest(s.auth, {
+        household_id: d.doorId,
+        campaign_id: s.campaignId,
+        purpose: 'yard_sign',
+      });
+      await deliveries.setRequestStatus(s.auth, { ids: [id], status: 'approved' });
+      const answers = { support: 'undecided', wants_yard_sign: true, yard_sign_delivered: true };
+      const [ack] = await post([surveyOp(d.personId, answers)], turfId);
+      expect(ack?.status).toBe('applied');
+      expect(JSON.stringify(ack)).toContain('the sign handover was not recorded');
+      expect(await requests()).toEqual([
+        expect.objectContaining({ id, status: 'approved', delivered_at: null, delivered_by_person_id: null }),
+      ]);
+      expect((await fact())?.support_level).toBe('undecided');
+    });
+  });
+
   describe('wants a yard sign', () => {
     const staffRequest = async (): Promise<string> => {
       const { id } = await deliveries.addRequest(s.auth, { household_id: d.doorId, purpose: 'yard_sign' });

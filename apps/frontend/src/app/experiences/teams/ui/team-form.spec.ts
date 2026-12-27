@@ -270,6 +270,29 @@ describe('TeamFormComponent', () => {
     expect(mockPersonsSvc.getAll).not.toHaveBeenCalled();
   });
 
+  describe('the volunteers to choose from', () => {
+    const shown = async (): Promise<string> => {
+      mockActivatedRoute.snapshot.data.mode = 'new';
+      await createComponent();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      return (fixture.nativeElement as HTMLElement).textContent ?? '';
+    };
+
+    it('control: says that there is nobody to choose when there are no volunteers', async () => {
+      mockPersonsSvc.getAll.mockResolvedValue({ rows: [], count: 0 });
+      expect(await shown()).toContain('No volunteers to choose from yet');
+    });
+
+    // KNOWN DEFECT TR-A8-2: when the volunteers cannot be read, the form says that there are none
+    // (team-form.ts, loadPeople only writes the failure to the console; loadLists does the same).
+    it.fails('does not say that there is nobody to choose when the volunteers could not be read', async () => {
+      mockPersonsSvc.getAll.mockRejectedValue(new Error('Could not reach the server'));
+      expect(await shown()).not.toContain('No volunteers to choose from yet');
+    });
+  });
+
   it('should initialize empty form in new mode', async () => {
     mockActivatedRoute.snapshot.data.mode = 'new';
 
@@ -391,6 +414,37 @@ describe('TeamFormComponent', () => {
     expect(mockTeamsSvc.triggerRefresh).toHaveBeenCalled();
     expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Team deleted');
     expect(mockRouter.navigate).toHaveBeenCalledWith(['/teams']);
+  });
+
+  it('keeps the team when the user says no', async () => {
+    mockTeamsSvc.getById.mockResolvedValue({ id: 'team-123', name: 'Outreach Team', volunteers: [] });
+    mockConfirmDialogSvc.confirm.mockResolvedValue(false);
+    await createComponent();
+    fixture.componentRef.setInput('id', 'team-123');
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    await component['deleteTeam']();
+
+    expect(mockConfirmDialogSvc.confirm).toHaveBeenCalledTimes(1);
+    expect(mockTeamsSvc.delete).not.toHaveBeenCalled();
+    expect(mockRouter.navigate).not.toHaveBeenCalled();
+  });
+
+  it('creates one team on a double click, and keeps what was typed when the server refuses it', async () => {
+    mockActivatedRoute.snapshot.data.mode = 'new';
+    mockTeamsSvc.add.mockRejectedValue(new Error('A team with this name already exists.'));
+    await createComponent();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    component['payload'].update((typed) => ({ ...typed, name: 'New Team', volunteer_ids: ['1', '2'] }));
+
+    await Promise.all([component['save'](), component['save']()]);
+
+    expect(mockTeamsSvc.add).toHaveBeenCalledTimes(1);
+    expect(mockAlertSvc.showError).toHaveBeenCalledWith('A team with this name already exists.');
+    expect(component['payload']()).toMatchObject({ name: 'New Team', volunteer_ids: ['1', '2'] });
+    expect(mockRouter.navigate).not.toHaveBeenCalled();
   });
 
   it('should clean up invalid captain/volunteers when people options change', async () => {

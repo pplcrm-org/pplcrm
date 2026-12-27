@@ -453,6 +453,33 @@ describe('WorkflowsController Integration', () => {
       expect(await controller.getSteps(tenantId, id)).toHaveLength(1);
     });
 
+    it('replaces the steps of this automation and of no other', async () => {
+      const [id, other] = [await seedWorkflow(db, { tenantId, userId }), await seedWorkflow(db, { tenantId, userId })];
+      await seedStep(db, { tenantId, workflowId: id, stepNumber: 1 });
+      await seedStep(db, { tenantId, workflowId: other, stepNumber: 1 });
+
+      await controller.updateWithSteps(
+        { tenant_id: tenantId, id, row: { updatedby_id: userId } },
+        [wait, wait],
+        userId,
+      );
+
+      expect(await controller.getSteps(tenantId, id)).toHaveLength(2);
+      expect(await controller.getSteps(tenantId, other)).toHaveLength(1);
+    });
+
+    // A win-back email asks people who went quiet: as "relationship" it would also go to those who never subscribed.
+    it('keeps a win-back automation marketing, whatever is sent', async () => {
+      const id = await seedWorkflow(db, { tenantId, userId });
+      const row = { trigger_type: 'supporter_lapsed', trigger_event_id: '90', message_class: 'relationship' } as const;
+      await controller.updateWithSteps(
+        { tenant_id: tenantId, id, row: { ...row, updatedby_id: userId } },
+        [wait],
+        userId,
+      );
+      expect((await workflows())[0].message_class).toBe('marketing');
+    });
+
     it('refuses an automation of another workspace', async () => {
       await expect(
         controller.updateWithSteps({ tenant_id: tenantId, id: '999999999', row: { name: 'x' } }, [wait], userId),

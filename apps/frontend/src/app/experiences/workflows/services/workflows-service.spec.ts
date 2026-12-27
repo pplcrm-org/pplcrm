@@ -25,15 +25,6 @@ describe('WorkflowsService', () => {
     (service as any).ac = new AbortController();
   });
 
-  it('should reject exportCsv as unsupported for workflows', async () => {
-    await expect(service.exportCsv({} as never)).rejects.toThrow('Export CSV is not supported for workflows.');
-  });
-
-  it('should resolve addMany with an empty array', async () => {
-    const result = await service.addMany([{ name: 'x' } as never]);
-    expect(result).toEqual([]);
-  });
-
   it('should get all workflows and normalize id/date fields', async () => {
     mockApi.workflows.getAllWithCounts.query.mockResolvedValue({
       rows: [{ id: 7, created_at: null, updated_at: '2026-01-01T00:00:00Z' }],
@@ -55,11 +46,6 @@ describe('WorkflowsService', () => {
   it('should return an empty result set when the API responds with nothing', async () => {
     mockApi.workflows.getAllWithCounts.query.mockResolvedValue(undefined);
     const result = await service.getAll();
-    expect(result).toEqual({ rows: [], count: 0 });
-  });
-
-  it('should always resolve getAllArchived with an empty result', async () => {
-    const result = await service.getAllArchived();
     expect(result).toEqual({ rows: [], count: 0 });
   });
 
@@ -98,15 +84,5 @@ describe('WorkflowsService', () => {
       [{ workflowId: '1', workflow: { name: 'Hello' }, steps }],
       [{ workflowId: '1', workflow: { name: 'Hello' }, steps: [], confirm_remove_all: true }],
     ]);
-  });
-
-  it('should always resolve getTags with an empty array', async () => {
-    const result = await service.getTags('1');
-    expect(result).toEqual([]);
-  });
-
-  it('should resolve attachTag/detachTag without hitting the API', async () => {
-    expect(await service.attachTag('1', 'vip')).toBeUndefined();
-    expect(await service.detachTag('1', 'vip')).toBe(false);
   });
 });

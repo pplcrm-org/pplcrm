@@ -201,6 +201,8 @@ export async function removeNewsletterWorkspace(w: NewsletterWorkspace): Promise
     'background_jobs',
     'user_activity',
     'newsletter_events',
+    'person_newsletter_engagements',
+    'email_suppressions',
     'newsletters',
     'map_peoples_tags',
     'tags',

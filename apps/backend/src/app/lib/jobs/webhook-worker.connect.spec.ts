@@ -87,7 +87,7 @@ const insertedEventRowIds: string[] = [];
 async function enqueueEvent(
   tenantId: string | null,
   event: Record<string, unknown>,
-  status: 'pending' | 'processed' = 'pending',
+  status: 'pending' | 'processed' | 'failed' = 'pending',
 ): Promise<string> {
   const row = await db
     .insertInto('webhook_events')
@@ -314,6 +314,31 @@ describe('WebhookEventWorker — Stripe Connect dispatch', () => {
       // The stale snapshot must not be applied, and the event is acknowledged (not retried).
       expect(await pledgeStatus()).toBe('active');
       expect(await eventStatus(staleEventId)).toBe('processed');
+    });
+
+    it('an older event is still applied when the newer one could not be processed', async () => {
+      await enqueueEvent(
+        tenantId,
+        {
+          id: 'evt_sub_newer_failed',
+          type: 'customer.subscription.updated',
+          account: 'acct_w1',
+          created: NEWER_CREATED,
+          data: { object: { id: subscriptionId, status: 'past_due' } },
+        },
+        'failed',
+      );
+      const olderEventId = await enqueueEvent(tenantId, {
+        id: 'evt_sub_older',
+        type: 'customer.subscription.updated',
+        account: 'acct_w1',
+        created: NEWER_CREATED - 100,
+        data: { object: { id: subscriptionId, status: 'past_due' } },
+      });
+
+      await (worker as any).processNextEvent(olderEventId);
+
+      expect(await pledgeStatus()).toBe('past_due');
     });
 
     it('stores the next payment day as it is in Toronto, not in UTC', async () => {

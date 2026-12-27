@@ -360,6 +360,41 @@ describe('SettingsController Integration', () => {
     }
   });
 
+  it('keeps the confirmed sending phone while another one waits for its code, and shows neither in full', async () => {
+    const auth: any = { tenant_id: tenantId, user_id: userId };
+    const middle = String(2000000 + Math.floor(Math.random() * 7000000));
+    const [first, second] = [`+1416${middle}`, `+1647${middle}`];
+    /** Asks for a code and reads it from the text message that is waiting to be sent. */
+    const requestCode = async (phone: string): Promise<string> => {
+      await controller.requestPhoneVerification(auth, phone);
+      const jobs: { payload: { to?: string; body?: string } }[] = await db
+        .selectFrom('background_jobs')
+        .select('payload')
+        .where('tenant_id', '=', tenantId)
+        .execute();
+      const text = jobs.find((job) => job.payload.to === phone)?.payload.body ?? '';
+      return /\b\d{6}\b/.exec(text)?.[0] ?? '';
+    };
+    try {
+      await controller.confirmPhoneVerification(auth, await requestCode(first));
+      await requestCode(second);
+      // Codes start at 100000, so this one is never right.
+      await expect(controller.confirmPhoneVerification(auth, '000000')).rejects.toThrow('Incorrect code');
+      const stored = await db
+        .selectFrom('tenants')
+        .select(['sending_phone', 'pending_phone'])
+        .where('id', '=', tenantId)
+        .executeTakeFirstOrThrow();
+      expect(stored).toEqual({ sending_phone: first, pending_phone: second });
+      const status = await controller.getPhoneVerificationStatus(auth);
+      expect(status.verified).toBe(true);
+      expect(JSON.stringify(status)).not.toContain(middle);
+    } finally {
+      const keys = [`phoneVerifyRequest:${first}`, `phoneVerifyRequest:${second}`];
+      await db.deleteFrom('rate_limits').where('key', 'in', keys).execute();
+    }
+  });
+
   it('should add the email to verified_emails upon verifySenderEmail', async () => {
     const key = process.env['SHARED_SECRET'] || env.sharedSecret;
     const signer = createSigner({
@@ -578,6 +613,34 @@ describe('SettingsController Integration', () => {
     });
 
     // mail2-11: each action wrote back the whole list as it was when the action started.
+    // REVIEW6 T2-9: a sender address may not outlive the domain it was allowed for.
+    it('takes the sender, reply and confirmed addresses of a removed domain with it, and its SendGrid records', async () => {
+      await controller.addVerifiedDomain(auth(), 'gone.example');
+      await controller.addVerifiedDomain(auth(), 'kept.example');
+      const [gone, kept] = await storedDomains();
+      const setting = (key: string, value: unknown) => ({ tenant_id: tenantId, key, value: JSON.stringify(value) });
+      await db
+        .insertInto('settings')
+        .values([
+          setting('communications.default_from_email', 'Office@Gone.example'),
+          setting('communications.reply_to', 'reply@kept.example'),
+          setting('communications.verified_emails', ['office@gone.example', 'reply@kept.example', 'a@x-gone.example']),
+        ])
+        .execute();
+
+      await controller.deleteVerifiedDomain(auth(), 'Gone.example');
+      const snapshot = await controller.getSnapshot(auth());
+      expect(snapshot['communications.default_from_email']).toBe('');
+      expect(snapshot['communications.reply_to']).toBe('reply@kept.example');
+      expect(snapshot['communications.verified_emails']).toEqual(['reply@kept.example', 'a@x-gone.example']);
+      expect((await storedDomains()).map((entry) => entry.domain)).toEqual(['kept.example']);
+      expect(vi.mocked(sendgrid.deleteDomainAuthentication).mock.calls.map(([id]) => id)).toEqual([gone.domainAuthId]);
+      expect(vi.mocked(sendgrid.deleteLinkBranding).mock.calls.map(([id]) => id)).toEqual([gone.linkBrandingId]);
+
+      await controller.deleteVerifiedDomain(auth(), kept.domain);
+      expect((await controller.getSnapshot(auth()))['communications.reply_to']).toBe('');
+    });
+
     describe('two changes at the same time', () => {
       /** Starts verifying `domain` and holds it at SendGrid, runs `during`, then lets it finish. */
       async function whileVerifying(domain: string, during: () => Promise<unknown>): Promise<any[]> {

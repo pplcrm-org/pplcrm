@@ -66,4 +66,28 @@ describe('AddFromListDialog', () => {
       expect(alerts.showError).toHaveBeenCalledWith('offline');
     });
   });
+
+  it('asks for the chosen list and item, and says which households were left out', async () => {
+    const addFromList = vi.fn().mockResolvedValue({ created: 5000, skipped_open: 2, skipped_barred: 1, capped: true });
+    const alerts = { showError: vi.fn(), showSuccess: vi.fn() };
+    TestBed.configureTestingModule({
+      imports: [AddFromListDialog],
+      providers: [
+        { provide: ListsService, useValue: { getAllWithCounts: vi.fn().mockResolvedValue({ rows: [] }) } },
+        { provide: DeliveriesRequestsService, useValue: { addFromList } },
+        { provide: AlertService, useValue: alerts },
+      ],
+    });
+    const dialog = TestBed.createComponent(AddFromListDialog).componentInstance;
+    await dialog['confirm']();
+    expect(addFromList).not.toHaveBeenCalled();
+    dialog['selectedListId'].set('9');
+    dialog['purpose'].set('yard_sign');
+    await dialog['confirm']();
+    expect(addFromList.mock.calls).toEqual([[{ list_id: '9', purpose: 'yard_sign' }]]);
+    const message = alerts.showSuccess.mock.calls[0]?.[0];
+    expect(message).toContain('2 already had one open');
+    expect(message).toContain('1 skipped for do-not-contact');
+    expect(message).toContain('Run this again for the rest');
+  });
 });

@@ -8,6 +8,7 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { GOOGLE_MAPS_LOADER } from '@uxcommon/components/map/google-maps-loader';
 import { HouseholdsService } from '../services/households-service';
 import { PersonsService } from '../../persons/services/persons-service';
+import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { TagsService } from '../../tags/services/tags-service';
 import { HouseholdForm } from './household-form';
 import type { AddressType } from '../../../../../../../libs/common/src/lib/kysely.models';
@@ -542,6 +543,26 @@ describe('HouseholdForm', () => {
       expect(mockHouseholdsSvc.update.mock.calls).toEqual([['999', { home_phone: '555-0100' }]]);
     });
 
+    it('keeps the page, and what was typed for that household, when the save of the first one ends later', async () => {
+      let finish: (value: unknown) => void = () => undefined;
+      mockHouseholdsSvc.update.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+      component['payload'].update((p) => ({ ...p, notes: 'first' }));
+      const done = vi.fn();
+      const saving = component['save'](done);
+      fixture.componentRef.setInput('id', '999');
+      fixture.detectChanges();
+      await vi.waitFor(() => expect(component['payload']().street1).toBe('Second St'));
+      component['payload'].update((p) => ({ ...p, notes: 'typed for the second' }));
+      finish(true);
+      await saving;
+
+      expect(mockHouseholdsSvc.update.mock.calls).toEqual([['123', { notes: 'first' }]]);
+      expect(done).not.toHaveBeenCalled();
+      expect(component['payload']().notes).toBe('typed for the second');
+      await component['save']();
+      expect(mockHouseholdsSvc.update.mock.calls.at(-1)).toEqual(['999', { notes: 'typed for the second' }]);
+    });
+
     it('saves nothing until that household has loaded', async () => {
       mockHouseholdsSvc.getById.mockReturnValue(new Promise(() => undefined));
       fixture.componentRef.setInput('id', '999');
@@ -561,6 +582,86 @@ describe('HouseholdForm', () => {
       expect(fixture.nativeElement.querySelector('form')).toBeNull();
       expect(fixture.nativeElement.textContent).toContain('Try again');
       expect(component['payload']().street1).toBe('');
+    });
+  });
+
+  describe('Delete household', () => {
+    const dialogs = { choose: vi.fn(), confirm: vi.fn() };
+
+    beforeEach(async () => {
+      vi.resetAllMocks();
+      await setupTestBed('edit');
+      mockHouseholdsSvc.delete = vi.fn().mockResolvedValue(true);
+      Object.assign(mockPersonsSvc, {
+        getByHouseholdId: vi.fn().mockResolvedValue([{ id: 'p1' }, { id: 'p2' }]),
+        removeHousehold: vi.fn().mockResolvedValue(true),
+        deleteMany: vi.fn().mockResolvedValue(true),
+      });
+      vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      vi.spyOn(TestBed.inject(ConfirmDialogService), 'choose').mockImplementation(dialogs.choose);
+      vi.spyOn(TestBed.inject(ConfirmDialogService), 'confirm').mockImplementation(dialogs.confirm);
+    });
+
+    const deleteButton = (): HTMLButtonElement | undefined =>
+      [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].find((b) =>
+        (b.getAttribute('aria-label') ?? b.textContent)?.includes('Delete household'),
+      );
+    const pressDelete = async (): Promise<void> => {
+      await runInit();
+      fixture.detectChanges();
+      deleteButton()?.click();
+      await new Promise((resolve) => setTimeout(resolve));
+      await fixture.whenStable();
+    };
+
+    it.each([
+      ['keep-people', [], [['p1'], ['p2']], [['123']]],
+      ['delete-people', [[['p1', 'p2']]], [], [['123']]],
+      [null, [], [], []],
+    ])('for the answer "%s" does that with its people', async (answer, deleted, moved, households) => {
+      dialogs.choose.mockResolvedValue(answer);
+      await pressDelete();
+      expect(dialogs.choose).toHaveBeenCalledTimes(1);
+      expect(mockPersonsSvc.deleteMany.mock.calls).toEqual(deleted);
+      expect(mockPersonsSvc.removeHousehold.mock.calls).toEqual(moved);
+      expect(mockHouseholdsSvc.delete.mock.calls).toEqual(households);
+    });
+
+    it.each([
+      [true, [['123']]],
+      [false, []],
+    ])('asks also when nobody lives there (%s)', async (answer, households) => {
+      mockPersonsSvc.getByHouseholdId.mockResolvedValue([]);
+      dialogs.confirm.mockResolvedValue(answer);
+      await pressDelete();
+      expect(dialogs.confirm).toHaveBeenCalledTimes(1);
+      expect(mockHouseholdsSvc.delete.mock.calls).toEqual(households);
+    });
+
+    it('keeps the household when its people could not be read, or could not be deleted', async () => {
+      dialogs.choose.mockResolvedValue('delete-people');
+      mockPersonsSvc.getByHouseholdId.mockRejectedValueOnce(new Error('offline'));
+      mockPersonsSvc.deleteMany.mockRejectedValueOnce(new Error('offline'));
+      await pressDelete();
+      await pressDelete();
+      expect(mockPersonsSvc.deleteMany).toHaveBeenCalledTimes(1);
+      expect(mockHouseholdsSvc.delete).not.toHaveBeenCalled();
+      expect(mockAlertSvc.showError).toHaveBeenCalledTimes(2);
+      expect(mockAlertSvc.showSuccess).not.toHaveBeenCalled();
+    });
+
+    it('is offered for a household with an address', async () => {
+      await runInit();
+      fixture.detectChanges();
+      expect(deleteButton()).toBeDefined();
+    });
+
+    it('is not offered for the permanent household of the people without an address', async () => {
+      mockHouseholdsSvc.getById.mockResolvedValue({ ...mockHouseholdData, is_placeholder: true });
+      await runInit();
+      fixture.detectChanges();
+      expect(component['household']()?.is_placeholder).toBe(true);
+      expect(deleteButton()).toBeUndefined();
     });
   });
 });

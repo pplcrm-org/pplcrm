@@ -226,4 +226,37 @@ describe('AssignTurfDialog — what it says about personal links', () => {
     fixture.detectChanges();
     expect(c.staged().map((p: { id: string }) => p.id)).toEqual(['p2', 'p3']);
   });
+
+  it('takes a canvasser off the turf only after a confirmation, and says when that failed', async () => {
+    const removeCanvasser = vi.fn().mockResolvedValue({});
+    const getCanvassers = vi.fn().mockResolvedValue([{ person_id: 'p1', name: 'Ann', assigned_at: null }]);
+    Object.assign(TestBed.inject(CanvassingService), { removeCanvasser, getCanvassers });
+    const confirm = vi.mocked(TestBed.inject(ConfirmDialogService).confirm);
+    await (fixture.componentInstance as any).loadRoster();
+    const remove = async (): Promise<void> => {
+      fixture.detectChanges();
+      const page: HTMLElement = fixture.nativeElement;
+      page.querySelector<HTMLButtonElement>('button[aria-label="Remove Ann from this turf"]')?.click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+
+    confirm.mockResolvedValue(false);
+    await remove();
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(removeCanvasser).not.toHaveBeenCalled();
+
+    confirm.mockResolvedValue(true);
+    removeCanvasser.mockRejectedValueOnce(new Error('The turf is retired.'));
+    await remove();
+    expect(alerts.showError).toHaveBeenCalledWith('The turf is retired.');
+    expect(alerts.showSuccess).not.toHaveBeenCalled();
+    expect(text()).toContain('Ann');
+
+    getCanvassers.mockResolvedValue([]);
+    await remove();
+    expect(removeCanvasser).toHaveBeenLastCalledWith({ turf_id: 't1', volunteer_person_id: 'p1' });
+    expect(removeCanvasser).toHaveBeenCalledTimes(2);
+    expect(text()).not.toContain('Ann');
+  });
 });

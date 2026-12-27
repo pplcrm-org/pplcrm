@@ -120,6 +120,54 @@ describe('counting overdue emails and tasks', () => {
     });
   });
 
+  describe('the page of overdue tasks', () => {
+    // A Wednesday, 12:00 in Toronto. The working day before it was a full one.
+    const NOW = new Date('2026-03-11T16:00:00Z');
+    const EIGHT_WORKING_HOURS_AGO = new Date('2026-03-10T16:00:00Z');
+    const MINUTE_MS = 60 * 1000;
+
+    const addTask = async (name: string, created_at: Date, status: 'todo' | 'done' = 'todo'): Promise<void> => {
+      await db
+        .insertInto('tasks')
+        .values({ tenant_id: tenantId, name, status, created_at, createdby_id: userId, updatedby_id: userId })
+        .execute();
+    };
+    const page = async (number: number, limit: number) => {
+      const { items, ...rest } = await new DashboardController().getBreachedTasks(auth, { page: number, limit });
+      return { names: items.map((task) => task.name), ...rest };
+    };
+
+    beforeEach(async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+      const setting = (key: string, value: unknown) => ({ tenant_id: tenantId, key, value: JSON.stringify(value) });
+      await db
+        .insertInto('settings')
+        .values([setting('sla.tasks_hours', 8), setting('organization.timezone', 'America/Toronto')])
+        .execute();
+    });
+
+    afterEach(async () => {
+      vi.useRealTimers();
+      await db.deleteFrom('settings').where('tenant_id', '=', tenantId).execute();
+    });
+
+    it('lists an open task once its working hours are over the limit of the workspace, not before', async () => {
+      await addTask('a minute over', new Date(EIGHT_WORKING_HOURS_AGO.getTime() - MINUTE_MS));
+      await addTask('exactly on the limit', EIGHT_WORKING_HOURS_AGO);
+      await addTask('done long ago', new Date('2026-03-02T16:00:00Z'), 'done');
+      expect(await page(1, 25)).toEqual({ names: ['a minute over'], totalCount: 1, hasMore: false });
+    });
+
+    it('comes in pages that together hold every overdue task once', async () => {
+      for (const day of [2, 3, 4]) await addTask(`from March ${day}`, new Date(Date.UTC(2026, 2, day, 16)));
+      const [first, second] = [await page(1, 2), await page(2, 2)];
+      expect([first.names.length, first.totalCount, first.hasMore]).toEqual([2, 3, true]);
+      expect([second.names.length, second.totalCount, second.hasMore]).toEqual([1, 3, false]);
+      expect([...first.names, ...second.names].sort()).toEqual(['from March 2', 'from March 3', 'from March 4']);
+      expect((await page(1, 3)).hasMore).toBe(false);
+    });
+  });
+
   // REVIEW12, P6:GRID-1: every open record walked each day since it was made and formatted four
   // dates per working day. Calls are counted, not time, so the load on the machine does not matter.
   describe('many open records that are a year old', () => {

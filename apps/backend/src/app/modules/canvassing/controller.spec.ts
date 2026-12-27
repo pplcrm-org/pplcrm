@@ -2907,6 +2907,49 @@ describe('CanvassingController', () => {
       expect(row?.tape.some(Boolean)).toBe(true);
     });
 
+    it('keeps the shift of a volunteer without location open for as long as results come in', async () => {
+      const { turfId, session } = await assignedTurfWithSession();
+      const [door] = (await controller.getCompanionTurfBySession(session, turfId)).households;
+      const knock = (op_id: string, household_id = String(door?.id)) =>
+        controller.postCompanionResultsBySession(session, turfId, [
+          { op_id, recorded_at: null, type: 'door_outcome', payload: { household_id, outcome: 'no_answer' } },
+        ]);
+      const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+      const quietMinutes = async () => {
+        const shifts = await db
+          .selectFrom('canvass_shifts')
+          .select('last_activity_at')
+          .where('tenant_id', '=', s.tenantId)
+          .execute();
+        expect(shifts).toHaveLength(1);
+        return Math.round((Date.now() - new Date(shifts[0].last_activity_at).getTime()) / 60_000);
+      };
+
+      await knock('op-shift-activity-1');
+      await db
+        .updateTable('canvass_shifts')
+        .set({ started_at: minutesAgo(60), last_activity_at: minutesAgo(20) })
+        .where('tenant_id', '=', s.tenantId)
+        .execute();
+      // A refused result is not work at a door.
+      expect((await knock('op-shift-activity-2', '1')).acks[0]?.status).toBe('rejected');
+      expect(await quietMinutes()).toBe(20);
+      expect((await knock('op-shift-activity-3')).acks[0]?.status).toBe('applied');
+      expect(await quietMinutes()).toBe(0);
+    });
+
+    it('no longer counts a quiet volunteer as out on the page of all turfs', async () => {
+      const { turfId, session } = await assignedTurfWithSession();
+      await controller.postLocationPing(session, turfId, { lat: 41.85, lng: -87.69, accuracy_m: 12 });
+      expect((await controller.getFieldSummary(auth)).outNowCount).toBe(1);
+      await db
+        .updateTable('canvass_shifts')
+        .set({ last_activity_at: new Date(Date.now() - 45 * 60_000) })
+        .where('tenant_id', '=', s.tenantId)
+        .execute();
+      expect((await controller.getFieldSummary(auth)).outNowCount).toBe(0);
+    });
+
     it('closes a quiet shift at its last activity, not the moment the timeout was noticed', async () => {
       const { turfId, session } = await assignedTurfWithSession();
       await controller.postLocationPing(session, turfId, { lat: 41.85, lng: -87.69, accuracy_m: 12 });

@@ -659,6 +659,57 @@ describe('import_csv job: list creation and skip accounting against real Postgre
     });
   });
 
+  describe('a file of households', () => {
+    it('counts and names the rows of a batch that failed, and imports the rows after it', async () => {
+      const { HouseholdRepo } = await import('../../households/repositories/households.repo');
+      vi.spyOn(HouseholdRepo.prototype, 'addMany').mockRejectedValueOnce(new Error('simulated'));
+      // A batch is 100 rows, so the first 100 are lost and the last two are not.
+      const rows = Array.from({ length: 102 }, (_, i) => `${i + 1} Main St,Springfield`);
+      mockCsvBlob(`Street,City\n${rows.join('\n')}\n`);
+
+      await handleImportCsvJob(csvPayload({ source: 'households', mapping: { '0': 'street1', '1': 'city' } }), db);
+
+      const record = await importRecord();
+      expect({
+        inserted: Number(record['inserted_count']),
+        errors: Number(record['error_count']),
+        consumed: Number(record['processed_row_offset']),
+        text: record['error_message'],
+      }).toEqual({
+        inserted: 2,
+        errors: 100,
+        consumed: 102,
+        text: expect.stringContaining(IMPORT_ROWS_FAILED_MESSAGE),
+      });
+      expect(reasonsOf(record).map((r) => r.row)).toEqual(Array.from({ length: 100 }, (_, i) => i + 1));
+      expect(reasonsOf(record)[0]?.reason).toContain('Row 1 was not imported');
+      expect(await countOf('households')).toBe(2);
+    });
+
+    it('records the electoral area of each new household from its own row', async () => {
+      mockCsvBlob(
+        'Street,City,Ward\n1 Main St,Springfield,Ward 5\n2 Oak St,Springfield,\n3 Elm St,Springfield,Ward 7\n',
+      );
+
+      await handleImportCsvJob(
+        csvPayload({ source: 'households', mapping: { '0': 'street1', '1': 'city', '2': 'ward' } }),
+        db,
+      );
+
+      const areas = await db
+        .selectFrom('household_districts as d')
+        .innerJoin('households as h', 'h.id', 'd.household_id')
+        .select(['h.street1', 'd.name'])
+        .where('d.tenant_id', '=', tenantId)
+        .orderBy('h.street1')
+        .execute();
+      expect(areas).toEqual([
+        { street1: '1 Main St', name: 'Ward 5' },
+        { street1: '3 Elm St', name: 'Ward 7' },
+      ]);
+    });
+  });
+
   describe('"Add everyone to a list" by name (records-11)', () => {
     async function addList(name: string, values: Record<string, unknown> = {}): Promise<string> {
       const row = await db

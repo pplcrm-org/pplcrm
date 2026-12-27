@@ -204,6 +204,21 @@ describe('TagsRepo Integration', () => {
     expect(checkMapping).toHaveLength(0);
   });
 
+  it('keeps a protected tag, also when it is selected together with an ordinary one', async () => {
+    const add = async (name: string, deletable: boolean) => {
+      const row = { tenant_id: tenantId, name, deletable, createdby_id: userId, updatedby_id: userId };
+      return String((await repo.add({ row })).id);
+    };
+    const guarded = await add('protected', false);
+    const ordinary = await add('ordinary', true);
+
+    expect(await repo.deleteMany({ tenant_id: tenantId, ids: [guarded] })).toBe(false);
+    expect(await repo.deleteMany({ tenant_id: tenantId, ids: [guarded, ordinary] })).toBe(true);
+
+    const left = await db.selectFrom('tags').select('name').where('tenant_id', '=', tenantId).execute();
+    expect(left).toEqual([{ name: 'protected' }]);
+  });
+
   it('should lowercase tag name and handle queries/conflicts case-insensitively', async () => {
     // 1. Adding a tag with mixed case should store it in lowercase
     const tag = await repo.add({

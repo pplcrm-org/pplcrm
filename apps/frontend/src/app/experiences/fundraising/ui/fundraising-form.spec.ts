@@ -225,6 +225,30 @@ describe('FundraisingFormComponent', () => {
     expect(mockRouter.navigate).toHaveBeenCalledWith(['/donation-pages', 'new-page-id']);
   });
 
+  it('creates a page for monthly gifts when that is chosen, and keeps the choice when it is refused', async () => {
+    mockFormsSvc.add.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ id: 'new-page-id' });
+    await createComponent();
+    fixture.detectChanges();
+    await flush();
+    const page = fixture.nativeElement as HTMLElement;
+    const kind = Array.from(page.querySelectorAll('label')).find((l) =>
+      l.textContent?.includes('every month until they cancel'),
+    );
+    kind?.querySelector('input')?.click();
+    component['payload'].update((p) => ({ ...p, name: 'Friends' }));
+    await flush();
+
+    for (const tries of [1, 2]) {
+      page.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+      await flush();
+      expect(mockFormsSvc.add).toHaveBeenCalledTimes(tries);
+      expect(mockFormsSvc.add).toHaveBeenLastCalledWith(
+        expect.objectContaining({ name: 'Friends', form_type: 'recurring_donation' }),
+      );
+    }
+    expect(mockAlertSvc.showError).toHaveBeenCalledTimes(1);
+  });
+
   it('should update an existing donation page and show a success alert', async () => {
     mockActivatedRoute.snapshot.paramMap.get.mockReturnValue('page-123');
     mockFormsSvc.getById.mockResolvedValue({

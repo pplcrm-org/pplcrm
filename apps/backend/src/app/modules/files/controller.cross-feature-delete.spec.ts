@@ -57,7 +57,7 @@ describe('FilesController delete — cross-feature references', () => {
     await db.deleteFrom('email_attachments').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('emails').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('user_activity').where('tenant_id', '=', tenantId).execute();
-    for (const table of ['persons', 'households', 'companies', 'tasks', 'files']) {
+    for (const table of ['settings', 'persons', 'households', 'companies', 'tasks', 'files']) {
       await db.deleteFrom(table).where('tenant_id', '=', tenantId).execute();
     }
     await db.deleteFrom('campaigns').where('tenant_id', '=', tenantId).execute();
@@ -191,6 +191,26 @@ describe('FilesController delete — cross-feature references', () => {
 
     expect(deleted).toBeTruthy();
     expect(await fileExists(fileId)).toBe(false);
+    expect(storageDeleteSpy).toHaveBeenCalledWith(storageKey);
+  });
+
+  // Nothing but this setting points at the signature, and every receipt PDF is printed with it.
+  it('refuses to delete the signature printed on receipts, and allows it once it was replaced', async () => {
+    const storageKey = `uploads/${tenantId}/${rand()}_signature.png`;
+    const fileId = await seedFile(storageKey);
+    const key = 'receipts.signature_file_id';
+    await db
+      .insertInto('settings')
+      .values({ tenant_id: tenantId, key, value: JSON.stringify(fileId), createdby_id: userId, updatedby_id: userId })
+      .execute();
+
+    await expect(controller.delete(tenantId, fileId, userId)).rejects.toThrow(/the receipt signature still uses it/);
+    expect(await fileExists(fileId)).toBe(true);
+    expect(storageDeleteSpy).not.toHaveBeenCalled();
+
+    const replacement = JSON.stringify(await seedFile(`uploads/${tenantId}/${rand()}_new.png`));
+    await db.updateTable('settings').set({ value: replacement }).where('tenant_id', '=', tenantId).execute();
+    expect(await controller.delete(tenantId, fileId, userId)).toBeTruthy();
     expect(storageDeleteSpy).toHaveBeenCalledWith(storageKey);
   });
 

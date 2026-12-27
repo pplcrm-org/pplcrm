@@ -59,6 +59,7 @@ describe('workspaceCurrencyForCountry', () => {
     expect(workspaceCurrencyForCountry('CA')).toBe('CAD');
     expect(workspaceCurrencyForCountry('us')).toBe('USD');
     expect(workspaceCurrencyForCountry('DE')).toBe('EUR');
+    expect(['GB', 'AU', 'NZ'].map(workspaceCurrencyForCountry)).toEqual(['GBP', 'AUD', 'NZD']);
   });
 
   it('falls back to the default for an unmapped or missing country', () => {

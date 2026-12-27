@@ -177,6 +177,18 @@ describe('companion timers stop with their owner', () => {
     expect(locationPosts()).toBe(atDestroy);
   });
 
+  it('says once that location is off, and sends no position', async () => {
+    TestBed.configureTestingModule({ providers: [CanvassStore] });
+    const store = TestBed.inject(CanvassStore);
+    await store.load(TOKEN);
+    store.startShift();
+    onGeoError?.({ code: 1, message: 'denied' } as GeolocationPositionError);
+    await vi.advanceTimersByTimeAsync(LOCATION_PING_INTERVAL_MS * LATER_INTERVALS);
+
+    const bodies = fetchMock.mock.calls.filter((c) => String(c[0]).endsWith('/location')).map((c) => c[1]?.body);
+    expect(bodies).toEqual([JSON.stringify({ denied: true })]);
+  });
+
   it('the organizer page polls on its interval and stops polling once destroyed', async () => {
     const organizerGets = (): number =>
       fetchMock.mock.calls.filter((c) => String(c[0]).includes('/api/companion/organizer/')).length;

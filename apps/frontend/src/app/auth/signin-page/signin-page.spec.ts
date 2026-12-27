@@ -6,10 +6,10 @@ import { ReauthService } from 'apps/frontend/src/app/auth/reauth/reauth.service'
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { TokenService } from '../../services/api/token-service';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import { signal } from '@angular/core';
 import { TRPCClientError } from '@trpc/client';
-import { TENANT_PENDING_APPROVAL_MESSAGE, TENANT_PENDING_APPROVAL_REASON } from '@common';
+import { GENERIC_SIGNIN_ERROR, TENANT_PENDING_APPROVAL_MESSAGE, TENANT_PENDING_APPROVAL_REASON } from '@common';
 import { SERVER_UNREACHABLE_MESSAGE } from '../../services/api/user-message';
 
 describe('SignInPage', () => {
@@ -195,6 +195,71 @@ describe('SignInPage', () => {
     await component.signIn();
 
     expect(mockAlertSvc.showError).toHaveBeenCalledWith(errorMsg);
+  });
+
+  describe('a sign-in the server refuses', () => {
+    const refuse = (message: string, data: object): Error => Object.assign(new TRPCClientError(message), { data });
+    const button = (words: RegExp): HTMLButtonElement | undefined =>
+      [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].find((b) =>
+        words.test(b.textContent?.trim() ?? ''),
+      );
+
+    async function signIn(): Promise<void> {
+      component['emailData'].set({ email: 'test@example.com' });
+      component['step'].set('password');
+      component.password.value.set('validPassword123');
+      await component.signIn();
+      fixture.detectChanges();
+    }
+
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    // Which addresses have an account must not be told to a stranger.
+    it.each([
+      ['UNAUTHORIZED', 'The password is wrong.'],
+      ['NOT_FOUND', 'No such user.'],
+    ])('for %s gives the same answer for a wrong password and an unknown address', async (code, message) => {
+      mockAuthSvc.signIn.mockRejectedValue(refuse(message, { code }));
+      await signIn();
+      expect(mockAlertSvc.showError.mock.calls).toEqual([[GENERIC_SIGNIN_ERROR]]);
+      expect(button(/^Sign in/)?.disabled).toBe(false);
+    });
+
+    it('for an unverified address offers a new email, sends it there, and then once a minute at most', async () => {
+      mockAuthSvc.signIn.mockRejectedValue(refuse('Your email is not verified.', { code: 'FORBIDDEN' }));
+      await signIn();
+
+      button(/^Resend verification email/)?.click();
+      await vi.advanceTimersByTimeAsync(0);
+      fixture.detectChanges();
+      expect(mockAuthSvc.resendVerificationEmail.mock.calls).toEqual([['test@example.com']]);
+      expect(button(/^Resend in/)?.disabled).toBe(true);
+      await component.resendVerification();
+      expect(mockAuthSvc.resendVerificationEmail).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(59_000);
+      fixture.detectChanges();
+      expect(button(/^Resend in/)?.disabled).toBe(true);
+      await vi.advanceTimersByTimeAsync(1_000);
+      fixture.detectChanges();
+      expect(button(/^Resend verification email/)?.disabled).toBe(false);
+    });
+
+    it('after too many attempts can be tried again when the wait the server named is over', async () => {
+      mockAuthSvc.signIn.mockRejectedValue(
+        refuse('Too many attempts.', { code: 'TOO_MANY_REQUESTS', retryAfterSec: 90 }),
+      );
+      await signIn();
+      expect(button(/^Sign in/)?.disabled).toBe(true);
+
+      await vi.advanceTimersByTimeAsync(89_000);
+      fixture.detectChanges();
+      expect(button(/^Sign in/)?.disabled).toBe(true);
+      await vi.advanceTimersByTimeAsync(1_000);
+      fixture.detectChanges();
+      expect(button(/^Sign in/)?.disabled).toBe(false);
+    });
   });
 
   it('should switch to 2FA step when signIn requires 2FA', async () => {

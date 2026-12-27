@@ -197,6 +197,44 @@ describe('CSV import', () => {
     expect(extractPublicIdFromSlug(String(dee?.['slug']))).toBe('4T9K2XPM');
   });
 
+  it('puts people into the company that is on file, whatever its capitals, and makes no second one', async () => {
+    const otherTenant = rand();
+    await db.insertInto('tenants').values({ id: otherTenant, name: 'Another workspace' }).execute();
+    try {
+      const add = async (tenant_id: string, name: string): Promise<string> => {
+        const row = { tenant_id, name, ...by };
+        const added = await db.insertInto('companies').values(row).returning('id').executeTakeFirstOrThrow();
+        return String(added.id);
+      };
+      const acme = await add(tenantId, 'ACME Ltd');
+      // The same name as a company of the file, in a workspace the import must not look at.
+      const foreign = await add(otherTenant, 'Bolt');
+
+      await importFile(
+        'persons',
+        ['first_name', 'company'],
+        [
+          ['Ann', 'Acme Ltd'],
+          ['Ben', 'acme ltd'],
+          ['Cat', 'Bolt'],
+        ],
+      );
+
+      const stored = await companies();
+      expect(stored.map((c) => c.name).sort()).toEqual(['ACME Ltd', 'Bolt']);
+      const bolt = String(stored.find((c) => c.name === 'Bolt')?.id);
+      expect(bolt).not.toBe(foreign);
+      expect((await people()).map((p) => [p['first_name'], String(p['company_id'])])).toEqual([
+        ['Ann', acme],
+        ['Ben', acme],
+        ['Cat', bolt],
+      ]);
+    } finally {
+      await db.deleteFrom('companies').where('tenant_id', '=', otherTenant).execute();
+      await db.deleteFrom('tenants').where('id', '=', otherTenant).execute();
+    }
+  });
+
   describe('companies of people who are on file already', () => {
     // S5:SUSPECTED-4
     it('makes no company for a person who has one', async () => {

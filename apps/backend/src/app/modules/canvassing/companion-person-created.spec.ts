@@ -153,6 +153,20 @@ describe('a person added at the door', () => {
     ]);
   });
 
+  it('has "added at the door" in their history', async () => {
+    const ack = await post(addDora());
+    const history = await db
+      .selectFrom('user_activity')
+      .select('metadata')
+      .where('tenant_id', '=', w.tenantId)
+      .where('entity', '=', 'person')
+      .where('entity_id', '=', ack?.person_id)
+      .execute();
+    expect(history.map((row: { metadata: unknown }) => row.metadata)).toEqual([
+      expect.objectContaining({ created_at_door: true }),
+    ]);
+  });
+
   it('is announced once when the phone sends the same result again', async () => {
     const op = addDora();
     const first = await post(op);

@@ -103,3 +103,76 @@ describe('the "They donate" goal', () => {
     expect(await statusAfterRun()).toBe('completed');
   });
 });
+
+describe('the goals "They open an email" and "They click an email"', () => {
+  // Untyped on purpose: the insert types require every column that has a database default.
+  const db = BaseRepository.dbInstance as any;
+  let w: AutomationWorkspace;
+  let people: string[];
+
+  beforeEach(async () => {
+    w = await seedAutomationWorkspace();
+    people = await addPeople(w, 'Dana', 2);
+  });
+
+  afterEach(async () => {
+    await removeWorkspace(w);
+  });
+
+  /** Both people are in the sequence and received its email; only the first one did `engagement`. */
+  async function statusesAfter(goal: string, engagement: object): Promise<string[]> {
+    const workflowId = await addAutomation(w, { trigger_type: 'manual', exit_conditions: [goal] });
+    for (const [index, person_id] of people.entries()) {
+      const { id } = await db
+        .insertInto('workflow_enrollments')
+        .values({
+          tenant_id: w.tenantId,
+          workflow_id: workflowId,
+          person_id,
+          current_step_number: 1,
+          next_run_at: new Date('1990-01-01T00:00:00Z'),
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      await db
+        .insertInto('workflow_runs')
+        .values({
+          tenant_id: w.tenantId,
+          workflow_id: workflowId,
+          enrollment_id: id,
+          person_id,
+          step_number: 1,
+          step_kind: 'send_email',
+          status: 'success',
+          ...(index === 0 ? engagement : {}),
+        })
+        .execute();
+    }
+    await handleProcessDripWorkflows(db);
+    const rows: { status: string }[] = await db
+      .selectFrom('workflow_enrollments')
+      .select('status')
+      .where('tenant_id', '=', w.tenantId)
+      .orderBy('id')
+      .execute();
+    return rows.map((r) => r.status);
+  }
+
+  // The only step is a wait, so a sequence that is not ended by the goal is complete after it.
+  it.each([
+    { goal: 'opened_any_email', engagement: { opened_at: new Date() }, first: 'exited' },
+    { goal: 'clicked_any_email', engagement: { clicked_at: new Date() }, first: 'exited' },
+    { goal: 'clicked_any_email', engagement: { opened_at: new Date() }, first: 'completed' },
+    { goal: 'opened_any_email', engagement: { clicked_at: new Date() }, first: 'completed' },
+  ])('$goal after $engagement: $first, and never for the other person', async ({ goal, engagement, first }) => {
+    expect(await statusesAfter(goal, engagement)).toEqual([first, 'completed']);
+    // The page of the automation tells staff why the person left it.
+    const exits = await db
+      .selectFrom('workflow_runs')
+      .select(['person_id', 'error'])
+      .where('tenant_id', '=', w.tenantId)
+      .where('step_kind', '=', 'exit')
+      .execute();
+    expect(exits).toEqual(first === 'exited' ? [{ person_id: people[0], error: expect.stringMatching(/email/i) }] : []);
+  });
+});

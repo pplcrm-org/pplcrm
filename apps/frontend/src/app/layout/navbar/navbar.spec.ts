@@ -202,6 +202,17 @@ describe('Navbar Component', () => {
     expect(component['searchBarVisible']()).toBe(true);
   });
 
+  it.each([
+    ['a typed "k"', { key: 'k' }],
+    ['the keys of the command palette', { key: 'k', ctrlKey: true, shiftKey: true }],
+    ['another browser shortcut', { key: 'j', ctrlKey: true }],
+  ])('leaves %s alone', (_what, init) => {
+    const event = new KeyboardEvent('keydown', { ...init, cancelable: true });
+    component.handleKeyDown(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(component['searchBarVisible']()).toBe(false);
+  });
+
   it('should handle Escape to close search bar', () => {
     component['showSearchBar']();
     component['searchStr'].set('test');

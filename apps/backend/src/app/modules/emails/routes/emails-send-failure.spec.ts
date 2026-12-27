@@ -683,6 +683,47 @@ describe('POST /api/emails/send failures', () => {
       });
     });
 
+    describe('everyone the message names receives it, with its attachments', () => {
+      const EXTRA = { cc: '["copy@example.com"]', bcc: '["hidden@example.com"]' };
+
+      beforeEach(() => {
+        vi.spyOn(StorageService.prototype, 'upload').mockResolvedValue(undefined);
+        vi.spyOn(StorageService.prototype, 'delete').mockResolvedValue(undefined);
+      });
+
+      it('Gmail', async () => {
+        vi.spyOn(GoogleOAuthService.prototype, 'getValidToken').mockResolvedValue('token');
+        const calls = stubFetch((c) => (c.url.endsWith('/messages/send') ? Response.json({ id: 'g-9' }) : undefined));
+        expect((await post({ extra: EXTRA, files: [pdf()] })).statusCode).toBe(200);
+        const sent = calls.filter((c) => c.url.endsWith('/messages/send'));
+        expect(sent).toHaveLength(1);
+        const raw = Buffer.from(JSON.parse(sent[0]?.body ?? '{}').raw, 'base64url').toString('utf-8');
+        expect(raw).toContain('\r\nTo: a@example.com\r\nCc: copy@example.com\r\nBcc: hidden@example.com\r\n');
+        expect(raw).toContain('filename="doc.pdf"');
+        expect(raw).toContain(pdf().content.toString('base64'));
+      });
+
+      it('Graph, which gets the attachment before it is told to send', async () => {
+        await useMicrosoft();
+        const calls = stubFetch((c) => (c.url.endsWith('/send') ? new Response(null, { status: 202 }) : undefined));
+        expect((await post({ extra: EXTRA, files: [pdf()] })).statusCode).toBe(200);
+        expect(calls.map((c) => `${c.method} ${new URL(c.url).pathname}`)).toEqual([
+          'POST /v1.0/me/messages',
+          'POST /v1.0/me/messages/draft-1/attachments',
+          'POST /v1.0/me/messages/draft-1/send',
+        ]);
+        expect(JSON.parse(calls[0]?.body ?? '{}')).toMatchObject({
+          toRecipients: [{ emailAddress: { address: 'a@example.com' } }],
+          ccRecipients: [{ emailAddress: { address: 'copy@example.com' } }],
+          bccRecipients: [{ emailAddress: { address: 'hidden@example.com' } }],
+        });
+        expect(JSON.parse(calls[1]?.body ?? '{}')).toMatchObject({
+          name: 'doc.pdf',
+          contentBytes: pdf().content.toString('base64'),
+        });
+      });
+    });
+
     it('Graph: deletes the reply draft when Graph refuses the send', async () => {
       await useMicrosoft();
       const id = await original({ providerId: 'ms:orig-ms2', messageId: '<orig-ms2@example.com>' });

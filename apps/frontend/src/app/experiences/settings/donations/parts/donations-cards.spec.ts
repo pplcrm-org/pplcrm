@@ -47,7 +47,9 @@ describe('DonationsSettingsComponent card components', () => {
   let alerts: { showError: ReturnType<typeof vi.fn>; showSuccess: ReturnType<typeof vi.fn> };
   let receipts: { previewReceipt: ReturnType<typeof vi.fn> };
   let donations: {
+    createDonationPeriod: ReturnType<typeof vi.fn>;
     createStripeLoginLink: ReturnType<typeof vi.fn>;
+    deleteDonationPeriod: ReturnType<typeof vi.fn>;
     getDonationPeriods: ReturnType<typeof vi.fn>;
     getResidencyContext: ReturnType<typeof vi.fn>;
     getStripeConnectStatus: ReturnType<typeof vi.fn>;
@@ -120,7 +122,9 @@ describe('DonationsSettingsComponent card components', () => {
     alerts = { showError: vi.fn(), showSuccess: vi.fn() };
     receipts = { previewReceipt: vi.fn() };
     donations = {
+      createDonationPeriod: vi.fn().mockResolvedValue({ id: '8' }),
       createStripeLoginLink: vi.fn(),
+      deleteDonationPeriod: vi.fn().mockResolvedValue(undefined),
       getDonationPeriods: vi.fn().mockResolvedValue([PERIOD]),
       getResidencyContext: vi.fn().mockResolvedValue({ country: 'CA', residencyAcknowledged: false }),
       getStripeConnectStatus: vi.fn().mockResolvedValue({
@@ -249,6 +253,91 @@ describe('DonationsSettingsComponent card components', () => {
     const select = find<HTMLSelectElement>('#period_campaign select');
     expect([...select.options].map((o) => o.text.trim())).toEqual(['Office', 'Spring election']);
     expect(select.value).toBe('1');
+  });
+
+  describe('a new donation period', () => {
+    const fill = async (start: string, end: string): Promise<void> => {
+      await press('Add period');
+      type('#donations-periods-card-period-name input', ' Spring ');
+      type('#donations-periods-card-start-date input', start);
+      type('#donations-periods-card-end-date-optional input', end);
+      type('#period_limit input', '750.50');
+    };
+
+    it('is stored for the chosen campaign with its dates and its limit in cents', async () => {
+      await fill('2026-03-01', '2026-05-31');
+      choose('#period_campaign select', '2');
+      donations.getDonationPeriods.mockClear();
+      await press('Save period');
+      expect(donations.createDonationPeriod.mock.calls).toEqual([
+        [{ name: 'Spring', start_date: '2026-03-01', end_date: '2026-05-31', limit_amount: 75050, campaign_id: '2' }],
+      ]);
+      expect(donations.getDonationPeriods).toHaveBeenCalledTimes(1);
+      expect(root().querySelector('#donations-periods-card-period-name input')).toBeNull();
+    });
+
+    it.each([
+      ['no start date', '', ''],
+      ['an end date on its start date', '2026-03-01', '2026-03-01'],
+      ['an end date before its start date', '2026-03-01', '2026-02-01'],
+    ])('is not sent with %s', async (_case, start, end) => {
+      await fill(start, end);
+      await press('Save period');
+      expect(donations.createDonationPeriod).not.toHaveBeenCalled();
+      expect(alerts.showError).toHaveBeenCalledTimes(1);
+    });
+
+    it('stays in its form when the server refuses it', async () => {
+      donations.createDonationPeriod.mockRejectedValue(new Error('offline'));
+      await fill('2026-03-01', '');
+      await press('Save period');
+      expect(alerts.showSuccess).not.toHaveBeenCalled();
+      expect(find<HTMLInputElement>('#donations-periods-card-period-name input').value).toBe(' Spring ');
+      expect(find<HTMLInputElement>('#donations-periods-card-start-date input').value).toBe('2026-03-01');
+    });
+  });
+
+  it('deletes a donation period only after the question that names it', async () => {
+    const confirm = vi.mocked(TestBed.inject(ConfirmDialogService).confirm).mockResolvedValueOnce(false);
+    const trash = find<HTMLButtonElement>('[aria-label="Delete this donation period"]');
+    trash.click();
+    await settle();
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ title: expect.stringContaining('"2026 campaign"') }),
+    );
+    expect(donations.deleteDonationPeriod).not.toHaveBeenCalled();
+    trash.click();
+    await settle();
+    expect(donations.deleteDonationPeriod.mock.calls).toEqual([['7']]);
+  });
+
+  it('adds the province that is ticked to the allowed ones, and takes out the one that is unticked', async () => {
+    setChecked('#restrict_residency', true);
+    const province = (name: string): HTMLInputElement => {
+      const label = [...root().querySelectorAll('pc-donations-residency-card label')].find(
+        (l) => l.textContent?.trim() === name,
+      );
+      const box = label?.querySelector('input');
+      if (!box) throw new Error(`no box for ${name}`);
+      return box;
+    };
+    expect(province('Ontario (ON)').checked).toBe(true);
+    province('Quebec (QC)').click();
+    province('Ontario (ON)').click();
+    await press('Save changes');
+    expect(savedValue('donations.allowed_regions')).toBe('QC');
+  });
+
+  it.each([
+    ['400', '10', 'a limit that another tier has'],
+    ['900', '101', 'a rate above 100%'],
+    ['0', '10', 'a limit of zero'],
+  ])('refuses a tier of %s at %s%%: %s', async (limit, rate) => {
+    type('#new_limit', limit);
+    type('#new_rate', rate);
+    await press('Add tier');
+    expect(page['state'].taxCreditTiers()).toEqual([{ limit: 400, rate: 0.75 }]);
+    expect(alerts.showError).toHaveBeenCalledTimes(1);
   });
 
   it('writes the fallback limit typed in the periods card to the page, and Save sends it', async () => {

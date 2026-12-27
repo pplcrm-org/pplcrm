@@ -113,4 +113,18 @@ describe('CompanionSettingsDialog', () => {
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(closed).toHaveBeenCalledTimes(1);
   });
+
+  it('adds an issue once, and no more of them than the server accepts', async () => {
+    const MAX_ISSUES = 30; // CompanionSettingsObj refuses a longer list
+    const full = Array.from({ length: MAX_ISSUES - 1 }, (_, i) => `Issue ${i}`);
+    deliver({ ...STORED, issues: full });
+    await fixture.whenStable();
+    const c = fixture.componentInstance;
+    for (const typed of ['Issue 0', '  ', ' Transit ', 'One too many']) {
+      c['draft'].set(typed);
+      c['addIssue'](new Event('keydown'));
+    }
+    await c['save']();
+    expect(svc.updateCompanionSettings).toHaveBeenCalledWith(expect.objectContaining({ issues: [...full, 'Transit'] }));
+  });
 });
