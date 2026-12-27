@@ -206,6 +206,23 @@ describe('ImportsPage', () => {
     expect(dialog.show).toHaveBeenCalled();
   });
 
+  it('says that issued receipts of the people to delete are kept, and does not call the deletion impossible', async () => {
+    await fixture.whenStable();
+    const item = { ...baseItem, donationCount: 1, issuedReceiptCount: 2 };
+
+    const dialog = { show: vi.fn(), close: vi.fn() } as unknown as ModalShell;
+
+    component['openDeleteDialog'](item, dialog);
+    fixture.detectChanges();
+
+    const shown = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(shown).toContain(
+      '1 donation would be kept but would no longer be linked to a donor. ' +
+        '2 issued donation receipts would be kept, with the donor’s name and address as issued.',
+    );
+    expect(shown).not.toContain('can’t be deleted');
+  });
+
   it('should reset checkbox selections when the delete dialog is closed', async () => {
     await fixture.whenStable();
     const dialog = { show: vi.fn(), close: vi.fn() } as unknown as ModalShell;

@@ -108,20 +108,6 @@ export class ImportedRecordsRepo extends BaseRepository<'persons'> {
       .execute();
   }
 
-  /** How many issued donation receipts belong to the people of one import. */
-  public async countIssuedReceiptsForImport(tenantId: string, importId: string): Promise<number> {
-    const issued = await this.db
-      .selectFrom('donation_receipts')
-      .innerJoin('persons', 'persons.id', 'donation_receipts.person_id')
-      .select((eb) => eb.fn.countAll().as('cnt'))
-      .where('donation_receipts.tenant_id', '=', tenantId)
-      .where('persons.tenant_id', '=', tenantId)
-      .where('donation_receipts.status', '=', 'issued')
-      .where('persons.file_id', '=', importId)
-      .executeTakeFirst();
-    return Number(issued?.cnt ?? 0);
-  }
-
   /** Whether anyone one import created has a monthly gift that Stripe may still charge. */
   public async hasOngoingPledges(tenantId: string, importId: string): Promise<boolean> {
     const pledge = await this.db
