@@ -282,8 +282,15 @@ A published non-donation form can be shown on a volunteer's tablet at a stall (`
   `libs/common/src/lib/schemas/stall.schema.ts`. Migration `2026-12-26-stall-sign-up.ts`
   (`stall_links`, `stall_devices`, `stall_review_entries`, five provenance columns on
   `form_submissions`, `companion_ops` scope `'stall'`).
+- **The stall module imports no other module** (`local/no-new-cross-module-import`). It declares the
+  methods it calls on web-forms, companion-access and notifications as interfaces in
+  `modules/stall/ports.ts`; `modules/stall.wiring.ts` (outside every module) builds the one
+  `StallController` with the real objects, and `modules/trpc.ts` (`createStallLinksRouter`) and
+  `routes.ts` (the `controller` plugin option) use it. A new call into another module = a new method
+  on a port, never an import.
 - **No second copy of the submission logic.** An entry runs `PublicSubmissionService.submitFormPublic`
-  with `PublicSubmitOptions.origin` (`StallOrigin` in `public-submission.writes.ts`). `origin` does
+  with `PublicSubmitOptions.origin` (`StallOrigin` in `lib/stall-origin.ts`, shared by both
+  modules). `origin` does
   four things and nothing else: `claim(trx)` runs first inside the write transaction and makes a
   retried upload a no-op (`EntryAlreadyAppliedError`); `submittedAt` becomes the consent time
   (`recordFormConsent({ consentAt })`) and `form_submissions.submitted_at`; the row gets

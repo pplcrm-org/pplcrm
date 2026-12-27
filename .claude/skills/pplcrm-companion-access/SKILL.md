@@ -216,7 +216,8 @@ unchanged: an approved volunteer verifies and is in, a stranger verifies and wai
 approval. `JoinCodesRepo.getForCampaign` leaves these codes out of the join-link lists; they are
 managed on the form's **Sign-up sheet** tab. Revoking the stall link revokes its join code and
 organizer tokens. The module is `apps/backend/src/app/modules/stall/` (see `pplcrm-forms` for the
-submission side).
+submission side). It reaches the repositories of this module only through the interfaces in
+`modules/stall/ports.ts`, supplied by `modules/stall.wiring.ts`.
 
 - **REST, session-guarded, no tRPC**: `GET /api/stall/:code` (the form, kept on the tablet) and
   `POST /api/stall/:code/entries` (upload). `StallDeviceService.resolveDevice` is its own guard and
