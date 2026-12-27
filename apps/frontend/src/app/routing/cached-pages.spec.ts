@@ -6,6 +6,7 @@ import { of } from 'rxjs';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { DonationPagesPageComponent } from '@experiences/donations/ui/donation-pages-page';
 import { DonationReceiptsPageComponent } from '@experiences/donations/ui/donation-receipts-page';
 import { PledgesGridComponent } from '@experiences/donations/ui/pledges-grid';
 import { FormsPageComponent } from '@experiences/forms/ui/forms-page';
@@ -52,6 +53,7 @@ const PAGES: Array<{ key: string; page: Type<unknown>; rowsIn: string }> = [
   { key: 'newslettersgridroot', page: NewslettersPage, rowsIn: 'rows' },
   { key: 'workflowsgridroot', page: WorkflowsGridComponent, rowsIn: 'rows' },
   { key: 'pledgesgridroot', page: PledgesGridComponent, rowsIn: 'pledges' },
+  { key: 'donationpagespage', page: DonationPagesPageComponent, rowsIn: 'pages' },
   { key: 'donationreceiptspage', page: DonationReceiptsPageComponent, rowsIn: 'receipts' },
   { key: 'taskslistroot', page: TasksList, rowsIn: 'tasks' },
   { key: 'tasksboardroot', page: TasksBoard, rowsIn: 'tasks' },

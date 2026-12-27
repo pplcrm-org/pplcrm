@@ -92,7 +92,7 @@ describe('links written in the frontend', () => {
   // F2:OPS-2: Cancel on a new donation page goes here, and no link in the source names the address.
   it('sends the address above the donation pages to the donations', async () => {
     expect(await opensPage('/donation-pages')).toBe(true);
-    expect(router.url).toBe('/donations');
+    expect(router.url).toBe('/donations/pages');
   });
 
   it.each([
