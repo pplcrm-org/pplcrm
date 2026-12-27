@@ -26,6 +26,7 @@ import {
   UpdateFormType,
   debounce,
   effectivePlanKey,
+  fieldsForTemplate,
   planAllowsFeature,
 } from '../../../../../../../libs/common/src';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -78,12 +79,12 @@ interface TemplateCard {
   description: string;
 }
 
-/** Step-1 cards that leave the Forms flow for a dedicated builder (fundraising/event/shift). */
-interface BuilderCard {
+/** Things people look for under "New form" that are made in another module, which has its own New button. */
+interface ElsewhereLink {
   icon: PcIconNameType;
   title: string;
   description: string;
-  cta: string;
+  module: string;
   route: string;
 }
 
@@ -123,27 +124,27 @@ const TEMPLATE_CARDS: readonly TemplateCard[] = [
   },
 ];
 
-const BUILDER_CARDS: readonly BuilderCard[] = [
+const ELSEWHERE_LINKS: readonly ElsewhereLink[] = [
   {
     icon: 'document-currency-dollar',
     title: 'Donation page',
-    description: 'A public page for one-time or monthly gifts. Donations create donor records.',
-    cta: 'New donation page',
-    route: '/donation-pages/add',
+    description: 'Takes one-time or monthly gifts by card.',
+    module: 'Donations',
+    route: '/donations',
   },
   {
     icon: 'ticket',
     title: 'Event page',
-    description: 'An event with its own public page. RSVPs and attendance in one place.',
-    cta: 'New event',
-    route: '/events/pages/add',
+    description: 'An event with registration and attendance.',
+    module: 'Events',
+    route: '/events',
   },
   {
     icon: 'add-schedule',
     title: 'Volunteer shift',
-    description: 'A signup slot with a time and place. Hours land on volunteer profiles.',
-    cta: 'New volunteer shift',
-    route: '/shifts/add',
+    description: 'A signup slot with a time and a place.',
+    module: 'Shifts',
+    route: '/shifts',
   },
 ];
 
@@ -321,7 +322,34 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   private readonly confirmEmailDialog = viewChild<ModalShell>('confirmEmailDialog');
 
   protected readonly templateCards = TEMPLATE_CARDS;
-  protected readonly builderCards = BUILDER_CARDS;
+  protected readonly elsewhereLinks = ELSEWHERE_LINKS;
+  /** What the draft will look like, drawn from the chosen template and the name typed so far. */
+  protected readonly newFormPreview = computed<FormDetail>(() => {
+    const now = new Date();
+    return {
+      id: '',
+      name: this.newFormModel().name.trim() || `${this.chosenTemplate().title} form`,
+      description: null,
+      redirect_url: null,
+      status: 'draft',
+      type: this.newFormType(),
+      form_type: 'standard',
+      slug: null,
+      submit_label: null,
+      thanks_title: null,
+      thanks_body: null,
+      send_confirmation: false,
+      confirm_subject: null,
+      confirm_body: null,
+      notify_team_on: false,
+      target_tags: [],
+      target_lists: [],
+      fields: fieldsForTemplate(this.newFormType()),
+      submission_count: 0,
+      updated_at: now,
+      created_at: now,
+    };
+  });
   protected readonly chosenTemplate = computed(
     () => TEMPLATE_CARDS.find((c) => c.type === this.newFormType()) ?? DEFAULT_TEMPLATE_CARD,
   );
@@ -391,6 +419,8 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   // agree on which form is open and whether it is being edited.
   public readonly formId = input<string>();
   public readonly formMode = input<string>();
+  /** `/forms/new?template=survey` is step 2 of the New-form flow, so Back in the browser returns to the cards. */
+  public readonly template = input<string>();
 
   /**
    * True when the list and a form fit side by side. A narrow screen shows one of them: the list at
@@ -419,7 +449,8 @@ export class FormsPageComponent implements OnInit, OnDestroy {
     effect(() => {
       const id = this.formId() ?? null;
       const mode = this.formMode() ?? null;
-      untracked(() => this.applyRoute(id, mode));
+      const template = this.template() ?? null;
+      untracked(() => this.applyRoute(id, mode, template));
     });
 
     // A page kept in memory can still have a sign-up form open when the address asks for donation pages.
@@ -466,16 +497,17 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   }
 
   /** Fold the route's params into page state. Never navigates — that would loop. */
-  private applyRoute(id: string | null, mode: string | null): void {
+  private applyRoute(id: string | null, mode: string | null, template: string | null): void {
     if (mode === 'new') {
-      // Reset the stepper on ENTRY only, so a re-run of this effect (a form list
+      // Reset the name on ENTRY only, so a re-run of this effect (a form list
       // refresh, say) can't wipe a half-filled step 2.
       if (this.mode() !== 'create') {
         this.newForm().reset({ name: '' });
-        this.newFormType.set('signup');
-        this.newFormStep.set(1);
         this.mode.set('create');
       }
+      const chosen = TEMPLATE_CARDS.find((card) => card.type === template);
+      this.newFormType.set(chosen?.type ?? 'signup');
+      this.newFormStep.set(chosen ? 2 : 1);
       return;
     }
 
@@ -715,8 +747,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   }
 
   protected selectTemplate(type: FormType): void {
-    this.newFormType.set(type);
-    this.newFormStep.set(2);
+    void this.router.navigate(['/forms', 'new'], { queryParams: { template: type } });
   }
 
   protected readonly newFormSteps = computed(() => [
@@ -729,11 +760,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   }
 
   protected backToTemplates(): void {
-    this.newFormStep.set(1);
-  }
-
-  protected openBuilder(card: BuilderCard): void {
-    void this.router.navigateByUrl(card.route);
+    void this.router.navigate(['/forms', 'new']);
   }
 
   protected async createForm(): Promise<void> {

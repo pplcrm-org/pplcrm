@@ -273,7 +273,17 @@
 <!-- ── Create mode — pick a template card, then name it (stepper) ───────── -->
 <div class="pc-page flex max-w-5xl flex-col gap-6">
   <div class="flex flex-col">
-    @if (!sideBySide()) { <ng-container [ngTemplateOutlet]="allForms"></ng-container> }
+    @if (newFormStep() === 2) {
+    <!-- Step 2 goes back one step, to the cards; leaving the flow is Cancel. -->
+    <button
+      type="button"
+      class="mb-2 flex cursor-pointer items-center gap-1 self-start py-1 text-xs text-base-content/60 hover:text-base-content"
+      (click)="backToTemplates()"
+    >
+      <pc-icon name="arrow-left" [size]="3"></pc-icon>
+      All templates
+    </button>
+    } @else if (!sideBySide()) { <ng-container [ngTemplateOutlet]="allForms"></ng-container> }
     <pc-detail-header
       title="New form"
       subtitle="Every form collects an email, so each response becomes a person."
@@ -312,61 +322,72 @@
       <span class="mt-1 text-xs font-semibold text-primary">Select template →</span>
     </button>
     }
-    <!-- Same grid, same card — these open their dedicated builders -->
-    @for (card of builderCards; track card.route) {
-    <button
-      type="button"
-      (click)="openBuilder(card)"
-      class="group flex cursor-pointer flex-col items-start gap-2 pc-panel p-4 text-left transition-colors hover:border-primary"
-    >
-      <div
-        class="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-content"
-      >
-        <pc-icon [name]="card.icon" [size]="5"></pc-icon>
-      </div>
-      <div class="flex flex-col gap-1">
-        <h2 class="text-sm font-semibold text-base-content">{{ card.title }}</h2>
-        <p class="text-xs leading-relaxed text-base-content/60">{{ card.description }}</p>
-      </div>
-      <span class="mt-1 text-xs font-semibold text-primary">{{ card.cta }} →</span>
-    </button>
-    }
   </div>
+
+  <!-- Not forms: each of these is made in its own module, which has its own New button and list. -->
+  <section class="flex flex-col gap-2 border-t border-line pt-4" aria-labelledby="made-elsewhere">
+    <h2 id="made-elsewhere" class="pc-eyebrow">Made somewhere else</h2>
+    <ul class="grid grid-cols-1 gap-x-6 gap-y-2 lg:grid-cols-3">
+      @for (link of elsewhereLinks; track link.route) {
+      <li class="flex items-start gap-2 text-xs text-base-content/60">
+        <pc-icon [name]="link.icon" [size]="4" class="mt-0.5 shrink-0"></pc-icon>
+        <span>
+          <span class="font-semibold text-base-content">{{ link.title }}.</span>
+          {{ link.description }}
+          <a [routerLink]="link.route" class="link link-primary whitespace-nowrap">Go to {{ link.module }} →</a>
+        </span>
+      </li>
+      }
+    </ul>
+  </section>
   }
 
   <!-- Step 2: name the draft -->
   @if (newFormStep() === 2) {
-  <div class="flex w-full max-w-md flex-col gap-4">
-    <!-- Chosen template summary -->
-    <div class="rounded-xl border border-line p-4">
-      <div class="flex items-center justify-between">
-        <span class="pc-eyebrow">Template</span>
-        <button type="button" class="btn btn-ghost btn-xs text-primary" (click)="backToTemplates()">Change</button>
-      </div>
-      <div class="mt-2 flex items-center gap-3">
-        <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-          <pc-icon [name]="chosenTemplate().icon" [size]="5"></pc-icon>
+  <div class="grid grid-cols-1 gap-6 lg:grid-cols-[340px_minmax(0,1fr)]">
+    <div class="flex min-w-0 flex-col gap-4">
+      <!-- Chosen template summary -->
+      <div class="rounded-xl border border-line p-4">
+        <div class="flex items-center justify-between">
+          <span class="pc-eyebrow">Template</span>
+          <button type="button" class="btn btn-ghost btn-xs text-primary" (click)="backToTemplates()">Change</button>
         </div>
-        <div class="flex flex-col">
-          <span class="text-sm font-semibold text-base-content">{{ chosenTemplate().title }}</span>
-          <span class="text-xs text-base-content/60">{{ chosenTemplate().description }}</span>
+        <div class="mt-2 flex items-center gap-3">
+          <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <pc-icon [name]="chosenTemplate().icon" [size]="5"></pc-icon>
+          </div>
+          <div class="flex flex-col">
+            <span class="text-sm font-semibold text-base-content">{{ chosenTemplate().title }}</span>
+            <span class="text-xs text-base-content/60">{{ chosenTemplate().description }}</span>
+          </div>
         </div>
       </div>
+
+      <form (submit)="$event.preventDefault(); createForm()" novalidate class="flex flex-col gap-4">
+        <pc-input
+          label="Form name"
+          placeholder="June phone bank signup"
+          hint="Starts as a draft with the template’s fields. Publish it when it is ready."
+          [formField]="newForm.name"
+        />
+
+        <div class="flex items-center justify-between">
+          <button class="btn btn-outline btn-primary btn-sm" type="button" (click)="backToTemplates()">Back</button>
+          <button class="btn btn-primary btn-sm" [disabled]="creating()" type="submit">Create draft</button>
+        </div>
+      </form>
     </div>
 
-    <form (submit)="$event.preventDefault(); createForm()" novalidate class="flex flex-col gap-4">
-      <pc-input
-        label="Form name"
-        placeholder="June phone bank signup"
-        hint="Starts as a draft with the template’s fields. Publish it when it is ready."
-        [formField]="newForm.name"
-      />
-
-      <div class="flex items-center justify-between">
-        <button class="btn btn-outline btn-primary btn-sm" type="button" (click)="backToTemplates()">Back</button>
-        <button class="btn btn-primary btn-sm" [disabled]="creating()" type="submit">Create draft</button>
+    <!-- What the template gives you, so the step does not ask for a name blind. -->
+    <div class="flex min-w-0 flex-col gap-3 lg:border-l lg:border-line lg:pl-6">
+      <div class="flex flex-col gap-1">
+        <span class="pc-eyebrow">Preview</span>
+        <p class="text-xs text-base-content/60">
+          The fields this template starts with. You can add, remove and reorder them after you create the draft.
+        </p>
       </div>
-    </form>
+      <pc-form-render [form]="newFormPreview()" [orgName]="orgName()"></pc-form-render>
+    </div>
   </div>
   }
 </div>

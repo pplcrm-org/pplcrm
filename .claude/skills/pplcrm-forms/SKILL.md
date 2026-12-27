@@ -170,15 +170,26 @@ grid + form-editor model is gone; `forms-grid.ts` and `form-editor.ts` were dele
 `apps/frontend/src/app/experiences/forms/forms-url-matcher.ts` maps four URLs onto **one** route
 config (registered as the single child of the `forms` route in `dashboard.routes.ts`):
 
-| URL               | route params                | page state                                            |
-| ----------------- | --------------------------- | ----------------------------------------------------- |
-| `/forms`          | —                           | wide: first form auto-selected; phone: the list alone |
-| `/forms/new`      | `formMode='new'`            | the New-form stepper                                  |
-| `/forms/:id`      | `formId`                    | that form, read-only preview                          |
-| `/forms/:id/edit` | `formId`, `formMode='edit'` | that form, live editing                               |
+| URL                          | route params                       | page state                                             |
+| ---------------------------- | ---------------------------------- | ------------------------------------------------------ |
+| `/forms`                     | —                                  | wide: first form auto-selected; phone: the list alone  |
+| `/forms/new`                 | `formMode='new'`                   | the New-form stepper                                   |
+| `/forms/new?template=<type>` | `formMode='new'`, query `template` | step 2 of the stepper: name + preview of that template |
+| `/forms/:id`                 | `formId`                           | that form, read-only preview                           |
+| `/forms/:id/edit`            | `formId`, `formMode='edit'`        | that form, live editing                                |
 
 Things that will bite you here:
 
+- **The New-form step is in the address too.** `selectTemplate`/`backToTemplates` only navigate;
+  `applyRoute` reads the `template` query input (step 2 when it names a template card, else step 1), so
+  the browser's Back goes from the name step to the cards. Step 2 shows the name beside a
+  `pc-form-render` preview built from `fieldsForTemplate(type)`, and its on-page back link is
+  "All templates", not "All forms".
+- **Only real form templates are cards (2026-12-26).** Donation pages, event pages and volunteer shifts
+  used to be cards in the same grid that jumped into another module's editor, whose Cancel then landed on
+  that module's list. They are now plain links under "Made somewhere else" (`ELSEWHERE_LINKS`) to
+  `/donations`, `/events` and `/shifts`, where each has its own New button. Don't add a card that
+  leaves the Forms flow.
 - **Below `lg` the list and a form are two screens** (`sideBySide`, `showsList`, `showsForm` in
   `forms-page.ts`): `/forms` is the list, `/forms/:id` is that form alone with an "All forms" link, because
   the top bar shows no trail on a phone. So `reconcileUrlWithLoadedForms()` opens the first form only when
@@ -233,7 +244,8 @@ reasons, so the next agent doesn't have to re-derive them:
   Donations page and on a person's Donations tab, which passes the donor to `open(donor)`. That tab's
   other button, "Take a card payment", is a separate flow that ends on Stripe Checkout.
 
-**What shipped instead:** the "New donation page" action links to the existing
+**What shipped instead:** the "New donation page" action (on the Donations page and the donation-pages-only
+empty state of Forms, not the New-form picker) links to the existing
 `/donation-pages/add` (fundraising) creation flow — the one true "create a donation page" path
 today. The "Donation pages" button on Donations opens `/forms?show=donation-pages`, the Forms list
 narrowed to donation pages. No dead end, no new UI invented.

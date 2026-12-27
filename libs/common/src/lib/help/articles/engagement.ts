@@ -148,7 +148,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'steps',
         items: [
           {
-            title: 'Open [Forms](/forms), click **New form**, then **New donation page**',
+            title: 'Open [Donations](/donations) and click **New donation page**',
             detail: 'Write your appeal and set up the page.',
           },
           {
@@ -311,7 +311,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'Use [Events](/events) for pages where guests register, and [Shifts](/shifts), under **Volunteers** in the sidebar, to schedule volunteers. Each list shows the next one first, and the **See past events** or **See past shifts** button shows the ones that have ended. You can also start either one from [Forms](/forms) with **New form**.',
+        text: 'Use [Events](/events) for pages where guests register, and [Shifts](/shifts), under **Volunteers** in the sidebar, to schedule volunteers. Each list shows the next one first, and the **See past events** or **See past shifts** button shows the ones that have ended.',
       },
       { kind: 'h2', id: 'events', text: 'Events' },
       {
@@ -423,7 +423,8 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         items: [
           {
             title: 'Open [Forms](/forms) and click New form',
-            detail: 'Pick a starting template card, then name the form. It opens as a draft in edit mode.',
+            detail:
+              'Pick a starting template card, then name the form; a preview beside the name shows the fields that template starts with. It opens as a draft in edit mode. Donation pages, event pages and volunteer shifts are not form templates: the New form page links to [Donations](/donations), [Events](/events) and [Shifts](/shifts), where each one is made.',
           },
           {
             title: 'Turn fields on and set what’s required',

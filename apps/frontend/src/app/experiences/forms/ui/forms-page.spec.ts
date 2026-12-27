@@ -720,7 +720,24 @@ describe('FormsPageComponent — field reorder', () => {
     fixture.detectChanges();
     expect(Array.from(page.querySelectorAll('h1')).map((h) => h.textContent?.trim())).toEqual(['New form']);
 
+    // The three that are not forms are links to their own module, not template cards.
+    const elsewhere = Array.from(page.querySelectorAll('section[aria-labelledby="made-elsewhere"] a'));
+    expect(elsewhere.map((a) => a.textContent?.trim())).toEqual([
+      'Go to Donations →',
+      'Go to Events →',
+      'Go to Shifts →',
+    ]);
+    expect(page.querySelector('pc-form-render')).toBeNull();
+
+    // Choosing a card only navigates; the address decides the step.
     press('Survey');
+    expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(['/forms', 'new'], {
+      queryParams: { template: 'survey' },
+    });
+    fixture.componentRef.setInput('template', 'survey');
+    fixture.detectChanges();
+    expect(page.querySelector('pc-form-render')?.textContent).toContain('Survey form');
+
     press('Create draft');
     expect(page.textContent).toContain('Give your form a name so that you can find it later.');
     expect(mockFormsSvc.createForm).not.toHaveBeenCalled();
