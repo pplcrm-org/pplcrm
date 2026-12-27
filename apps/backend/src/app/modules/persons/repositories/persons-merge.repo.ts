@@ -515,6 +515,20 @@ async function repointRowsWithNoPerPersonUniqueness(
     .where('tenant_id', '=', input.tenant_id)
     .where('person_id', '=', input.source_id)
     .execute();
+  // The volunteer whose tablet sent a sign-up sheet entry (provenance of the response and of an entry
+  // waiting for staff). Deleting the source would set both to null and lose who sent it.
+  await trx
+    .updateTable('form_submissions')
+    .set({ volunteer_person_id: input.target_id })
+    .where('tenant_id', '=', input.tenant_id)
+    .where('volunteer_person_id', '=', input.source_id)
+    .execute();
+  await trx
+    .updateTable('stall_review_entries')
+    .set({ volunteer_person_id: input.target_id })
+    .where('tenant_id', '=', input.tenant_id)
+    .where('volunteer_person_id', '=', input.source_id)
+    .execute();
   // turf_segment_claims is unique on (tenant_id, turf_id, assignment_id) where the claim
   // is still live — the volunteer is not part of that key, so a plain re-point is safe.
   await trx

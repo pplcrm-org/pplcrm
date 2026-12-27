@@ -21,14 +21,14 @@ The companion tables live in the squashed baseline (`_migrations/schema.sql`), n
 dated migration — the old `2026-07-12-companion-apps.ts` no longer exists. New columns
 need a new dated file (see `pplcrm-migrations`).
 
-| Table                        | What it is                                                                                                                                                                                                                                                                                                                                                                                                |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `companion_volunteers`       | One row per (tenant, person) ever sent a link. `status`: `invited` → `verified` (code confirmed, awaiting admin) → `approved` \| `revoked`. Carries the hashed verify code + attempt count.                                                                                                                                                                                                               |
-| `companion_sessions`         | A verified device. Only `sha256(token)` stored (`lib/token-hash.ts`); raw token returned once; 30-day expiry; `revoked_at` set for all rows on volunteer revoke.                                                                                                                                                                                                                                          |
-| `companion_ops`              | Idempotency ledger for BOTH apps: PK `(tenant_id, op_id)`, `scope` 'canvass'/'deliveries'. Insert `ON CONFLICT DO NOTHING`; a conflict means "already applied". Plus `result` jsonb (2026-08-01) — what the op RETURNED, so a retry can be answered with it. See "Retrying an op that already succeeded" below.                                                                                           |
-| `campaign_join_codes`        | A shareable QR/typeable code that puts a **stranger** into this gate. `code` is 8 Crockford-ish chars (no 0/O/1/I) and UNIQUE **globally** — a scan has no tenant context, so the code resolves it. `turf_id` set = everyone who scans lands on that turf; null = they land on the turf picker. `status`/`expires_at`/`max_uses`/`use_count` bound it. Migration `2026-07-28-zz-companion-join-codes.ts`. |
-| `companion_approval_tokens`  | One-tap "approve this volunteer" links, minted **per admin** so `approved_by` records who actually tapped. sha256 only, 72-hour TTL, single use (`markUsedForVolunteer` burns every outstanding row for that volunteer once anyone decides).                                                                                                                                                              |
-| `companion_organizer_tokens` | The credential behind `/o/:token`, the organizer's launch page. sha256 only, 12-hour TTL, **multi-use but scoped to ONE `join_code_id`** — it can approve the people who scanned that poster and nothing else in the workspace. `revoked_at` set by `revokeForJoinCode` whenever the code is rotated or revoked. Migration `2026-07-28-zzz-street-claims-organizer.ts`.                                   |
+| Table                        | What it is                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `companion_volunteers`       | One row per (tenant, person) ever sent a link. `status`: `invited` → `verified` (code confirmed, awaiting admin) → `approved` \| `revoked`. Carries the hashed verify code + attempt count.                                                                                                                                                                                                                                                              |
+| `companion_sessions`         | A verified device. Only `sha256(token)` stored (`lib/token-hash.ts`); raw token returned once; 30-day expiry; `revoked_at` set for all rows on volunteer revoke.                                                                                                                                                                                                                                                                                         |
+| `companion_ops`              | Idempotency ledger for the companion apps: PK `(tenant_id, op_id)`, `scope` 'canvass'/'deliveries'/'stall'/'checkin' (the check constraint was widened by `2026-12-26-stall-sign-up.ts` and `2026-12-26-z-event-checkin-links.ts`). Insert `ON CONFLICT DO NOTHING`; a conflict means "already applied". Plus `result` jsonb (2026-08-01) — what the op RETURNED, so a retry can be answered with it. See "Retrying an op that already succeeded" below. |
+| `campaign_join_codes`        | A shareable QR/typeable code that puts a **stranger** into this gate. `code` is 8 Crockford-ish chars (no 0/O/1/I) and UNIQUE **globally** — a scan has no tenant context, so the code resolves it. `turf_id` set = everyone who scans lands on that turf; null = they land on the turf picker. `status`/`expires_at`/`max_uses`/`use_count` bound it. Migration `2026-07-28-zz-companion-join-codes.ts`.                                                |
+| `companion_approval_tokens`  | One-tap "approve this volunteer" links, minted **per admin** so `approved_by` records who actually tapped. sha256 only, 72-hour TTL, single use (`markUsedForVolunteer` burns every outstanding row for that volunteer once anyone decides).                                                                                                                                                                                                             |
+| `companion_organizer_tokens` | The credential behind `/o/:token`, the organizer's launch page. sha256 only, 12-hour TTL, **multi-use but scoped to ONE `join_code_id`** — it can approve the people who scanned that poster and nothing else in the workspace. `revoked_at` set by `revokeForJoinCode` whenever the code is rotated or revoked. Migration `2026-07-28-zzz-street-claims-organizer.ts`.                                                                                  |
 
 `companion_volunteers` also carries the QR-join handshake: `join_claim_hash` +
 `join_claim_expires_at` (30 min, one live claim per person — a second scan replaces the
@@ -208,6 +208,92 @@ companion surfaces (turf assignments and delivery routes are both Movement-gated
 approvals below Movement would be a dead end); reads stay open. Staff-side volunteer
 management (teams, volunteer-events) is a separate `volunteers` gate at Grassroots.
 
+### Sign-up sheet mode (`/s/:code`, 2026-12-26)
+
+A stall link is a row in `stall_links` that **owns an ordinary join code**, so the tablet page
+(`apps/companion/src/app/stall/stall-page.ts`) renders `<pc-companion-gate kind="join" [token]="code">`
+unchanged: an approved volunteer verifies and is in, a stranger verifies and waits for one admin
+approval. `JoinCodesRepo.getForCampaign` leaves these codes out of the join-link lists; they are
+managed on the form's **Sign-up sheet** tab. Revoking the stall link revokes its join code and
+organizer tokens. The module is `apps/backend/src/app/modules/stall/` (see `pplcrm-forms` for the
+submission side).
+
+- **REST, session-guarded, no tRPC**: `GET /api/stall/:code` (the form, kept on the tablet) and
+  `POST /api/stall/:code/entries` (upload). `StallDeviceService.resolveDevice` is its own guard and
+  not `requireSession()`, because it must **recognise an ended session**: for `STALL_GRACE_DAYS` (7)
+  after a volunteer is revoked or a session expires, the upload is still accepted, and every entry
+  goes to `stall_review_entries` (`access_ended`) instead of becoming a response. Admins get the
+  bell notification `stall_entries_held` when the first such entry of a link arrives. After the 7
+  days the answer is 401 and the tablet keeps the entries.
+- **Idempotency**: each entry carries an `op_id` made on the tablet; `StallRepo.claimOp` inserts
+  `companion_ops` (scope `'stall'`) inside the same transaction as the submission, so a retried
+  upload answers `duplicate` and writes nothing.
+- **Limits of their own** (the anonymous public-form limits and the bot check do not apply; the
+  device session is the credential): 25 entries a request, 40 requests an hour per device session,
+  400 a day per link, 120 a minute per IP, 512 KiB body.
+- **The tablet** (`stall-store.ts`, `stall-storage.ts`): localStorage `pc-stall-queue` (entries with
+  the session token that took them) and `pc-stall-state` (code, form, PIN). An entry is deleted only
+  for the acks `accepted`, `duplicate`, `review`. A 401/403 sets the batch's entries aside
+  (`refused`) and shows "signed out"; `begin()` after a new pass through the gate offers them again
+  under the new session. `waiting` is reported with every upload into `stall_devices`, which is what
+  the revoke confirmations in the CRM show.
+- **Kiosk rules** (`stall-page.ts`): a new `<form>` and new field names for each person, autofill
+  off, Back re-shows an empty form, a half-filled form empties after 90 s, the screen wake lock is
+  held, and the volunteer screen and leaving need a 4-digit PIN chosen on the tablet (stored as
+  typed: it keeps a passer-by out, it is not a secret from the device owner). The volunteer screen
+  shows the waiting count only.
+- A person merge re-points `form_submissions.volunteer_person_id` and
+  `stall_review_entries.volunteer_person_id` (`persons-merge.repo.ts`).
+
+### Event check-in links (`/c/:code`, 2026-12-26)
+
+A door check-in link is a `campaign_join_codes` row with **`event_id` set** (`campaign_id` = the
+event's campaign, `turf_id` null). It reuses the whole gate: `/c/:code` wraps
+`<pc-companion-gate kind="join">`, so a volunteer who is already approved goes straight in and a
+stranger signs up, verifies a code and waits for the usual one-time approval. Migration
+`2026-12-26-z-event-checkin-links.ts`; shared types in `libs/common/src/lib/schemas/event-checkin.schema.ts`.
+
+- **One event, and it ends by itself.** The row stores no expiry: `JoinCodesRepo.selectWithEventEnd`
+  left-joins `events` and `toResolved` derives `expires_at = checkinLinkEndsAt(end_time)` (12 hours
+  after the end), so `joinCodeLive` works unchanged and moving the event's end moves the link's end.
+  One active link per event (`uq_campaign_join_codes_active_event`); deleting the event deletes the row.
+- **Kept apart from ordinary join codes.** `getForCampaign` leaves event codes out of the Volunteer
+  access list, and `JoinCodesService.requireJoinCode` refuses them, so rotate / update / raise limit /
+  qr / revoke-by-id cannot touch one. They are managed only through `joinCodes.eventCheckinLink`
+  (read, `authProcedure`) and `createEventCheckinLink` / `revokeEventCheckinLink` (non-Viewer +
+  `planFeatureGate('companions')`), implemented in `services/event-checkin-links.service.ts`. The
+  desktop panel is `apps/frontend/src/app/experiences/events/ui/event-checkin-link.ts`.
+- **Data endpoints live in the events module**, because of `local/no-new-cross-module-import`:
+  `modules/events/routes/checkin-public.route.ts` (`GET /api/checkin/:code`,
+  `POST /api/checkin/:code/results`) and `services/event-checkin.service.ts` receive a
+  `ResolveCheckinAccess` function. `app/routes.ts` passes
+  `CompanionAccessController.resolveEventCheckinAccess`, which answers 404 for an unknown, non-event
+  or revoked code, then calls `resolveSession` (401 dead session, 403 unapproved).
+- **Timing.** Reads are refused once the link has ended. Writes are accepted for
+  `CHECKIN_LATE_SYNC_DAYS` (7) more days, only for changes whose `recorded_at` is before the link's
+  end. A revoked link refuses everything at once.
+- **Retry safety** is the `companion_ops` ledger with scope `'checkin'` (the check constraint now
+  allows `canvass`, `deliveries`, `stall`, `checkin`). The claim is inside each change's own
+  transaction and the stored `result` is returned on a duplicate, so a walk-in sent twice returns the
+  same `registration_id`.
+- **Same writes as the desktop.** A check-in goes through `EventsController.changeRegistrationIn`
+  and `logRegistration` under the link creator's user id with
+  `metadata.via = "via Check-in Companion (<name>)"`. `event_registrations.checked_in_by_name` /
+  `checked_in_by_volunteer_id` record the volunteer; a volunteer can undo only their own check-in.
+- **Payload minimization.** `EventCheckinRepo.findGuests` selects names, ticket type, status and
+  check-in columns only. Never add a contact column to it.
+- **No turfs through this door.** A volunteer who first signed up through an event code gets
+  `joined_for_event: true` from `resolveSession`, and `roamableCampaigns()` returns nothing for them.
+  An already-verified volunteer who opens an event code keeps their own `join_code_id`.
+  `attachJoinCode` answers `{turf_id: null, checkin: true}` for an event code, and `JoinPage` sends
+  `/j/:code` on to `/c/:code`.
+- **On the phone** (`apps/companion/src/app/checkin/`): `CheckinStore` keeps the queue
+  (`pc-checkin-queue`), refused changes (`pc-checkin-held`) and one copy of the guest list
+  (`pc-checkin-copy`, bound to the session that loaded it). The copy is deleted when the link ends by
+  the phone's clock, on a 401/403/404 from the data endpoints, when the gate's `refused` output fires
+  (the server said the link is dead), and on "End check-in on this phone". Unsent changes are never
+  deleted by any of those.
+
 ## SMS (`apps/backend/src/app/lib/sms/`)
 
 `SmsService` mirrors `TransactionalEmailService`: plain HTTP to Twilio, a
@@ -240,7 +326,7 @@ no token and no text, which is correct: they couldn't approve anyway.
   optional (absent for `kind='session'`), and `verifyToken` is the internal swap that
   puts the join claim in the credential slot.
 - **Companion routes** (`app.routes.ts`): `/` (`HomePage` — type-your-join-code),
-  `/t/:token`, `/r/:token` (a "link has moved" notice since Phase 4), `/j/:code` (QR join), `/a/:token` (`ApprovePage` —
+  `/t/:token`, `/r/:token` (a "link has moved" notice since Phase 4), `/j/:code` (QR join), `/c/:code` (event check-in at the door), `/a/:token` (`ApprovePage` —
   approve-by-text, deliberately in the companion app so an SMS opens a thumb-sized page
   with no sign-in), and `/canvass` (session-first; no URL credential at all).
   `/canvass` exists because turf tokens are hashed: once someone joins by QR there is

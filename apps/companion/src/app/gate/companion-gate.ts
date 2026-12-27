@@ -279,6 +279,8 @@ export class CompanionGate implements OnInit {
   public readonly openOffline = input<(() => boolean) | null>(null);
   /** Fires when the gate opens — the app behind it can start loading data. */
   public readonly ready = output<void>();
+  /** Fires when the server says the link does not work: the page drops what it kept for that link. */
+  public readonly refused = output<void>();
 
   protected readonly access = signal<CompanionAccessPayload | null>(null);
   protected readonly checking = signal(false);
@@ -497,6 +499,7 @@ export class CompanionGate implements OnInit {
     // The server refused this phone or this link, so the turf must not stay on it.
     if (access.state !== 'ready' && this.kind() !== 'join') deleteTurfCopy();
     this.access.set(access);
+    if (access.state === 'dead') this.refused.emit();
     const wasReady = this.state() === 'ready';
     this.state.set(access.state);
     if (access.state === 'pending_approval') {

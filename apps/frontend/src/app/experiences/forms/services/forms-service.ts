@@ -47,6 +47,10 @@ export interface FormSubmissionRow {
   person_name: string | null;
   answers: Record<string, unknown>;
   created_at: Date | string;
+  /** `stall`: signed on a volunteer's tablet in sign-up sheet mode. */
+  source: 'web' | 'stall';
+  /** For a sign-up sheet entry, when the person signed on the tablet. Null for a web response. */
+  submitted_at: Date | string | null;
 }
 
 /** For the calls whose failure every page that makes one shows itself. */

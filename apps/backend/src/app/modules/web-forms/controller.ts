@@ -22,7 +22,7 @@ import type { Transaction } from 'kysely';
 import { TRPCError } from '@trpc/server';
 import type { PublicTenant } from '../../lib/public-tenant';
 import { CampaignsRepo } from '../campaigns/repositories/campaigns.repo';
-import { PublicSubmissionService } from './services/public-submission.service';
+import { PublicSubmissionService, type PublicSubmitOptions } from './services/public-submission.service';
 import { normalizeForm, safeJson } from './services/web-forms-shared';
 
 export { WORKSPACE_DAILY_SUBMISSION_LIMIT } from './services/public-submission.service';
@@ -61,7 +61,7 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
     slug: string,
     rawBody: unknown,
     clientIp: string,
-    opts?: { skipIpRateLimit?: boolean; skipBotCheck?: boolean },
+    opts?: PublicSubmitOptions,
   ): Promise<{ redirect_url?: string | null }> {
     return this.publicSubmission.submitFormPublic(tenant, slug, rawBody, clientIp, opts);
   }
@@ -390,6 +390,8 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
         person_name: name || null,
         answers,
         created_at: row['created_at'] as Date | string,
+        source: row['source'] === 'stall' ? ('stall' as const) : ('web' as const),
+        submitted_at: (row['submitted_at'] as Date | string | null) ?? null,
       };
     });
     return { items, total, nextCursor: hasMore ? offset + limit : null };

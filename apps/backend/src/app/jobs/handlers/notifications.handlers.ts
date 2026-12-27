@@ -410,7 +410,7 @@ export async function handleSendWebformNotifications(
   }
 
   // 2. Alert Email to the Tenant Admin (if enabled)
-  if (form.send_alert !== false) {
+  if (form.send_alert !== false && payload.alertStaff !== false) {
     const admin = await findStaffAlertRecipient(db, form.tenant_id);
 
     if (admin) {

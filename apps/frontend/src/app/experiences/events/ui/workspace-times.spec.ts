@@ -61,7 +61,14 @@ describe.each(KINDS)('the times of an $kind', ({ form, view, service }) => {
         { provide: PersonsService, useValue: {} },
         { provide: ActivityService, useValue: { getActivities: async () => ({ rows: [], totalCount: 0 }) } },
         { provide: ConfirmDialogService, useValue: {} },
-        { provide: AuthService, useValue: { getUser: () => ({ tenant_slug: 'testorg' }) } },
+        {
+          provide: AuthService,
+          useValue: {
+            getUser: () => ({ tenant_slug: 'testorg' }),
+            // No plan: the door check-in link panel on the event page loads nothing.
+            getUserSignal: () => signal({ tenant_slug: 'testorg' }),
+          },
+        },
         { provide: SettingsService, useValue: { snapshotSignal, load } },
       ],
     }).overrideComponent(page, {

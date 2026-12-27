@@ -191,15 +191,18 @@ export class CompanionSessionService {
    * shell, whose picker explains itself.
    */
   public async joinAttach(code: string): Promise<string | null> {
+    return (await this.joinAttachResult(code))?.turf_id ?? null;
+  }
+
+  /** The same request, with everything the server said: an event's check-in code names no turf. */
+  public async joinAttachResult(code: string): Promise<CompanionJoinAttachResult | null> {
     try {
       const res = await request('/api/companion/join/attach', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...this.headers() },
         body: JSON.stringify({ code }),
       });
-      if (!res.ok) return null;
-      const payload = res.body as CompanionJoinAttachResult;
-      return payload.turf_id;
+      return res.ok ? (res.body as CompanionJoinAttachResult) : null;
     } catch {
       return null;
     }

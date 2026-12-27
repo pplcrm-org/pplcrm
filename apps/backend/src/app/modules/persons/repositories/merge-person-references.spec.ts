@@ -82,6 +82,10 @@ async function cleanTenant(db: any, tenantId: string): Promise<void> {
     .execute();
   for (const table of [
     'companion_approval_tokens',
+    'stall_review_entries',
+    'stall_links',
+    'web_forms',
+    'campaign_join_codes',
     'companion_sessions',
     'companion_volunteers',
     'canvass_location_pings',
@@ -412,6 +416,91 @@ describe('mergePersons re-points everything that names the source person', () =>
     expect(links).toHaveLength(2);
     for (const link of links) {
       expect(String(link.person_id)).toBe(String(target.id));
+    }
+  });
+
+  it('keeps which volunteer’s tablet sent a sign-up sheet entry, on the response and on an entry waiting for staff', async () => {
+    const target = await addPerson('Target');
+    const source = await addPerson('Source');
+    const signer = await addPerson('Signer');
+    const audit = { createdby_id: seed.userId, updatedby_id: seed.userId };
+
+    const form = await db
+      .insertInto('web_forms')
+      .values({
+        tenant_id: seed.tenantId,
+        campaign_id: seed.campaignId,
+        name: 'Market sign-up',
+        status: 'published',
+        form_type: 'standard',
+        slug: `market-${rand()}`,
+        send_confirmation: false,
+        send_alert: false,
+        ...audit,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const code = await db
+      .insertInto('campaign_join_codes')
+      .values({
+        tenant_id: seed.tenantId,
+        campaign_id: seed.campaignId,
+        code: rand().slice(0, 8).toUpperCase(),
+        status: 'active',
+        max_uses: 25,
+        ...audit,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const link = await db
+      .insertInto('stall_links')
+      .values({ tenant_id: seed.tenantId, form_id: form.id, join_code_id: code.id, ...audit })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const submittedAt = new Date('2026-06-06T10:00:00Z');
+    await db
+      .insertInto('form_submissions')
+      .values({
+        tenant_id: seed.tenantId,
+        form_id: form.id,
+        person_id: signer.id,
+        answers: JSON.stringify({ email: 'signer@example.com' }),
+        source: 'stall',
+        submitted_at: submittedAt,
+        stall_link_id: link.id,
+        volunteer_person_id: source.id,
+      })
+      .execute();
+    await db
+      .insertInto('stall_review_entries')
+      .values({
+        tenant_id: seed.tenantId,
+        stall_link_id: link.id,
+        form_id: form.id,
+        op_id: `op-${rand()}`,
+        answers: JSON.stringify({ email: 'other@example' }),
+        submitted_at: submittedAt,
+        reason_code: 'rejected',
+        reason: 'Enter a complete email address.',
+        volunteer_person_id: source.id,
+      })
+      .execute();
+
+    await repo.mergePersons({
+      tenant_id: seed.tenantId,
+      target_id: target.id,
+      source_id: source.id,
+      user_id: seed.userId,
+    });
+
+    for (const table of ['form_submissions', 'stall_review_entries']) {
+      const row = await db
+        .selectFrom(table)
+        .select(['volunteer_person_id'])
+        .where('tenant_id', '=', seed.tenantId)
+        .where('form_id', '=', form.id)
+        .executeTakeFirstOrThrow();
+      expect(String(row.volunteer_person_id)).toBe(String(target.id));
     }
   });
 

@@ -18,6 +18,7 @@ import type {
   CompanionVerifyConfirmResult,
   CompanionVerifyKind,
   CompanionVolunteerRow,
+  EventCheckinLink,
   IAuthKeyPayload,
 } from '../../../../../../libs/common/src';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
@@ -35,6 +36,7 @@ import { CompanionSessionService, type ResolvedCompanionSession } from './servic
 import { AccessSessionService, type ResolvedLink } from './services/access-session.service';
 import { CompanionAccessLookups } from './services/companion-access-lookups.service';
 import type { CompanionAccessDeps } from './services/companion-access-service.base';
+import { EventCheckinLinksService, type EventCheckinAccess } from './services/event-checkin-links.service';
 import { JoinCodesService } from './services/join-codes.service';
 import { JoinService } from './services/join.service';
 import { VolunteerApprovalService } from './services/volunteer-approval.service';
@@ -87,6 +89,7 @@ export class CompanionAccessController {
   private readonly accessSession = new AccessSessionService(this.deps, this.lookups);
   private readonly join = new JoinService(this.deps, this.lookups);
   private readonly joinCodes = new JoinCodesService(this.deps, this.lookups);
+  private readonly checkinLinks = new EventCheckinLinksService(this.deps);
   private readonly volunteerApproval = new VolunteerApprovalService(this.deps, this.lookups);
 
   /** GET /api/companion/access — tell the gate UI what to render. */
@@ -182,6 +185,26 @@ export class CompanionAccessController {
 
   public async sendJoinCodeToPhone(auth: IAuthKeyPayload, id: string): Promise<JoinCodePhoneSendResult> {
     return this.joinCodes.sendJoinCodeToPhone(auth, id);
+  }
+
+  public async getEventCheckinLink(auth: IAuthKeyPayload, eventId: string): Promise<EventCheckinLink | null> {
+    return this.checkinLinks.getLink(auth, eventId);
+  }
+
+  public async createEventCheckinLink(auth: IAuthKeyPayload, eventId: string): Promise<EventCheckinLink> {
+    return this.checkinLinks.createLink(auth, eventId);
+  }
+
+  public async revokeEventCheckinLink(auth: IAuthKeyPayload, eventId: string): Promise<void> {
+    return this.checkinLinks.revokeLink(auth, eventId);
+  }
+
+  /** Who is asking for an event's guest list. The check-in routes call this on every request. */
+  public async resolveEventCheckinAccess(
+    code: string,
+    sessionToken: string | null | undefined,
+  ): Promise<EventCheckinAccess> {
+    return this.checkinLinks.resolveAccess(code, sessionToken);
   }
 
   public async getOrganizerPage(token: string): Promise<CompanionOrganizerPayload> {

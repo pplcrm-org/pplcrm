@@ -91,7 +91,14 @@ describe('EventViewComponent', () => {
         { provide: PersonsService, useValue: mockPersonsSvc },
         { provide: ActivityService, useValue: mockActivitySvc },
         { provide: ConfirmDialogService, useValue: mockDialogSvc },
-        { provide: AuthService, useValue: { getUser: vi.fn().mockReturnValue({ tenant_slug: 'testorg' }) } },
+        {
+          provide: AuthService,
+          useValue: {
+            getUser: vi.fn().mockReturnValue({ tenant_slug: 'testorg' }),
+            // No plan: the door check-in link panel on this page shows its plan note and loads nothing.
+            getUserSignal: () => signal({ tenant_slug: 'testorg' }),
+          },
+        },
         {
           provide: SettingsService,
           useValue: { snapshotSignal: signal<Record<string, unknown>>({ 'organization.currency': 'GBP' }) },

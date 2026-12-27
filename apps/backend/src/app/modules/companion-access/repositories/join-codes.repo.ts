@@ -8,6 +8,7 @@ import {
   JOIN_LINK_MAX_LIMIT,
   JOIN_LINK_REQUESTS_PER_VOLUNTEER,
   JOIN_LINK_START_LIMIT,
+  checkinLinkEndsAt,
   raisedJoinLinkLimit,
 } from '../../../../../../../libs/common/src';
 import type { JoinCodeRow } from '../../../../../../../libs/common/src';
@@ -21,9 +22,12 @@ export interface ResolvedJoinCode {
   tenant_id: string;
   campaign_id: string | null;
   turf_id: string | null;
+  /** Set = this code is the check-in link of one event, and opens nothing else. */
+  event_id: string | null;
   code: string;
   label: string | null;
   status: string;
+  /** For a check-in link: 12 hours after the event's end time, read from the event each time. */
   expires_at: Date | null;
   /** How many people may verify through this link. */
   max_uses: number;
@@ -66,19 +70,58 @@ export class JoinCodesRepo extends BaseRepository<'campaign_join_codes'> {
    */
   public async resolveByCode(code: string, trx?: Transaction<Models>): Promise<ResolvedJoinCode | null> {
     const row = await runAcrossTenants(() =>
-      this.getSelect(trx).selectAll().where('code', '=', code.trim().toUpperCase()).executeTakeFirst(),
+      this.selectWithEventEnd(trx).where('campaign_join_codes.code', '=', code.trim().toUpperCase()).executeTakeFirst(),
     );
     return row ? this.toResolved(row) : null;
+  }
+
+  /**
+   * A code's own columns plus the end time of its event, when it is a check-in link. The link's
+   * expiry is worked out from that end time on every read, so moving the event moves the expiry.
+   */
+  private selectWithEventEnd(trx?: Transaction<Models>) {
+    return this.getSelect(trx)
+      .leftJoin('events', (join) =>
+        join
+          .onRef('events.id', '=', 'campaign_join_codes.event_id')
+          .onRef('events.tenant_id', '=', 'campaign_join_codes.tenant_id'),
+      )
+      .selectAll('campaign_join_codes')
+      .select('events.end_time as event_end_time');
+  }
+
+  /** The active check-in link of an event, if it has one. An event has at most one. */
+  public async findActiveForEvent(
+    input: { tenant_id: string; event_id: string },
+    trx?: Transaction<Models>,
+  ): Promise<(ResolvedJoinCode & { created_at: Date }) | null> {
+    const row = await this.selectWithEventEnd(trx)
+      .where('campaign_join_codes.tenant_id', '=', input.tenant_id)
+      .where('campaign_join_codes.event_id', '=', input.event_id)
+      .where('campaign_join_codes.status', '=', 'active')
+      .executeTakeFirst();
+    return row ? { ...this.toResolved(row), created_at: new Date(String(row.created_at)) } : null;
+  }
+
+  /** People who signed up through this code, verified, and wait for an admin's approval. */
+  public async countPending(input: { tenant_id: string; id: string }): Promise<number> {
+    const row = await this.db
+      .selectFrom('companion_volunteers')
+      .select((eb) => eb.fn.countAll<string>().as('c'))
+      .where('tenant_id', '=', input.tenant_id)
+      .where('join_code_id', '=', input.id)
+      .where('status', '=', 'verified')
+      .executeTakeFirst();
+    return Number(row?.c ?? 0);
   }
 
   public async findById(
     input: { tenant_id: string; id: string },
     trx?: Transaction<Models>,
   ): Promise<ResolvedJoinCode | null> {
-    const row = await this.getSelect(trx)
-      .selectAll()
-      .where('tenant_id', '=', input.tenant_id)
-      .where('id', '=', input.id)
+    const row = await this.selectWithEventEnd(trx)
+      .where('campaign_join_codes.tenant_id', '=', input.tenant_id)
+      .where('campaign_join_codes.id', '=', input.id)
       .executeTakeFirst();
     return row ? this.toResolved(row) : null;
   }
@@ -94,6 +137,7 @@ export class JoinCodesRepo extends BaseRepository<'campaign_join_codes'> {
       tenant_id: string;
       campaign_id: string | null;
       turf_id: string | null;
+      event_id?: string | null;
       label: string | null;
       expires_at: Date | null;
       user_id: string;
@@ -106,6 +150,7 @@ export class JoinCodesRepo extends BaseRepository<'campaign_join_codes'> {
         tenant_id: input.tenant_id,
         campaign_id: input.campaign_id,
         turf_id: input.turf_id,
+        event_id: input.event_id ?? null,
         code,
         label: input.label,
         status: 'active',
@@ -247,8 +292,23 @@ export class JoinCodesRepo extends BaseRepository<'campaign_join_codes'> {
       .leftJoin('turfs', (join) =>
         join.onRef('turfs.id', '=', 'campaign_join_codes.turf_id').on('turfs.tenant_id', '=', input.tenant_id),
       )
-      .where('campaign_join_codes.tenant_id', '=', input.tenant_id);
+      .where('campaign_join_codes.tenant_id', '=', input.tenant_id)
+      // The gate of a sign-up sheet link (stall_links) is a join code too. It is managed with its
+      // form, and replacing it here would break the tablet's link, so it is not listed.
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('stall_links')
+              .select('stall_links.id')
+              .whereRef('stall_links.join_code_id', '=', 'campaign_join_codes.id')
+              .where('stall_links.tenant_id', '=', input.tenant_id),
+          ),
+        ),
+      );
 
+    // An event's check-in link is shown and managed on the event's page only.
+    qb = qb.where('campaign_join_codes.event_id', 'is', null);
     qb =
       input.campaign_id == null
         ? qb.where('campaign_join_codes.campaign_id', 'is', null)
@@ -300,15 +360,20 @@ export class JoinCodesRepo extends BaseRepository<'campaign_join_codes'> {
   }
 
   private toResolved(row: Record<string, unknown>): ResolvedJoinCode {
+    const eventId = row['event_id'] == null ? null : String(row['event_id']);
+    const ownExpiry = row['expires_at'] ? new Date(String(row['expires_at'])) : null;
+    // The event is always there: the code is deleted with it. The fallback keeps the link closed.
+    const eventEnd = row['event_end_time'] ? new Date(String(row['event_end_time'])) : new Date(0);
     return {
       id: String(row['id']),
       tenant_id: String(row['tenant_id']),
       campaign_id: row['campaign_id'] == null ? null : String(row['campaign_id']),
       turf_id: row['turf_id'] == null ? null : String(row['turf_id']),
+      event_id: eventId,
       code: String(row['code']),
       label: row['label'] == null ? null : String(row['label']),
       status: String(row['status']),
-      expires_at: row['expires_at'] ? new Date(String(row['expires_at'])) : null,
+      expires_at: eventId ? checkinLinkEndsAt(eventEnd) : ownExpiry,
       max_uses: Number(row['max_uses']),
       use_count: Number(row['use_count']),
       verified_count: Number(row['verified_count']),

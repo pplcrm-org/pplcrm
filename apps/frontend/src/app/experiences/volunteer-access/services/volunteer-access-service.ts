@@ -42,6 +42,14 @@ export class VolunteerAccessService extends TRPCService<'companion_volunteers'> 
     this.pending.set(await this.pendingCount());
   }
 
+  /** Sign-up sheet entries the volunteer's tablets last said they still hold. The caller handles a failure. */
+  public waitingSignups(id: string): Promise<number> {
+    return this.api.stallLinks.waitingForVolunteer.query(
+      { volunteer_id: id },
+      { context: { skipErrorHandler: true } },
+    ) as Promise<number>;
+  }
+
   public revoke(id: string): Promise<void> {
     return this.api.companionAccess.revoke.mutate({ id }) as Promise<void>;
   }

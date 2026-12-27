@@ -1,6 +1,12 @@
 import { z } from 'zod';
 
-import { AddJoinCodeObj, RaiseJoinCodeLimitObj, UpdateJoinCodeObj, idSchema } from '../../../../../../libs/common/src';
+import {
+  AddJoinCodeObj,
+  EventCheckinLinkInputObj,
+  RaiseJoinCodeLimitObj,
+  UpdateJoinCodeObj,
+  idSchema,
+} from '../../../../../../libs/common/src';
 import { adminOrOwnerProcedure as baseAdminOrOwnerProcedure, authProcedure, router } from '../../../trpc';
 import { planFeatureGate } from '../../lib/plan-gate';
 import { CompanionAccessController } from './controller';
@@ -69,4 +75,16 @@ export const JoinCodesRouter = router({
   revoke: adminOrOwnerProcedure
     .input(z.object({ id: idSchema }))
     .mutation(({ ctx, input }) => controller.revokeJoinCode(ctx.auth, input.id)),
+
+  // An event's check-in link, shown on the event's page. It lets nobody in by itself: an admin
+  // approves every volunteer. So whoever may create it may also turn it off.
+  eventCheckinLink: authProcedure
+    .input(EventCheckinLinkInputObj)
+    .query(({ ctx, input }) => controller.getEventCheckinLink(ctx.auth, input.event_id)),
+  createEventCheckinLink: companionsProcedure
+    .input(EventCheckinLinkInputObj)
+    .mutation(({ ctx, input }) => controller.createEventCheckinLink(ctx.auth, input.event_id)),
+  revokeEventCheckinLink: companionsProcedure
+    .input(EventCheckinLinkInputObj)
+    .mutation(({ ctx, input }) => controller.revokeEventCheckinLink(ctx.auth, input.event_id)),
 });

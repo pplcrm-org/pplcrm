@@ -41,6 +41,15 @@ interface RegistrationUpdate {
   status?: RegistrationStatus;
   checked_in_at?: Date | null;
   notes?: string | null;
+  /** The door volunteer who checked the guest in from the companion app. Staff changes leave these out. */
+  checked_in_by_name?: string | null;
+  checked_in_by_volunteer_id?: string | null;
+}
+
+/** Whose account a change to a registration is recorded under. */
+interface RegistrationActor {
+  tenant_id: string;
+  user_id: string;
 }
 
 export class EventsController extends BaseController<'events', EventsRepo> {
@@ -421,9 +430,10 @@ export class EventsController extends BaseController<'events', EventsRepo> {
 
   /**
    * Give one person a seat at an event that `lockEvent` has locked in this transaction, and queue
-   * their emails with it. The public form and the staff screen both come through here.
+   * their emails with it. The public form, the staff screen and a walk-in at the door all come
+   * through here.
    */
-  private async register(
+  public async register(
     trx: Transaction<Models>,
     event: LockedEvent,
     input: {
@@ -458,24 +468,31 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     return registration;
   }
 
-  /** One activity-log entry about a guest, with the names of the guest and the event. */
-  private async logRegistration(
-    auth: IAuthKeyPayload,
+  /**
+   * One activity-log entry about a guest, with the names of the guest and the event. With `trx` it
+   * is written in that transaction, so it is kept or undone with the change it describes.
+   */
+  public async logRegistration(
+    auth: RegistrationActor,
     activity: 'assign' | 'update' | 'delete',
     registration: { id: string; event_id: string; person_id: string },
     details: Record<string, unknown> = {},
+    trx?: Transaction<Models>,
   ): Promise<void> {
     const { id, event_id, person_id } = registration;
-    const names = await this.getRepo().findRegistrationNames({ tenant_id: auth.tenant_id, event_id, person_id });
-    await this.userActivity.log({
-      tenant_id: auth.tenant_id,
-      user_id: auth.user_id,
-      activity,
-      entity: 'event_registrations',
-      entity_id: id,
-      quantity: 1,
-      metadata: { id, event_id, person_id, ...names, ...details },
-    });
+    const names = await this.getRepo().findRegistrationNames({ tenant_id: auth.tenant_id, event_id, person_id }, trx);
+    await this.userActivity.log(
+      {
+        tenant_id: auth.tenant_id,
+        user_id: auth.user_id,
+        activity,
+        entity: 'event_registrations',
+        entity_id: id,
+        quantity: 1,
+        metadata: { id, event_id, person_id, ...names, ...details },
+      },
+      trx,
+    );
   }
 
   /** Keep what the cancelled registration said; its row now holds the new one. */
@@ -608,54 +625,73 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     auth: IAuthKeyPayload,
     opts: { over_capacity?: boolean } = {},
   ) {
+    return this.getRepo()
+      .transaction()
+      .execute((trx) => this.changeRegistrationIn(trx, id, payload, auth, opts));
+  }
+
+  /**
+   * `changeRegistration` inside a transaction the caller opened. The door volunteer's check-in runs
+   * here, so it applies the seat rule and the reminder handling of the staff check-in.
+   */
+  public async changeRegistrationIn(
+    trx: Transaction<Models>,
+    id: string,
+    payload: RegistrationUpdate,
+    auth: RegistrationActor,
+    opts: { over_capacity?: boolean } = {},
+  ) {
     const repo = this.getRepo();
-    return repo.transaction().execute(async (trx) => {
-      const read = () => repo.findRegistrationForChange(trx, { tenant_id: auth.tenant_id, id });
-      const found = await read();
-      if (!found) return undefined;
-      const event = await repo.lockEvent(trx, { tenant_id: auth.tenant_id, event_id: String(found.event_id) });
-      // Read again now that nobody else can change who is coming.
-      const before = await read();
-      if (!before) return undefined;
+    const read = () => repo.findRegistrationForChange(trx, { tenant_id: auth.tenant_id, id });
+    const found = await read();
+    if (!found) return undefined;
+    const event = await repo.lockEvent(trx, { tenant_id: auth.tenant_id, event_id: String(found.event_id) });
+    // Read again now that nobody else can change who is coming.
+    const before = await read();
+    if (!before) return undefined;
 
-      const status = payload.status ?? before.status;
-      const ticketBefore = before.ticket_type_id == null ? null : String(before.ticket_type_id);
-      const ticket = payload.ticket_type_id === undefined ? ticketBefore : payload.ticket_type_id || null;
-      const comingBack = before.status === 'cancelled' && status !== 'cancelled';
-      const returning = before.status !== 'registered' && status === 'registered';
-      const seat = { tenant_id: auth.tenant_id, event_id: event.id };
-      if (comingBack && !opts.over_capacity) {
-        await repo.assertSeatFree(trx, { ...seat, capacity: event.capacity, ticket_type_id: ticket });
-      } else if (status !== 'cancelled' && ticket !== null && ticket !== ticketBefore) {
-        await repo.assertTicketFree(trx, { ...seat, ticket_type_id: ticket });
-      }
+    const status = payload.status ?? before.status;
+    const ticketBefore = before.ticket_type_id == null ? null : String(before.ticket_type_id);
+    const ticket = payload.ticket_type_id === undefined ? ticketBefore : payload.ticket_type_id || null;
+    const comingBack = before.status === 'cancelled' && status !== 'cancelled';
+    const returning = before.status !== 'registered' && status === 'registered';
+    const seat = { tenant_id: auth.tenant_id, event_id: event.id };
+    if (comingBack && !opts.over_capacity) {
+      await repo.assertSeatFree(trx, { ...seat, capacity: event.capacity, ticket_type_id: ticket });
+    } else if (status !== 'cancelled' && ticket !== null && ticket !== ticketBefore) {
+      await repo.assertTicketFree(trx, { ...seat, ticket_type_id: ticket });
+    }
 
-      const result = await repo.updateRegistration(
-        {
-          tenant_id: auth.tenant_id,
-          id,
-          row: { ...(payload.status && payload.status !== 'attended' ? { checked_in_at: null } : {}), ...payload },
-          user_id: auth.user_id,
+    const result = await repo.updateRegistration(
+      {
+        tenant_id: auth.tenant_id,
+        id,
+        row: {
+          ...(payload.status && payload.status !== 'attended' ? { checked_in_at: null } : {}),
+          // A change of status ends what the door volunteer recorded, unless it is theirs.
+          ...(payload.status ? { checked_in_by_name: null, checked_in_by_volunteer_id: null } : {}),
+          ...payload,
         },
-        trx,
-      );
+        user_id: auth.user_id,
+      },
+      trx,
+    );
 
-      const target = { ...seat, person_id: String(before.person_id), registration_id: String(id) };
-      if (payload.status && payload.status !== 'registered') {
-        await this.clearRegistrationJobs(trx, target, ['send-event-reminder']);
-      } else if (returning) {
-        await this.clearRegistrationJobs(trx, target, ['send-event-reminder']);
-        // Undoing a wrong 'attended' or 'no_show': the reminder may have gone out before it.
-        const reminded = await wasReminded(trx, {
-          tenant_id: auth.tenant_id,
-          type: 'send-event-reminder',
-          target_id: target.registration_id,
-          start_time: new Date(event.start_time),
-        });
-        if (comingBack || !reminded) await this.queueReminder(trx, event, target);
-      }
-      return result;
-    });
+    const target = { ...seat, person_id: String(before.person_id), registration_id: String(id) };
+    if (payload.status && payload.status !== 'registered') {
+      await this.clearRegistrationJobs(trx, target, ['send-event-reminder']);
+    } else if (returning) {
+      await this.clearRegistrationJobs(trx, target, ['send-event-reminder']);
+      // Undoing a wrong 'attended' or 'no_show': the reminder may have gone out before it.
+      const reminded = await wasReminded(trx, {
+        tenant_id: auth.tenant_id,
+        type: 'send-event-reminder',
+        target_id: target.registration_id,
+        start_time: new Date(event.start_time),
+      });
+      if (comingBack || !reminded) await this.queueReminder(trx, event, target);
+    }
+    return result;
   }
 
   public async deleteRegistration(id: string, auth: IAuthKeyPayload) {

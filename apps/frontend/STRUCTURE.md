@@ -237,6 +237,8 @@ apps/
               events-frontend-service.ts
             ui/
               delete-event-question.ts
+              event-checkin-link.html
+              event-checkin-link.ts
               event-form.html
               event-form.ts
               event-view.html
@@ -255,10 +257,13 @@ apps/
           forms/
             services/
               forms-service.ts
+              stall-links-service.ts
               standard-forms-service.ts
             ui/
               donation-render.ts
               form-render.ts
+              form-stall-links.ts
+              form-stall-review.ts
               form-view.html
               form-view.ts
               forms-page.html

@@ -174,6 +174,7 @@ const ADMIN_OR_OWNER_PROCEDURES: readonly string[] = [
   'settings.setLinkSubdomain',
   'settings.upsert',
   'settings.verifyVerifiedDomain',
+  'stallLinks.revoke',
   'zapier.getSubscriptions',
   'zapier.subscribe',
   'zapier.unsubscribe',

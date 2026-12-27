@@ -313,7 +313,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       'turf access',
       'roam',
     ],
-    related: ['users-roles', 'canvassing', 'deliveries', 'activity-log'],
+    related: ['sign-up-sheet', 'event-check-in', 'users-roles', 'canvassing', 'deliveries', 'activity-log'],
     blocks: [
       {
         kind: 'p',

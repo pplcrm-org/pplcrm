@@ -307,7 +307,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
     title: 'Events and volunteer shifts',
     summary: 'Set up event registration and schedule volunteer shifts.',
     keywords: ['event', 'shift', 'volunteer', 'schedule', 'signup', 'registration', 'attendance', 'rsvp'],
-    related: ['teams', 'automations', 'forms', 'person-profile'],
+    related: ['event-check-in', 'teams', 'automations', 'forms', 'person-profile'],
     blocks: [
       {
         kind: 'p',
@@ -334,7 +334,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           {
             title: 'Set a capacity if seats are limited',
             detail:
-              'Once every seat is taken, nobody else can register, on the public page or through your team, until a registration is cancelled or you raise the capacity. A ticket type can have its own limit. Ticket prices are shown for information, in the currency set under **Workspace > Organization**: pplCRM does not collect payment for events. Someone who cancelled can register again if there is a seat, and their earlier notes are kept. At the door, type part of a name, email address or mobile number in **Find an attendee** and press **Check in** beside the person; **Undo** in the message takes it back. For somebody who did not register, search for them under **Add registration**, or add them there as a new person. From three hours before the start you can register and check in with one button. If someone who cancelled arrives anyway, click **Check in** beside their name. When the event is full, pplCRM asks first, then checks them in over the limit.',
+              'Once every seat is taken, nobody else can register, on the public page or through your team, until a registration is cancelled or you raise the capacity. A ticket type can have its own limit. Ticket prices are shown for information, in the currency set under **Workspace > Organization**: pplCRM does not collect payment for events. Someone who cancelled can register again if there is a seat, and their earlier notes are kept. At the door, type part of a name, email address or mobile number in **Find an attendee** and press **Check in** beside the person; **Undo** in the message takes it back. For somebody who did not register, search for them under **Add registration**, or add them there as a new person. From three hours before the start you can register and check in with one button. If someone who cancelled arrives anyway, click **Check in** beside their name. When the event is full, pplCRM asks first, then checks them in over the limit. On the Movement plan, volunteers can do the door from their own phones: see [Event check-in at the door](/help/event-check-in).',
           },
           {
             title: 'Review turnout',
@@ -411,7 +411,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       'zapier',
       'integration',
     ],
-    related: ['newsletters', 'automations', 'import', 'tags-issues'],
+    related: ['sign-up-sheet', 'newsletters', 'automations', 'import', 'tags-issues'],
     blocks: [
       {
         kind: 'p',
@@ -549,6 +549,250 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         tone: 'info',
         title: 'Donation pages show here too',
         text: 'In [Forms](/forms), select a page marked **Donation** to preview it. These pages accept payments through your connected Stripe account. Choose **Edit donation page** to change the gift type or payment settings in [Donations](/donations). Look for payments in the donations ledger. They won’t appear on a form responses tab.',
+      },
+    ],
+  },
+  {
+    id: 'sign-up-sheet',
+    category: 'engagement',
+    title: 'Sign-up sheet on a tablet',
+    summary:
+      'Put a published form on a tablet at a stall. People sign one after another, also with no connection, and the entries upload later.',
+    keywords: [
+      'sign-up sheet',
+      'signup sheet',
+      'stall',
+      'table',
+      'tablet',
+      'ipad',
+      'kiosk',
+      'offline',
+      'no signal',
+      'market',
+      'booth',
+      'petition table',
+      'pin',
+      'needs review',
+      'volunteer',
+    ],
+    related: ['forms', 'volunteer-access', 'newsletters'],
+    blocks: [
+      {
+        kind: 'p',
+        text: 'A sign-up sheet shows one of your published [forms](/help/forms) on a volunteer’s tablet. A member of the public types their own details and submits. The tablet thanks them and shows an empty form for the next person. It keeps working with no connection and uploads the entries when it is back online. Sign-up sheets use the volunteer app, which is part of the Movement plan. Donation pages can’t be used as a sign-up sheet.',
+      },
+      { kind: 'h2', id: 'create', text: 'Create a link' },
+      {
+        kind: 'steps',
+        items: [
+          {
+            title: 'Open a published form in [Forms](/forms) and choose the Sign-up sheet tab',
+            detail: 'A draft or archived form has no sign-up sheet. Publish it first.',
+          },
+          {
+            title: 'Type a name for the stall and click Create link',
+            detail:
+              'The name is for your team only, for example “Saturday market”. Editors, admins and owners can create a link. Copy the link and send it to the volunteer, or open it on the tablet yourself.',
+          },
+          {
+            title: 'Approve the volunteer once',
+            detail:
+              'The first time, the volunteer enters their name and email or mobile and types the code they are sent. An admin or owner approves them on the [Volunteer access](/volunteer-access) page. A volunteer you already approved gets in with the code alone.',
+          },
+        ],
+      },
+      { kind: 'h2', id: 'tablet', text: 'Set up the tablet' },
+      {
+        kind: 'list',
+        ordered: true,
+        items: [
+          'Open the link on the tablet **while it has a connection**. It needs one the first time, to sign the volunteer in and to load the form.',
+          'Choose a 4-digit PIN. The PIN is asked for before anyone can see the volunteer screen or leave the sign-up sheet.',
+          'Hand the tablet over. It works upright and on its side, and the screen stays on while the form is showing. On a browser that can’t keep the screen on, the volunteer screen says so: set the tablet’s auto-lock to Never for the day.',
+          'Don’t use a private or incognito window, and don’t clear the browser’s data during the day. Entries that have not uploaded are kept in the browser on that tablet.',
+        ],
+      },
+      { kind: 'h2', id: 'signing', text: 'What each person sees' },
+      {
+        kind: 'p',
+        text: 'The person fills in the form and submits it. The tablet checks the answers with the form’s own rules, saves the entry, shows your thank-you message for five seconds and then shows an empty form. Nothing a person typed is left for the next one: the fields are new each time, the browser is told not to suggest earlier values, and the Back button shows an empty form. **Clear the form** empties a form someone started. A form that is left half filled empties itself after a minute and a half.',
+      },
+      {
+        kind: 'callout',
+        tone: 'info',
+        title: 'The time of consent is the time they signed',
+        text: 'Each entry carries the time on the tablet when the person pressed submit. The response and the person’s email consent are recorded with that time, not with the later upload time. The response also records that it came from a sign-up sheet and which volunteer’s tablet sent it.',
+      },
+      { kind: 'h2', id: 'offline', text: 'With no connection' },
+      {
+        kind: 'p',
+        text: 'Every entry is saved on the tablet first. With a connection it uploads within seconds. With none it waits, and the bottom of the form says how many entries are saved on the tablet. They upload by themselves when the connection returns, also if the browser was closed in between: open the link again on the same tablet. An entry that was sent twice is saved once.',
+      },
+      {
+        kind: 'p',
+        text: 'The volunteer taps **Volunteer** and enters the PIN to see how many entries are waiting and to upload them now. The volunteer screen shows the number only, never what people typed.',
+      },
+      {
+        kind: 'callout',
+        tone: 'warning',
+        title: 'Keep the tablet with you until it has uploaded',
+        text: 'Waiting entries exist only on that tablet. They are stored in the browser, not encrypted, so someone with the unlocked tablet and technical knowledge could read them. Upload before you lend the tablet to anyone or reset it.',
+      },
+      { kind: 'h2', id: 'responses', text: 'In the CRM' },
+      {
+        kind: 'list',
+        items: [
+          'An uploaded entry is a normal response to the form. It matches or creates a person, applies the form’s tags, joins its lists and starts its automations exactly as a response from the web does. The **Responses** tab marks it **Sign-up sheet** and shows the time the person signed.',
+          'If **Confirmation email** is on, the person gets the thank-you email when the entry uploads, which can be hours after they signed. If your workspace asks new subscribers to confirm their email, that email is sent too.',
+          '**Notify the team** does not email you for sign-up sheet entries, because one tablet can upload a hundred at once.',
+          'The **Sign-up sheet** tab shows, for each link, how many entries its tablets last said they still hold and when a tablet last reported.',
+        ],
+      },
+      { kind: 'h2', id: 'review', text: 'Entries that need review' },
+      {
+        kind: 'p',
+        text: 'The tablet checks each entry before saving it, but the form can still refuse one at upload, for example when a field was made required after the tablet loaded the form. The person has left by then, so the entry is kept in **Needs review** at the top of the form’s **Responses** tab with the reason. Nobody is added or emailed until you decide. **Review and accept** lets you correct the answers and makes it a response with the time the person signed. **Discard** erases it.',
+      },
+      { kind: 'h2', id: 'stop', text: 'Turning a link off or ending a volunteer’s access' },
+      {
+        kind: 'list',
+        items: [
+          '**Turn off link** (admins and owners) stops the tablets from taking new entries the next time they reach pplCRM. The confirmation tells you how many entries the tablets last reported. Entries made before you turned the link off still upload normally for 7 days. Entries made after it go to **Needs review**. A link can’t be turned back on; create a new one.',
+          'When you revoke a volunteer on the [Volunteer access](/volunteer-access) page, the confirmation tells you how many entries their tablet last reported. For 7 days those entries are accepted into **Needs review** instead of becoming responses, and admins and owners get a notification when they arrive.',
+          'After 7 days pplCRM refuses the entries. The tablet keeps them and tells the volunteer how many it could not upload, so nothing is deleted without anyone knowing. To upload them after a volunteer’s access ended, approve the volunteer again, or ask another approved volunteer, and have them tap **Sign in again** on that tablet. Entries for a link that was turned off more than 7 days ago can no longer be uploaded, so bring every tablet online within the 7 days.',
+          'Unpublishing or archiving the form pauses the sign-up sheet. Entries already on a tablet go to **Needs review**.',
+        ],
+      },
+      { kind: 'h2', id: 'leave', text: 'Leaving the sign-up sheet' },
+      {
+        kind: 'p',
+        text: 'Tap **Volunteer**, enter the PIN, tap **Leave sign-up mode** and confirm. Waiting entries stay on the tablet and upload the next time the link is opened there. After five wrong PINs the tablet waits 30 seconds. A volunteer who forgot the PIN taps **I forgot the PIN** and signs in again with a new code, which needs a connection. Waiting entries are kept.',
+      },
+      {
+        kind: 'callout',
+        tone: 'info',
+        title: 'Upload limits',
+        text: 'A tablet uploads 25 entries at a time. One tablet can upload up to 1,000 entries an hour, and all the tablets of one link up to 10,000 a day. Past that, entries wait on the tablet and upload later.',
+      },
+    ],
+  },
+  {
+    id: 'event-check-in',
+    category: 'engagement',
+    title: 'Event check-in at the door',
+    summary:
+      'A volunteer at the door marks guests as arrived from a phone, with no pplCRM account and also with no signal.',
+    keywords: [
+      'check-in',
+      'check in',
+      'checkin',
+      'door',
+      'door list',
+      'guest list',
+      'arrived',
+      'attendance',
+      'walk-in',
+      'walk in',
+      'event',
+      'volunteer',
+      'phone',
+      'offline',
+      'no signal',
+      'capacity',
+      'qr code',
+    ],
+    related: ['events-shifts', 'volunteer-access', 'sign-up-sheet'],
+    blocks: [
+      {
+        kind: 'p',
+        text: 'A door check-in link opens the guest list of one event on a volunteer’s phone. The volunteer searches by name and taps **Check in**. It keeps working with no signal and sends the check-ins when the connection returns. The volunteer needs no pplCRM account. Door check-in uses the volunteer app, which is part of the Movement plan. On other plans, check guests in on the event’s **Attendees** tab, as described in [Events and shifts](/help/events-shifts).',
+      },
+      { kind: 'h2', id: 'create', text: 'Create the link' },
+      {
+        kind: 'steps',
+        items: [
+          {
+            title: 'Open the event in [Events](/events) and find Door check-in link',
+            detail:
+              'Click **Create check-in link**. Editors, admins and owners can create it. An event has one link at a time, and every volunteer at the door uses the same one.',
+          },
+          {
+            title: 'Give the link to the volunteers',
+            detail:
+              'Copy the link and send it, or click **Show QR code** and let them scan it with a phone camera. The eight-character code under the QR code can also be typed at the volunteer app’s address.',
+          },
+          {
+            title: 'Approve a new volunteer once',
+            detail:
+              'A volunteer you already approved, for canvassing or anything else, opens the guest list without a second approval. Somebody new enters their name and an email or mobile, types the code they are sent, and waits. An admin or owner approves them on the [Volunteer access](/volunteer-access) page. The panel on the event page shows how many volunteers are waiting.',
+          },
+        ],
+      },
+      {
+        kind: 'callout',
+        tone: 'info',
+        title: 'Open the link once before the doors open',
+        text: 'The phone needs a connection the first time, to sign the volunteer in and to read the guest list. Have every volunteer open the link at home or on arrival. After that it works without a signal.',
+      },
+      { kind: 'h2', id: 'door', text: 'At the door' },
+      {
+        kind: 'list',
+        items: [
+          'The top of the page shows how many guests have arrived out of how many are expected. Guests who cancelled are not counted as expected.',
+          'Type part of a name in **Search by name**. The words can be in any order, and accents can be left out.',
+          'Tap **Check in** beside a guest. **Undo** in the message, or beside the guest, takes it back. A volunteer can undo only their own check-ins.',
+          'A guest who has arrived shows the time and who checked them in.',
+          'When the event or a ticket type has no place left, a warning at the top of the list says so.',
+          'A guest who cancelled gave up their place. They are still in the list, marked **Cancelled**. If the event is full, the phone asks **Check in anyway?** before it checks them in over the limit, as the Attendees tab does.',
+        ],
+      },
+      {
+        kind: 'callout',
+        tone: 'info',
+        title: 'What the volunteer sees',
+        text: 'Names, ticket types, and whether each guest has arrived. The phone is never sent a guest’s email address, phone number, address, donations or notes.',
+      },
+      { kind: 'h2', id: 'walk-in', text: 'A guest who is not on the list' },
+      {
+        kind: 'p',
+        text: 'Tap **Add a walk-in**. A first name is required; a last name, an email, a mobile and a ticket type are optional. With an email or a mobile, pplCRM uses the person you already have with that contact instead of adding a second one. Without either, a new person is added. The walk-in is registered for the event and marked as arrived in one step. They get no confirmation or reminder email. If they were already on the guest list, they are checked in there. A walk-in can’t be added when the event is full: raise the capacity on the event first.',
+      },
+      { kind: 'h2', id: 'offline', text: 'With no signal' },
+      {
+        kind: 'p',
+        text: 'Every tap is saved on the phone first. With a connection it is sent within seconds. With none, the line under the search field says how many changes are saved on the phone, and they are sent by themselves when the connection returns, also if the browser was closed in between: open the link again on the same phone. A check-in keeps the time of the tap, not the time it was sent. A change that is sent twice is applied once, so nobody is checked in twice and a walk-in is added once.',
+      },
+      {
+        kind: 'p',
+        text: 'If pplCRM refuses a change, for example a walk-in after the event filled up, the phone keeps it under **changes were not saved** with the reason, and the volunteer chooses **Try again** or **Remove**.',
+      },
+      { kind: 'h2', id: 'two-volunteers', text: 'Several volunteers at one door' },
+      {
+        kind: 'p',
+        text: 'Each phone reads the guest list again every 30 seconds, so a guest checked in on one phone shows as arrived on the others. If two volunteers check the same guest in, the first one counts. The second phone shows a message with the name of the volunteer who was first and the time. A phone with no signal can’t see the other phones’ check-ins until it is back online.',
+      },
+      { kind: 'h2', id: 'crm', text: 'In the CRM' },
+      {
+        kind: 'p',
+        text: 'A check-in from the door is the same as one from the **Attendees** tab: the guest’s status becomes **Attended** with the check-in time. The event’s activity shows each check-in with the volunteer’s name. A walk-in appears in the attendee list like any other guest, and starts an [automation](/help/automations) on the **Event registration** trigger as any registration does.',
+      },
+      { kind: 'h2', id: 'end', text: 'When the link stops working' },
+      {
+        kind: 'list',
+        items: [
+          'The link stops by itself **12 hours after the event’s end time**. The guest list is removed from each phone at that moment. If you move the event’s end time, the link’s end moves with it.',
+          'A check-in that a phone recorded before the link ended is still accepted for 7 days afterwards, for a phone that had no signal at the venue.',
+          '**Turn off link** on the event page stops the link at once on every phone. The guest list is removed from a phone the next time it reaches pplCRM, and check-ins that were not sent yet are not saved. The phone keeps them in a list so that the volunteer can tell you which guests they were for. You can create a new link afterwards.',
+          'Revoking a volunteer on the [Volunteer access](/volunteer-access) page ends their access on every phone. A phone that was offline keeps the guest list it already holds until it is online again, or until the link ends.',
+          'A volunteer who is done taps **End check-in on this phone**. That sends what is waiting, removes the guest list and signs the phone out.',
+          'Deleting the event removes its link.',
+        ],
+      },
+      {
+        kind: 'callout',
+        tone: 'warning',
+        title: 'A check-in link is for the door only',
+        text: 'It opens one event’s guest list and nothing else. A volunteer who signed up through a check-in link is not offered canvassing turfs; give them a canvassing link or assign them a turf for that.',
       },
     ],
   },

@@ -113,6 +113,9 @@ export interface Models {
   event_registrations: EventRegistrations;
   web_forms: WebForms;
   form_submissions: FormSubmissions;
+  stall_links: StallLinks;
+  stall_devices: StallDevices;
+  stall_review_entries: StallReviewEntries;
   background_jobs: BackgroundJobs;
   webhook_events: WebhookEvents;
   ops_heartbeats: OpsHeartbeats;
@@ -866,6 +869,8 @@ interface CompanionVolunteers {
 interface CampaignJoinCodes extends RecordType {
   campaign_id: string | null;
   turf_id: string | null;
+  /** Set = a check-in link for this one event. The row is deleted with the event. */
+  event_id: string | null;
   code: string;
   label: string | null;
   status: Generated<string>;
@@ -927,7 +932,7 @@ interface CompanionSessions {
 interface CompanionOps {
   tenant_id: string;
   op_id: string;
-  scope: 'canvass' | 'deliveries';
+  scope: 'canvass' | 'deliveries' | 'stall' | 'checkin';
   /**
    * What the op handed back to the device, as `CompanionOpResultObj` (canvassing.schema).
    *
@@ -1656,6 +1661,52 @@ interface FormSubmissions {
   person_id: string;
   answers: Json;
   created_at: Generated<Timestamp>;
+  /** 'stall' = typed on a volunteer's tablet in sign-up sheet mode and uploaded by it. */
+  source: Generated<'web' | 'stall'>;
+  /** When the person submitted on the tablet. NULL for a web submission, whose time is `created_at`. */
+  submitted_at: Timestamp | null;
+  stall_link_id: string | null;
+  /** The volunteer's device session that uploaded a stall entry. */
+  companion_session_id: string | null;
+  volunteer_person_id: string | null;
+}
+
+/** A sign-up sheet link: staff make one for a published form, a volunteer opens it on a tablet. */
+interface StallLinks extends RecordType {
+  form_id: string;
+  /** The join code that is the volunteer gate of this link. Owned by this row, hidden from the join-link lists. */
+  join_code_id: string;
+  label: string | null;
+  revoked_at: Timestamp | null;
+  revokedby_id: string | null;
+}
+
+/** How many entries a tablet last said were still waiting on it, per link and device session. */
+interface StallDevices {
+  tenant_id: string;
+  stall_link_id: string;
+  session_id: string;
+  waiting: number;
+  reported_at: Generated<Timestamp>;
+}
+
+/** A stall entry the server did not turn into a submission. Staff accept or discard it. */
+interface StallReviewEntries {
+  id: Generated<string>;
+  tenant_id: string;
+  stall_link_id: string;
+  form_id: string;
+  op_id: string;
+  answers: Json;
+  submitted_at: Timestamp;
+  reason_code: 'rejected' | 'access_ended' | 'link_revoked';
+  reason: string;
+  session_id: string | null;
+  volunteer_person_id: string | null;
+  status: Generated<'pending' | 'accepted' | 'discarded'>;
+  decidedby_id: string | null;
+  decided_at: Timestamp | null;
+  created_at: Generated<Timestamp>;
 }
 
 interface EmailComments extends RecordType {
@@ -2101,6 +2152,9 @@ export interface EventRegistrations extends RecordType {
   ticket_type_id: string | null;
   status: Generated<'registered' | 'attended' | 'no_show' | 'cancelled'>;
   checked_in_at: Timestamp | null;
+  /** The door volunteer who checked the guest in from the companion app. NULL when staff did. */
+  checked_in_by_name: string | null;
+  checked_in_by_volunteer_id: string | null;
   notes: string | null;
 }
 

@@ -19,6 +19,11 @@ export interface ResolvedCompanionSession {
    * to, so a poster for one campaign doesn't open the whole workspace.
    */
   join_campaign_id: string | null;
+  /**
+   * They signed up through an event's check-in link. Until staff put them on a turf, they can open
+   * that event's guest list and no turf.
+   */
+  joined_for_event: boolean;
 }
 
 /**
@@ -140,6 +145,7 @@ export class CompanionSessionService {
       person_id: volunteer.person_id,
       can_roam: volunteer.can_roam ?? null,
       join_campaign_id: joinCode?.campaign_id ?? null,
+      joined_for_event: joinCode?.event_id != null,
     };
   }
 }

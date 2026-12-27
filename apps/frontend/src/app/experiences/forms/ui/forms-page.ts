@@ -44,6 +44,8 @@ import { CampaignContextService } from '../../../services/campaign-context.servi
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { FormDetail, FormSubmissionRow, FormsService } from '../services/forms-service';
 import { FormRenderComponent } from './form-render';
+import { FormStallLinks } from './form-stall-links';
+import { FormStallReview } from './form-stall-review';
 import { toTargetLists, type TargetList } from '../form-target-lists';
 import { DonationFormRenderComponent } from './donation-render';
 import { SettingsService } from '@experiences/settings/services/settings-service';
@@ -199,6 +201,8 @@ const FORM_NOT_OPENED = 'We couldn’t open that form. Showing your forms instea
     StatusBadge,
     Icon,
     FormRenderComponent,
+    FormStallLinks,
+    FormStallReview,
     DonationFormRenderComponent,
     RouterLink,
     NgTemplateOutlet,
@@ -261,7 +265,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   });
   protected readonly selectedId = signal<string | null>(null);
   protected readonly mode = signal<'browse' | 'edit' | 'create'>('browse');
-  private readonly tabInAddress = injectTabInAddress(['form', 'responses']);
+  private readonly tabInAddress = injectTabInAddress(['form', 'responses', 'stall']);
   protected readonly tab = this.tabInAddress.tab;
   protected readonly archivedOpen = signal(false);
   protected readonly mutating = signal(false);
@@ -301,6 +305,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   protected readonly previewTabs = computed<PcTabOption[]>(() => [
     { id: 'form', label: 'Form' },
     { id: 'responses', label: 'Responses', badge: this.selected()?.submission_count ?? 0 },
+    { id: 'stall', label: 'Sign-up sheet' },
   ]);
 
   /** What the address narrows the list to. The query parameter binds to it, as the route's own do. */
@@ -1092,6 +1097,15 @@ export class FormsPageComponent implements OnInit, OnDestroy {
 
   /** The newest responses request. A reply to an older one is ignored. */
   private submissionsRequest = 0;
+
+  /** A sign-up sheet entry that waited for review is a response now. */
+  protected onStallEntryAccepted(): void {
+    const id = this.selectedId();
+    this.forms.update((list) =>
+      list.map((form) => (form.id === id ? { ...form, submission_count: (form.submission_count ?? 0) + 1 } : form)),
+    );
+    if (this.submissionsLoaded()) void this.refreshSubmissions();
+  }
 
   /** Read the newest responses without clearing the rows or the ones added by "Load more". */
   private async refreshSubmissions(): Promise<void> {
