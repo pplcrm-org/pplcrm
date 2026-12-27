@@ -2045,16 +2045,24 @@ export class CanvassStore {
     return `${MY_DOORS_KEY_PREFIX}${this.payload()?.turf_id ?? this.token}`;
   }
 
+  /** The storage key of the turf that the tally in memory was counted on. */
+  private myDoorsTurfKey: string | null = null;
+
   private restoreMyDoors(): void {
+    const key = this.myDoorsKey();
+    const sameTurf = key === this.myDoorsTurfKey;
+    this.myDoorsTurfKey = key;
+    let stored: Set<string> | null = null;
     try {
-      const raw = localStorage.getItem(this.myDoorsKey());
-      if (!raw) return;
-      const parsed: unknown = JSON.parse(raw);
-      if (!Array.isArray(parsed)) return;
-      this.myDoorIds.set(new Set(parsed.filter((v): v is string => typeof v === 'string')));
+      const parsed: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
+      if (Array.isArray(parsed)) stored = new Set(parsed.filter((v): v is string => typeof v === 'string'));
     } catch {
       // Corrupt/blocked storage — start the tally fresh rather than crash.
     }
+    // With nothing to read, the tally in memory stays only if it was counted on this same turf (the
+    // storage can be full or blocked). Another turf starts at zero, not at the tally of the turf before it.
+    if (stored) this.myDoorIds.set(stored);
+    else if (!sameTurf) this.myDoorIds.set(new Set<string>());
   }
 
   private restoreQueue(): void {
