@@ -46,16 +46,17 @@ pc-alerts .btn {
   min-width: 2.75rem;
 }
 
-/* The section tabs at the bottom of the canvass page. Messages (pc-alerts) appear above them. */
+/* The bar at the bottom of the canvass and check-in pages: the height of DaisyUI's dock, with the space
+   for the phone's own bar under it. Messages (pc-alerts) appear above it. */
 :root:has(.pc-bottom-bar) {
-  --pc-bottom-bar: 3.5rem;
+  --pc-bottom-bar: calc(4rem + env(safe-area-inset-bottom));
 }
 
 /* Space under a page with the tabs, so that its last control can be scrolled clear of them, and of a
    message above them. */
 .pc-tab-page {
-  padding-bottom: 5rem;
+  padding-bottom: calc(var(--pc-bottom-bar) + 1rem);
 }
 :root:has(pc-alerts [role='alert']) .pc-tab-page {
-  padding-bottom: 10rem;
+  padding-bottom: calc(var(--pc-bottom-bar) + 6rem);
 }

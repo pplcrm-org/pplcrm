@@ -729,13 +729,14 @@ body {
 :focus:not(:focus-visible) {
   outline: none;
 }
-/* Fields wrapped in a DaisyUI `.input` or `.select` shell (pc-input, the tags combobox, the
+/* Fields wrapped in a DaisyUI `.input`, `.select` or `.otp` shell (pc-input, pc-code-input, the tags combobox, the
    signup org-type picker) surface the focus ring on the wrapper via `:focus-within`. The
    unlayered rule above would otherwise also paint a second primary ring on the inner control,
    so suppress it there — DaisyUI's own (layered) suppression can't win against the unlayered
    rule above. */
 .input :where(input, textarea, select):focus,
 .input :where(input, textarea, select):focus-visible,
+.otp > input:focus-visible,
 .select :where(select):focus,
 .select :where(select):focus-visible {
   outline: none;

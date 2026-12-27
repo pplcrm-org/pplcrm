@@ -194,6 +194,16 @@ describe('CompanionGate', () => {
     expect(text).toContain('That code is not right. Try again.');
     expect(text).toContain('Enter the 6-digit code sent to j•••@example.com');
     expect(readySpy).not.toHaveBeenCalled();
+
+    // The message is about the refused code, so it goes when a digit is corrected.
+    const field: HTMLInputElement = fixture.nativeElement.querySelector('pc-code-input input');
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    field.value = '123457';
+    field.dispatchEvent(new Event('input'));
+    await settle(fixture);
+    expect(fixture.nativeElement.textContent).not.toContain('That code is not right');
+    expect(field.getAttribute('aria-invalid')).toBeNull();
+    expect(component['codeValue']).toBe('123457');
   });
 
   it('a device that already holds a valid approved session skips the gate entirely', async () => {

@@ -43,7 +43,8 @@ label.select pc-icon {
     .input,
     .select,
     .textarea,
-    .file-input {
+    .file-input,
+    .otp {
       --input-color: color-mix(in oklab, var(--color-base-content) var(--field-border), transparent);
     }
     .checkbox,
