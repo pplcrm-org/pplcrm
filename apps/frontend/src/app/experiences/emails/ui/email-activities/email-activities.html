@@ -57,6 +57,12 @@
         aria-label="Loading activities"
       ></span>
     </div>
+    } @else if (failed() && activities().length === 0) {
+    <pc-load-failed
+      [compact]="true"
+      message="We couldn’t load the activity of this email."
+      (retry)="loadActivities()"
+    />
     } @else if (activities().length === 0) {
     <div class="flex flex-col items-center justify-center py-6 gap-1 text-base-content/40">
       <pc-icon name="information-circle" [size]="5"></pc-icon>

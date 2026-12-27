@@ -1,4 +1,5 @@
 import { signal } from '@angular/core';
+import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -73,10 +74,77 @@ describe('EmailActivities', () => {
     expect(await shown()).toContain('No activity recorded yet');
   });
 
-  // KNOWN DEFECT TR-A8-3: when the activity cannot be read, the panel says that there is none
-  // (email-activities.ts, loadActivities only writes the failure to the console).
-  it.fails('does not say that nothing was recorded when the activity could not be read', async () => {
+  it('does not say that nothing was recorded when the activity could not be read', async () => {
     loadEmailActivities.mockRejectedValue(new Error('Could not reach the server'));
     expect(await shown()).not.toContain('No activity recorded yet');
+  });
+
+  describe('after the first reading', () => {
+    let fixture: ComponentFixture<EmailActivities>;
+    const text = (): string => (fixture.nativeElement as HTMLElement).textContent?.replace(/\s+/g, ' ') ?? '';
+    async function settle(): Promise<void> {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    }
+    async function open(): Promise<void> {
+      fixture = TestBed.createComponent(EmailActivities);
+      fixture.componentRef.setInput('email', { id: 'm-1' });
+      fixture.componentRef.setInput('headerless', true);
+      await settle();
+    }
+    const closed = { id: '1', activity: 'close', first_name: 'Ana', last_name: 'Ray' };
+
+    it('says that the activity could not be loaded, and shows it after Try again', async () => {
+      loadEmailActivities.mockRejectedValueOnce(new Error('Could not reach the server'));
+      await open();
+      expect(text()).toContain('We couldn’t load the activity of this email.');
+
+      loadEmailActivities.mockImplementation(() => {
+        stored.set([closed]);
+        return Promise.resolve();
+      });
+      (fixture.nativeElement as HTMLElement).querySelector('button')?.click();
+      await settle();
+
+      expect(loadEmailActivities).toHaveBeenCalledTimes(2);
+      expect(text()).toContain('closed this email');
+      expect(text()).not.toContain('We couldn’t load the activity of this email.');
+    });
+
+    it('reads the activity of the next email when another email is opened in the same panel', async () => {
+      loadEmailActivities.mockResolvedValue();
+      await open();
+      fixture.componentRef.setInput('email', { id: 'm-2' });
+      await settle();
+      expect(loadEmailActivities.mock.calls.map(([id]) => id)).toEqual(['m-1', 'm-2']);
+    });
+
+    it('with its own Show button, reads the activity once, when the panel is first opened', async () => {
+      loadEmailActivities.mockResolvedValue();
+      fixture = TestBed.createComponent(EmailActivities);
+      fixture.componentRef.setInput('email', { id: 'm-1' });
+      await settle();
+      expect(loadEmailActivities).not.toHaveBeenCalled();
+
+      const toggle = (): void => (fixture.nativeElement as HTMLElement).querySelector('button')?.click();
+      toggle();
+      await settle();
+      toggle();
+      await settle();
+      toggle();
+      await settle();
+      expect(loadEmailActivities.mock.calls).toEqual([['m-1']]);
+      expect(text()).toContain('No activity recorded yet');
+    });
+
+    it('does not show the failure of one email under the next one', async () => {
+      loadEmailActivities.mockRejectedValueOnce(new Error('Could not reach the server'));
+      await open();
+      loadEmailActivities.mockResolvedValue();
+      fixture.componentRef.setInput('email', { id: 'm-2' });
+      await settle();
+      expect(text()).toContain('No activity recorded yet');
+    });
   });
 });

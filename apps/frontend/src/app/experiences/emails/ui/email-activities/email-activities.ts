@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Icon } from '@icons/icon';
 import { PcIconNameType } from '@icons/icons.index';
 
@@ -6,10 +6,11 @@ import { EmailsStore } from '../../services/store/emailstore';
 import type { EmailType } from '../../../../../../../../libs/common/src/lib/models';
 import { ALL_FOLDERS, FOLDER_BY_ID } from '../../../../../../../../libs/common/src/lib/emails';
 import { PcDateTimePipe } from '../../../../shared/pipes/pc-date-time.pipe';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 
 @Component({
   selector: 'pc-email-activities',
-  imports: [Icon, PcDateTimePipe],
+  imports: [Icon, LoadFailed, PcDateTimePipe],
   templateUrl: './email-activities.html',
 })
 export class EmailActivities {
@@ -21,13 +22,22 @@ export class EmailActivities {
 
   protected readonly expanded = signal(false);
   protected readonly isLoading = signal(false);
-  private loaded = false;
+  /** The email whose activity has been read. Another email in the same panel is read again. */
+  private loadedFor: string | null = null;
+  /** The email whose activity could not be read. */
+  private readonly failedFor = signal<string | null>(null);
+  /** True when the activity of the email on screen could not be read: that is not "no activity". */
+  protected readonly failed = computed(() => {
+    const em = this.email();
+    return em != null && this.failedFor() === String(em.id);
+  });
 
   constructor() {
     // In headerless mode the parent decides when we're shown, so load eagerly.
     effect(() => {
-      if (this.headerless() && this.email() && !this.loaded) {
-        void this.loadActivities();
+      const em = this.email();
+      if ((this.headerless() || this.expanded()) && em && this.loadedFor !== String(em.id)) {
+        untracked(() => void this.loadActivities());
       }
     });
   }
@@ -42,21 +52,22 @@ export class EmailActivities {
 
   public toggle(): void {
     const wasExpanded = this.expanded();
+    // Opening the panel reads the activity: the effect above does it.
     this.expanded.set(!wasExpanded);
-    if (!wasExpanded && !this.loaded) {
-      void this.loadActivities();
-    }
   }
 
-  private async loadActivities(): Promise<void> {
+  protected async loadActivities(): Promise<void> {
     const em = this.email();
     if (!em) return;
+    const id = String(em.id);
     this.isLoading.set(true);
     try {
       await this.store.loadEmailActivities(em.id);
-      this.loaded = true;
+      this.loadedFor = id;
+      this.failedFor.update((failed) => (failed === id ? null : failed));
     } catch (e) {
       console.error('Failed to load email activities', e);
+      this.failedFor.set(id);
     } finally {
       this.isLoading.set(false);
     }
