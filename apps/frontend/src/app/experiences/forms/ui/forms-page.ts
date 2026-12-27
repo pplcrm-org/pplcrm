@@ -17,7 +17,7 @@ import type { PcIconNameType } from '@icons/icons.index';
 import { CdkDrag, CdkDragHandle, CdkDragPlaceholder, CdkDropList } from '@angular/cdk/drag-drop';
 import { NgTemplateOutlet } from '@angular/common';
 import { form, maxLength, validate } from '@angular/forms/signals';
-import { type NavigationExtras, Router, RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import {
   FormField,
   FormType,
@@ -26,6 +26,7 @@ import {
   UpdateFormType,
   debounce,
   effectivePlanKey,
+  fieldsForTemplate,
   planAllowsFeature,
 } from '../../../../../../../libs/common/src';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -58,10 +59,9 @@ import { FormRenderComponent } from './form-render';
 import { FormStallLinks } from './form-stall-links';
 import { FormStallReview } from './form-stall-review';
 import { toTargetLists, type TargetList } from '../form-target-lists';
-import { DonationFormRenderComponent } from './donation-render';
 import { SettingsService } from '@experiences/settings/services/settings-service';
 import { environment } from '../../../../environments/environment';
-import { donationPageUrl, publicPageUrl } from '../../../shared/public-pages';
+import { publicPageUrl } from '../../../shared/public-pages';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { CanWriteDirective } from '@uxcommon/write-access';
@@ -80,12 +80,12 @@ interface TemplateCard {
   description: string;
 }
 
-/** Step-1 cards that leave the Forms flow for a dedicated builder (fundraising/event/shift). */
-interface BuilderCard {
+/** Things people look for under "New form" that are made in another module, which has its own New button. */
+interface ElsewhereLink {
   icon: PcIconNameType;
   title: string;
   description: string;
-  cta: string;
+  module: string;
   route: string;
 }
 
@@ -125,27 +125,27 @@ const TEMPLATE_CARDS: readonly TemplateCard[] = [
   },
 ];
 
-const BUILDER_CARDS: readonly BuilderCard[] = [
+const ELSEWHERE_LINKS: readonly ElsewhereLink[] = [
   {
     icon: 'document-currency-dollar',
     title: 'Donation page',
-    description: 'A public page for one-time or monthly gifts. Donations create donor records.',
-    cta: 'New donation page',
-    route: '/donation-pages/add',
+    description: 'Takes one-time or monthly gifts by card.',
+    module: 'Donations',
+    route: '/donations/pages',
   },
   {
     icon: 'ticket',
     title: 'Event page',
-    description: 'An event with its own public page. RSVPs and attendance in one place.',
-    cta: 'New event',
-    route: '/events/pages/add',
+    description: 'An event with registration and attendance.',
+    module: 'Events',
+    route: '/events',
   },
   {
     icon: 'add-schedule',
     title: 'Volunteer shift',
-    description: 'A signup slot with a time and place. Hours land on volunteer profiles.',
-    cta: 'New volunteer shift',
-    route: '/shifts/add',
+    description: 'A signup slot with a time and a place.',
+    module: 'Shifts',
+    route: '/shifts',
   },
 ];
 
@@ -188,8 +188,9 @@ function asShown({ confirm_email_on, ...rest }: UpdateFormType): Partial<FormDet
   return confirm_email_on === undefined ? shown : { ...shown, send_confirmation: confirm_email_on };
 }
 
-/** `/forms?show=donation-pages` lists the donation pages only. */
+/** `/forms?show=donation-pages` was the list of donation pages until 2026-12; it is a Donations tab now. */
 const SHOW_DONATION_PAGES = 'donation-pages';
+const DONATION_PAGES_ROUTE = ['/donations', 'pages'];
 
 /** From this width (Tailwind's `lg`) the list and the selected form are side by side. */
 const SIDE_BY_SIDE = '(min-width: 64rem)';
@@ -228,7 +229,6 @@ const FORM_NOT_OPENED = 'We couldn’t open that form. Showing your forms instea
     FormRenderComponent,
     FormStallLinks,
     FormStallReview,
-    DonationFormRenderComponent,
     RouterLink,
     NgTemplateOutlet,
     Table,
@@ -275,12 +275,17 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   }
 
   protected readonly forms = signal<FormDetail[]>([]);
+  /** So that an old `/forms/<donation page>` link goes on to that page in Donations. */
+  private donationPageIds: ReadonlySet<string> = new Set();
   private readonly loader = createCachedPageLoader({
     gate: this._loading,
     noun: 'forms',
     changed: () => this.formsSvc.refreshCount(),
     fetch: () => this.formsSvc.listForms(),
-    apply: (rows, background) => {
+    apply: (all, background) => {
+      // Donation pages come in the same answer but are listed in Donations, not here.
+      const rows = all.filter((row) => !isDonationPage(row));
+      this.donationPageIds = new Set(all.filter(isDonationPage).map((row) => row.id));
       this.forms.set(rows.map((row) => this.withUnsavedEdits(row)));
       if (background) this.afterBackgroundRefresh(rows);
       else void this.reconcileUrlWithLoadedForms(rows);
@@ -325,7 +330,34 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   private readonly confirmEmailDialog = viewChild<ModalShell>('confirmEmailDialog');
 
   protected readonly templateCards = TEMPLATE_CARDS;
-  protected readonly builderCards = BUILDER_CARDS;
+  protected readonly elsewhereLinks = ELSEWHERE_LINKS;
+  /** What the draft will look like, drawn from the chosen template and the name typed so far. */
+  protected readonly newFormPreview = computed<FormDetail>(() => {
+    const now = new Date();
+    return {
+      id: '',
+      name: this.newFormModel().name.trim() || `${this.chosenTemplate().title} form`,
+      description: null,
+      redirect_url: null,
+      status: 'draft',
+      type: this.newFormType(),
+      form_type: 'standard',
+      slug: null,
+      submit_label: null,
+      thanks_title: null,
+      thanks_body: null,
+      send_confirmation: false,
+      confirm_subject: null,
+      confirm_body: null,
+      notify_team_on: false,
+      target_tags: [],
+      target_lists: [],
+      fields: fieldsForTemplate(this.newFormType()),
+      submission_count: 0,
+      updated_at: now,
+      created_at: now,
+    };
+  });
   protected readonly chosenTemplate = computed(
     () => TEMPLATE_CARDS.find((c) => c.type === this.newFormType()) ?? DEFAULT_TEMPLATE_CARD,
   );
@@ -339,25 +371,18 @@ export class FormsPageComponent implements OnInit, OnDestroy {
     { id: 'stall', label: 'Sign-up sheet' },
   ]);
 
-  /** What the address narrows the list to. The query parameter binds to it, as the route's own do. */
+  /** Only read to send the old `?show=donation-pages` address on to Donations. Bound from the query. */
   public readonly show = input<string>();
-  protected readonly donationPagesOnly = computed(() => this.show() === SHOW_DONATION_PAGES);
-  protected readonly listedForms = computed(() =>
-    this.donationPagesOnly() ? this.forms().filter((f) => this.isDonationForm(f)) : this.forms(),
-  );
-  protected readonly activeForms = computed(() => this.listedForms().filter((f) => f.status !== 'archived'));
-  protected readonly archivedForms = computed(() => this.listedForms().filter((f) => f.status === 'archived'));
+  protected readonly activeForms = computed(() => this.forms().filter((f) => f.status !== 'archived'));
+  protected readonly archivedForms = computed(() => this.forms().filter((f) => f.status === 'archived'));
 
   protected readonly totalSubmissions = computed(() =>
     this.forms().reduce((sum, f) => sum + (f.submission_count ?? 0), 0),
   );
 
   protected readonly countSentence = computed(() => {
-    const total = this.listedForms().length;
     const archived = this.archivedForms().length;
-    const parts = this.donationPagesOnly()
-      ? [countOf(total, 'donation page')]
-      : [countOf(total, 'form'), countOf(this.totalSubmissions(), 'response')];
+    const parts = [countOf(this.forms().length, 'form'), countOf(this.totalSubmissions(), 'response')];
     if (archived > 0) parts.push(`${formatNumber(archived)} archived`);
     return parts.join(' · ');
   });
@@ -366,8 +391,6 @@ export class FormsPageComponent implements OnInit, OnDestroy {
     const form = this.selected();
     if (!form?.slug) return '';
     const tenantSlug = this.auth.getUser()?.tenant_slug;
-    // Donation forms are server-rendered on /d/:slug (Stripe checkout); standard forms on /f/:slug.
-    if (this.isDonationForm(form)) return donationPageUrl(tenantSlug, form.slug);
     return publicPageUrl(tenantSlug, `f/${form.slug}`);
   });
 
@@ -396,6 +419,8 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   // agree on which form is open and whether it is being edited.
   public readonly formId = input<string>();
   public readonly formMode = input<string>();
+  /** `/forms/new?template=survey` is step 2 of the New-form flow, so Back in the browser returns to the cards. */
+  public readonly template = input<string>();
 
   /**
    * True when the list and a form fit side by side. A narrow screen shows one of them: the list at
@@ -424,19 +449,13 @@ export class FormsPageComponent implements OnInit, OnDestroy {
     effect(() => {
       const id = this.formId() ?? null;
       const mode = this.formMode() ?? null;
-      untracked(() => this.applyRoute(id, mode));
+      const template = this.template() ?? null;
+      untracked(() => this.applyRoute(id, mode, template));
     });
 
-    // A page kept in memory can still have a sign-up form open when the address asks for donation pages.
     effect(() => {
-      if (!this.donationPagesOnly() || !this.loaded() || this.mode() !== 'browse' || !this.showsForm()) return;
-      const open = this.selected();
-      if (open && this.isDonationForm(open)) return;
-      const first = this.listedForms()[0]?.id ?? null;
-      untracked(() => {
-        if (first) this.select(first, true);
-        else this.selectedId.set(null);
-      });
+      if (this.show() !== SHOW_DONATION_PAGES) return;
+      untracked(() => void this.router.navigate(DONATION_PAGES_ROUTE, { replaceUrl: true }));
     });
 
     // The responses are read each time their tab is opened, also when a link or Back opened it.
@@ -471,16 +490,17 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   }
 
   /** Fold the route's params into page state. Never navigates — that would loop. */
-  private applyRoute(id: string | null, mode: string | null): void {
+  private applyRoute(id: string | null, mode: string | null, template: string | null): void {
     if (mode === 'new') {
-      // Reset the stepper on ENTRY only, so a re-run of this effect (a form list
+      // Reset the name on ENTRY only, so a re-run of this effect (a form list
       // refresh, say) can't wipe a half-filled step 2.
       if (this.mode() !== 'create') {
         this.newForm().reset({ name: '' });
-        this.newFormType.set('signup');
-        this.newFormStep.set(1);
         this.mode.set('create');
       }
+      const chosen = TEMPLATE_CARDS.find((card) => card.type === template);
+      this.newFormType.set(chosen?.type ?? 'signup');
+      this.newFormStep.set(chosen ? 2 : 1);
       return;
     }
 
@@ -554,12 +574,17 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   private async reconcileUrlWithLoadedForms(rows: FormDetail[]): Promise<void> {
     if (this.mode() === 'create') return;
     const routeId = this.formId() ?? null;
-    const first = this.donationPagesOnly() ? rows.find((row) => this.isDonationForm(row)) : rows[0];
+    const first = rows[0];
+    if (this.show() === SHOW_DONATION_PAGES) return;
+    if (routeId && this.donationPageIds.has(routeId)) {
+      await this.router.navigate(['/donation-pages', routeId], { replaceUrl: true });
+      return;
+    }
 
     if (!routeId) {
       if (!first || !this.sideBySide()) return;
       this.selectedId.set(first.id);
-      await this.router.navigate(this.formUrl(first.id), { replaceUrl: true, ...this.keepNarrowed() });
+      await this.router.navigate(this.formUrl(first.id), { replaceUrl: true });
       return;
     }
 
@@ -567,7 +592,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
 
     const next = this.sideBySide() ? (first?.id ?? null) : null;
     this.selectedId.set(next);
-    await this.router.navigate(this.formUrl(next), { replaceUrl: true, ...this.keepNarrowed() });
+    await this.router.navigate(this.formUrl(next), { replaceUrl: true });
     this.alerts.showInfo(await this.whyNotShown(routeId));
   }
 
@@ -609,26 +634,12 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   // ── Selection / navigation ─────────────────────────────────────────────
 
   protected select(id: string, replaceUrl = false): void {
-    // Every form — donation forms included — previews in the same pane. Donation forms keep their
-    // Stripe-backed editor (/donation-pages/:id/edit) and /d/:slug public page; the pane shows a
-    // read-only preview and hands off to that editor via `openDonationEditor()`.
     if (this.selectedId() === id && this.mode() === 'browse' && this.showsForm()) return;
     // Flush before navigating, not after: the queued edit belongs to the form being
     // left, and waiting for the navigation to land would leave it in flight if the
     // navigation is blocked. `flushPatch` targets the captured id either way.
     void this.flushPatch();
-    void this.router.navigate(this.formUrl(id), { replaceUrl, ...this.keepNarrowed() });
-  }
-
-  /** Keeps the list narrowed to the donation pages while one after the other is opened. */
-  private keepNarrowed(): NavigationExtras {
-    return this.donationPagesOnly() ? { queryParams: { show: SHOW_DONATION_PAGES } } : {};
-  }
-
-  /** Donation forms aren't editable inline; open the Stripe-backed fundraising editor instead. */
-  protected openDonationEditor(): void {
-    const id = this.selectedId();
-    if (id) void this.router.navigate(['/donation-pages', id, 'edit']);
+    void this.router.navigate(this.formUrl(id), { replaceUrl });
   }
 
   protected setTab(tab: string): void {
@@ -720,8 +731,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   }
 
   protected selectTemplate(type: FormType): void {
-    this.newFormType.set(type);
-    this.newFormStep.set(2);
+    void this.router.navigate(['/forms', 'new'], { queryParams: { template: type } });
   }
 
   protected readonly newFormSteps = computed(() => [
@@ -734,11 +744,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   }
 
   protected backToTemplates(): void {
-    this.newFormStep.set(1);
-  }
-
-  protected openBuilder(card: BuilderCard): void {
-    void this.router.navigateByUrl(card.route);
+    void this.router.navigate(['/forms', 'new']);
   }
 
   protected async createForm(): Promise<void> {
@@ -1012,15 +1018,13 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   protected readonly linkUnavailable = computed(() => {
     const form = this.selected();
     if (form?.status !== 'draft') return '';
-    return this.isDonationForm(form)
-      ? 'Draft: only your team can see this preview. Edit the donation page to publish it.'
-      : 'Draft: only your team can see this preview. Publish the form to open its link and accept responses.';
+    return 'Draft: only your team can see this preview. Publish the form to open its link and accept responses.';
   });
 
-  /** The codes that put the form on another website. A donation page has its code in its own editor. */
+  /** The codes that put the form on another website. */
   protected readonly embedCodes = computed<EmbedCode[]>(() => {
     const form = this.selected();
-    if (form?.status !== 'published' || this.isDonationForm(form)) return [];
+    if (form?.status !== 'published') return [];
     return [
       {
         label: 'The form as it is',
@@ -1232,14 +1236,12 @@ export class FormsPageComponent implements OnInit, OnDestroy {
     this.forms.update((list) => list.map((f) => (f.id === updated.id ? { ...f, ...updated } : f)));
   }
 
-  protected isDonationForm(form: FormDetail): boolean {
-    return form.form_type === 'donation' || form.form_type === 'recurring_donation';
-  }
-
   protected typeChip(form: FormDetail): string {
-    if (form.form_type === 'recurring_donation') return 'Recurring donation';
-    if (form.form_type === 'donation') return 'Donation';
     if (!form.type) return 'Form';
     return form.type.charAt(0).toUpperCase() + form.type.slice(1);
   }
+}
+
+function isDonationPage(form: FormDetail): boolean {
+  return form.form_type === 'donation' || form.form_type === 'recurring_donation';
 }

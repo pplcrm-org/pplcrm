@@ -26,7 +26,7 @@ function routes(): Routes {
   );
   return [
     { path: 'donation-pages', children },
-    { path: 'donations', component: DonationsStub },
+    { path: 'donations/pages', component: DonationsStub },
   ];
 }
 
@@ -124,10 +124,10 @@ describe('leaving the donation page editor', () => {
   });
 
   // F2:OPS-2
-  it('goes to the donations when a new page is cancelled', async () => {
+  it('goes to the donation pages when a new page is cancelled', async () => {
     await open('/donation-pages/add');
     await click('Cancel');
-    expect(where()).toEqual({ url: '/donations', text: 'all donations' });
+    expect(where()).toEqual({ url: '/donations/pages', text: 'all donations' });
   });
 
   // F2:OPS-3
@@ -167,7 +167,7 @@ describe('leaving the donation page editor', () => {
     await open('/donation-pages/add');
     await typeName('Spring');
     await click('Create donation page');
-    await TestBed.inject(Router).navigateByUrl('/donations');
+    await TestBed.inject(Router).navigateByUrl('/donations/pages');
     expect(choose).toHaveBeenCalledTimes(1);
     answer({ id: '77' });
     await settle();
@@ -182,7 +182,7 @@ describe('leaving the donation page editor', () => {
     await click('Delete donation page');
     expect(forms.deleteDraft).toHaveBeenCalledWith('5');
     expect(choose).not.toHaveBeenCalled();
-    expect(where()).toEqual({ url: '/donations', text: 'all donations' });
+    expect(where()).toEqual({ url: '/donations/pages', text: 'all donations' });
   });
 
   it('control: asks about edits that were not saved', async () => {

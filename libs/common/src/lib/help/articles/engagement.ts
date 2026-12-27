@@ -148,8 +148,9 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'steps',
         items: [
           {
-            title: 'Open [Forms](/forms), click **New form**, then **New donation page**',
-            detail: 'Write your appeal and set up the page.',
+            title: 'Open [Donations](/donations) and click **New donation page**',
+            detail:
+              'Write your appeal and set up the page. Every page you have made is listed on the **Donation pages** tab of Donations; click its name to open it.',
           },
           {
             title: 'Share the link',
@@ -311,7 +312,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'Use [Events](/events) for pages where guests register, and [Shifts](/shifts), under **Volunteers** in the sidebar, to schedule volunteers. Each list shows the next one first, and the **See past events** or **See past shifts** button shows the ones that have ended. You can also start either one from [Forms](/forms) with **New form**.',
+        text: 'Use [Events](/events) for pages where guests register, and [Shifts](/shifts), under **Volunteers** in the sidebar, to schedule volunteers. Each list shows the next one first, and the **See past events** or **See past shifts** button shows the ones that have ended.',
       },
       { kind: 'h2', id: 'events', text: 'Events' },
       {
@@ -423,7 +424,8 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         items: [
           {
             title: 'Open [Forms](/forms) and click New form',
-            detail: 'Pick a starting template card, then name the form. It opens as a draft in edit mode.',
+            detail:
+              'Pick a starting template card, then name the form; a preview beside the name shows the fields that template starts with. It opens as a draft in edit mode. Donation pages, event pages and volunteer shifts are not form templates: the New form page links to [Donations](/donations), [Events](/events) and [Shifts](/shifts), where each one is made.',
           },
           {
             title: 'Turn fields on and set what’s required',
@@ -547,8 +549,8 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       {
         kind: 'callout',
         tone: 'info',
-        title: 'Donation pages show here too',
-        text: 'In [Forms](/forms), select a page marked **Donation** to preview it. These pages accept payments through your connected Stripe account. Choose **Edit donation page** to change the gift type or payment settings in [Donations](/donations). Look for payments in the donations ledger. They won’t appear on a form responses tab.',
+        title: 'Donation pages are in Donations',
+        text: 'A donation page is not listed here. Open [Donations](/donations) and choose the **Donation pages** tab to see every page, open one or make a new one. These pages accept payments through your connected Stripe account, and their gifts are in the donations ledger, not on a form’s Responses tab.',
       },
     ],
   },

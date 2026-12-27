@@ -21,7 +21,7 @@ describe('DonationsHeader', () => {
 
   const recordButton = (page: HTMLElement): HTMLElement | null => page.querySelector('#record-donation-btn');
 
-  it('shows the count above the links to the four Donations pages', () => {
+  it('shows the count above the links to the five Donations pages', () => {
     const page = render(true);
     const count = Array.from(page.querySelectorAll('p')).find((p) => p.textContent?.includes('3 active pledges'));
     const tabs = Array.from(page.querySelectorAll<HTMLAnchorElement>('pc-tab-bar a'));
@@ -29,6 +29,7 @@ describe('DonationsHeader', () => {
       '/donations',
       '/donations/one-time',
       '/donations/pledges',
+      '/donations/pages',
       '/donations/receipts',
     ]);
     expect(count && tabs[0] && count.compareDocumentPosition(tabs[0])).toBe(Node.DOCUMENT_POSITION_FOLLOWING);

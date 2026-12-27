@@ -119,7 +119,12 @@ grid + form-editor model is gone; `forms-grid.ts` and `form-editor.ts` were dele
   entries).
 - **Donations are separate, on purpose.** `form_type ∈ donation|recurring_donation` keeps the legacy
   `add`/`update` path, the Stripe checkout in `submitFormPublic`, and the `/donation-pages`
-  (fundraising) UI. `listForms` **now includes donation types** (the old `form_type not in (...)`
+  (fundraising) UI. **Since 2026-12-27 donation pages are NOT in the Forms list or pane**: they are the
+  **Donation pages** tab of Donations (`/donations/pages`, `donations/ui/donation-pages-page.ts`), whose rows
+  open `/donation-pages/:id` (`form-view.ts`) and `/donation-pages/:id/edit`. `forms-page.ts` drops them from
+  the list answer, sends an old `/forms/<donation id>` on to `/donation-pages/<id>` and the old
+  `/forms?show=donation-pages` on to `/donations/pages`. The rest of this bullet describes the Forms pane as
+  it was before that, kept for the mechanics of the donation model. `listForms` **now includes donation types** (the old `form_type not in (...)`
   filter was removed) so every form shows in one list. Selecting a donation form previews it
   **inline in the same pane** as every other form — a read-only card rendered by `pc-donation-render`
   (`donation-render.ts`, also the preview of the fundraising editor), which mirrors the fixed `/d/:slug` shape (amount + contact + address) rather
@@ -170,15 +175,26 @@ grid + form-editor model is gone; `forms-grid.ts` and `form-editor.ts` were dele
 `apps/frontend/src/app/experiences/forms/forms-url-matcher.ts` maps four URLs onto **one** route
 config (registered as the single child of the `forms` route in `dashboard.routes.ts`):
 
-| URL               | route params                | page state                                            |
-| ----------------- | --------------------------- | ----------------------------------------------------- |
-| `/forms`          | —                           | wide: first form auto-selected; phone: the list alone |
-| `/forms/new`      | `formMode='new'`            | the New-form stepper                                  |
-| `/forms/:id`      | `formId`                    | that form, read-only preview                          |
-| `/forms/:id/edit` | `formId`, `formMode='edit'` | that form, live editing                               |
+| URL                          | route params                       | page state                                             |
+| ---------------------------- | ---------------------------------- | ------------------------------------------------------ |
+| `/forms`                     | —                                  | wide: first form auto-selected; phone: the list alone  |
+| `/forms/new`                 | `formMode='new'`                   | the New-form stepper                                   |
+| `/forms/new?template=<type>` | `formMode='new'`, query `template` | step 2 of the stepper: name + preview of that template |
+| `/forms/:id`                 | `formId`                           | that form, read-only preview                           |
+| `/forms/:id/edit`            | `formId`, `formMode='edit'`        | that form, live editing                                |
 
 Things that will bite you here:
 
+- **The New-form step is in the address too.** `selectTemplate`/`backToTemplates` only navigate;
+  `applyRoute` reads the `template` query input (step 2 when it names a template card, else step 1), so
+  the browser's Back goes from the name step to the cards. Step 2 shows the name beside a
+  `pc-form-render` preview built from `fieldsForTemplate(type)`, and its on-page back link is
+  "All templates", not "All forms".
+- **Only real form templates are cards (2026-12-26).** Donation pages, event pages and volunteer shifts
+  used to be cards in the same grid that jumped into another module's editor, whose Cancel then landed on
+  that module's list. They are now plain links under "Made somewhere else" (`ELSEWHERE_LINKS`) to
+  `/donations`, `/events` and `/shifts`, where each has its own New button. Don't add a card that
+  leaves the Forms flow.
 - **Below `lg` the list and a form are two screens** (`sideBySide`, `showsList`, `showsForm` in
   `forms-page.ts`): `/forms` is the list, `/forms/:id` is that form alone with an "All forms" link, because
   the top bar shows no trail on a phone. So `reconcileUrlWithLoadedForms()` opens the first form only when
@@ -233,10 +249,15 @@ reasons, so the next agent doesn't have to re-derive them:
   Donations page and on a person's Donations tab, which passes the donor to `open(donor)`. That tab's
   other button, "Take a card payment", is a separate flow that ends on Stripe Checkout.
 
-**What shipped instead:** the "New donation page" action links to the existing
+**What shipped instead:** the "New donation page" action (on the Donations page and the donation-pages-only
+empty state of Forms, not the New-form picker) links to the existing
 `/donation-pages/add` (fundraising) creation flow — the one true "create a donation page" path
-today. The "Donation pages" button on Donations opens `/forms?show=donation-pages`, the Forms list
+today. (Until 2026-12-27 a "Donation pages" button on Donations opened `/forms?show=donation-pages`; that
+list is now the Donation pages tab of Donations.) It was the Forms list
 narrowed to donation pages. No dead end, no new UI invented.
+
+**Reversed 2026-12-27 (owner found one list for two kinds of page confusing):** donation pages left the
+Forms list for the Donation pages tab of Donations. What follows is history.
 
 **Partially shipped (light surfacing, 2026-07-15; inline preview added 2026-07-20):** donation forms
 _appear_ in the Forms list (`listForms` no longer filters them; no response count) and now **preview inline** in the same pane as every other form via

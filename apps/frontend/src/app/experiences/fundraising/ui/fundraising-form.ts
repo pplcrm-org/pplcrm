@@ -187,10 +187,13 @@ export class FundraisingFormComponent implements OnInit {
   });
 
   protected readonly crumbs = computed<PcBreadcrumb[]>(() => {
-    const forms: PcBreadcrumb = { label: 'Forms', route: '/forms' };
+    const trail: PcBreadcrumb[] = [
+      { label: 'Donations', route: '/donations' },
+      { label: 'Donation pages', route: '/donations/pages' },
+    ];
     const id = this.formId();
-    if (this.isNew() || !id) return [forms, { label: 'New donation page' }];
-    return [forms, { label: this.title(), route: `/donation-pages/${id}` }, { label: 'Edit' }];
+    if (this.isNew() || !id) return [...trail, { label: 'New donation page' }];
+    return [...trail, { label: this.title(), route: `/donation-pages/${id}` }, { label: 'Edit' }];
   });
 
   /** The page as donors will see it, with the edits that are not saved yet. */
@@ -382,7 +385,7 @@ ${countries}
       this.savedSelections.set(this.currentSelections());
       this.formsSvc.triggerRefresh();
       this.alertSvc.showSuccess('Donation page deleted');
-      await this.router.navigate(['/donations']);
+      await this.router.navigate(['/donations', 'pages']);
     } catch (err) {
       const message = getUserErrorMessage(err, 'We couldn’t delete the donation page. Try again.');
       this.alertSvc.showError(message);

@@ -307,6 +307,12 @@ export const dashboardRoutes: Routes = [
         data: { shouldReuse: true, key: 'pledgesgridroot', breadcrumb: 'Monthly pledges' },
       },
       {
+        path: 'pages',
+        loadComponent: () =>
+          import('./experiences/donations/ui/donation-pages-page').then((m) => m.DonationPagesPageComponent),
+        data: { shouldReuse: true, key: 'donationpagespage', breadcrumb: 'Donation pages' },
+      },
+      {
         path: 'receipts',
         loadComponent: () =>
           import('./experiences/donations/ui/donation-receipts-page').then((m) => m.DonationReceiptsPageComponent),
@@ -491,8 +497,8 @@ export const dashboardRoutes: Routes = [
   {
     path: 'donation-pages',
     children: [
-      // There is no list of donation pages of its own; Cancel on a new page comes here.
-      { path: '', redirectTo: '/donations', pathMatch: 'full' },
+      // The list is the Donation pages tab of Donations; Cancel on a new page comes here.
+      { path: '', redirectTo: '/donations/pages', pathMatch: 'full' },
       {
         path: 'add',
         canActivate: [writeGuard],
@@ -500,12 +506,18 @@ export const dashboardRoutes: Routes = [
           import('./experiences/fundraising/ui/fundraising-form').then((m) => m.FundraisingFormComponent),
         canDeactivate: [unsavedChangesGuard],
         // Flat route that conceptually nests under Donations — pre-built trail.
-        data: { breadcrumb: [{ label: 'Donations', route: '/donations' }, { label: 'New donation page' }] },
+        data: {
+          breadcrumb: [
+            { label: 'Donations', route: '/donations' },
+            { label: 'Donation pages', route: '/donations/pages' },
+            { label: 'New donation page' },
+          ],
+        },
       },
       {
         path: ':id',
         loadComponent: () => import('./experiences/forms/ui/form-view').then((m) => m.FormViewComponent),
-        data: { backRoute: '/donations' },
+        data: { backRoute: '/donations/pages' },
       },
       {
         path: ':id/edit',
@@ -514,7 +526,11 @@ export const dashboardRoutes: Routes = [
           import('./experiences/fundraising/ui/fundraising-form').then((m) => m.FundraisingFormComponent),
         canDeactivate: [unsavedChangesGuard],
         data: {
-          breadcrumb: [{ label: 'Donations', route: '/donations' }, { label: 'Edit donation page' }],
+          breadcrumb: [
+            { label: 'Donations', route: '/donations' },
+            { label: 'Donation pages', route: '/donations/pages' },
+            { label: 'Edit donation page' },
+          ],
           ownPagePerRecord: true,
         },
       },

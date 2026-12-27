@@ -23,9 +23,6 @@ import { RecordDonationDialog } from './record-donation-dialog';
       [helpArticle]="helpArticle()"
       [totalSentence]="sentence()"
     >
-      <a routerLink="/forms" [queryParams]="{ show: 'donation-pages' }" class="btn btn-outline btn-primary btn-sm">
-        Donation pages
-      </a>
       <button
         *pcCanWrite
         id="record-donation-btn"
