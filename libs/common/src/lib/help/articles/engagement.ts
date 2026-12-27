@@ -393,7 +393,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
     id: 'forms',
     category: 'engagement',
     title: 'Web forms',
-    summary: 'Create a signup form, RSVP, pledge form or survey and review the responses.',
+    summary: 'Create a signup form, headcount, promise-to-give form or survey and review the responses.',
     keywords: [
       'form',
       'web form',
@@ -416,7 +416,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'In [Forms](/forms), choose Signup, Pledge, RSVP, Request or Survey. Preview your draft as you edit it, then publish it and share the public link. Each response creates or updates a person’s record. Archive the form when you’re finished.',
+        text: 'In [Forms](/forms), choose Signup, Promise to give, Headcount, Request or Survey. **Promise to give** records an amount someone intends to give and takes no payment; to take gifts by card, make a donation page in [Donations](/donations). **Headcount** counts who is coming and how many seats they need; for registration, tickets and attendance, make an event in [Events](/events). Preview your draft as you edit it, then publish it and share the public link. Each response creates or updates a person’s record. Archive the form when you’re finished.',
       },
       { kind: 'h2', id: 'create', text: 'Create from a template' },
       {
