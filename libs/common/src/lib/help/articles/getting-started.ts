@@ -19,7 +19,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
         items: [
           '**Dashboard** shows which messages and tasks need attention. See [The dashboard and response targets](/help/dashboard).',
           '**Work** includes the [Inbox](/inbox), [Tasks](/tasks), the [task board](/tasks/board) and [People](/people). Open People to switch between the People, Households and Companies tabs.',
-          '**Outreach** includes [Newsletters](/newsletters), [Lists](/lists), [Forms](/forms), [Events](/events), [Donations](/donations) and [Automations](/automations). Use Forms to create sign-up forms and donation pages.',
+          '**Outreach** includes [Newsletters](/newsletters), [Lists](/lists), [Forms](/forms), [Events](/events), [Donations](/donations) and [Automations](/automations). Use Forms to create sign-up forms, and Donations to create donation pages.',
           '**Volunteers** includes [Canvassing](/canvassing), [Shifts](/shifts), [Teams](/teams) and, for administrators, [Approvals](/volunteer-access). For deliveries, open the Requests tab in Canvassing.',
           '**Data** includes [Import / export](/imports), [Duplicates](/duplicates) and [Tags & issues](/tags). To upload a CSV, open Import / export.',
           '**Admin** (administrators only): [Users](/users), the [Activity log](/activity), the [Workspace](/workspace) settings, and this [Help center](/help).',

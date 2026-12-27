@@ -124,7 +124,7 @@ const DETAILS: Record<(typeof CORE_FEATURES)[number]['href'] & `/features/${stri
     sections: [
       {
         title: 'Open registration',
-        body: 'In Forms, choose New form and create an event page. Enter the location and time, leave ticket types empty for free registration and share the public link with guests.',
+        body: 'In Events, add a new event. Enter the location and time, leave ticket types empty for free registration and share the public link with guests.',
         doc: 'events-shifts',
       },
       {

@@ -93,8 +93,9 @@ export class FormViewComponent {
   });
 
   protected readonly crumbs = computed<PcBreadcrumb[]>(() => [
-    { label: 'Forms', route: '/forms' },
-    { label: this.formRecord()?.name || 'Form' },
+    { label: 'Donations', route: '/donations' },
+    { label: 'Donation pages', route: '/donations/pages' },
+    { label: this.formRecord()?.name || 'Donation page' },
   ]);
   protected readonly availableLists = signal<Array<{ id: string; name: string }>>([]);
   protected readonly users = signal<IAuthUser[]>([]);

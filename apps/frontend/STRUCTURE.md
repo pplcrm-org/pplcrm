@@ -144,6 +144,7 @@ apps/
               donor-preferences.ts
             ui/
               donation-badges.ts
+              donation-pages-page.ts
               donation-receipts-page.html
               donation-receipts-page.ts
               donation-tabs.ts
