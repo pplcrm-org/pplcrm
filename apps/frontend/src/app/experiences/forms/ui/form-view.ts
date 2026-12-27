@@ -17,6 +17,8 @@ import { createRequestGuard } from '@uxcommon/request-guard';
 import { environment } from '../../../../environments/environment';
 import { AuthService } from '../../../auth/auth-service';
 import { donationPageUrl, publicPageUrl } from '../../../shared/public-pages';
+import { DonationsService } from '../../../services/api/donations-service';
+import { WorkspaceCurrencyService } from '../../../shared/services/currency.service';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
 import { getServerErrorCode, getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
 import { deleteTitle } from '@frontend/shared/delete-title';
@@ -62,6 +64,8 @@ const QUIET = { skipErrorHandler: true };
 export class FormViewComponent {
   private readonly alertSvc = inject(AlertService);
   private readonly auth = inject(AuthService);
+  private readonly donationsSvc = inject(DonationsService);
+  private readonly money = inject(WorkspaceCurrencyService);
   private readonly formsSvc = inject(FormsService);
   private readonly listsSvc = inject(ListsService);
   private readonly route = inject(ActivatedRoute);
@@ -80,6 +84,9 @@ export class FormViewComponent {
     const record = this.formRecord();
     return record?.id == null ? null : String(record.id);
   });
+
+  /** What was given through this page. Null while it is not known. */
+  protected readonly giftTotals = signal<{ gifts: string; raised: string } | null>(null);
 
   /** Null while it is not known. */
   protected readonly submissionsCount = signal<number | null>(null);
@@ -305,8 +312,14 @@ ${
       // 1. Load Form details
       const record = await this.formsSvc.getById(id, QUIET);
       if (!isCurrent()) return; // superseded — do not land stale data
-      if (this.recordId() !== id) this.submissionsCount.set(null); // never the previous form's count
+      if (this.recordId() !== id) {
+        // Never the previous form's numbers.
+        this.submissionsCount.set(null);
+        this.giftTotals.set(null);
+      }
       this.formRecord.set(record);
+      // Not waited for: the page is complete without them.
+      void this.loadGiftTotals(id, isCurrent);
     } catch (err) {
       if (!isCurrent()) return;
       // The address already names this record, so the previous one must not stay on screen.
@@ -341,6 +354,18 @@ ${
       this.alertSvc.showError(
         getUserErrorMessage(err, 'We couldn’t load the lists and some page details. Refresh the page to try again.'),
       );
+    }
+  }
+
+  private async loadGiftTotals(id: string, isCurrent: () => boolean): Promise<void> {
+    try {
+      const rows = await this.donationsSvc.getPageTotals();
+      if (!isCurrent()) return;
+      const page = rows.find((row) => row.webFormId === id);
+      const amounts = (page?.byCurrency ?? []).map((row) => ({ currency: row.currency, cents: row.totalCents }));
+      this.giftTotals.set({ gifts: String(page?.giftCount ?? 0), raised: this.money.formatTotals(amounts) });
+    } catch {
+      if (isCurrent()) this.giftTotals.set(null);
     }
   }
 

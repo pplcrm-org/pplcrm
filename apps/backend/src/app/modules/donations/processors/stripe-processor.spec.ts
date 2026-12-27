@@ -102,6 +102,27 @@ describe('StripeDonationProcessor.createOneTimeCheckout (Connect direct charge)'
     expect(new URL(String(url)).searchParams.get('form_mail_job_id')).toBe('271');
   });
 
+  it('carries the donation page to Stripe, and in Mock Mode in the address', async () => {
+    const formId = '6f1c2a3b-4d5e-4f60-8a9b-0c1d2e3f4a5b';
+    const checkout = {
+      tenantId: '42',
+      userId: '7',
+      personId: '99',
+      amountCents: 5000,
+      address: {},
+      customUrls: { successUrl: 'https://api.example/api/forms/success?checkout_session_id={CHECKOUT_SESSION_ID}' },
+      formId,
+    };
+    const processor = new StripeDonationProcessor({ accountId: 'acct_42', feePercent: 1 });
+    state.createSession.mockResolvedValue({ url: 'https://stripe.example/session_page' });
+    await processor.createOneTimeCheckout(checkout);
+    expect(state.createSession.mock.calls[0]?.[0].metadata.formId).toBe(formId);
+
+    state.isMockMode = true;
+    const { url } = await processor.createOneTimeCheckout(checkout);
+    expect(new URL(String(url)).searchParams.get('form_id')).toBe(formId);
+  });
+
   it('charges in the workspace currency', async () => {
     state.createSession.mockResolvedValue({ url: 'https://stripe.example/session_gbp' });
 

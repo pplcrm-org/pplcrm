@@ -16,8 +16,10 @@ import { CanWriteDirective } from '@uxcommon/write-access';
 
 import { AuthService } from '../../../auth/auth-service';
 import { createCachedPageLoader } from '../../../routing/cached-page-loader';
+import { DonationsService, type DonationPageTotals } from '../../../services/api/donations-service';
 import { loadFailureReason } from '../../../services/api/user-message';
 import { donationPageUrl } from '../../../shared/public-pages';
+import { WorkspaceCurrencyService } from '../../../shared/services/currency.service';
 import { DateFormatService } from '../../../shared/services/date-format.service';
 import { DonationsHeader } from './donations-header';
 
@@ -74,18 +76,20 @@ const STATUS_TYPES: Record<FormDetail['status'], PcStatusType> = {
         @if (pages().length > 0) {
           <pc-table-filter class="mb-3 block" noun="donation pages" [view]="view" />
         }
-        <pc-table [columns]="5" [loading]="!_loading.loaded()">
+        <pc-table [columns]="7" [loading]="!_loading.loaded()">
           <ng-container pcTableHead>
             <th pcSortHeader="name" [view]="view">Page</th>
             <th pcSortHeader="gift" [view]="view">Gift</th>
             <th pcSortHeader="status" [view]="view">Status</th>
+            <th pcSortHeader="gifts" [view]="view" class="text-right">Gifts</th>
+            <th pcSortHeader="raised" [view]="view" class="text-right">Raised</th>
             <th pcSortHeader="updated" [view]="view">Updated</th>
             <th class="text-right">Actions</th>
           </ng-container>
 
           @if (view.filtering() && view.shown() === 0) {
             <tr>
-              <td colspan="5" class="px-6"><pc-table-no-match noun="donation pages" [view]="view" /></td>
+              <td colspan="7" class="px-6"><pc-table-no-match noun="donation pages" [view]="view" /></td>
             </tr>
           }
           @for (page of view.rows(); track page.id) {
@@ -99,6 +103,8 @@ const STATUS_TYPES: Record<FormDetail['status'], PcStatusType> = {
               <td>
                 <pc-status-badge size="sm" [type]="statusType(page)">{{ page.status | sentenceLabel }}</pc-status-badge>
               </td>
+              <td class="text-right tabular-nums">{{ giftCount(page) ?? '—' }}</td>
+              <td class="text-right tabular-nums">{{ raised(page) }}</td>
               <td class="text-base-content/70">{{ updated(page) }}</td>
               <td class="text-right">
                 @if (page.status === 'published' && page.slug) {
@@ -119,6 +125,11 @@ const STATUS_TYPES: Record<FormDetail['status'], PcStatusType> = {
             </tr>
           }
         </pc-table>
+        @if (pages().length > 0) {
+          <p class="mt-2 text-xs text-base-content/70">
+            Counts gifts made through each page. Gifts from before pages were tracked are not included.
+          </p>
+        }
       }
     </div>
   `,
@@ -127,10 +138,14 @@ export class DonationPagesPageComponent implements OnInit {
   private readonly alerts = inject(AlertService);
   private readonly auth = inject(AuthService);
   private readonly dates = inject(DateFormatService);
+  private readonly donationsSvc = inject(DonationsService);
+  private readonly money = inject(WorkspaceCurrencyService);
   private readonly formsSvc = inject(FormsService);
 
   protected readonly countOf = countOf;
   protected readonly pages = signal<FormDetail[]>([]);
+  /** By page id. Null until read, and when it could not be read: zero would be a claim. */
+  private readonly totals = signal<ReadonlyMap<string, DonationPageTotals> | null>(null);
   protected readonly _loading = createLoadingGate();
   /** A failed load with nothing on screen is not "no donation pages yet". */
   protected readonly loadFailed = computed(() => this._loading.failed() && this.pages().length === 0);
@@ -142,6 +157,9 @@ export class DonationPagesPageComponent implements OnInit {
       name: (page) => page.name,
       gift: (page) => this.giftLabel(page),
       status: (page) => page.status,
+      gifts: (page) => this.giftCount(page),
+      // Gifts in two currencies have no single total; their cents together still order the rows.
+      raised: (page) => this.raisedCents(page),
       updated: (page) => new Date(page.updated_at),
     },
   });
@@ -151,7 +169,11 @@ export class DonationPagesPageComponent implements OnInit {
     noun: 'donation pages',
     changed: () => this.formsSvc.refreshCount(),
     fetch: () => this.formsSvc.listForms(),
-    apply: (rows) => this.pages.set(rows.filter((row) => row.form_type !== 'standard')),
+    apply: (rows) => {
+      this.pages.set(rows.filter((row) => row.form_type !== 'standard'));
+      // Not waited for: the list is shown whether or not the totals arrive.
+      void this.loadTotals();
+    },
     onError: (err) => {
       this._loading.fail(loadFailureReason(err));
       if (this.pages().length > 0)
@@ -165,6 +187,33 @@ export class DonationPagesPageComponent implements OnInit {
 
   protected giftLabel(page: FormDetail): string {
     return page.form_type === 'recurring_donation' ? 'Monthly' : 'One-time';
+  }
+
+  protected giftCount(page: FormDetail): number | null {
+    const totals = this.totals();
+    return totals ? (totals.get(page.id)?.giftCount ?? 0) : null;
+  }
+
+  protected raised(page: FormDetail): string {
+    const totals = this.totals();
+    if (!totals) return '—';
+    const byCurrency = totals.get(page.id)?.byCurrency ?? [];
+    return this.money.formatTotals(byCurrency.map((row) => ({ currency: row.currency, cents: row.totalCents })));
+  }
+
+  private raisedCents(page: FormDetail): number | null {
+    const totals = this.totals();
+    if (!totals) return null;
+    return (totals.get(page.id)?.byCurrency ?? []).reduce((sum, row) => sum + row.totalCents, 0);
+  }
+
+  private async loadTotals(): Promise<void> {
+    try {
+      const rows = await this.donationsSvc.getPageTotals();
+      this.totals.set(new Map(rows.map((row) => [row.webFormId, row])));
+    } catch {
+      this.totals.set(null);
+    }
   }
 
   protected statusType(page: FormDetail): PcStatusType {

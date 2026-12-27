@@ -42,6 +42,9 @@ export const DonationsRouter = router({
     .input(z.object({ scope: z.enum(['all', 'one-time']) }).optional())
     .query(({ ctx, input }) => controller.getDonationsLedgerSummary(ctx.auth.tenant_id, input?.scope ?? 'all')),
 
+  /** Gifts and money raised for each donation page. */
+  getPageTotals: authProcedure.query(({ ctx }) => controller.getDonationPageTotals(ctx.auth.tenant_id)),
+
   /** Record an offline gift (Fig. 15 "Record donation" dialog) — cash, check, or bank transfer,
    * not run through the public Stripe checkout. */
   recordDonation: authProcedure

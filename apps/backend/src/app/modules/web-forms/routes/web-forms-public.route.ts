@@ -126,6 +126,8 @@ const webFormsPublicRoute: FastifyPluginCallback = (fastify, _, done) => {
       tenant_id?: string;
       user_id?: string;
       form_mail_job_id?: string;
+      /** Mock Mode only: the donation form that was paid for, to record the gift under. */
+      form_id?: string;
       /** The donation form that was paid for, and `t` for its workspace. */
       form?: string;
       t?: string;
@@ -138,7 +140,7 @@ const webFormsPublicRoute: FastifyPluginCallback = (fastify, _, done) => {
     // harder than the read-only pages (finding M3).
     checkRateLimit(`public-donation-success:${req.ip}`, PUBLIC_WRITE_MAX, PUBLIC_PAGE_WINDOW_MS);
     const { checkout_session_id, is_mock, person_id, amount_cents, province, country, tenant_id, user_id } = req.query;
-    const { form: formSlug, form_mail_job_id } = req.query;
+    const { form: formSlug, form_mail_job_id, form_id } = req.query;
     // Mock-donation confirmation is a local/dev convenience only. This endpoint is
     // unauthenticated and every parameter (tenant_id, person_id, amount) is
     // attacker-controlled, so it must NEVER record donations unless mock payments are EXPLICITLY
@@ -158,6 +160,7 @@ const webFormsPublicRoute: FastifyPluginCallback = (fastify, _, done) => {
           province || '',
           country || '',
           form_mail_job_id,
+          form_id,
         );
       } catch (err) {
         fastify.log.error(err as Error, 'Failed to confirm mock donation on public success page:');

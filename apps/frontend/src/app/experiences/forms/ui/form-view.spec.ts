@@ -1,3 +1,4 @@
+import { formatMoney } from '@common';
 import { By } from '@angular/platform-browser';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
@@ -8,6 +9,7 @@ import { MANY_LISTS, answerWithManyLists } from '@frontend/testing/many-lists';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthService } from '../../../auth/auth-service';
+import { DonationsService } from '../../../services/api/donations-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { UserService } from '../../../services/user.service';
 import { FormsService } from '../services/forms-service';
@@ -22,6 +24,7 @@ describe('FormViewComponent when the record changes', () => {
     'getById' | 'getSubmissionsCount' | 'deleteDraft' | 'archive' | 'triggerRefresh',
     ReturnType<typeof vi.fn>
   >;
+  let getPageTotals: ReturnType<typeof vi.fn>;
   let users: { getUsers: ReturnType<typeof vi.fn> };
   let confirm: ReturnType<typeof vi.fn>;
 
@@ -40,12 +43,14 @@ describe('FormViewComponent when the record changes', () => {
       triggerRefresh: vi.fn(),
     };
     users = { getUsers: vi.fn().mockResolvedValue([]) };
+    getPageTotals = vi.fn().mockResolvedValue([]);
     confirm = vi.fn().mockResolvedValue(true);
     TestBed.configureTestingModule({
       imports: [FormViewComponent],
       providers: [
         provideRouter([]),
         { provide: FormsService, useValue: forms },
+        { provide: DonationsService, useValue: { getPageTotals } },
         { provide: ListsService, useValue: { getAll: vi.fn().mockResolvedValue({ rows: [] }) } },
         { provide: AuthService, useValue: { getUser: () => ({ tenant_slug: 'testorg' }) } },
         { provide: UserService, useValue: users },
@@ -68,6 +73,38 @@ describe('FormViewComponent when the record changes', () => {
     component = fixture.componentInstance;
     fixture.componentRef.setInput('id', '1');
     await settle();
+  });
+
+  /** The value shown in Details under this name. */
+  const detail = (name: string): string | undefined =>
+    Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('pc-detail-item'))
+      .find((item) => item.querySelector('.pc-prop-label')?.textContent?.trim() === name)
+      ?.querySelector('[data-value]')
+      ?.textContent?.trim();
+
+  it('shows the gifts and the money raised through this page, and zero when there are none', async () => {
+    getPageTotals.mockResolvedValue([
+      { webFormId: '2', giftCount: 4, byCurrency: [{ currency: 'CAD', totalCents: 9900 }] },
+    ]);
+    const shows = async (gifts: string, cents: number): Promise<void> =>
+      vi.waitFor(() => {
+        fixture.detectChanges();
+        expect([detail('Gifts'), detail('Raised')]).toEqual([gifts, formatMoney(cents, 'CAD')]);
+      });
+    fixture.componentRef.setInput('id', '2');
+    await settle();
+    await shows('4', 9900);
+    fixture.componentRef.setInput('id', '3');
+    await settle();
+    await shows('0', 0);
+  });
+
+  it('shows a dash, and keeps the page, when the totals cannot be read', async () => {
+    getPageTotals.mockRejectedValue(new Error('network'));
+    fixture.componentRef.setInput('id', '2');
+    await settle();
+    expect(component['formRecord']()?.id).toBe('2');
+    expect([detail('Gifts'), detail('Raised')]).toEqual(['—', '—']);
   });
 
   // F4:SHR-1
