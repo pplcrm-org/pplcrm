@@ -25,8 +25,8 @@ import { DemoService } from './services/demo.service';
  */
 @Component({
   selector: 'pc-demo-mode-card',
-  // A block on a phone, so that the page's space between its parts applies to it.
-  host: { '[class]': "visible() ? 'max-md:block' : 'hidden'" },
+  // A block, so that the page's space between its parts applies to it.
+  host: { '[class]': "visible() ? 'block' : 'hidden'" },
   imports: [Notice],
   template: `
     @if (visible()) {
