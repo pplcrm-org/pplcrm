@@ -58,8 +58,8 @@ test.describe('Volunteer phone app (real backend)', () => {
       await page.getByRole('button', { name: 'Supporter', exact: true }).click();
       await expect(page.getByText('No signal, 1 result waiting')).toBeVisible();
 
+      // A reload goes on with the shift: it does not ask to start again.
       await page.reload();
-      await page.getByRole('button', { name: 'Start walking' }).click();
       await expect(page.getByText('No signal, 1 result waiting')).toBeVisible();
       expect(await savedKnocks(turf.id)).toEqual([]);
 
@@ -70,7 +70,6 @@ test.describe('Volunteer phone app (real backend)', () => {
 
       // The phone has let go of it: opening the app again shows the visit and sends nothing more.
       await page.reload();
-      await page.getByRole('button', { name: 'Start walking' }).click();
       await expect(page.getByText('1 of 1 doors attempted on this turf')).toBeVisible();
       expect(await savedKnocks(turf.id)).toEqual(sent);
     } finally {

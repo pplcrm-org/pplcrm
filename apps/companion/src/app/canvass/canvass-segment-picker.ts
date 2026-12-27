@@ -32,7 +32,7 @@ import { GeoPosition } from './geo-position';
     <div class="flex flex-col gap-4 pc-panel p-4">
       <header class="flex items-start justify-between gap-3">
         <div>
-          <p class="pc-eyebrow">Show doors on</p>
+          <p class="pc-eyebrow">Show {{ store.words().doors }} on</p>
           <h2 class="text-base font-semibold">{{ orderTitle() }}</h2>
         </div>
         <button type="button" class="btn btn-ghost btn-sm btn-circle" aria-label="Close" (click)="closed.emit()">
@@ -78,7 +78,7 @@ import { GeoPosition } from './geo-position';
               @if (store.segmentKey() === s.key) {
                 <span class="badge badge-primary badge-sm">Showing</span>
               } @else if (s.key === nextDoorSegmentKey()) {
-                <span class="text-xs font-medium text-primary">Your next door</span>
+                <span class="text-xs font-medium text-primary">Your next {{ store.words().door }}</span>
               }
             </span>
           </button>
@@ -175,7 +175,7 @@ export class CanvassSegmentPicker {
   }
 
   protected subtitle(s: CanvassSegment): string {
-    return `${s.attempted} of ${s.doors} ${s.doors === 1 ? 'door' : 'doors'} attempted`;
+    return `${s.attempted} of ${s.doors} ${s.doors === 1 ? this.store.words().door : this.store.words().doors} ${this.store.words().done}`;
   }
 
   private distanceKm(s: CanvassSegment): number | null {

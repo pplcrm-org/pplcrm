@@ -11,6 +11,7 @@
     <select
       class="select select-sm"
       [class]="showLabel() ? 'pc-prop-select' : 'w-full'"
+      [class.pc-prop-fixed]="!canWrite() || readonlyContext()"
       [value]="request()?.status ?? ''"
       [disabled]="!canWrite() || saving() || readonlyContext() || blockedByOtherCampaign()"
       (change)="onStatusChange($event)"

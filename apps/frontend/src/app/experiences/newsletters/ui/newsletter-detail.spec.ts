@@ -12,7 +12,6 @@ import { CAN_WRITE } from '@uxcommon/write-access';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { SettingsService } from '../../settings/services/settings-service';
 import { TRPCClientError } from '@trpc/client';
-import { signal } from '@angular/core';
 
 const mockEmail = {
   id: '1',
@@ -110,13 +109,13 @@ const mockReport = {
 const QUIET = { skipErrorHandler: true };
 
 describe('NewsletterDetailComponent', () => {
+  const canWrite = signal(true);
   let component: NewsletterDetailComponent;
   let fixture: ComponentFixture<NewsletterDetailComponent>;
   let mockNewslettersSvc: any;
   let mockFilesSvc: any;
   let mockDialogs: any;
   let mockAlerts: any;
-  const canWrite = signal(true);
   let mockSettings: { snapshotSignal: ReturnType<typeof signal<Record<string, unknown>>>; load: any };
 
   beforeEach(async () => {
@@ -148,11 +147,11 @@ describe('NewsletterDetailComponent', () => {
       imports: [NewsletterDetailComponent],
       providers: [
         provideRouter([]),
+        { provide: CAN_WRITE, useValue: canWrite },
         { provide: NewslettersService, useValue: mockNewslettersSvc },
         { provide: FilesService, useValue: mockFilesSvc },
         { provide: ConfirmDialogService, useValue: mockDialogs },
         { provide: AlertService, useValue: mockAlerts },
-        { provide: CAN_WRITE, useValue: canWrite },
         { provide: SettingsService, useValue: mockSettings },
       ],
     }).compileComponents();
@@ -392,6 +391,15 @@ describe('NewsletterDetailComponent', () => {
       ]) {
         expect(pageText()).not.toContain(panel);
       }
+    });
+
+    it('tells a Viewer what is missing, and not to do it', async () => {
+      canWrite.set(false);
+      await open();
+      expect(pageText()).toContain('What it needs before it can be sent');
+      expect(pageText()).toContain('Audience');
+      expect(pageText()).not.toContain('Choose the lists or tags it goes to.');
+      expect(pageText()).not.toContain('Open the draft');
     });
 
     it('says that no audience was chosen, and nothing about where one came from', async () => {

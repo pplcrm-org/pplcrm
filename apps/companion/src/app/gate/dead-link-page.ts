@@ -1,5 +1,7 @@
 import { Component, input } from '@angular/core';
 
+import { GateScreen } from './gate-screen';
+
 /**
  * Friendly dead-link page (spec §5): shown for unknown URLs and for tokens
  * that are expired or revoked. Never a bare 401 — a volunteer standing on a
@@ -7,18 +9,14 @@ import { Component, input } from '@angular/core';
  */
 @Component({
   selector: 'pc-dead-link-page',
+  imports: [GateScreen],
   template: `
-    <div class="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-3 p-6 text-center">
-      <h1 class="text-lg font-semibold">This link isn’t active</h1>
-      @if (organizerName()) {
-        <p class="text-base-content/70">
-          It may have expired or been replaced. Contact {{ organizerName() }} to get a new link.
-        </p>
-      } @else {
-        <p class="text-base-content/70">It may have expired or been replaced. Ask your organizer to send a new one.</p>
-      }
+    <pc-gate-screen icon="exclamation-circle" tone="neutral" heading="This link isn’t active">
+      <p pcGateText class="text-base-content/70">
+        It may have expired or been replaced. Ask {{ organizerName() || 'your organizer' }} to send you a new one.
+      </p>
       <ng-content />
-    </div>
+    </pc-gate-screen>
   `,
 })
 export class DeadLinkPage {

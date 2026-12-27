@@ -81,7 +81,7 @@ describe('CanvassMe view', () => {
 
   it('names the sync state, and never says up to date while something is unsent', () => {
     expect(text()).toContain('Up to date');
-    expect(text()).toContain('Not synced yet this visit');
+    expect(text()).toContain('Nothing is waiting to be sent');
     for (const [status, label] of [
       ['offline', 'No signal'],
       ['syncing', 'Syncing…'],

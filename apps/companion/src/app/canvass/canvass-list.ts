@@ -7,26 +7,24 @@ import type { SideFilter, WalkEntry } from './canvass-derive';
 import {
   conversations,
   entryRemaining,
-  hasVoted,
   householdStance,
   isAttempted,
   livingResidents,
-  residentSummary,
+  entryStreetAddress,
 } from './canvass-derive';
-import { performQuickAction, quickActionsFor, showQuickActionsFor, type QuickActionId } from './canvass-quick-actions';
-import { CanvassSegmentPicker } from './canvass-segment-picker';
-import { CanvassMarkKey } from './canvass-mark-key';
-import { CanvassStore } from './canvass-store';
 import {
-  doorChipClass,
-  doorChipLabel,
-  lastVisitLabel,
-  navigateUrl,
-  nextSegmentLabel,
-  scopeLabel,
-  stanceStyle,
-  type StanceStyle,
-} from './canvass-ui';
+  performQuickAction,
+  quickActionsFor,
+  showQuickActionsFor,
+  type QuickAction,
+  type QuickActionId,
+} from './canvass-quick-actions';
+import { CanvassSegmentPicker } from './canvass-segment-picker';
+import { CanvassDoorSummary } from './canvass-door-summary';
+import { CanvassMarkKey } from './canvass-mark-key';
+import { SegmentedChoice, type SegmentedOption } from './segmented-choice';
+import { CanvassStore } from './canvass-store';
+import { navigateUrl, nextSegmentLabel, scopeLabel, stanceStyle } from './canvass-ui';
 import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
 
 /**
@@ -56,7 +54,7 @@ type ListFilter = 'all' | 'remaining' | 'visited';
  */
 @Component({
   selector: 'pc-canvass-list',
-  imports: [ProgressBar, Icon, CanvassSegmentPicker, CanvassMarkKey],
+  imports: [ProgressBar, Icon, CanvassDoorSummary, CanvassSegmentPicker, CanvassMarkKey, SegmentedChoice],
   template: `
     <div class="flex flex-col gap-4 p-4">
       <header class="flex items-start justify-between gap-3">
@@ -64,7 +62,7 @@ type ListFilter = 'all' | 'remaining' | 'visited';
           <p class="pc-eyebrow">
             {{ store.payload()?.campaign_name }}
           </p>
-          <h1 class="truncate text-xl font-bold">{{ store.payload()?.turf_name }}</h1>
+          <h1 class="text-xl font-bold [overflow-wrap:anywhere]">{{ store.payload()?.turf_name }}</h1>
         </div>
         <button type="button" class="btn btn-ghost btn-sm shrink-0" (click)="openPicker()">
           Switch {{ store.words().area }}
@@ -85,10 +83,11 @@ type ListFilter = 'all' | 'remaining' | 'visited';
              rather than letting them look authoritative when they're an hour old. -->
         <button
           type="button"
-          class="mt-1 text-xs text-base-content/50 underline decoration-dotted underline-offset-2"
+          class="-mb-3 flex min-h-11 items-center gap-1.5 text-xs text-base-content/70"
           [disabled]="store.refreshing()"
           (click)="refreshNow()"
         >
+          <pc-icon name="arrow-path" [size]="4" />
           {{ freshness() }}
         </button>
       </div>
@@ -113,44 +112,18 @@ type ListFilter = 'all' | 'remaining' | 'visited';
         }
       </div>
 
-      <div class="flex gap-2" role="group" aria-label="Filter doors">
-        @for (option of filterOptions; track option.id) {
-          <button
-            type="button"
-            class="btn flex-1"
-            [class.btn-primary]="filter() === option.id"
-            [class.btn-outline]="filter() !== option.id"
-            [class.btn-secondary]="filter() !== option.id"
-            [attr.aria-pressed]="filter() === option.id"
-            (click)="filter.set(option.id)"
-          >
-            {{ option.label }} ({{ countFor(option.id) }})
-          </button>
-        }
-      </div>
+      <pc-segmented-choice [label]="'Filter ' + store.words().doors" [options]="filterOptions()" [(value)]="filter" />
 
       <!-- One side of the street at a time — how streets are actually walked. Only shown
            when the street genuinely splits into two numbered sides; composes with the
            filter row above ("Remaining" + "Odd" = the working set). -->
       @if (store.sideBreakdown().available) {
-        <div class="flex gap-2" role="group" aria-label="Side of the street">
-          @for (option of sideOptions; track option) {
-            <button
-              type="button"
-              class="btn btn-sm flex-1"
-              [class.btn-primary]="store.sideFilter() === option"
-              [class.btn-outline]="store.sideFilter() !== option"
-              [class.btn-secondary]="store.sideFilter() !== option"
-              [attr.aria-pressed]="store.sideFilter() === option"
-              (click)="store.sideFilter.set(option)"
-            >
-              {{ sideLabel(option) }}
-            </button>
-          }
-        </div>
+        <pc-segmented-choice label="Side of the street" [options]="sideOptions()" [(value)]="store.sideFilter" />
       }
 
-      <pc-canvass-mark-key [households]="shownHouseholds()" />
+      @if (store.mode() !== 'delivery') {
+        <pc-canvass-mark-key [households]="shownHouseholds()" />
+      }
 
       <div class="flex flex-col gap-2">
         @for (entry of filtered(); track entry.key) {
@@ -168,7 +141,7 @@ type ListFilter = 'all' | 'remaining' | 'visited';
                 <pc-icon name="building-office" [size]="4" />
               </span>
               <span class="min-w-0 flex-1">
-                <span class="block truncate font-medium">{{ entry.address }}</span>
+                <span class="block font-medium [overflow-wrap:anywhere]">{{ streetAddress(entry) }}</span>
                 <span class="block truncate text-xs text-base-content/70">{{ buildingSubtitle(entry) }}</span>
               </span>
               @if (buildingPeople(entry); as n) {
@@ -209,70 +182,14 @@ type ListFilter = 'all' | 'remaining' | 'visited';
                 >
                   {{ store.walkSeqByKey().get(entry.key) }}
                 </span>
-                <span class="min-w-0 flex-1">
-                  <!-- Three lines: who lives here, where it is, who came before. The names
-                       lead when there are any — they are what decides the ask — with the
-                       address underneath; a door with no one on file leads with the address. -->
-                  @if (residents(entry.household); as names) {
-                    <span class="block truncate font-medium">{{ names }}</span>
-                    <span class="block truncate text-xs text-base-content/70">{{ entry.household.address }}</span>
-                  } @else {
-                    <span class="block truncate font-medium">{{ entry.household.address }}</span>
-                  }
-                  @if (lastVisit(entry.household); as note) {
-                    <span class="block truncate text-xs text-base-content/50">{{ note }}</span>
-                  }
-                </span>
-                <span class="flex shrink-0 items-center gap-1.5">
-                  <!-- Marks before the status chip: they change what you ASK at the door,
-                       which matters before you know whether anyone answered it. -->
-                  <!-- How many people to expect. The names line truncates on a phone-width
-                       row, so past two residents the count is otherwise invisible. One icon
-                       plus a number, never a row of figures: five glyphs would crowd out the
-                       marks that change the ask. -->
-                  @if (peopleCount(entry.household); as n) {
-                    <span
-                      class="flex items-center gap-1 text-xs tabular-nums text-base-content/60"
-                      [title]="peopleTitle(n)"
-                    >
-                      <pc-icon name="user-group" [size]="4" [label]="peopleTitle(n)" /><span aria-hidden="true">{{
-                        n
-                      }}</span>
-                    </span>
-                  }
-                  <!-- Only an OWED sign is a mark on the row. A door whose sign is already
-                       delivered has nothing left for the walker to do about it, and a mark
-                       there would send them looking for a job that is finished. -->
-                  @if (entry.household.yard_sign?.status === 'requested') {
-                    <pc-icon
-                      name="yard-sign"
-                      [size]="4"
-                      class="text-info"
-                      title="Owed a yard sign"
-                      label="Owed a yard sign"
-                    />
-                  }
-                  @if (voted(entry.household)) {
-                    <pc-icon
-                      name="check-circle"
-                      [size]="4"
-                      class="text-success"
-                      title="Already voted"
-                      label="Already voted"
-                    />
-                  }
-                  @if (stance(entry.household); as s) {
-                    <pc-icon [name]="s.icon" [size]="4" [class]="s.tone" [title]="s.label" [label]="s.label" />
-                  }
-                  <span [class]="chipClass(entry.household)">{{ chipLabel(entry.household) }}</span>
-                  @if (expandable(entry.household)) {
-                    <pc-icon
-                      [name]="panelOpen(entry) ? 'chevron-up' : 'chevron-down'"
-                      [size]="4"
-                      class="text-base-content/40"
-                    />
-                  }
-                </span>
+                <pc-canvass-door-summary [household]="entry.household" />
+                <pc-icon
+                  [name]="
+                    expandable(entry.household) ? (panelOpen(entry) ? 'chevron-up' : 'chevron-down') : 'chevron-right'
+                  "
+                  [size]="4"
+                  class="shrink-0 text-base-content/60"
+                />
               </button>
               <!-- The common outcomes, one tap from the row (operator rule 2026-09-05): most
                    doors end in one tap, and the detail screen is for the uncommon work.
@@ -295,7 +212,8 @@ type ListFilter = 'all' | 'remaining' | 'visited';
                     @for (action of quickActions(); track action.id) {
                       <button
                         type="button"
-                        class="btn btn-outline btn-secondary btn-xs min-h-9 flex-1"
+                        class="btn btn-primary btn-sm min-h-11 flex-1"
+                        [class.btn-outline]="!action.main"
                         (click)="quickAct(entry.household, action.id)"
                       >
                         {{ action.label }}
@@ -304,7 +222,7 @@ type ListFilter = 'all' | 'remaining' | 'visited';
                     @if (store.mode() !== 'canvass') {
                       <button
                         type="button"
-                        class="btn btn-outline btn-secondary btn-xs min-h-9"
+                        class="btn btn-outline btn-primary btn-sm btn-square min-h-11 min-w-11"
                         [attr.aria-label]="'Navigate to ' + entry.household.address"
                         title="Navigate to this door"
                         (click)="navigate(entry.household)"
@@ -315,7 +233,7 @@ type ListFilter = 'all' | 'remaining' | 'visited';
                   </div>
                   <!-- Tapping the row folds/unfolds, so the door screen needs its own way in. -->
                   @if (expandable(entry.household)) {
-                    <button type="button" class="btn btn-ghost btn-xs min-h-9 w-full" (click)="open(entry)">
+                    <button type="button" class="btn btn-ghost btn-sm w-full" (click)="open(entry)">
                       Open this door
                       <pc-icon name="chevron-right" [size]="4" />
                     </button>
@@ -350,7 +268,7 @@ type ListFilter = 'all' | 'remaining' | 'visited';
               </button>
             }
             @if (filter() === 'remaining') {
-              <button type="button" class="btn btn-outline btn-secondary" (click)="filter.set('all')">
+              <button type="button" class="btn btn-outline btn-primary" (click)="filter.set('all')">
                 Show every door here
               </button>
             }
@@ -365,13 +283,22 @@ export class CanvassList {
 
   protected readonly pickerOpen = signal(false);
   protected readonly filter = signal<ListFilter>('all');
-  protected readonly filterOptions: { id: ListFilter; label: string }[] = [
-    { id: 'all', label: 'All' },
-    { id: 'remaining', label: 'Remaining' },
-    { id: 'visited', label: 'Visited' },
-  ];
+  protected readonly filterOptions = computed<SegmentedOption<ListFilter>[]>(() => [
+    { id: 'all', label: 'All', count: this.countFor('all') },
+    { id: 'remaining', label: 'Remaining', count: this.countFor('remaining') },
+    // Nobody only visits on a delivery: the stop is finished.
+    { id: 'visited', label: this.store.mode() === 'delivery' ? 'Done' : 'Visited', count: this.countFor('visited') },
+  ]);
   /** 'Both sides' first: it is the default, and it names what the other two narrow. */
-  protected readonly sideOptions: SideFilter[] = ['both', 'odd', 'even'];
+  protected readonly sideOptions = computed<SegmentedOption<SideFilter>[]>(() => {
+    const breakdown = this.store.sideBreakdown();
+    return [
+      { id: 'both', label: 'Both sides' },
+      // The count is what picking that side would show, unplaceable doors included.
+      { id: 'odd', label: 'Odd', count: breakdown.odd },
+      { id: 'even', label: 'Even', count: breakdown.even },
+    ];
+  });
 
   /**
    * Progress on the street in view, with the turf stated underneath.
@@ -416,9 +343,7 @@ export class CanvassList {
   }
 
   /** The row's one-tap outcomes, by mode — shared with the drive list (canvass-quick-actions.ts). */
-  protected readonly quickActions = computed<{ id: QuickActionId; label: string }[]>(() =>
-    quickActionsFor(this.store.mode()),
-  );
+  protected readonly quickActions = computed<QuickAction[]>(() => quickActionsFor(this.store.mode()));
 
   protected showQuickActions(h: CompanionHousehold): boolean {
     return showQuickActionsFor(this.store.mode(), h);
@@ -460,14 +385,6 @@ export class CanvassList {
     window.open(navigateUrl(h), '_blank', 'noopener');
   }
 
-  /** "Julie L. spoke to someone here 1 day ago" — the row's third line, when someone has. */
-  protected lastVisit(h: CompanionHousehold): string | null {
-    return lastVisitLabel(h.last_knock, {
-      myName: this.store.payload()?.canvasser_name ?? null,
-      now: Date.now(),
-    });
-  }
-
   /**
    * The coloured left edge. Buildings never carry one — a block of forty flats has no
    * single stance, and averaging one would be a claim nobody made.
@@ -482,17 +399,10 @@ export class CanvassList {
     return entry.units.reduce((n, u) => n + livingResidents(u).length, 0);
   }
 
+  protected readonly streetAddress = entryStreetAddress;
+
   protected buildingSubtitle(entry: Extract<WalkEntry, { kind: 'building' }>): string {
     return `${entry.units.length} units · ${entry.attempted} attempted`;
-  }
-
-  /** Delivery rows wear their delivery state; every other mode wears the knock status. */
-  protected chipClass(h: CompanionHousehold): string {
-    return doorChipClass(h, this.store.mode());
-  }
-
-  protected chipLabel(h: CompanionHousehold): string {
-    return doorChipLabel(h, this.store.mode());
   }
 
   protected countFor(filter: ListFilter): number {
@@ -502,32 +412,15 @@ export class CanvassList {
     return entries.length;
   }
 
-  /** "Odd (7)" — the count is what picking that side would show, unplaceable doors included. */
-  protected sideLabel(side: SideFilter): string {
-    const breakdown = this.store.sideBreakdown();
-    switch (side) {
-      case 'both':
-        return 'Both sides';
-      case 'odd':
-        return `Odd (${breakdown.odd})`;
-      case 'even':
-        return `Even (${breakdown.even})`;
-      default: {
-        const _exhaustive: never = side;
-        return _exhaustive;
-      }
-    }
-  }
-
   private scopeDescription(): string {
     return scopeLabel(this.store.activeSegment()?.street ?? null, this.store.activeSide(), this.store.words().area);
   }
 
   /** Says which scope is done: about one street, "every door" must not read as the whole turf. */
   protected finishedMessage(): string {
-    const done = `Every door on ${this.scopeDescription()} is attempted.`;
+    const done = `Every ${this.store.words().door} on ${this.scopeDescription()} is ${this.store.words().done}.`;
     if (this.store.crossSide() || this.store.nextSegment() || this.store.activeSegment() == null) return done;
-    return `${done} No street in this ${this.store.words().area} has doors left.`;
+    return `${done} No street in this ${this.store.words().area} has ${this.store.words().doors} left.`;
   }
 
   protected emptyMessage(): string {
@@ -535,11 +428,11 @@ export class CanvassList {
     const where = this.scopeDescription();
     switch (filter) {
       case 'remaining':
-        return `There are no doors left on ${where}.`;
+        return `There are no ${this.store.words().doors} left on ${where}.`;
       case 'visited':
-        return `No doors visited on ${where} yet. Start with the ringed door.`;
+        return `No ${this.store.words().doors} ${this.store.mode() === 'delivery' ? 'finished' : 'visited'} on ${where} yet. Start with the ringed ${this.store.words().door}.`;
       case 'all':
-        return `There are no doors on ${where} yet.`;
+        return `There are no ${this.store.words().doors} on ${where} yet.`;
       default: {
         const _exhaustive: never = filter;
         return _exhaustive;
@@ -587,19 +480,11 @@ export class CanvassList {
   protected progressLine(): string {
     // Named with the side in force ("the odd side of James Street"), because the counts
     // follow the side — an unnarrated narrowing would read as doors going missing.
-    return `${this.scopeAttempted()} of ${this.scopeTotal()} doors attempted on ${this.scopeDescription()}`;
-  }
-
-  protected peopleCount(h: CompanionHousehold): number {
-    return livingResidents(h).length;
+    return `${this.scopeAttempted()} of ${this.scopeTotal()} ${this.store.words().doors} ${this.store.words().done} on ${this.scopeDescription()}`;
   }
 
   protected peopleTitle(n: number): string {
     return n === 1 ? '1 person on file here' : `${n} people on file here`;
-  }
-
-  protected residents(h: CompanionHousehold): string {
-    return residentSummary(h);
   }
 
   protected refreshNow(): void {
@@ -607,20 +492,12 @@ export class CanvassList {
   }
 
   protected scopeTitle(): string {
-    return this.store.activeSegment()?.street ?? `Every door in this ${this.store.words().area}`;
+    return this.store.activeSegment()?.street ?? `Every ${this.store.words().door} in this ${this.store.words().area}`;
   }
 
   protected scopeSubtitle(): string {
     const streets = this.store.segments().length;
     if (streets <= 1) return `The only street in this ${this.store.words().area} · tap to confirm`;
     return `Tap to switch street · ${streets} streets in this ${this.store.words().area}`;
-  }
-
-  protected stance(h: CompanionHousehold): StanceStyle | null {
-    return stanceStyle(householdStance(h));
-  }
-
-  protected voted(h: CompanionHousehold): boolean {
-    return hasVoted(h);
   }
 }

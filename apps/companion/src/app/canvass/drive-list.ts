@@ -3,10 +3,19 @@ import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import type { CompanionHousehold } from '@common/companion';
 import { Icon } from '@icons/icon';
 
-import { isAttempted, residentSummary } from './canvass-derive';
-import { performQuickAction, quickActionsFor, showQuickActionsFor, type QuickActionId } from './canvass-quick-actions';
+import { isAttempted } from './canvass-derive';
+import { CanvassDoorSummary } from './canvass-door-summary';
+import { CanvassMarkKey } from './canvass-mark-key';
+import {
+  performQuickAction,
+  quickActionsFor,
+  showQuickActionsFor,
+  type QuickAction,
+  type QuickActionId,
+} from './canvass-quick-actions';
 import { CanvassStore } from './canvass-store';
-import { doorChipClass, doorChipLabel, lastVisitLabel, navigateUrl } from './canvass-ui';
+import { navigateUrl } from './canvass-ui';
+import { SegmentedChoice, type SegmentedOption } from './segmented-choice';
 import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
 
 /** Same cadence as the walk list: fresh enough for a group, kind to a pocketed phone. */
@@ -32,7 +41,7 @@ type ListFilter = 'all' | 'remaining' | 'visited';
  */
 @Component({
   selector: 'pc-drive-list',
-  imports: [ProgressBar, Icon],
+  imports: [ProgressBar, Icon, CanvassDoorSummary, CanvassMarkKey, SegmentedChoice],
   template: `
     <div class="flex flex-col gap-4 p-4">
       <header class="flex items-start justify-between gap-3">
@@ -40,7 +49,7 @@ type ListFilter = 'all' | 'remaining' | 'visited';
           <p class="pc-eyebrow">
             {{ store.payload()?.campaign_name }}
           </p>
-          <h1 class="truncate text-xl font-bold">{{ store.payload()?.turf_name }}</h1>
+          <h1 class="text-xl font-bold [overflow-wrap:anywhere]">{{ store.payload()?.turf_name }}</h1>
         </div>
         <button type="button" class="btn btn-ghost btn-sm shrink-0" (click)="openPicker()">
           Switch {{ store.words().area }}
@@ -58,10 +67,11 @@ type ListFilter = 'all' | 'remaining' | 'visited';
         />
         <button
           type="button"
-          class="mt-1 text-xs text-base-content/50 underline decoration-dotted underline-offset-2"
+          class="-mb-3 flex min-h-11 items-center gap-1.5 text-xs text-base-content/70"
           [disabled]="store.refreshing()"
           (click)="refreshNow()"
         >
+          <pc-icon name="arrow-path" [size]="4" />
           {{ freshness() }}
         </button>
       </div>
@@ -73,21 +83,11 @@ type ListFilter = 'all' | 'remaining' | 'visited';
         </button>
       }
 
-      <div class="flex gap-2" role="group" aria-label="Filter stops">
-        @for (option of filterOptions; track option.id) {
-          <button
-            type="button"
-            class="btn flex-1"
-            [class.btn-primary]="filter() === option.id"
-            [class.btn-outline]="filter() !== option.id"
-            [class.btn-secondary]="filter() !== option.id"
-            [attr.aria-pressed]="filter() === option.id"
-            (click)="filter.set(option.id)"
-          >
-            {{ option.label }} ({{ countFor(option.id) }})
-          </button>
-        }
-      </div>
+      <pc-segmented-choice label="Filter stops" [options]="filterOptions()" [(value)]="filter" />
+
+      @if (store.mode() !== 'delivery') {
+        <pc-canvass-mark-key [households]="filtered()" />
+      }
 
       <div class="flex flex-col gap-2">
         @for (h of filtered(); track h.id) {
@@ -112,27 +112,12 @@ type ListFilter = 'all' | 'remaining' | 'visited';
               >
                 {{ seqOf(h) }}
               </span>
-              <span class="min-w-0 flex-1">
-                @if (residents(h); as names) {
-                  <span class="block truncate font-medium">{{ names }}</span>
-                  <span class="block truncate text-xs text-base-content/70">{{ h.address }}</span>
-                } @else {
-                  <span class="block truncate font-medium">{{ h.address }}</span>
-                }
-                @if (lastVisit(h); as note) {
-                  <span class="block truncate text-xs text-base-content/50">{{ note }}</span>
-                }
-              </span>
-              <span class="flex shrink-0 items-center gap-1.5">
-                <span [class]="chipClass(h)">{{ chipLabel(h) }}</span>
-                @if (expandable(h)) {
-                  <pc-icon
-                    [name]="panelOpen(h) ? 'chevron-up' : 'chevron-down'"
-                    [size]="4"
-                    class="text-base-content/40"
-                  />
-                }
-              </span>
+              <pc-canvass-door-summary [household]="h" />
+              <pc-icon
+                [name]="expandable(h) ? (panelOpen(h) ? 'chevron-up' : 'chevron-down') : 'chevron-right'"
+                [size]="4"
+                class="shrink-0 text-base-content/60"
+              />
             </button>
             <!-- Delivery stops show their buttons always (the job is the household's);
                  canvass and GOTV stops fold them until the row is tapped. -->
@@ -148,7 +133,8 @@ type ListFilter = 'all' | 'remaining' | 'visited';
                   @for (action of quickActions(); track action.id) {
                     <button
                       type="button"
-                      class="btn btn-outline btn-secondary btn-xs min-h-9 flex-1"
+                      class="btn btn-primary btn-sm min-h-11 flex-1"
+                      [class.btn-outline]="!action.main"
                       (click)="quickAct(h, action.id)"
                     >
                       {{ action.label }}
@@ -156,7 +142,7 @@ type ListFilter = 'all' | 'remaining' | 'visited';
                   }
                   <button
                     type="button"
-                    class="btn btn-outline btn-secondary btn-xs min-h-9"
+                    class="btn btn-outline btn-primary btn-sm btn-square min-h-11 min-w-11"
                     [attr.aria-label]="'Navigate to ' + h.address"
                     title="Navigate to this stop"
                     (click)="navigate(h)"
@@ -165,7 +151,7 @@ type ListFilter = 'all' | 'remaining' | 'visited';
                   </button>
                 </div>
                 @if (expandable(h)) {
-                  <button type="button" class="btn btn-ghost btn-xs min-h-9 w-full" (click)="open(h)">
+                  <button type="button" class="btn btn-ghost btn-sm w-full" (click)="open(h)">
                     Open this stop
                     <pc-icon name="chevron-right" [size]="4" />
                   </button>
@@ -191,11 +177,12 @@ export class DriveList {
   protected readonly store = inject(CanvassStore);
 
   protected readonly filter = signal<ListFilter>('all');
-  protected readonly filterOptions: { id: ListFilter; label: string }[] = [
-    { id: 'all', label: 'All' },
-    { id: 'remaining', label: 'Remaining' },
-    { id: 'visited', label: 'Visited' },
-  ];
+  protected readonly filterOptions = computed<SegmentedOption<ListFilter>[]>(() => [
+    { id: 'all', label: 'All', count: this.countFor('all') },
+    { id: 'remaining', label: 'Remaining', count: this.countFor('remaining') },
+    // Nobody only visits on a delivery: the stop is finished.
+    { id: 'visited', label: this.store.mode() === 'delivery' ? 'Done' : 'Visited', count: this.countFor('visited') },
+  ]);
 
   constructor() {
     const timer = setInterval(() => void this.store.refresh(), REFRESH_MS);
@@ -261,9 +248,7 @@ export class DriveList {
     window.open(`https://www.google.com/maps/dir/?${params.toString()}`, '_blank', 'noopener');
   }
 
-  protected readonly quickActions = computed<{ id: QuickActionId; label: string }[]>(() =>
-    quickActionsFor(this.store.mode()),
-  );
+  protected readonly quickActions = computed<QuickAction[]>(() => quickActionsFor(this.store.mode()));
 
   protected showQuickActions(h: CompanionHousehold): boolean {
     return showQuickActionsFor(this.store.mode(), h);
@@ -310,26 +295,6 @@ export class DriveList {
 
   protected seqOf(h: CompanionHousehold): number {
     return this.stops().findIndex((s) => s.id === h.id) + 1;
-  }
-
-  /** Delivery rows wear their delivery state; every other mode wears the knock status. */
-  protected chipClass(h: CompanionHousehold): string {
-    return doorChipClass(h, this.store.mode());
-  }
-
-  protected chipLabel(h: CompanionHousehold): string {
-    return doorChipLabel(h, this.store.mode());
-  }
-
-  protected residents(h: CompanionHousehold): string {
-    return residentSummary(h);
-  }
-
-  protected lastVisit(h: CompanionHousehold): string | null {
-    return lastVisitLabel(h.last_knock, {
-      myName: this.store.payload()?.canvasser_name ?? null,
-      now: Date.now(),
-    });
   }
 
   protected countFor(filter: ListFilter): number {

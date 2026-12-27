@@ -80,13 +80,14 @@ describe('CanvassTurfPicker', () => {
     return all.find((b) => b.textContent?.includes(FREE_TURF.name));
   }
 
-  it('starts on the turf with one request, however often it is tapped, and opens it', async () => {
+  it('starts on the turf with one request, however often it is tapped, and opens its first screen', async () => {
     await open();
     turfButton()?.click();
     turfButton()?.click();
     await vi.waitFor(() => expect(store.payload()?.turf_id).toBe('9'));
     expect(claims).toEqual([JSON.stringify({ turf_id: '9' })]);
-    expect(store.view()).toEqual({ kind: 'list' });
+    // That screen says what is shared, before the phone asks for the location.
+    expect(store.view()).toEqual({ kind: 'landing' });
   });
 
   it('shows why the server refused, and keeps the volunteer signed in', async () => {

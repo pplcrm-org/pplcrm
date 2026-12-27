@@ -4,6 +4,7 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 import { UserAvatarComponent } from '@uxcommon/components/user-avatar/user-avatar';
 import { createRequestGuard } from '@uxcommon/request-guard';
+import { CAN_WRITE } from '@uxcommon/write-access';
 
 import { IAuthUserDetail, UpdateAuthUserType } from '../../../../../../../libs/common/src';
 import { AuthService } from '../../../auth/auth-service';
@@ -22,6 +23,8 @@ interface NotifRow {
   /** Text message. Only one row has it, and it is the only opt-in preference here. */
   smsKey?: string;
   label: string;
+  /** About something that a Viewer never does, so a Viewer has no such alert to choose. */
+  editorsOnly?: true;
   /** Whether an absent stored value means on. Everything is opt-out except SMS. */
   defaultOn: boolean;
 }
@@ -77,6 +80,7 @@ const NOTIF_ROWS: NotifRow[] = [
   },
   {
     key: 'statements_ready',
+    editorsOnly: true,
     label: 'Giving statements ready',
     helper: 'Summary when a year-end statement run you started finishes',
     emailKey: 'statements_ready',
@@ -93,6 +97,7 @@ const NOTIF_ROWS: NotifRow[] = [
   },
   {
     key: 'import_summary',
+    editorsOnly: true,
     label: 'Import summary',
     helper: 'Completion stats after a spreadsheet import',
     emailKey: 'import_summary',
@@ -102,6 +107,7 @@ const NOTIF_ROWS: NotifRow[] = [
   // two cells stay empty rather than showing a toggle that would do nothing.
   {
     key: 'companion_approval_sms',
+    editorsOnly: true,
     label: 'Volunteer waiting for approval',
     helper: 'Text me when someone I invited is waiting to be approved',
     smsKey: 'companion_approval_sms',
@@ -136,7 +142,10 @@ export class PersonalSettingsDialog {
   public readonly open = model<boolean>(false);
   public readonly closed = output<void>();
 
-  protected readonly rows = NOTIF_ROWS;
+  private readonly canWrite = inject(CAN_WRITE);
+  protected readonly rows = computed(() => NOTIF_ROWS.filter((row) => this.canWrite() || !row.editorsOnly));
+  /** A user without a text-message row gets no empty column for one. */
+  protected readonly hasTextRow = computed(() => this.rows().some((row) => row.smsKey != null));
 
   private readonly user = signal<IAuthUserDetail | null>(null);
   private readonly loading = signal<boolean>(false);
@@ -163,7 +172,7 @@ export class PersonalSettingsDialog {
   protected readonly needsMobileForSms = computed<boolean>(() => {
     const smsOn = this.prefs()['companion_approval_sms'] ?? true;
     const user = this.user();
-    return smsOn && user !== null && !user.mobile;
+    return this.canWrite() && smsOn && user !== null && !user.mobile;
   });
 
   protected readonly userName = computed<string>(() => {

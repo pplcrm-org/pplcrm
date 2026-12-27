@@ -39,14 +39,15 @@ describe('canvassing field-report CSV export', () => {
     expect(content.split('\n')[2]).toBe('By team,"Ward 4, ""North"" crew",3,2,1');
   });
 
-  it('splits the numbers by kind of outing when there was more than one, with who had voted already', async () => {
-    const canvass = { mode: 'canvass', doors: 6, conversations: 3, supporter: 2, already_voted: 0 };
-    const gotv = { mode: 'gotv', doors: 4, conversations: 1, supporter: 0, already_voted: 3 };
+  it('splits the numbers by kind of outing when there was more than one, with who was reminded and who had voted already', async () => {
+    const canvass = { mode: 'canvass', doors: 6, conversations: 3, supporter: 2, reminded: 0, already_voted: 0 };
+    const gotv = { mode: 'gotv', doors: 4, conversations: 1, supporter: 0, reminded: 1, already_voted: 3 };
     const byMode = async (modes: object[]) =>
       (await exportWithTeams([], modes)).content.split('\n').filter((line) => line.startsWith('By mode'));
     expect(await byMode([canvass, gotv])).toEqual([
       'By mode,Every door,6,3,2',
       'By mode,Get out the vote,4,1,0',
+      'By mode,Get out the vote: reminded,1,,',
       'By mode,Get out the vote: already voted,3,,',
     ]);
     expect(await byMode([canvass])).toEqual([]);

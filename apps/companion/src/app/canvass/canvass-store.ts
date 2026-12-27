@@ -62,6 +62,7 @@ import {
 import {
   BLOCKED_KEY,
   LEGACY_QUEUE_KEY_PREFIX,
+  LOCATION_TOLD_KEY,
   MY_DOORS_KEY_PREFIX,
   NO_TURF_KEY,
   QUEUE_KEY,
@@ -143,6 +144,20 @@ const UNANSWERED_REASON = 'pplCRM had a problem saving this result.';
  * that it is sent as it stands.
  */
 export const RESUME_SURVEY_MS = 10 * 60 * 1000;
+
+/**
+ * How long a one-tap answer waits on the phone before it is sent. The server never takes an answer back,
+ * so this is the time in which Undo works. A little longer than the message that offers it.
+ */
+export const UNDO_MS = 8_500;
+/** After this long, opening the list counts as a new shift, and the first screen says again what is shared. */
+const LOCATION_TOLD_MS = 12 * 60 * 60 * 1000;
+
+/** Which device session pressed the start button, and when. */
+interface LocationTold {
+  at: number;
+  session: string | null;
+}
 
 /** Why a result is held together with the person it was recorded for. */
 const waitsForPerson = (name: string): string => `Recorded for ${name}, who could not be added.`;
@@ -236,12 +251,19 @@ export class CanvassStore {
   /** A refresh is in flight — distinct from the initial load, which blanks the screen. */
   public readonly refreshing = signal(false);
   /**
+   * The volunteer pressed the start button, which says that their location is shared. Nothing is sent
+   * before that, even when the phone already knows where it is.
+   */
+  private readonly started = signal(false);
+  /**
    * A turf is open and this device is actively broadcasting its position (spec: the
    * volunteer must see a persistent indicator for the whole open shift). Honest by
    * construction: `GeoPosition.stop()` resets its state, so this can never claim
    * sharing after `endShift()`.
    */
-  public readonly locationSharing = computed(() => this.payload() != null && this.geo.state() === 'ready');
+  public readonly locationSharing = computed(
+    () => this.payload() != null && this.started() && this.geo.state() === 'ready',
+  );
 
   /**
    * What is replayed over the payload: every op still queued, plus the accepted ones that the payload
@@ -352,7 +374,12 @@ export class CanvassStore {
    * and in the suggested walking order — up one side of the street, back down the other.
    */
   public readonly walkEntries = computed<WalkEntry[]>(() =>
-    orderEntriesForWalk(deriveWalkEntries(this.scopedHouseholds())),
+    // A driving list shows every stop in the stored driving order, so its map has to number them the same.
+    this.travel() === 'drive'
+      ? this.scopedHouseholds()
+          .toSorted((a, b) => a.walk_order - b.walk_order)
+          .map((household) => ({ kind: 'door', key: household.id, household, walkOrder: household.walk_order }))
+      : orderEntriesForWalk(deriveWalkEntries(this.scopedHouseholds())),
   );
   /**
    * Each row's position in the walking order, 1-based. The list's number circles and the
@@ -431,6 +458,8 @@ export class CanvassStore {
   /** Held surveys whose screen is gone since a page reload. They can be continued until the timer ends. */
   private readonly interrupted = new Set<string>();
   private interruptedTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The one-tap answer that waits for a possible Undo. Never more than one: the next result sends it. */
+  private undoable: { op_id: string; timer: ReturnType<typeof setTimeout> } | null = null;
   private readonly notStoredKeys = new Set<string>();
   private failures = 0;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -451,7 +480,11 @@ export class CanvassStore {
     };
     // A phone in a pocket runs no timers, so catch up when the volunteer looks at it again.
     const onVisible = (): void => {
-      if (document.visibilityState !== 'visible' || !this.mayWork()) return;
+      if (document.visibilityState !== 'visible') {
+        this.sendUndoable();
+        return;
+      }
+      if (!this.mayWork()) return;
       this.checkAge();
       if (this.online() && this.queue().length === 0) return;
       this.failures = 0;
@@ -479,7 +512,7 @@ export class CanvassStore {
     effect(() => {
       const turfId = this.payload()?.turf_id ?? null;
       const state = this.geo.state();
-      if (turfId == null) {
+      if (turfId == null || !this.started()) {
         this.immediatePingTurf = null;
         return;
       }
@@ -496,6 +529,7 @@ export class CanvassStore {
       document.removeEventListener('visibilitychange', onVisible);
       clearInterval(pingTimer);
       if (this.interruptedTimer != null) clearTimeout(this.interruptedTimer);
+      if (this.undoable != null) clearTimeout(this.undoable.timer);
       this.stopRetrying();
       this.epoch++;
     });
@@ -512,6 +546,7 @@ export class CanvassStore {
     this.start(quiet);
     this.reopen = null;
     if (!this.online() && this.openCopy()) {
+      this.continueShift();
       await this.refresh(true);
       return;
     }
@@ -523,6 +558,7 @@ export class CanvassStore {
       this.forgetAccepted(accepted);
       this.openTurf(reply.body, new Date());
       this.saveCopy();
+      this.continueShift();
       void this.flush();
       return;
     }
@@ -532,6 +568,7 @@ export class CanvassStore {
       return;
     }
     this.openFailed(reply, LOAD_FAILED, () => this.load(token, true));
+    if (this.payload()) this.continueShift();
   }
 
   /** Whether the stored turf can be opened now. Called by the gate when the server is unreachable. */
@@ -604,7 +641,7 @@ export class CanvassStore {
     this.start(quiet);
     this.reopen = null;
     if (!this.online() && this.openCopy(preferredTurfId)) {
-      this.view.set({ kind: 'list' });
+      this.openList();
       await this.refresh(true);
       return;
     }
@@ -620,14 +657,14 @@ export class CanvassStore {
     if (!choices) {
       if (!this.mayWork()) return;
       this.openFailed(null, LOAD_FAILED, () => this.bootstrapFromSession(preferredTurfId, true), preferredTurfId);
-      if (this.payload()) this.view.set({ kind: 'list' });
+      if (this.payload()) this.openList();
       return;
     }
     const only = choices.mine.length === 1 ? choices.mine[0] : null;
     if (only) {
       if ((await this.openOwnTurf(only.turf_id)) !== 'unreachable') return;
       this.openFailed(null, OPEN_FAILED, () => this.bootstrapFromSession(preferredTurfId, true), only.turf_id);
-      if (this.payload()) this.view.set({ kind: 'list' });
+      if (this.payload()) this.openList();
       return;
     }
     this.loadError.set(null);
@@ -680,7 +717,7 @@ export class CanvassStore {
     this.mapMode.set('walk');
     this.openTurf(reply.body, new Date());
     this.saveCopy();
-    this.view.set({ kind: 'list' });
+    this.openList();
     void this.flush();
     return 'opened';
   }
@@ -739,12 +776,14 @@ export class CanvassStore {
    * which street that is. Nothing is hidden: every street, including doors with no street
    * on file, is one tap away in the picker.
    *
+   * A driven outing has no streets to choose from: its list and its map show every stop.
+   *
    * Deliberately does NOT claim the street. A claim tells the rest of the group "I am
    * standing here", and the app guessing on their behalf would put a name on a street
    * nobody has walked to yet. Only an explicit pick claims.
    */
   private applyDefaultScope(): void {
-    if (this.segmentKey() != null) return;
+    if (this.segmentKey() != null || this.travel() === 'drive') return;
     const segments = this.segments();
     if (segments.length <= 1) return;
     const next = nextDoor(this.households());
@@ -861,6 +900,8 @@ export class CanvassStore {
    * `senior` is left out: nobody was asked, and a quick tap must not change what somebody
    * recorded at an earlier door (same rule the survey screen follows).
    *
+   * It is sent after `UNDO_MS`, or as soon as something else is recorded or the phone is put away.
+   *
    * Returns whether it was recorded, like every method below.
    */
   public quickSurvey(householdId: string, personId: string | null, support: KnockResponse): boolean {
@@ -876,9 +917,29 @@ export class CanvassStore {
       subscribe: false,
       notes: null,
     };
-    const opId = this.saveSurveyDraft(householdId, personId, draft);
-    this.commitSurveyDraft(opId);
-    return opId != null;
+    const op = this.surveyOp(householdId, personId, draft);
+    this.holdOp(op.op_id);
+    if (!this.record(op, this.surveyLabel(householdId, personId) ?? `Someone · ${this.addressOf(householdId)}`)) {
+      this.releaseOp(op.op_id);
+      return false;
+    }
+    this.undoable = { op_id: op.op_id, timer: setTimeout(() => this.sendUndoable(), UNDO_MS) };
+    return true;
+  }
+
+  /** The time for Undo is over. */
+  private sendUndoable(): void {
+    if (!this.releaseUndoable()) return;
+    void this.flush();
+  }
+
+  private releaseUndoable(): boolean {
+    const waiting = this.undoable;
+    if (waiting == null) return false;
+    clearTimeout(waiting.timer);
+    this.undoable = null;
+    this.releaseOp(waiting.op_id);
+    return true;
   }
 
   /**
@@ -1002,8 +1063,8 @@ export class CanvassStore {
    * Undo the last action. A queued op is simply removed (the replay overlay
    * reverts with it). A door outcome that already synced (or is mid-flight)
    * gets the inverse clear_outcome op, unless somebody has recorded a later result
-   * for the door: that op would undo theirs. A synced survey/person result cannot
-   * be undone — the server keeps knock history append-only.
+   * for the door: that op would undo theirs. A delivery is taken back the same way. A synced
+   * survey/person result cannot be undone — the server keeps knock history append-only.
    */
   public undo(): boolean {
     const action = this.lastAction();
@@ -1012,21 +1073,29 @@ export class CanvassStore {
     // have applied it. Door outcomes fall through to the inverse-op path
     // (safe either way); anything else waits for the ack.
     const standing = this.isStandingOutcome(action);
+    const wasDelivery = action.op.type === 'yard_sign';
     this.lastAction.set(null);
     if (this.isRemovable(action.op_id)) {
       this.releaseOp(action.op_id);
       this.queue.update((q) => q.filter((entry) => entry.op.op_id !== action.op_id));
       this.localOps.update((l) => l.filter((entry) => entry.op.op_id !== action.op_id));
       this.persistQueue();
+      if (action.countedDoor) this.unmarkMyDoor(action.household_id);
       return true;
     }
     if (!standing) return false;
+    const undone = wasDelivery ? this.deliverDoor(action.household_id, false) : this.clearDoor(action.household_id);
+    if (undone && action.countedDoor) this.unmarkMyDoor(action.household_id);
+    return undone;
+  }
+
+  private clearDoor(householdId: string): boolean {
     const op: CompanionOpType = {
       ...this.baseOp(),
       type: 'clear_outcome',
-      payload: { household_id: action.household_id },
+      payload: { household_id: householdId },
     };
-    return this.record(op, `Cleared outcome · ${this.addressOf(action.household_id)}`);
+    return this.record(op, `Cleared outcome · ${this.addressOf(householdId)}`);
   }
 
   /**
@@ -1055,7 +1124,7 @@ export class CanvassStore {
   private undoResult(opId: string): void {
     this.undoOffer.set(null);
     if (this.undoableOpId() === opId && this.undo()) {
-      this.alerts.showSuccess('Undone. The door is back on your list');
+      this.alerts.showSuccess(`Undone. The ${this.words().door} is back on your list`);
     } else {
       this.alerts.showInfo('This result can no longer be undone. Open the door to change it.');
     }
@@ -1088,8 +1157,11 @@ export class CanvassStore {
 
   /** The action set a door outcome, and that outcome is still the latest result for the door. */
   private isStandingOutcome({ op, household_id }: LastAction): boolean {
-    if (op.type !== 'door_outcome') return false;
     const door = this.householdById(household_id);
+    if (op.type === 'yard_sign') {
+      return op.payload.delivered && door?.delivery_status === 'delivered' && door.delivered_by_you !== false;
+    }
+    if (op.type !== 'door_outcome') return false;
     return door != null && door.door_outcome === op.payload.outcome && !recordedAfter(door.door_recorded_at, op);
   }
 
@@ -1108,7 +1180,10 @@ export class CanvassStore {
    * `force` is a planned retry: it tries although the last attempt found no connection.
    */
   public async flush(manual = false, force = false): Promise<void> {
-    if (manual) this.releaseInterrupted();
+    if (manual) {
+      this.releaseInterrupted();
+      this.releaseUndoable();
+    }
     if (this.flushing || !this.mayWork()) return;
     // Before any early return, including the offline one: a wedged queue must show up in
     // the "couldn't sync" list the moment the app notices, not only once a POST succeeds.
@@ -1230,6 +1305,7 @@ export class CanvassStore {
     ]);
     try {
       localStorage.removeItem(this.myDoorsKey());
+      localStorage.removeItem(LOCATION_TOLD_KEY);
     } catch {
       // Storage is blocked, so the tally was never stored.
     }
@@ -1237,7 +1313,9 @@ export class CanvassStore {
     this.letGo();
     this.localOps.set([]);
     this.myDoorIds.set(new Set<string>());
+    this.releaseUndoable();
     this.heldOpIds.set(new Set<string>());
+    this.started.set(false);
     this.lastAction.set(null);
     this.workOffline.set(false);
     this.syncStatus.set('idle');
@@ -1733,7 +1811,7 @@ export class CanvassStore {
     // After the payload, because the tally is keyed by turf id.
     this.restoreMyDoors();
     this.applyDefaultScope();
-    this.startLocationSharing();
+    this.deniedReportedForTurf = null;
   }
 
   /** The turf could not be loaded. Fall back to the copy, and keep trying if trying can help. */
@@ -1899,14 +1977,44 @@ export class CanvassStore {
   }
 
   /**
-   * Start (or resume) the location broadcast for a freshly opened turf. This is the one
-   * place the app asks for the permission without a tap: the volunteer has just opened
-   * their turf and the shell is showing the sharing banner, so the prompt has its
-   * context. A refusal is respected — one `{denied:true}` report and nothing more.
+   * The start button on the first screen, which says that the campaign sees where the volunteer is. Only
+   * now does the phone ask for the location. A refusal is respected — one `{denied:true}` report and
+   * nothing more.
    */
-  private startLocationSharing(): void {
-    this.deniedReportedForTurf = null;
+  public startShift(): void {
+    try {
+      localStorage.setItem(
+        LOCATION_TOLD_KEY,
+        JSON.stringify({ at: Date.now(), session: this.sessionFingerprint() } satisfies LocationTold),
+      );
+    } catch {
+      // Storage is blocked, so the first screen is shown again after a reload.
+    }
+    this.started.set(true);
     this.geo.request();
+    this.view.set({ kind: 'list' });
+  }
+
+  /** The list, or the first screen when this shift has not started: that screen says what is shared. */
+  public openList(): void {
+    if (this.started() || this.wasTold()) this.startShift();
+    else this.view.set({ kind: 'landing' });
+  }
+
+  /** The personal link was opened again, or the page was reloaded, during a shift that has started. */
+  private continueShift(): void {
+    if (this.view().kind === 'landing' && this.wasTold()) this.startShift();
+  }
+
+  private wasTold(): boolean {
+    try {
+      const told: unknown = JSON.parse(localStorage.getItem(LOCATION_TOLD_KEY) ?? 'null');
+      if (typeof told !== 'object' || told == null || !('at' in told) || !('session' in told)) return false;
+      const age = Date.now() - Number(told.at);
+      return told.session === this.sessionFingerprint() && age >= 0 && age < LOCATION_TOLD_MS;
+    } catch {
+      return false;
+    }
   }
 
   /**
@@ -1917,7 +2025,7 @@ export class CanvassStore {
    */
   private async sendLocationPing(): Promise<void> {
     const turfId = this.payload()?.turf_id;
-    if (!turfId || !this.online() || !this.mayWork()) return;
+    if (!turfId || !this.started() || !this.online() || !this.mayWork()) return;
     const state = this.geo.state();
     let body: object | null = null;
     if (state === 'ready') {
@@ -2006,6 +2114,7 @@ export class CanvassStore {
     extra: Pick<QueuedOp, 'temp_person_id' | 'editing_at'> = {},
   ): boolean {
     if (!this.mayRecord()) return false;
+    this.releaseUndoable();
     const turfId = this.payload()?.turf_id ?? this.lastTurfId;
     const by = this.payload()?.canvasser_name ?? this.volunteerName;
     const session = this.sessionFingerprint();
@@ -2019,7 +2128,8 @@ export class CanvassStore {
       ...(session == null ? {} : { session }),
     };
     const householdId = String(op.payload.household_id);
-    this.lastAction.set({ op_id: op.op_id, op, household_id: householdId });
+    const countedDoor = !this.myDoorIds().has(householdId);
+    this.lastAction.set({ op_id: op.op_id, op, household_id: householdId, countedDoor });
     this.localOps.update((l) => [...l, entry]);
     this.queue.update((q) => [...q, entry]);
     this.markMyDoor(householdId);
@@ -2030,11 +2140,17 @@ export class CanvassStore {
 
   private markMyDoor(householdId: string): void {
     if (this.myDoorIds().has(householdId)) return;
-    const next = new Set(this.myDoorIds());
-    next.add(householdId);
-    this.myDoorIds.set(next);
+    this.setMyDoors([...this.myDoorIds(), householdId]);
+  }
+
+  private unmarkMyDoor(householdId: string): void {
+    this.setMyDoors([...this.myDoorIds()].filter((id) => id !== householdId));
+  }
+
+  private setMyDoors(ids: string[]): void {
+    this.myDoorIds.set(new Set(ids));
     try {
-      localStorage.setItem(this.myDoorsKey(), JSON.stringify([...next]));
+      localStorage.setItem(this.myDoorsKey(), JSON.stringify(ids));
     } catch {
       // Storage full/blocked — the tally still holds for this visit.
     }

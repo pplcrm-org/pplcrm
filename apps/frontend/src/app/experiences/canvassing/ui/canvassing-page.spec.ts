@@ -66,6 +66,7 @@ function report(overrides: Partial<FieldReport> = {}): FieldReport {
       non_supporter: 1,
       not_voting: 0,
       already_voted: 0,
+      reminded: 0,
       no_answer: 7,
     },
     deliveries: 0,
@@ -73,7 +74,7 @@ function report(overrides: Partial<FieldReport> = {}): FieldReport {
     byHour: [{ hour: 13, conversations: 5, attempts: 12 }],
     byTeam: [],
     topCanvassers: [{ name: 'Dana', doors: 12 }],
-    byMode: [{ mode: 'canvass', doors: 12, conversations: 5, supporter: 3, already_voted: 0 }],
+    byMode: [{ mode: 'canvass', doors: 12, conversations: 5, supporter: 3, already_voted: 0, reminded: 0 }],
     ...overrides,
   };
 }
@@ -99,7 +100,15 @@ const SUMMARY = { turfCount: 1, inFieldCount: 0, doorsAttempted: 1, doorsTotal: 
 const TODAY = {
   doorsKnocked: 1,
   conversations: 1,
-  responseMix: { supporter: 1, undecided: 0, non_supporter: 0, not_voting: 0, already_voted: 0, no_answer: 0 },
+  responseMix: {
+    supporter: 1,
+    undecided: 0,
+    non_supporter: 0,
+    not_voting: 0,
+    already_voted: 0,
+    reminded: 0,
+    no_answer: 0,
+  },
 };
 /** Longer than the wait after a pan, shorter than the time between two automatic refreshes. */
 const SETTLED_MS = 5_000;
@@ -275,7 +284,7 @@ describe('CanvassingPage', () => {
       );
       await openReport();
       fixture.detectChanges();
-      expect(text()).toContain('No answer 7');
+      expect(text()).toContain('Nobody home 7');
       expect(text()).toContain('Deliveries 8');
       expect(component['maxPerDay']()).toBe(20);
       const segment = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('[data-mix="no_answer"]');
@@ -292,7 +301,7 @@ describe('CanvassingPage', () => {
     it('says nothing about deliveries when there were none', async () => {
       await openReport();
       fixture.detectChanges();
-      expect(text()).toContain('No answer 7');
+      expect(text()).toContain('Nobody home 7');
       expect(text()).not.toContain('Deliveries');
     });
   });
@@ -352,8 +361,8 @@ describe('CanvassingPage', () => {
       svc.getFieldReport.mockResolvedValue(
         report({
           byMode: [
-            { mode: 'canvass', doors: 10, conversations: 4, supporter: 2, already_voted: 0 },
-            { mode: 'gotv', doors: 2, conversations: 1, supporter: 1, already_voted: 1 },
+            { mode: 'canvass', doors: 10, conversations: 4, supporter: 2, already_voted: 0, reminded: 0 },
+            { mode: 'gotv', doors: 2, conversations: 1, supporter: 0, already_voted: 1, reminded: 1 },
           ],
         }),
       );

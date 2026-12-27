@@ -94,18 +94,22 @@
 
           <div class="pc-prop">
             <span class="pc-prop-label">Due date</span>
+            @if (canWrite()) {
             <button
               type="button"
               class="btn btn-ghost btn-sm -ml-2 h-7.5 min-h-0 justify-between px-2 text-xs font-medium"
               [attr.aria-expanded]="isEditingDueDate()"
-              [attr.aria-label]="
-                'Due date: ' + (t.due_at ? (asDate(t.due_at) | pcDay: 'compact') : 'none') + (canWrite() ? '. Change it' : '')
-              "
+              [attr.aria-label]="'Due date: ' + (t.due_at ? (asDate(t.due_at) | pcDay: 'compact') : 'none') + '. Change it'"
               (click)="isEditingDueDate.set(!isEditingDueDate())"
             >
               {{ t.due_at ? (asDate(t.due_at) | pcDay: 'compact') : 'No due date' }}
-              <pc-icon *pcCanWrite name="calendar" [size]="4" class="text-base-content/70"></pc-icon>
+              <pc-icon name="calendar" [size]="4" class="text-base-content/70"></pc-icon>
             </button>
+            } @else {
+            <span class="flex h-7.5 items-center font-medium">
+              {{ t.due_at ? (asDate(t.due_at) | pcDay: 'compact') : 'No due date' }}
+            </span>
+            }
           </div>
           @if (isEditingDueDate()) {
           <div class="my-1 flex flex-col gap-2 pc-panel p-2">
