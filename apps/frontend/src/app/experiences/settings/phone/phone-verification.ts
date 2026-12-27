@@ -1,6 +1,7 @@
 import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { FormField, form } from '@angular/forms/signals';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { CodeInput } from '@uxcommon/components/code-input/code-input';
 import { Input } from '@uxcommon/components/input/input';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
@@ -31,7 +32,7 @@ export interface PhoneVerificationStatus {
  */
 @Component({
   selector: 'pc-phone-verification',
-  imports: [FormField, Input, LoadFailed, LoadingBlock, StatusBadge],
+  imports: [CodeInput, FormField, Input, LoadFailed, LoadingBlock, StatusBadge],
   template: `
     @if (showHeader()) {
       <div class="space-y-1">
@@ -74,14 +75,7 @@ export interface PhoneVerificationStatus {
 
       @if (codeSentTo()) {
         <div class="mt-3 flex max-w-lg flex-col gap-3 sm:flex-row">
-          <pc-input
-            class="flex-1"
-            ariaLabel="6-digit code"
-            inputmode="numeric"
-            autocomplete="one-time-code"
-            placeholder="6-digit code"
-            [formField]="codeField"
-          />
+          <pc-code-input [formField]="codeField" />
           <button
             type="button"
             class="btn btn-primary"

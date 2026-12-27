@@ -70,6 +70,9 @@ real control. Its inputs:
 - `required` — only when the form's own rules do not already say `required()`.
 - `autocomplete` — `off` on a form about somebody else, or the browser offers the user's own details.
 
+For a one-time code use `pc-code-input` (six boxes, one real input; `[formField]` or `[(value)]`), not
+`pc-input`.
+
 A plain `<input>`, `<select>` or `<textarea>` needs a name too: a `<label for>` or an `aria-label`.
 A placeholder is not one.
 

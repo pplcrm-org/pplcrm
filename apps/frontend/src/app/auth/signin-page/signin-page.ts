@@ -8,6 +8,7 @@ import {
 } from '../../../../../../libs/common/src';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { CodeInput } from '@uxcommon/components/code-input/code-input';
 import { Input } from '@uxcommon/components/input/input';
 import { Notice } from '@uxcommon/components/notice/notice';
 import { createLoadingGate } from '@uxcommon/loading-gate';
@@ -23,7 +24,7 @@ type SignInStep = 'email' | 'passkey' | 'password' | '2fa' | 'passkey-setup';
 
 @Component({
   selector: 'pc-login',
-  imports: [AuthLayoutComponent, FormField, Icon, Input, Notice, RouterLink],
+  imports: [AuthLayoutComponent, CodeInput, FormField, Icon, Input, Notice, RouterLink],
   templateUrl: './signin-page.html',
 })
 export class SignInPage implements OnInit, OnDestroy {

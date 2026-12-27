@@ -207,7 +207,7 @@ function heldTitle(held: HeldCheckin): string {
       }
       @case ('list') {
         @if (store.payload(); as payload) {
-          <div class="mx-auto flex min-h-screen max-w-md flex-col pb-24">
+          <div class="mx-auto flex min-h-screen max-w-md flex-col pb-[calc(6rem+env(safe-area-inset-bottom))]">
             <header class="sticky top-0 z-20 border-b border-base-300 bg-base-100 px-4 pb-3 pt-3">
               <p class="text-xs font-medium text-muted">Event check-in</p>
               <h1 class="text-lg font-semibold leading-tight">{{ payload.event.name }}</h1>
@@ -359,8 +359,10 @@ function heldTitle(held: HeldCheckin): string {
             </div>
           </div>
 
-          <div class="pc-bottom-bar fixed inset-x-0 bottom-0 z-30 border-t border-base-300 bg-base-100">
-            <div class="mx-auto flex h-14 max-w-md items-center px-4">
+          <div
+            class="pc-bottom-bar fixed inset-x-0 bottom-0 z-30 border-t border-base-300 bg-base-100 pb-[env(safe-area-inset-bottom)]"
+          >
+            <div class="mx-auto flex h-16 max-w-md items-center px-4">
               <button type="button" class="btn btn-primary w-full" (click)="openWalkIn('')">
                 <pc-icon name="user-plus" [size]="5"></pc-icon>
                 Add a walk-in
