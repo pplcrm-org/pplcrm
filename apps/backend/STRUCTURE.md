@@ -260,6 +260,7 @@ apps/
           signin-attempts.ts
           sla-policy.ts
           slug.ts
+          stall-origin.ts
           statement-timeout.ts
           storage-key.ts
           storage.service.ts
@@ -690,6 +691,7 @@ apps/
               stall-device.service.ts
               stall-links.service.ts
             controller.ts
+            ports.ts
             trpc.router.ts
           tags/
             repositories/
@@ -765,6 +767,7 @@ apps/
             zapier.service.ts
             zapier.trpc.router.ts
           event-subscribers.ts
+          stall.wiring.ts
           trpc.ts
         plugins/
           jsend-error-handler.plugin.ts
