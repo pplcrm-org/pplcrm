@@ -1,4 +1,10 @@
-import type { AddTagType, IAuthKeyPayload, UpdateTagType } from '../../../../../../libs/common/src';
+import type {
+  AddTagType,
+  ExportCsvInputType,
+  ExportCsvResponseType,
+  IAuthKeyPayload,
+  UpdateTagType,
+} from '../../../../../../libs/common/src';
 
 import { BadRequestError, ConflictError, InternalError, NotFoundError } from '../../errors/app-errors';
 import { isAppErrorLike } from '../../errors/to-trpc-errors';
@@ -12,6 +18,18 @@ import type { OperationDataType } from '../../../../../../libs/common/src/lib/ky
 export class TagsController extends BaseController<'tags', TagsRepo> {
   constructor() {
     super(new TagsRepo());
+  }
+
+  /**
+   * Tags and issues share one table. An export holds one kind, as the Tags and Issues pages do: tags,
+   * unless the request asks for issues.
+   */
+  public override exportCsv(
+    input: ExportCsvInputType & { tenant_id: string },
+    auth?: IAuthKeyPayload,
+  ): Promise<ExportCsvResponseType> {
+    const options = { ...(input.options ?? {}), type: input.options?.type ?? 'tag' };
+    return super.exportCsv({ ...input, options }, auth);
   }
 
   public async addTag(payload: AddTagType, auth: IAuthKeyPayload) {

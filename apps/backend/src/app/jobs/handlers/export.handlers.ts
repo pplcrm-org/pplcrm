@@ -195,8 +195,8 @@ async function* matchingIdBatches(
   const baseOptions: Record<string, unknown> = {
     ...filters,
     sortModel: [...(opts.sortModel ?? []).filter((term) => term?.colId), { colId: 'id', sort: 'asc' }],
-    // Issues live in the tags table discriminated by `type`; the tags repo reads it from options.
-    ...(entity === 'issues' ? { type: 'issue' } : {}),
+    // Tags and issues share the tags table, told apart by `type`; the tags repo reads it from options.
+    ...(table === 'tags' ? { type: entity === 'issues' ? 'issue' : 'tag' } : {}),
   };
   for (let startRow = 0; ; startRow += FULL_SCAN_BATCH_SIZE) {
     const window = { startRow, endRow: startRow + FULL_SCAN_BATCH_SIZE };
@@ -467,9 +467,9 @@ async function buildExportQuery(
       }
     }
 
-    // Issues are tags with type='issue'
-    if (payload.entity === 'issues') {
-      query = query.where('type', '=', 'issue');
+    // Tags and issues share the tags table, told apart by `type`. An export of one never holds the other.
+    if (table === 'tags') {
+      query = query.where('type', '=', payload.entity === 'issues' ? 'issue' : 'tag');
     }
 
     // No searchStr handling here: search — like every other grid filter — is applied by
