@@ -298,8 +298,23 @@ measuring DOM to animate heights) are rejected in review even when they work.
 
 Animation here is micro-delight in service of narration — the same disclosure principle as §2,
 expressed in time. A good animation answers a state question the user would otherwise have to
-infer: _did my save land? where did that panel come from? is this toggled on?_ If you cannot
-name the state change an animation narrates, cut it.
+infer: _did my save land? where did that panel come from? is this toggled on?_ It may also simply
+make the app more enjoyable to use, as long as it is not overdone.
+
+**The test:** it explains something or marks a moment worth enjoying, and it would still be welcome
+the 50th time that person sees it. If not, cut it.
+
+**How often someone sees it decides how much it may do:**
+
+| How often               | Motion                  | Examples                                                                      |
+| ----------------------- | ----------------------- | ----------------------------------------------------------------------------- |
+| All day                 | Almost none, very quick | Grid rows, typing, tabs, marking a door                                       |
+| Now and then            | Smooth and gentle       | Opening a section, dialogs, cards settling after a drag                       |
+| Rare, worth celebrating | A little joy, once      | Newsletter sent, turf finished, fundraising goal reached, workspace goes live |
+
+Whatever the row, motion never makes people wait, never loops for decoration and never plays on an
+error. Purely decorative effects (DaisyUI's `aura`, `text-rotate`, `hover-3d`) stay out of the app;
+the marketing website may use them.
 
 **The blessed vocabulary** — reuse before inventing:
 
@@ -320,16 +335,21 @@ name the state change an animation narrates, cut it.
 **The rules:**
 
 - **Felt, not watched.** Transitions are 150–300ms and run once. Feedback fades may take ~1.2s
-  to decay. Nothing loops except a spinner that is honestly still working.
+  to decay. Two things may loop, each only while it is true: a spinner that is honestly still
+  working, and a quiet pulse on a small dot for something still going on (live: "Sharing your
+  location" in the companion app, a volunteer who is in the field). It stops when the thing stops.
 - **Motion never blocks input** and never delays data appearing. Animate the container's
   entrance, not the user's wait.
-- **Animate `transform` and `opacity`** (plus `background-color` for flashes) — exactly what
-  the existing keyframes do. Never animate layout (width/height/top/margin): it's janky and
-  it moves things out from under the cursor.
+- **Animate `transform`, `opacity` and height** (plus `background-color` for flashes). Height is
+  for something that grows, shrinks, opens or closes. Do it in CSS: DaisyUI's `collapse` for a
+  section that opens (live: the door script in `canvass-survey.ts`), or `interpolate-size` /
+  `grid-template-rows` elsewhere, never heights measured in TypeScript (§6). Do not animate width,
+  top or margin: it's janky and it moves things out from under the cursor.
 - **One moment of motion per interaction.** A save may flash the cell — it does not also
   bounce the button and slide the toast in from three directions.
-- **Honor `prefers-reduced-motion`.** The global guard exists at the bottom of `styles.css`
-  (`@media (prefers-reduced-motion: reduce)` collapsing all animation/transition durations) —
+- **Honor `prefers-reduced-motion`.** The global guard is `libs/uxcommon/src/styles/motion.css`
+  (it collapses all animation/transition durations and stops loops), loaded by the CRM and the
+  companion app, not the website —
   new animations are covered automatically; don't add per-component opt-outs.
 - New keyframes, if truly needed, go in the animations `@theme` block of `styles.css` (app-wide)
   or the component's own CSS file (scoped), use `var(--color-*)` tokens (§5), and get an
@@ -374,8 +394,8 @@ Before shipping any UI change, ask:
 4. Did I reuse the assigned idiom for every job I touched (§4)?
 5. Toggle the dark theme: does everything still read (§5)?
 6. Is every new behavior on the lowest possible rung — DaisyUI, then CSS, then TS (§6)?
-7. Does every animation narrate a state change, run once, use the house timing, and live in
-   CSS (§7)?
+7. Does every animation explain something or mark a moment worth enjoying, suit how often it is
+   seen, use the house timing, and live in CSS (§7)?
 8. Read every button label aloud: sentence case, verb + noun, honest about scale (§4)?
 
 Then run the `pplcrm-page-layout-ux` checklist if a record page changed, and the

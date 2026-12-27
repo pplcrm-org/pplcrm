@@ -1085,7 +1085,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'After the last stop in view, switch to the other side if doors remain, or press **Go to** with the name of the next street that has doors left.',
+        text: 'After the last stop in view, switch to the other side if doors remain, or press **Go to** with the name of the next street that has doors left. When every door in the turf has been tried, the card at the top says **Turf finished** and thanks you with the number of doors you did.',
       },
       {
         kind: 'p',

@@ -80,7 +80,7 @@ type QuickCode = 'not_home' | 'moved' | 'refused';
       }
 
       @if (script(); as script) {
-        <div class="collapse-arrow collapse border border-base-300 bg-base-200/50">
+        <div class="collapse-arrow collapse overflow-hidden border border-base-300 bg-base-200/50">
           <input type="checkbox" aria-label="Show or hide the door script" />
           <div class="collapse-title font-medium">Door script</div>
           <div class="collapse-content text-base-content/80">

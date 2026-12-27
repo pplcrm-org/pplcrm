@@ -272,7 +272,7 @@
 }
 
 /* A loading placeholder stays invisible for the first 300 ms, so a fast answer never shows it.
-   Same delay as createLoadingGate(). The reduced-motion guard of the CRM keeps the delay. */
+   Same delay as createLoadingGate(). The reduced-motion guard (motion.css) keeps the delay. */
 @keyframes appear {
   from {
     opacity: 0;

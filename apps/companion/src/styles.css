@@ -11,6 +11,9 @@
 /* Readable text, label and field-border colours, shared with the CRM. */
 @import '../../../libs/uxcommon/src/styles/readable.css';
 
+/* Less motion for a reader who asked for it, shared with the CRM. */
+@import '../../../libs/uxcommon/src/styles/motion.css';
+
 /* The small label above a group of controls: the same look as in the CRM (apps/frontend/src/styles.css). */
 @utility pc-eyebrow {
   font-size: var(--text-2xs);
