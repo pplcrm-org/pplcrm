@@ -22,10 +22,10 @@ import {
 import { CanvassSegmentPicker } from './canvass-segment-picker';
 import { CanvassDoorSummary } from './canvass-door-summary';
 import { CanvassMarkKey } from './canvass-mark-key';
+import { CanvassProgress } from './canvass-progress';
 import { SegmentedChoice, type SegmentedOption } from './segmented-choice';
 import { CanvassStore } from './canvass-store';
 import { navigateUrl, nextSegmentLabel, scopeLabel, stanceStyle } from './canvass-ui';
-import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
 
 /**
  * How often the turf re-pulls itself while the walk list is open.
@@ -54,7 +54,7 @@ type ListFilter = 'all' | 'remaining' | 'visited';
  */
 @Component({
   selector: 'pc-canvass-list',
-  imports: [ProgressBar, Icon, CanvassDoorSummary, CanvassSegmentPicker, CanvassMarkKey, SegmentedChoice],
+  imports: [CanvassProgress, Icon, CanvassDoorSummary, CanvassSegmentPicker, CanvassMarkKey, SegmentedChoice],
   template: `
     <div class="flex flex-col gap-4 p-4">
       <header class="flex items-start justify-between gap-3">
@@ -70,13 +70,11 @@ type ListFilter = 'all' | 'remaining' | 'visited';
       </header>
 
       <div class="pc-panel p-4">
-        <p class="font-medium">{{ progressLine() }}</p>
-        <pc-progress-bar
-          class="mt-2"
+        <pc-canvass-progress
           label="Progress on this street"
+          [line]="progressLine()"
           [value]="scopeAttempted()"
           [max]="scopeTotal()"
-          [valueText]="progressLine()"
         />
         <p class="mt-1 text-xs text-base-content/70">{{ turfLine() }}</p>
         <!-- Several people can be walking this turf, so say how fresh these numbers are
