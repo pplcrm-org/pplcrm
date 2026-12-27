@@ -84,7 +84,7 @@ function toFoundPerson(row: Record<string, unknown>): FoundPerson {
         <input
           type="search"
           autocomplete="off"
-          class="input input-bordered w-full pr-10"
+          class="input w-full pr-10"
           placeholder="Search by name or email"
           [id]="inputId()"
           [value]="search()"
@@ -110,7 +110,7 @@ function toFoundPerson(row: Record<string, unknown>): FoundPerson {
                 <span class="flex min-w-0 flex-col">
                   <span class="truncate font-medium">{{ row.name }}</span>
                   @if (contactOf(row); as contact) {
-                    <span class="truncate text-base-content/60">{{ contact }}</span>
+                    <span class="truncate text-muted">{{ contact }}</span>
                   }
                 </span>
               </button>

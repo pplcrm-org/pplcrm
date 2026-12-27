@@ -32,7 +32,8 @@ Defined **globally** in `apps/frontend/src/styles.css` — a `:root` custom-prop
   applied via `.pc-table tbody`. DaisyUI's `.table` would otherwise leave bodies at `text-sm`.
   **Never add `text-sm` to a data cell** — that re-introduces the pre-contract drift. Prose
   inside a body (a guided empty state) may still opt up with a per-instance `text-sm` utility.
-- `--pc-table-cell-py` (0.375rem) → row density. Applied via `.pc-table :where(th, td)`.
+- `--pc-table-cell-py` (0.375rem) → the datagrid's header row only (`datagrid.css`). The cells of every other
+  table have DaisyUI's own padding (12px above and below); `table-sm` or `table-xs` makes them denser.
 - `--pc-table-radius` (0.75rem) + `--color-panel-line` + `bg-base-100` → the `.pc-table-shell`.
 - `.pc-table tbody tr:hover` → a pale `base-200` row hover (80 ms).
 
@@ -83,7 +84,7 @@ wrong).
   } }
 
   <!-- optional: caption/pagination hint inside the shell, below the table -->
-  <div pcTableFooter class="px-4 py-3 text-xs text-base-content/50 border-t border-base-200">
+  <div pcTableFooter class="px-4 py-3 text-xs text-faint border-t border-base-200">
     Showing the latest {{ shown() }} of {{ total() }}
   </div>
 </pc-table>

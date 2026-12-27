@@ -69,23 +69,23 @@
                 {{ displayName(row) }}
               </a>
               @if (isSelf(row)) {
-              <span class="text-xs text-base-content/50">(you)</span>
+              <span class="text-xs text-faint">(you)</span>
               }
             </div>
-            <p class="max-w-[260px] truncate text-xs text-base-content/50">{{ row.email }}</p>
+            <p class="max-w-65 truncate text-xs text-faint">{{ row.email }}</p>
           </div>
         </div>
       </td>
       <td>
         @if (roleLockReason(row); as reason) {
         <span class="tooltip tooltip-right" [attr.data-tip]="reason">
-          <select class="select select-bordered select-sm w-32" disabled [attr.aria-label]="'Role: ' + reason">
+          <select class="select select-sm w-32" disabled [attr.aria-label]="'Role: ' + reason">
             <option>{{ roleLabel(row.role) }}</option>
           </select>
         </span>
         } @else {
         <select
-          class="select select-bordered select-sm w-32"
+          class="select select-sm w-32"
           [disabled]="savingIds().has(row.id)"
           [attr.aria-label]="'Role for ' + displayName(row)"
           (change)="changeRole(row, $event)"
@@ -99,15 +99,12 @@
       @if (showCampaignColumn()) {
       <td>
         @if (!isCampaignScoped(row)) {
-        <span
-          class="tooltip tooltip-right text-xs text-base-content/60"
-          data-tip="Admins and owners can work in every campaign"
-        >
+        <span class="tooltip tooltip-right text-xs text-muted" data-tip="Admins and owners can work in every campaign">
           All campaigns
         </span>
         } @else {
         <select
-          class="select select-bordered select-sm w-36"
+          class="select select-sm w-36"
           [disabled]="savingIds().has(row.id)"
           [attr.aria-label]="'Campaign for ' + displayName(row)"
           (change)="changeCampaign(row, $event)"
@@ -136,7 +133,7 @@
         <span class="text-base-content/30">—</span>
         }
       </td>
-      <td class="whitespace-nowrap tabular-nums text-base-content/60">{{ lastActiveText(row) }}</td>
+      <td class="whitespace-nowrap tabular-nums text-muted">{{ lastActiveText(row) }}</td>
       <td>
         <pc-row-actions [label]="'Actions for ' + displayName(row)">
           <li>
@@ -167,7 +164,7 @@
     </tr>
     } }
 
-    <div pcTableFooter class="border-t border-line px-4 py-3 text-xs text-base-content/50">
+    <div pcTableFooter class="border-t border-line px-4 py-3 text-xs text-faint">
       Users are staff logins. Volunteers live in
       <a routerLink="/teams" class="link link-hover text-primary">Teams</a>
       and don’t need an account.

@@ -24,14 +24,14 @@ import { Icon } from '@icons/icon';
             @if (value()) {
               {{ value() }}
             } @else {
-              <span class="font-normal text-base-content/60" data-empty>Not provided</span>
+              <span class="font-normal text-muted" data-empty>Not provided</span>
             }
           </span>
         }
         @if (value() && copyable()) {
           <button
             type="button"
-            class="btn btn-ghost btn-xs btn-square tooltip tooltip-left ml-auto shrink-0 text-base-content/50 hover:text-primary"
+            class="btn btn-ghost btn-xs btn-square tooltip tooltip-left ml-auto shrink-0 text-faint hover:text-primary"
             [attr.data-tip]="'Copy ' + label()"
             [attr.aria-label]="'Copy ' + label()"
             (click)="copyToClipboard($event)"

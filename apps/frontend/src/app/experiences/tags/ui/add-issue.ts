@@ -38,9 +38,9 @@ function randomHexColor(): string {
           [formField]="form.description"
         ></pc-input>
         <div class="flex items-center gap-2">
-          <label i18n for="new-issue-colour" class="pl-1 text-xs font-semibold text-base-content/70">Colour</label>
+          <label i18n for="new-issue-colour" class="pc-field-caption">Colour</label>
           <input
-            class="input input-bordered input-sm w-24"
+            class="input input-sm w-24"
             id="new-issue-colour"
             type="color"
             [formField]="form.color"

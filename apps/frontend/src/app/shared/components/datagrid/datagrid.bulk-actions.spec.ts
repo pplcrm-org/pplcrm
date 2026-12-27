@@ -85,7 +85,7 @@ describe('DataGrid bulk actions', () => {
   // F4:GRID-5.
   it('offers a tag made by "Add tag" in the Tags filter', async () => {
     const offered = (): (string | undefined)[] =>
-      [...el().querySelectorAll('pc-dg-filter-chips pc-multiselect-filter .label-text')].map((e) =>
+      [...el().querySelectorAll('pc-dg-filter-chips pc-multiselect-filter span[title]')].map((e) =>
         e.textContent?.trim(),
       );
     expect(offered()).toContain('Donor');

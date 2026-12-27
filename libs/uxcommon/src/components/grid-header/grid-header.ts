@@ -22,12 +22,12 @@ import { PageTitle } from '../page-title/page-title';
         }
         <div class="flex items-center gap-1.5">
           @if (countText(); as text) {
-            <p class="text-xs tabular-nums text-base-content/60" aria-live="polite">{{ text }}</p>
+            <p class="text-xs tabular-nums text-muted" aria-live="polite">{{ text }}</p>
           }
           @if (hasAbout()) {
             <button
               type="button"
-              class="btn btn-circle btn-ghost btn-xs text-base-content/40 hover:text-primary"
+              class="btn btn-circle btn-ghost btn-xs text-faint hover:text-primary"
               aria-label="About this page"
               [attr.aria-expanded]="descriptionOpen()"
               (click)="toggleDescription()"
@@ -37,7 +37,7 @@ import { PageTitle } from '../page-title/page-title';
           }
         </div>
         @if (descriptionOpen() && hasAbout()) {
-          <p class="mt-1 max-w-2xl text-xs leading-relaxed text-base-content/60">
+          <p class="mt-1 max-w-2xl text-xs leading-relaxed text-muted">
             {{ description() }}
             @if (helpArticle(); as article) {
               <a class="link link-primary whitespace-nowrap" [routerLink]="['/help', article]"> Read the full guide </a>

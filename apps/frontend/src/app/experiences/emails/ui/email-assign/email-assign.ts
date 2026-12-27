@@ -17,11 +17,11 @@ import { EmailsStore } from '../../services/store/emailstore';
   imports: [ReadOnlyDirective, CanWriteDirective, Icon, Menu, MenuTrigger],
   template: `<div class="flex items-center gap-2 mt-1">
     <span i18n class="text-xs text-base-content/70">Owner:</span>
-    <span *pcReadOnly class="badge badge-sm badge-info badge-outline text-xs">{{ getUserName(assignedTo()) }}</span>
+    <span *pcReadOnly class="badge badge-sm badge-info badge-outline">{{ getUserName(assignedTo()) }}</span>
     <button
       *pcCanWrite
       type="button"
-      class="badge badge-sm text-xs badge-info badge-outline cursor-pointer"
+      class="badge badge-sm badge-info badge-outline cursor-pointer"
       [pcMenuTrigger]="menu"
     >
       <span>{{ getUserName(assignedTo()) }}</span>

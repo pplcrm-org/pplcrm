@@ -326,7 +326,7 @@ describe('CanvassingPage', () => {
         title: column.title,
         height: column.querySelector<HTMLElement>('.bg-info')?.style.height,
         // A percentage height is nothing without a height on the parent.
-        room: column.style.height,
+        room: column.classList.contains('h-20'),
       }));
 
     it('draws the share of the knocks that were answered, not how many there were', async () => {
@@ -335,8 +335,8 @@ describe('CanvassingPage', () => {
         { hour: 19, conversations: 15, attempts: 20 },
       ]);
       expect(bars(root)).toEqual([
-        { hour: 14, title: '2pm: 2 of 40 knocks led to a conversation (5%)', height: '7%', room: '80px' },
-        { hour: 19, title: '7pm: 15 of 20 knocks led to a conversation (75%)', height: '100%', room: '80px' },
+        { hour: 14, title: '2pm: 2 of 40 knocks led to a conversation (5%)', height: '7%', room: true },
+        { hour: 19, title: '7pm: 15 of 20 knocks led to a conversation (75%)', height: '100%', room: true },
       ]);
     });
 

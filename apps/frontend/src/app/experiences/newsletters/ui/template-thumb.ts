@@ -20,8 +20,7 @@ import type { SafeHtml } from '@angular/platform-browser';
   template: `
     <div class="pointer-events-none h-full w-full select-none overflow-hidden" aria-hidden="true">
       <iframe
-        class="origin-top-left scale-50 border-0"
-        style="width: 200%; height: 200%"
+        class="h-[200%] w-[200%] origin-top-left scale-50 border-0"
         sandbox=""
         tabindex="-1"
         title=""

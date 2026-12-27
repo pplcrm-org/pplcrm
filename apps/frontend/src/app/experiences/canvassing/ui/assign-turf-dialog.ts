@@ -64,7 +64,7 @@ interface ManualLink {
     >
       <div class="flex flex-col gap-4">
         @if (rosterSentence(); as sentence) {
-          <p class="text-xs text-base-content/60">{{ sentence }}</p>
+          <p class="text-xs text-muted">{{ sentence }}</p>
         }
 
         @if (roster().length === 0 && rosterGate.failed()) {
@@ -86,7 +86,7 @@ interface ManualLink {
               >
                 <div class="min-w-0">
                   <p class="truncate font-medium">{{ c.name }}</p>
-                  <p class="text-xs text-base-content/50">
+                  <p class="text-xs text-faint">
                     {{ c.team_name ? c.team_name + ' · ' : '' }}Added {{ addedLabel(c) }}
                   </p>
                 </div>
@@ -128,7 +128,7 @@ interface ManualLink {
               <input
                 #linkField
                 type="text"
-                class="input input-bordered input-sm mt-2 w-full"
+                class="input input-sm mt-2 w-full"
                 readonly
                 [attr.aria-label]="'Personal link for ' + link.name"
                 [value]="link.url"

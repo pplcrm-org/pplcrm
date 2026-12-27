@@ -28,7 +28,7 @@ let nextFieldId = 0;
     <input
       #field
       type="text"
-      class="input-pplcrm w-full"
+      class="w-full"
       role="combobox"
       autocomplete="off"
       autocapitalize="none"

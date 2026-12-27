@@ -16,7 +16,7 @@ import { formatNumber } from '../../number-text';
     } @else {
       <div class="mt-1 text-xl font-semibold tabular-nums" [class]="valueColorClass()">{{ shownValue() }}</div>
     }
-    <div class="text-2xs text-base-content/60">
+    <div class="text-2xs text-muted">
       @if (description()) {
         <span>{{ description() }}</span>
       }

@@ -46,7 +46,7 @@
         Add a sending address…
       </button>
       } @else {
-      <p class="mb-1 pl-1 text-xs font-semibold text-base-content/70">From address</p>
+      <p class="mb-1 pc-field-caption">From address</p>
       @if (settingsState() === 'loading') {
       <div class="skeleton h-8 w-full"></div>
       } @else if (settingsState() === 'failed') {
@@ -99,7 +99,7 @@
           <span class="tabular-nums">{{ l.name }} · {{ formatCount(l.size) }}</span>
         </button>
         } @if (!includeListIds().length && !includeListSuggestions().length) {
-        <span class="text-xs text-base-content/50">No lists yet. Create one to target contacts.</span>
+        <span class="text-xs text-faint">No lists yet. Create one to target contacts.</span>
         }
       </div>
       }
@@ -132,7 +132,7 @@
           <span class="tabular-nums">{{ t.name }} · {{ formatCount(t.usage) }}</span>
         </button>
         } @if (!includeTagsList().length && !includeTagSuggestions().length) {
-        <span class="text-xs text-base-content/50">No tags yet.</span>
+        <span class="text-xs text-faint">No tags yet.</span>
         }
       </div>
       }
@@ -163,7 +163,7 @@
           <span class="tabular-nums">{{ l.name }} · {{ formatCount(l.size) }}</span>
         </button>
         } @if (!excludeListIds().length && !excludeListSuggestions().length) {
-        <span class="text-xs text-base-content/50">No lists to exclude.</span>
+        <span class="text-xs text-faint">No lists to exclude.</span>
         }
       </div>
       }
@@ -194,7 +194,7 @@
           <span class="tabular-nums">{{ t.name }} · {{ formatCount(t.usage) }}</span>
         </button>
         } @if (!excludeTagsList().length && !excludeTagSuggestions().length) {
-        <span class="text-xs text-base-content/50">No tags to exclude.</span>
+        <span class="text-xs text-faint">No tags to exclude.</span>
         }
       </div>
       }
@@ -232,13 +232,13 @@
           <dd class="tabular-nums text-primary">{{ estimatedPeopleLabel(estimatedAudienceCount()) }}</dd>
         </div>
       </dl>
-      <p class="mt-2 text-xs text-base-content/55">
+      <p class="mt-2 text-xs text-muted">
         {{ onlySubscribedText }}, so it may go to far fewer. People without an email address, people marked do not
         contact and addresses that bounced are skipped. Anyone in more than one list or tag is counted more than once
         here, and gets one email.
       </p>
       } @else {
-      <p class="text-sm text-base-content/60">Add a list or tag above to choose who gets this newsletter.</p>
+      <p class="text-sm text-muted">Add a list or tag above to choose who gets this newsletter.</p>
       }
     </div>
   </div>

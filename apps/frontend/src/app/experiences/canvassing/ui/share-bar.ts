@@ -47,7 +47,7 @@ export function answerSegments(mix: AnswerMix): ShareSegment[] {
     <div class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-base-content/70">
       @for (segment of segments(); track segment.key) {
         <span class="flex items-center gap-1">
-          <span class="inline-block size-2 rounded-full" [class]="segment.color" aria-hidden="true"></span>
+          <span class="status" [class]="segment.color" aria-hidden="true"></span>
           {{ segment.label }} {{ segment.value | pcNumber }}
         </span>
       }

@@ -66,7 +66,7 @@ export function toPersonTask(row: Record<string, unknown>): PersonTask {
               type="button"
               class="btn btn-ghost btn-xs btn-circle shrink-0"
               [class.text-success]="done"
-              [class.text-base-content/50]="!done"
+              [class.text-faint]="!done"
               [disabled]="savingId() !== null"
               [attr.aria-label]="(done ? 'Reopen ' : 'Mark as done: ') + task.name"
               [attr.title]="done ? 'Reopen task' : 'Mark as done'"
@@ -82,7 +82,7 @@ export function toPersonTask(row: Record<string, unknown>): PersonTask {
                 [routerLink]="['/tasks', task.id]"
                 >{{ task.name }}</a
               >
-              <p class="text-base-content/60 mt-0.5 truncate">
+              <p class="text-muted mt-0.5 truncate">
                 {{ assignee(task) }}
                 @if (task.due_at) {
                   <span aria-hidden="true"> · </span>

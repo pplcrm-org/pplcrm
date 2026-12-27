@@ -11,7 +11,7 @@
       Add period
     </button>
   </div>
-  <p class="text-xs text-base-content/60">
+  <p class="text-xs text-muted">
     Each campaign has its own limit, and only gifts to that campaign count toward it. A period sets a campaign's limit
     for a range of dates. A campaign with no active period today uses the calendar year limit below.
   </p>
@@ -23,9 +23,9 @@
       <div class="space-y-0.5 flex-1 min-w-0">
         <div class="font-bold text-base-content truncate">{{ period.name }}</div>
         @if (hasSeveralCampaigns() && campaignName(period)) {
-        <div class="text-base-content/60 truncate">{{ campaignName(period) }}</div>
+        <div class="text-muted truncate">{{ campaignName(period) }}</div>
         }
-        <div class="text-base-content/60">
+        <div class="text-muted">
           {{ formatDate(period.start_date) }} – {{ period.end_date ? formatDate(period.end_date) : 'No end date' }}
         </div>
         <div class="flex items-center gap-2 mt-1">
@@ -110,7 +110,7 @@
       [label]="'Limit per donor (' + money.currency() + ')'"
       [formField]="newPeriodLimitForm"
     >
-      <span pc-prefix class="text-base-content/60">{{ money.currency() }}</span>
+      <span pc-prefix class="text-muted">{{ money.currency() }}</span>
     </pc-input>
     <div class="flex items-center gap-2 pt-1">
       <button type="button" class="btn btn-sm btn-primary" (click)="addPeriod()" [disabled]="isSavingPeriod()">
@@ -134,9 +134,9 @@
       [formField]="donationLimitForm"
       [error]="donationLimitInvalid() ? 'Enter an amount of at least ' + money.formatUnits(1) + '.' : null"
     >
-      <span pc-prefix class="text-base-content/60">{{ money.currency() }}</span>
+      <span pc-prefix class="text-muted">{{ money.currency() }}</span>
     </pc-input>
-    <p class="mt-1 pl-1 text-xs text-base-content/60">
+    <p class="mt-1 pl-1 text-xs text-muted">
       Used by each campaign that has no period for today. You always need a limit: without one, every donation would be
       refused.
     </p>

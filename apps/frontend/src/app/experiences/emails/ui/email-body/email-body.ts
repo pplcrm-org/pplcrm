@@ -38,7 +38,7 @@ function cidsShownIn(html: string): Set<string> {
   selector: 'pc-email-body',
   imports: [AttachmentIconComponent, FileSizePipe, Icon, Notice],
   template: `<div
-    class="flex h-full flex-col gap-2 overflow-y-auto p-2 email-scrollbar border border-1 border-base-300 rounded-xl"
+    class="flex h-full flex-col gap-2 overflow-y-auto p-2 scrollbar-thin scrollbar-thumb-base-300 scrollbar-track-base-200 border border-1 border-base-300 rounded-xl"
   >
     @if (isSpam()) {
       <pc-notice tone="warning" class="shrink-0" role="status">
@@ -88,8 +88,7 @@ function cidsShownIn(html: string): Set<string> {
     @for (html of frameHtml(); track html) {
       <!-- The sandbox must never gain allow-scripts or allow-same-origin: this is mail from anyone. -->
       <iframe
-        class="min-h-48 w-full flex-1 shrink-0 rounded-lg border-0 bg-white focus-visible:outline-2 focus-visible:outline-primary"
-        style="color-scheme: light"
+        class="min-h-48 w-full flex-1 shrink-0 rounded-lg border-0 bg-white focus-visible:outline-2 focus-visible:outline-primary scheme-light"
         sandbox="allow-popups allow-popups-to-escape-sandbox"
         tabindex="0"
         title="Email message"

@@ -25,7 +25,7 @@ const NOBODY = 'nobody';
         Mark as done
       </button>
       <select
-        class="select select-bordered select-sm w-auto"
+        class="select select-sm w-auto"
         aria-label="Assign the selected tasks"
         [disabled]="saving()"
         (change)="onAssign($event)"
@@ -37,7 +37,7 @@ const NOBODY = 'nobody';
         }
       </select>
       <div class="flex flex-wrap items-center gap-1" role="group" aria-label="Due date of the selected tasks">
-        <span class="text-base-content/60">Due</span>
+        <span class="text-muted">Due</span>
         @for (pick of picks; track pick.days) {
           <button
             type="button"
@@ -50,7 +50,7 @@ const NOBODY = 'nobody';
         }
         <input
           type="date"
-          class="input input-bordered input-sm w-auto"
+          class="input input-sm w-auto"
           aria-label="Another due date"
           [disabled]="saving()"
           (change)="onDate($event)"

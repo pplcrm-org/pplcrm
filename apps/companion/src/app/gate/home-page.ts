@@ -27,7 +27,7 @@ import { GateScreen } from './gate-screen';
 
       <form class="flex flex-col gap-3 pc-panel p-4" (submit)="submit($event)">
         <input
-          class="input input-bordered min-h-14 w-full text-center font-mono text-2xl uppercase tracking-[0.3em]"
+          class="input min-h-14 w-full text-center font-mono text-2xl uppercase tracking-[0.3em]"
           type="text"
           name="joinCode"
           inputmode="text"

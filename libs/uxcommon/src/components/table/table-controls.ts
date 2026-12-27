@@ -42,7 +42,7 @@ export class SortHeader<K extends string> {
   imports: [Icon],
   template: `
     <div class="flex flex-wrap items-center gap-3">
-      <label class="input input-bordered input-sm w-full gap-2 sm:w-64">
+      <label class="input input-sm w-full gap-2 sm:w-64">
         <pc-icon name="magnifying-glass" [size]="4" class="text-base-content/50" />
         <input
           #box
@@ -55,7 +55,7 @@ export class SortHeader<K extends string> {
         />
       </label>
       <!-- Always in the page: a screen reader reads a change of this text, not its first appearance. -->
-      <p class="text-xs tabular-nums text-base-content/60" role="status">
+      <p class="text-xs tabular-nums text-muted" role="status">
         @if (view().filtering()) {
           {{ view().shown() }} of {{ view().total() }} shown
         }

@@ -4,7 +4,7 @@ import { Component, input } from '@angular/core';
   selector: 'pc-system-metadata',
   template: `
     <div
-      class="flex w-full flex-wrap gap-x-4 gap-y-1 text-2xs text-base-content/60"
+      class="flex w-full flex-wrap gap-x-4 gap-y-1 text-2xs text-muted"
       [class.justify-between]="layout() === 'row'"
       [class.flex-col]="layout() === 'col'"
       [class.gap-1]="layout() === 'col'"

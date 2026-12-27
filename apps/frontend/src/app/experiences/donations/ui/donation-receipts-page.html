@@ -25,7 +25,7 @@
       <div class="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 class="text-sm font-semibold text-base-content">Year-end run</h2>
-          <p class="text-xs text-base-content/60 mt-1 max-w-xl">
+          <p class="text-xs text-muted mt-1 max-w-xl">
             One document for each donor for the whole year: an official tax receipt where you can issue one, and
             otherwise a giving summary. It is emailed when the donor has an email address, and marked for printing when
             not.
@@ -34,7 +34,7 @@
         <div class="flex flex-wrap items-center gap-2">
           <select
             aria-label="Year"
-            class="select select-bordered select-sm"
+            class="select select-sm"
             [value]="statementYear()"
             (change)="setStatementYear($any($event.target).value)"
           >
@@ -80,7 +80,7 @@
                   [max]="donors"
                   [valueText]="(run.generated_count | pcNumber) + ' of ' + (donors | pcNumber) + ' documents'"
                 />
-                <span class="text-xs tabular-nums text-base-content/60">
+                <span class="text-xs tabular-nums text-muted">
                   {{ run.generated_count | pcNumber }} of {{ donors | pcNumber }} documents
                 </span>
                 } } @case ('completed') {
@@ -235,7 +235,7 @@
     } }
   </pc-table>
   } @if (atRowCap()) {
-  <p class="mt-2 text-xs text-base-content/60">
+  <p class="mt-2 text-xs text-muted">
     Only the newest {{ rowCap }} documents are listed. For an older one, open the person or the gift.
   </p>
   } }

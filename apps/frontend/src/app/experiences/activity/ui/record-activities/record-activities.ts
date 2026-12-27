@@ -146,7 +146,7 @@ export class RecordActivities {
       // Mechanical events (import/export/assign/unassign) and anything unknown
       // are inert — neutral wash, no decorative hue.
       default:
-        return 'bg-base-200 text-base-content/60';
+        return 'bg-base-200 text-muted';
     }
   }
 

@@ -120,7 +120,7 @@ const JOBS: Record<TurfMode, { icon: PcIconNameType; label: string }> = {
             Sort by what’s closest
           </button>
         } @else if (position.state() === 'denied') {
-          <p class="text-xs text-base-content/60">
+          <p class="text-xs text-muted">
             Location is off, so these are listed by {{ fallbackOrderLabel(c) }}. Turn it on in your browser settings to
             sort by distance.
           </p>

@@ -140,7 +140,7 @@ function heldTitle(held: HeldCheckin): string {
             <label class="flex flex-col gap-1">
               <span class="text-xs font-medium">First name</span>
               <input
-                class="input input-bordered min-h-11 w-full"
+                class="input min-h-11 w-full"
                 name="first_name"
                 autocomplete="off"
                 autocapitalize="words"
@@ -150,7 +150,7 @@ function heldTitle(held: HeldCheckin): string {
             <label class="flex flex-col gap-1">
               <span class="text-xs font-medium">Last name</span>
               <input
-                class="input input-bordered min-h-11 w-full"
+                class="input min-h-11 w-full"
                 name="last_name"
                 autocomplete="off"
                 autocapitalize="words"
@@ -160,7 +160,7 @@ function heldTitle(held: HeldCheckin): string {
             <label class="flex flex-col gap-1">
               <span class="text-xs font-medium">Email (optional)</span>
               <input
-                class="input input-bordered min-h-11 w-full"
+                class="input min-h-11 w-full"
                 name="email"
                 type="email"
                 inputmode="email"
@@ -172,7 +172,7 @@ function heldTitle(held: HeldCheckin): string {
             <label class="flex flex-col gap-1">
               <span class="text-xs font-medium">Mobile (optional)</span>
               <input
-                class="input input-bordered min-h-11 w-full"
+                class="input min-h-11 w-full"
                 name="mobile"
                 type="tel"
                 inputmode="tel"
@@ -187,11 +187,7 @@ function heldTitle(held: HeldCheckin): string {
             @if (ticketChoices().length > 0) {
               <label class="flex flex-col gap-1">
                 <span class="text-xs font-medium">Ticket type</span>
-                <select
-                  class="select select-bordered min-h-11 w-full"
-                  name="ticket"
-                  [(ngModel)]="walkIn.ticket_type_id"
-                >
+                <select class="select min-h-11 w-full" name="ticket" [(ngModel)]="walkIn.ticket_type_id">
                   <option value="">No ticket type</option>
                   @for (ticket of ticketChoices(); track ticket.id) {
                     <option [value]="ticket.id">{{ ticket.name }}</option>
@@ -213,14 +209,14 @@ function heldTitle(held: HeldCheckin): string {
         @if (store.payload(); as payload) {
           <div class="mx-auto flex min-h-screen max-w-md flex-col pb-24">
             <header class="sticky top-0 z-20 border-b border-base-300 bg-base-100 px-4 pb-3 pt-3">
-              <p class="text-xs font-medium text-base-content/60">Event check-in</p>
+              <p class="text-xs font-medium text-muted">Event check-in</p>
               <h1 class="text-lg font-semibold leading-tight">{{ payload.event.name }}</h1>
-              <p class="text-xs text-base-content/60">{{ whenText() }}</p>
+              <p class="text-xs text-muted">{{ whenText() }}</p>
               <p class="mt-2" aria-live="polite">
                 <span class="text-2xl font-semibold tabular-nums">{{ counts().arrived }}</span>
                 <span class="tabular-nums"> of {{ counts().expected }} arrived</span>
               </p>
-              <label class="input input-bordered mt-2 flex min-h-11 w-full items-center gap-2">
+              <label class="input mt-2 flex min-h-11 w-full items-center gap-2">
                 <pc-icon name="magnifying-glass" [size]="4" class="opacity-60"></pc-icon>
                 <input
                   class="grow"
@@ -353,7 +349,7 @@ function heldTitle(held: HeldCheckin): string {
             </ul>
 
             <div class="mt-6 px-4 text-center">
-              <p class="text-xs text-base-content/60">Signed in as {{ payload.volunteer_name }}</p>
+              <p class="text-xs text-muted">Signed in as {{ payload.volunteer_name }}</p>
               <button type="button" class="btn btn-ghost btn-sm mt-1" [disabled]="finishing()" (click)="finish()">
                 @if (finishing()) {
                   <span class="loading loading-spinner loading-xs"></span>

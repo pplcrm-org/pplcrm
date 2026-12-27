@@ -25,19 +25,19 @@
     </select>
     @if (blockedByOtherCampaign()) {
     <!-- One open request per household, tenant-wide — say who holds it instead of a dead 409. -->
-    <p class="text-xs text-base-content/40">
+    <p class="text-xs text-faint">
       <ng-container i18n>Sign already requested in</ng-container> {{ openElsewhere()?.campaign_name }}.
       <ng-container i18n>A household can have one open request.</ng-container>
     </p>
     } } } @else {
     <!-- No address, no lawn — guide to the fix instead of a dead disabled control. -->
-    <p class="py-1 text-xs text-base-content/40" i18n>Needs an address. Assign a household first.</p>
+    <p class="py-1 text-xs text-faint" i18n>Needs an address. Assign a household first.</p>
     }
   </span>
 </label>
 
 @if (request(); as r) { @if (metaLine()) {
-<p class="mt-1 text-xs text-base-content/40">{{ metaLine() }}</p>
+<p class="mt-1 text-xs text-faint">{{ metaLine() }}</p>
 } @if (r.turf_id && r.status !== 'delivered') {
 <!-- The stored pointer: a delivery outing (turf) is carrying this request right now. -->
 <p class="mt-1 text-xs">
@@ -46,7 +46,7 @@
   </a>
 </p>
 } @else if (r.status === 'approved' && r.skip_reason) {
-<p class="mt-1 text-xs text-base-content/40">
+<p class="mt-1 text-xs text-faint">
   <ng-container i18n>Last attempt skipped:</ng-container> {{ r.skip_reason.toLowerCase() }}
 </p>
 } }

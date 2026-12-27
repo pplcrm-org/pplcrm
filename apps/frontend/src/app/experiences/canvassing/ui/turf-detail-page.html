@@ -158,17 +158,17 @@
           @for (c of liveNow(); track c.shift_id) {
           <div class="flex flex-wrap items-baseline justify-between gap-2">
             <span class="inline-flex items-center gap-2 font-medium">
-              <span class="inline-block h-2 w-2 animate-pulse rounded-full bg-live" aria-hidden="true"></span>
+              <span class="status animate-pulse bg-live" aria-hidden="true"></span>
               {{ c.name }}
             </span>
-            <span class="text-xs text-base-content/60">
+            <span class="text-xs text-muted">
               {{ c.location_state === 'off' ? 'Location off' : liveAgo(c.last_ping_at) }} · {{ countOf(c.doors, 'door')
               }} · {{ liveDistance(c.distance_m) }} ·
               <a class="text-primary hover:underline" [routerLink]="['/people', c.person_id]">Canvasser record</a>
             </span>
           </div>
           } @for (w of liveEarlier(); track w.shift_id) {
-          <div class="flex flex-wrap items-baseline justify-between gap-2 text-base-content/50">
+          <div class="flex flex-wrap items-baseline justify-between gap-2 text-faint">
             <span>
               <a class="hover:text-primary" [routerLink]="['/people', w.person_id]">{{ w.name }}</a>
             </span>
@@ -195,12 +195,11 @@
         [fitKey]="d.id"
       ></pc-map>
       <div class="flex flex-wrap gap-3 text-xs text-base-content/70">
-        <span class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-warning"></span> To walk</span>
+        <span class="flex items-center gap-1"><span class="status status-warning"></span> To walk</span>
         <span class="flex items-center gap-1"
-          ><span class="h-2 w-2 rounded-full bg-info"></span> {{ isDelivery() ? 'Visited' : 'Visited, no conversation'
-          }}</span
+          ><span class="status status-info"></span> {{ isDelivery() ? 'Visited' : 'Visited, no conversation' }}</span
         >
-        <span class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-success"></span> Talked</span>
+        <span class="flex items-center gap-1"><span class="status status-success"></span> Talked</span>
         <!-- The line is one street's doors in the order they should be walked, and no more
              than that: it is not a road, and no line is drawn between streets. -->
         <span class="flex items-center gap-1">
@@ -212,13 +211,13 @@
           Turf boundary
         </span>
         @if (liveNow().length > 0) {
-        <span class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-live"></span> Canvasser now</span>
+        <span class="flex items-center gap-1"><span class="status bg-live"></span> Canvasser now</span>
         <span class="flex items-center gap-1">
           <span class="inline-block h-0 w-4 border-t-2 border-live"></span>
           Path today
         </span>
         } @if (ungeocoded() > 0) {
-        <span class="text-base-content/50">
+        <span class="text-faint">
           {{ countOf(ungeocoded(), 'door has', 'doors have') }} no place on the map yet. The list below shows {{
           ungeocoded() === 1 ? 'it' : 'them' }}.
         </span>
@@ -266,7 +265,7 @@
                 }
               </div>
               @if (c.assigned_at) {
-              <div class="text-xs text-base-content/50">Added {{ c.assigned_at | pcDate: 'short' }}</div>
+              <div class="text-xs text-faint">Added {{ c.assigned_at | pcDate: 'short' }}</div>
               }
               <!-- What the two columns that a narrow screen has no room for would say. -->
               <div class="text-xs text-base-content/70 lg:hidden">
@@ -281,7 +280,7 @@
             </td>
             <td class="text-right align-top tabular-nums">{{ c.doors | pcNumber }}</td>
             <td class="text-right align-top tabular-nums">{{ c.conversations | pcNumber }}</td>
-            <td class="whitespace-nowrap text-xs text-base-content/60 max-lg:hidden">
+            <td class="whitespace-nowrap text-xs text-muted max-lg:hidden">
               {{ c.last_knock_at ? (c.last_knock_at | pcDateTime: 'short') : 'Not started' }}
             </td>
           </tr>
@@ -334,7 +333,7 @@
         <tbody>
           @for (door of doors(); track door.household_id) {
           <tr>
-            <td class="align-top tabular-nums text-base-content/50">{{ walkSeq().get(door.household_id) }}</td>
+            <td class="align-top tabular-nums text-faint">{{ walkSeq().get(door.household_id) }}</td>
             <td class="align-top lg:min-w-40">
               <a class="font-medium text-primary" [routerLink]="['/households', door.household_id]"
                 >{{ door.address }}</a
@@ -349,7 +348,7 @@
                   }
                 </div>
                 @if (door.last_knocked_at) {
-                <span class="text-base-content/60">
+                <span class="text-muted">
                   {{ door.last_canvasser ? door.last_canvasser + ', ' : '' }}{{ door.last_knocked_at | pcDateTime:
                   'short' }}
                 </span>
@@ -364,11 +363,11 @@
             </td>
             <td class="text-base-content/70 max-lg:hidden">
               {{ lastVisitLabel(door) }} @if (door.attempts > 1) {
-              <span class="text-xs text-base-content/50">· {{ countOf(door.attempts, 'visit') }}</span>
+              <span class="text-xs text-faint">· {{ countOf(door.attempts, 'visit') }}</span>
               }
             </td>
             <td class="text-base-content/70 max-lg:hidden">{{ door.last_canvasser || '—' }}</td>
-            <td class="whitespace-nowrap text-xs text-base-content/60 max-lg:hidden">
+            <td class="whitespace-nowrap text-xs text-muted max-lg:hidden">
               {{ door.last_knocked_at ? (door.last_knocked_at | pcDateTime: 'short') : '—' }}
             </td>
           </tr>
@@ -376,7 +375,7 @@
           <tr>
             <td></td>
             <td colspan="6">
-              <p class="text-xs text-base-content/60">
+              <p class="text-xs text-muted">
                 Survey of {{ survey.person_name || 'this household' }}@if (survey.canvasser_name) { by {{
                 survey.canvasser_name }}}, {{ survey.recorded_at | pcDateTime: 'short' }}
               </p>
@@ -389,7 +388,7 @@
           </tr>
           } } @empty {
           <tr>
-            <td colspan="7" class="py-10 text-center text-xs text-base-content/60">
+            <td colspan="7" class="py-10 text-center text-xs text-muted">
               @if (activeDoorFilter() === 'all') { @if (canRefresh(d)) { This turf has no doors yet. “Refresh doors from
               {{ isDelivery() ? 'the request pool' : (d.list_name ?? everyone) }}” adds the ones that belong to it. }
               @else { This turf has no doors yet. It was built by hand, so doors are added by cutting turfs from a list.
@@ -416,7 +415,7 @@
       }
     </div>
     } @else {
-    <span class="text-xs text-base-content/50">Nobody on file</span>
+    <span class="text-xs text-faint">Nobody on file</span>
     }
   </ng-template>
 

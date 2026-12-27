@@ -134,9 +134,9 @@ export class Stepper {
       case 'current':
         return 'font-semibold text-primary';
       case 'skipped':
-        return 'text-base-content/60';
+        return 'text-muted';
       case 'todo':
-        return 'text-base-content/60';
+        return 'text-muted';
       default:
         return 'text-base-content/80';
     }
@@ -149,7 +149,7 @@ export class Stepper {
 
   protected pillClass(step: StepperStep): string {
     if (step.id === this.currentId()) return 'font-semibold text-base-content';
-    if (step.locked) return 'cursor-not-allowed text-base-content/60';
+    if (step.locked) return 'cursor-not-allowed text-muted';
     return 'cursor-pointer font-medium text-base-content/80 hover:text-primary';
   }
 

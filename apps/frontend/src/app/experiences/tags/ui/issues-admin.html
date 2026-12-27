@@ -44,7 +44,7 @@
     </tr>
     } @else { @for (entry of ranked(); track entry.row.id) {
     <tr>
-      <td class="tabular-nums text-base-content/50 text-xs">{{ entry.rank }}</td>
+      <td class="tabular-nums text-faint text-xs">{{ entry.rank }}</td>
       <td>
         <pc-tagitem [name]="entry.row.name" [color]="entry.row.color" [canDelete]="false" [compact]="true" />
       </td>
@@ -62,10 +62,7 @@
           </a>
         </div>
       </td>
-      <td
-        class="text-xs tabular-nums"
-        [class]="entry.row.recent_applications_30d > 0 ? 'text-success' : 'text-base-content/50'"
-      >
+      <td class="text-xs tabular-nums" [class]="entry.row.recent_applications_30d > 0 ? 'text-success' : 'text-faint'">
         {{ trendLabel(entry.row) }}
       </td>
       <td class="text-xs text-base-content/70">{{ entry.row.top_ward ?? '—' }}</td>
@@ -93,7 +90,7 @@
     } }
   </pc-table>
 
-  <p class="text-xs text-base-content/50 px-1">
+  <p class="text-xs text-faint px-1">
     Issues come in from survey forms and from people’s pages. They are kept apart from tags, so that you can filter
     people by what they care about.
   </p>

@@ -33,13 +33,13 @@ const METHOD_LABELS: Record<string, string> = {
     <div class="pc-panel flex flex-col gap-4 p-5">
       <div>
         <p class="pc-eyebrow">Your giving</p>
-        <p class="text-xs text-base-content/60">
+        <p class="text-xs text-muted">
           {{ donations().length }} gift{{ donations().length === 1 ? '' : 's' }} on record.
         </p>
       </div>
 
       @if (donations().length === 0) {
-        <p class="text-xs text-base-content/60">No gifts on record yet.</p>
+        <p class="text-xs text-muted">No gifts on record yet.</p>
       } @else {
         <div class="overflow-x-auto">
           <table class="table pc-table w-full">
@@ -89,10 +89,10 @@ const METHOD_LABELS: Record<string, string> = {
                   <!-- non-breaking space before each ·: inter-span whitespace collapses,
                        which rendered "A-2026-00001· 2026" -->
                   @if (receipt.number) {
-                    <span class="text-base-content/60">&nbsp;· {{ receipt.number }}</span>
+                    <span class="text-muted">&nbsp;· {{ receipt.number }}</span>
                   }
                   @if (receipt.year) {
-                    <span class="text-base-content/60">&nbsp;· {{ receipt.year }}</span>
+                    <span class="text-muted">&nbsp;· {{ receipt.year }}</span>
                   }
                 </span>
                 @if (receipt.pdf_ready) {
@@ -100,7 +100,7 @@ const METHOD_LABELS: Record<string, string> = {
                     Download PDF
                   </button>
                 } @else {
-                  <span class="text-xs text-base-content/50">PDF being prepared</span>
+                  <span class="text-xs text-faint">PDF being prepared</span>
                 }
               </li>
             }

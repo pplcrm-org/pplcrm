@@ -163,11 +163,7 @@ const COUNTRY_OPTIONS = ADDRESS_COUNTRIES.map(({ code, name }) => ({ value: code
             } @else if (isFull()) {
               <p class="text-sm text-base-content/75">This {{ thing }} is full. No spots are left.</p>
             } @else {
-              <form
-                class="flex flex-col gap-5 md:max-w-[380px]"
-                (submit)="$event.preventDefault(); submit()"
-                novalidate
-              >
+              <form class="flex flex-col gap-5 md:max-w-95" (submit)="$event.preventDefault(); submit()" novalidate>
                 @for (field of formFields(); track field.key) {
                   <pc-public-field
                     [question]="field"

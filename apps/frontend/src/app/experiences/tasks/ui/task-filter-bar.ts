@@ -13,7 +13,7 @@ const MAX_TYPED_LENGTH = 200;
   imports: [Icon, SentenceLabelPipe],
   template: `
     <div class="flex flex-wrap items-center gap-2" role="search" aria-label="Filter tasks">
-      <label class="input input-bordered input-sm w-full gap-2 sm:w-64">
+      <label class="input input-sm w-full gap-2 sm:w-64">
         <pc-icon name="magnifying-glass" [size]="4" class="text-base-content/50" />
         <input
           type="search"
@@ -26,7 +26,7 @@ const MAX_TYPED_LENGTH = 200;
         />
       </label>
       <select
-        class="select select-bordered select-sm min-w-32 flex-1 sm:w-44 sm:flex-none"
+        class="select select-sm min-w-32 flex-1 sm:w-44 sm:flex-none"
         aria-label="Assignee"
         (change)="onAssignee($event)"
       >
@@ -37,7 +37,7 @@ const MAX_TYPED_LENGTH = 200;
         }
       </select>
       <select
-        class="select select-bordered select-sm min-w-32 flex-1 sm:w-36 sm:flex-none"
+        class="select select-sm min-w-32 flex-1 sm:w-36 sm:flex-none"
         aria-label="Priority"
         (change)="onPriority($event)"
       >

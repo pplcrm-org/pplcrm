@@ -1,6 +1,6 @@
 <div class="space-y-6">
   <div class="flex items-center justify-between">
-    <p class="text-xs text-base-content/60">
+    <p class="text-xs text-muted">
       Passkeys let you sign in securely using your device's biometrics or PIN. No password required.
     </p>
     <button
@@ -30,8 +30,8 @@
   } @else if (passkeys().length === 0) {
   <div class="rounded-xl border border-dashed border-base-300 bg-base-50/50 p-8 text-center">
     <pc-icon name="lock-closed" [size]="10" class="flex justify-center text-base-content/20 mb-3"></pc-icon>
-    <p class="text-xs text-base-content/50 font-medium">No passkeys registered</p>
-    <p class="text-xs text-base-content/40 mt-1">Add a passkey to sign in faster and more securely.</p>
+    <p class="text-xs text-faint font-medium">No passkeys registered</p>
+    <p class="text-xs text-faint mt-1">Add a passkey to sign in faster and more securely.</p>
   </div>
   } @else {
   <ul class="space-y-3">
@@ -44,7 +44,7 @@
           <input
             aria-label="Passkey name"
             type="text"
-            class="input input-sm input-bordered flex-1 max-w-xs"
+            class="input input-sm flex-1 max-w-xs"
             [value]="pk.pendingName"
             (input)="updatePendingName(pk, $any($event.target).value)"
             (keydown.enter)="savePasskeyName(pk)"
@@ -70,7 +70,7 @@
         </div>
         }
         <div class="flex items-center gap-3 mt-1 flex-wrap">
-          <span class="text-xs text-base-content/50">Added {{ pk.created_at | pcDate: 'compact' }}</span>
+          <span class="text-xs text-faint">Added {{ pk.created_at | pcDate: 'compact' }}</span>
           @if (pk.device_type === 'multiDevice') {
           <span class="badge badge-xs badge-success gap-1">
             <pc-icon name="cloud-arrow-up" [size]="3"></pc-icon>

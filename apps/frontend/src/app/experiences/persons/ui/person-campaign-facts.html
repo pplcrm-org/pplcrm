@@ -24,7 +24,7 @@
     <span class="pc-prop-label" i18n>Support level</span>
     <span class="flex items-center">
       @if (supportDot(); as dot) {
-      <span class="h-2 w-2 shrink-0 rounded-full" [class]="dot" aria-hidden="true"></span>
+      <span class="status shrink-0" [class]="dot" aria-hidden="true"></span>
       }
       <select
         class="select select-sm pc-prop-select"
@@ -84,7 +84,7 @@
         } @else {
         <span>{{ fact.campaign_name }}</span>
         } @if (fact.campaign_status === 'archived') {
-        <span class="text-base-content/40" i18n>(archived)</span>
+        <span class="text-faint" i18n>(archived)</span>
         }
       </span>
       <span class="flex shrink-0 items-center gap-1">
@@ -140,7 +140,7 @@
     they get.
   </p>
   } @if (activeSubscription(); as sub) {
-  <p class="mt-1 text-xs text-base-content/60">
+  <p class="mt-1 text-xs text-muted">
     <ng-container i18n>Consent via</ng-container> {{ sub.consent_source }}@if (sub.consent_at) {<ng-container i18n>
       · </ng-container
     >{{ sub.consent_at | pcDate: 'compact' }}}

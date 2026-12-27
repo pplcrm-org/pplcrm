@@ -120,7 +120,7 @@
             [options]="listOptions()"
             [selected]="grid.selectedListId()"
             radioName="selectedListMobile"
-            (select)="grid.selectListFilter($event)"
+            (picked)="grid.selectListFilter($event)"
           />
         </pc-dg-filter-section>
         }
@@ -191,7 +191,7 @@
       <li
         class="sm:hidden"
         [class.disabled]="!grid.canUndo()"
-        [class.text-base-content/40]="!grid.canUndo()"
+        [class.text-faint]="!grid.canUndo()"
         [class.pointer-events-none]="!grid.canUndo()"
       >
         <button type="button" class="disabled:text-inherit" [disabled]="!grid.canUndo()" (click)="onUndo()">
@@ -201,7 +201,7 @@
       <li
         class="sm:hidden"
         [class.disabled]="!grid.canRedo()"
-        [class.text-base-content/40]="!grid.canRedo()"
+        [class.text-faint]="!grid.canRedo()"
         [class.pointer-events-none]="!grid.canRedo()"
       >
         <button type="button" class="disabled:text-inherit" [disabled]="!grid.canRedo()" (click)="onRedo()">
@@ -213,7 +213,7 @@
       <li
         [class.disabled]="grid.disableRefresh() || grid.isRefreshing()"
         [class.cursor-not-allowed]="grid.disableRefresh()"
-        [class.text-base-content/40]="grid.disableRefresh()"
+        [class.text-faint]="grid.disableRefresh()"
         [class.pointer-events-none]="grid.disableRefresh()"
       >
         <button
@@ -231,7 +231,7 @@
       <li
         [class.disabled]="!grid.hasSingleSelection()"
         [class.cursor-not-allowed]="!grid.hasSingleSelection()"
-        [class.text-base-content/40]="!grid.hasSingleSelection()"
+        [class.text-faint]="!grid.hasSingleSelection()"
         [class.pointer-events-none]="!grid.hasSingleSelection()"
       >
         <button
@@ -244,7 +244,7 @@
           <span class="flex flex-col">
             <span>Clone</span>
             @if (!grid.hasSingleSelection()) {
-            <span class="text-base-content/50 text-2xs">Select exactly one row to clone</span>
+            <span class="text-faint text-2xs">Select exactly one row to clone</span>
             }
           </span>
         </button>
@@ -253,7 +253,7 @@
       <li
         [class.disabled]="grid.getCountRowSelected() !== 2"
         [class.cursor-not-allowed]="grid.getCountRowSelected() !== 2"
-        [class.text-base-content/40]="grid.getCountRowSelected() !== 2"
+        [class.text-faint]="grid.getCountRowSelected() !== 2"
         [class.pointer-events-none]="grid.getCountRowSelected() !== 2"
       >
         <button
@@ -266,7 +266,7 @@
           <span class="flex flex-col">
             <span>Merge</span>
             @if (grid.getCountRowSelected() !== 2) {
-            <span class="text-base-content/50 text-2xs"
+            <span class="text-faint text-2xs"
               >Select exactly 2 rows to merge. {{ grid.getCountRowSelected() }} selected</span
             >
             }
@@ -320,7 +320,7 @@
       <li
         class="sm:hidden"
         [class.disabled]="!grid.hasSelectionState()"
-        [class.text-base-content/40]="!grid.hasSelectionState()"
+        [class.text-faint]="!grid.hasSelectionState()"
         [class.pointer-events-none]="!grid.hasSelectionState()"
       >
         <button
@@ -338,7 +338,7 @@
           <span class="flex flex-col">
             <span [class.text-error]="grid.hasSelectionState()">Delete selected</span>
             @if (!grid.hasSelectionState()) {
-            <span class="text-base-content/50 text-2xs">Select rows to delete first</span>
+            <span class="text-faint text-2xs">Select rows to delete first</span>
             }
           </span>
         </button>
@@ -383,7 +383,7 @@
             <pc-icon name="arrow-up-tray" [size]="5" class="text-base-content/70 mt-0.5 shrink-0"></pc-icon>
             <span class="flex flex-col">
               <span class="text-base-content font-medium">Import from CSV…</span>
-              <span class="text-base-content/60 text-xs">Upload, map columns, review duplicates</span>
+              <span class="text-muted text-xs">Upload, map columns, review duplicates</span>
             </span>
           </button>
         </li>
@@ -394,9 +394,9 @@
             <span class="flex flex-col">
               <span class="text-base-content font-medium">{{ exportLabel() }}</span>
               @if (grid.config.exportOnServer) {
-              <span class="text-base-content/60 text-xs">The CSV file is prepared on the Exports page</span>
+              <span class="text-muted text-xs">The CSV file is prepared on the Exports page</span>
               } @else {
-              <span class="text-base-content/60 text-xs">Downloads as CSV. Large sets land on the Exports page</span>
+              <span class="text-muted text-xs">Downloads as CSV. Large sets land on the Exports page</span>
               }
             </span>
           </button>

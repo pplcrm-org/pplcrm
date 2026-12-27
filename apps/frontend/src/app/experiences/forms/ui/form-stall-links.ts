@@ -55,13 +55,13 @@ const LABEL_MAX = 120;
             <label class="flex min-w-0 flex-1 basis-64 flex-col gap-1">
               <span class="text-sm font-medium">Name of the stall</span>
               <input
-                class="input input-bordered w-full"
+                class="input w-full"
                 placeholder="Saturday market"
                 [attr.maxlength]="labelMax"
                 [value]="label()"
                 (input)="label.set($any($event.target).value)"
               />
-              <span class="text-xs text-base-content/60">Only your team sees this name.</span>
+              <span class="text-xs text-muted">Only your team sees this name.</span>
             </label>
             <button type="submit" class="btn btn-primary mb-5" [disabled]="busy.active()">
               @if (busy.visible()) {
@@ -115,9 +115,7 @@ const LABEL_MAX = 120;
                 </div>
                 <p class="mt-3 text-sm" data-testid="stall-waiting">{{ waitingLine(link) }}</p>
                 @if (link.last_reported_at) {
-                  <p class="text-xs text-base-content/60">
-                    Last heard from a tablet {{ link.last_reported_at | pcDateTime }}.
-                  </p>
+                  <p class="text-xs text-muted">Last heard from a tablet {{ link.last_reported_at | pcDateTime }}.</p>
                 }
               </article>
             } @empty {

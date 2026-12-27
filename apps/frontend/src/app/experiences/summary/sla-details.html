@@ -1,7 +1,7 @@
 <section aria-labelledby="past-target-title">
   <div class="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
     <h2 id="past-target-title" class="text-sm font-semibold">Past their target</h2>
-    <span class="text-xs text-base-content/60">Hours are working hours.</span>
+    <span class="text-xs text-muted">Hours are working hours.</span>
   </div>
   <pc-tab-bar
     class="mb-3 block"
@@ -14,7 +14,7 @@
   @if (activeTab() === 'emails') { @if (breachedEmails().length === 0) { @if (emailsState() === 'failed') {
   <pc-load-failed message="We couldn’t load overdue conversations." [compact]="true" (retry)="retryEmails.emit()" />
   } @else if (emailsState() === 'loading') {
-  <p class="flex items-center justify-center gap-2 py-6 text-xs text-base-content/60" role="status">
+  <p class="flex items-center justify-center gap-2 py-6 text-xs text-muted" role="status">
     <span class="loading loading-spinner loading-xs"></span>
     Checking response times…
   </p>
@@ -32,13 +32,13 @@
     </ng-container>
     @for (email of breachedEmails(); track email.id) {
     <tr>
-      <td class="max-w-[180px] truncate font-semibold" [title]="email.from_email">
+      <td class="max-w-45 truncate font-semibold" [title]="email.from_email">
         {{ email.from_email || 'Unknown sender' }}
       </td>
-      <td class="max-w-[200px] truncate" [title]="email.subject">{{ email.subject || '(No subject)' }}</td>
+      <td class="max-w-50 truncate" [title]="email.subject">{{ email.subject || '(No subject)' }}</td>
       <td [class.text-warning]="!email.assignee_name">{{ email.assignee_name || 'Unassigned' }}</td>
       <td class="text-right font-semibold tabular-nums text-error">{{ email.working_time_hours }}h</td>
-      <td class="text-right tabular-nums text-base-content/60">{{ emailSlaHours() }}h</td>
+      <td class="text-right tabular-nums text-muted">{{ emailSlaHours() }}h</td>
       <td class="text-right">
         <a routerLink="/inbox" [queryParams]="{ email: email.id }" class="btn btn-xs btn-outline btn-primary"
           >Open email</a
@@ -61,7 +61,7 @@
     (retry)="retryTasks.emit()"
   />
   } @else if (tasksState() === 'loading') {
-  <p class="flex items-center justify-center gap-2 py-6 text-xs text-base-content/60" role="status">
+  <p class="flex items-center justify-center gap-2 py-6 text-xs text-muted" role="status">
     <span class="loading loading-spinner loading-xs"></span>
     Checking resolution times…
   </p>
@@ -78,10 +78,10 @@
     </ng-container>
     @for (task of breachedTasks(); track task.id) {
     <tr>
-      <td class="max-w-[280px] truncate font-semibold" [title]="task.name">{{ task.name }}</td>
+      <td class="max-w-70 truncate font-semibold" [title]="task.name">{{ task.name }}</td>
       <td [class.text-warning]="!task.assignee_name">{{ task.assignee_name || 'Unassigned' }}</td>
       <td class="text-right font-semibold tabular-nums text-error">{{ task.working_time_hours }}h</td>
-      <td class="text-right tabular-nums text-base-content/60">{{ taskSlaHours() }}h</td>
+      <td class="text-right tabular-nums text-muted">{{ taskSlaHours() }}h</td>
       <td class="text-right">
         <a [routerLink]="['/tasks', task.id]" class="btn btn-xs btn-outline btn-primary">Open task</a>
       </td>

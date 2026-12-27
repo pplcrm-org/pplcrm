@@ -25,7 +25,7 @@ import { TaskDraft } from './task-draft';
 
       @if (richDetails()) {
         <div class="flex flex-col gap-1">
-          <span class="pl-1 text-xs font-semibold text-base-content/70">Description</span>
+          <span class="pc-field-caption">Description</span>
           <pc-rich-text-editor
             class="pc-panel h-48 overflow-hidden"
             toolbar="email"
@@ -52,7 +52,7 @@ import { TaskDraft } from './task-draft';
       }
 
       <fieldset class="min-w-0">
-        <legend class="mb-1 pl-1 text-xs font-semibold text-base-content/70">Due date</legend>
+        <legend class="mb-1 pc-field-caption">Due date</legend>
         <div class="flex flex-wrap items-center gap-2">
           @for (pick of picks; track pick.days) {
             @let date = dateIn(pick.days);
@@ -96,9 +96,9 @@ import { TaskDraft } from './task-draft';
       </div>
 
       <div class="flex flex-col gap-1">
-        <label class="pl-1 text-xs font-semibold text-base-content/70" for="task_person">Person (optional)</label>
+        <label class="pc-field-caption" for="task_person">Person (optional)</label>
         <pc-person-picker inputId="task_person" [(person)]="draft.person" />
-        <p class="pl-1 text-xs text-base-content/60">The task is also listed on their page.</p>
+        <p class="pl-1 text-xs text-muted">The task is also listed on their page.</p>
       </div>
 
       @if (draft.error(); as message) {

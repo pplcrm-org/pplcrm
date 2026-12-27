@@ -10,23 +10,18 @@ export function initialsOf(name: string | null | undefined): string {
 @Component({
   selector: 'pc-user-avatar',
   template: `
-    <div class="avatar" [class.placeholder]="!avatarUrl()">
+    <div class="avatar" [class.avatar-placeholder]="!avatarUrl()">
       @if (avatarUrl()) {
         <div
-          class="rounded-full overflow-hidden ring ring-base-100 ring-offset-1"
+          class="rounded-full ring ring-base-100 ring-offset-1"
           [style.width.rem]="sizeRem()"
           [style.height.rem]="sizeRem()"
         >
-          <img
-            [src]="avatarUrl()!"
-            [alt]="name() + ' avatar'"
-            class="w-full h-full object-cover"
-            referrerpolicy="no-referrer"
-          />
+          <img [src]="avatarUrl()!" [alt]="name() + ' avatar'" referrerpolicy="no-referrer" />
         </div>
       } @else {
         <div
-          class="rounded-full grid place-items-center font-bold ring ring-base-100 ring-offset-1 bg-primary/15 text-primary"
+          class="rounded-full font-bold ring ring-base-100 ring-offset-1 bg-primary/15 text-primary"
           [style.width.rem]="sizeRem()"
           [style.height.rem]="sizeRem()"
           [style.font-size.rem]="fontSizeRem()"

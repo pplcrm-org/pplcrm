@@ -18,7 +18,7 @@
       <button
         type="button"
         [pcMenuTrigger]="sortMenu"
-        class="btn btn-ghost btn-xs gap-0.5 px-1 normal-case font-normal text-xs text-base-content/75 hover:bg-base-200 cursor-pointer"
+        class="btn btn-ghost btn-xs gap-0.5 px-1 normal-case text-base-content/75 hover:bg-base-200 cursor-pointer"
       >
         <span class="sr-only">Sort:</span>
         {{ sortOrder() === 'newest' ? 'Newest' : 'Oldest' }}
@@ -44,7 +44,11 @@
     }
   </div>
 
-  <ul #scrollContainer (scroll)="onScroll($event)" class="flex-1 overflow-y-auto min-h-0 email-scrollbar bg-base-100">
+  <ul
+    #scrollContainer
+    (scroll)="onScroll($event)"
+    class="flex-1 overflow-y-auto min-h-0 scrollbar-thin scrollbar-thumb-base-300 scrollbar-track-base-200 bg-base-100"
+  >
     @for (email of sortedEmails(); track email.id) {
     <li
       (contextmenu)="onContextMenu($event, email)"
@@ -73,7 +77,7 @@
           class="truncate text-xs flex gap-1 items-center"
           [class.pl-6]="selection.available()"
           [class.text-base-content/90]="!email.is_read"
-          [class.text-base-content/60]="email.is_read"
+          [class.text-muted]="email.is_read"
         >
           @if (!email.is_read) {
           <span class="w-1.5 h-1.5 rounded-full bg-primary shrink-0 mr-1" title="Unread"></span>
@@ -98,10 +102,10 @@
           @if (email?.subject) {
           <span class="truncate flex-1">{{ email.subject }}</span>
           } @else {
-          <span class="truncate flex-1 italic text-base-content/50">No subject</span>
+          <span class="truncate flex-1 italic text-faint">No subject</span>
           } @if (answerMarker(email); as marker) {
           <span
-            class="flex-none text-base-content/50"
+            class="flex-none text-faint"
             role="img"
             data-testid="email-answer-marker"
             [attr.title]="marker.tooltip"
@@ -118,10 +122,10 @@
           }
         </span>
         <span class="mt-1 flex items-center gap-2">
-          <span class="min-w-0 flex-1 truncate text-xs text-base-content/60">{{ email.preview_text }}</span>
+          <span class="min-w-0 flex-1 truncate text-xs text-muted">{{ email.preview_text }}</span>
           @if (rowStatus(email); as st) {
           <span
-            class="max-w-[7rem] shrink-0 truncate rounded-full px-1.5 py-0.5 text-2xs font-semibold"
+            class="max-w-28 shrink-0 truncate rounded-full px-1.5 py-0.5 text-2xs font-semibold"
             [class.bg-warning/15]="st.tone === 'warning'"
             [class.text-warning]="st.tone === 'warning'"
             [class.bg-info/15]="st.tone === 'info'"
@@ -182,7 +186,7 @@
 
   @if (showContextMenu() && contextMenuEmail()) {
   <div
-    class="fixed bg-base-100 border border-line rounded-[16px] shadow-[0_8px_30px_rgba(0,0,0,0.12)] w-[220px] py-1 z-[100] select-none"
+    class="fixed bg-base-100 border border-line rounded-2xl shadow-[0_8px_30px_rgba(0,0,0,0.12)] w-55 py-1 z-[100] select-none"
     [style.left.px]="contextMenuPosition().x"
     [style.top.px]="contextMenuPosition().y"
   >
@@ -191,7 +195,7 @@
       @for (item of section.items; track item.label) {
       <button
         (click)="item.action()"
-        [class]="'w-full flex items-center gap-3 px-3 py-2 text-sm text-base-content/80 hover:bg-base-300 hover:cursor-pointer rounded-lg transition-colors text-left ' + (item.extraClass || '')"
+        [class]="'w-full flex items-center gap-3 px-3 py-2 text-sm text-base-content/80 hover:bg-base-300 rounded-lg transition-colors text-left ' + (item.extraClass || '')"
       >
         <pc-icon [name]="item.icon" [size]="5" [class]="item.iconClass || 'text-base-content/60'"></pc-icon>
         <span>{{ item.label }}</span>

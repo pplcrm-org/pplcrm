@@ -30,19 +30,19 @@
         <option [value]="c.kind === 'office' ? '' : c.id">{{ c.name }}</option>
         }
       </pc-select>
-      <p class="mt-1 text-xs text-base-content/50">
+      <p class="mt-1 text-xs text-faint">
         Everything they see and do stays in this campaign. An admin can reassign them later from the Users page.
       </p>
     </div>
     } @else {
-    <p class="flex items-start gap-1.5 text-xs text-base-content/50">
-      <pc-icon name="square-3-stack-3d" [size]="4" class="mt-0.5 flex-shrink-0"></pc-icon>
+    <p class="flex items-start gap-1.5 text-xs text-faint">
+      <pc-icon name="square-3-stack-3d" [size]="4" class="mt-0.5 shrink-0"></pc-icon>
       <span>Admins and owners can work in every campaign, so no campaign assignment is needed.</span>
     </p>
     } }
 
-    <p class="flex items-start gap-1.5 text-xs text-base-content/50">
-      <pc-icon name="information-circle" [size]="4" class="mt-0.5 flex-shrink-0"></pc-icon>
+    <p class="flex items-start gap-1.5 text-xs text-faint">
+      <pc-icon name="information-circle" [size]="4" class="mt-0.5 shrink-0"></pc-icon>
       <span>
         Invitations expire after 7 days and take a seat right away. @if (seatUsage(); as usage) { @if (hasSeatLimit()) {
         {{ seatsRemaining() | pcNumber }} of {{ countOf(usage.seatLimit ?? 0, 'seat') }} left on the {{ planLabel() }}

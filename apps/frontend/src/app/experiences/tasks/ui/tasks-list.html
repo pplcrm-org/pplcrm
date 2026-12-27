@@ -1,7 +1,7 @@
 <div class="pc-page flex flex-col gap-4">
   <pc-tasks-header heading="Tasks" [counts]="countSentence()">
     @if (matchSentence()) {
-    <p class="text-base-content/60 text-xs tabular-nums" aria-live="polite">{{ matchSentence() }}</p>
+    <p class="text-muted text-xs tabular-nums" aria-live="polite">{{ matchSentence() }}</p>
     } @if (serverTotal() > tasks().length) {
     <!-- The load is capped; without this line the list read as complete while tasks were missing. -->
     <p class="text-warning text-xs tabular-nums">
@@ -140,12 +140,12 @@
                 {{ t.name }}
               </span>
               @if (reason) {
-              <span class="text-base-content/50 mt-0.5 block truncate text-xs">{{ reason }}</span>
+              <span class="text-faint mt-0.5 block truncate text-xs">{{ reason }}</span>
               }
             </button>
             @if (t.person_id || t.due_at) {
             <!-- The due date has its own column from the sm width up. -->
-            <div class="text-base-content/60 mt-0.5 flex items-center gap-2 text-xs" [class.sm:hidden]="!t.person_id">
+            <div class="text-muted mt-0.5 flex items-center gap-2 text-xs" [class.sm:hidden]="!t.person_id">
               @if (t.person_id) {
               <a
                 class="text-primary flex min-w-0 items-center gap-1 hover:underline"
@@ -177,7 +177,7 @@
           <span
             class="hidden shrink-0 text-xs tabular-nums sm:inline"
             [class.text-error]="isOverdue(t)"
-            [class.text-base-content/60]="!isOverdue(t)"
+            [class.text-muted]="!isOverdue(t)"
             >{{ dueLabel(t.due_at) }}</span
           >
           } @if (t.assigned_to) {

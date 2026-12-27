@@ -41,7 +41,7 @@ import {
           <!-- They change what is asked at the door. -->
           <span class="flex shrink-0 items-center gap-1.5">
             @if (people(); as n) {
-              <span class="flex items-center gap-1 text-xs tabular-nums text-base-content/60" [title]="peopleTitle()">
+              <span class="flex items-center gap-1 text-xs tabular-nums text-muted" [title]="peopleTitle()">
                 <pc-icon name="user-group" [size]="4" [label]="peopleTitle()" /><span aria-hidden="true">{{ n }}</span>
               </span>
             }
@@ -72,7 +72,7 @@ import {
       </span>
     }
     @if (lastVisit(); as note) {
-      <span class="mt-0.5 block text-xs text-base-content/60">{{ note }}</span>
+      <span class="mt-0.5 block text-xs text-muted">{{ note }}</span>
     }
   `,
 })

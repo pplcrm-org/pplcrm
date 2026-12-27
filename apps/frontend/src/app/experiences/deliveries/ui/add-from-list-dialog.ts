@@ -45,7 +45,7 @@ interface ListOption {
       <label class="mt-4 flex w-full flex-col gap-1.5 text-xs font-medium">
         Which list
         <select
-          class="select select-bordered w-full text-xs"
+          class="select w-full text-xs"
           [value]="selectedListId()"
           (change)="selectedListId.set($any($event.target).value)"
         >

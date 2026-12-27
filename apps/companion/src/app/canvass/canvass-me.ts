@@ -39,11 +39,11 @@ const CLOCK_TICK_MS = 30_000;
       </div>
 
       <div class="pc-panel p-4">
-        <p class="text-xs text-base-content/60">
+        <p class="text-xs text-muted">
           {{ store.words().doors === 'stops' ? 'Stops' : 'Doors' }} you logged this shift
         </p>
         <p class="text-2xl font-bold tabular-nums">{{ store.myDoorCount() }}</p>
-        <p class="mt-1 text-xs text-base-content/60">{{ shiftFootnote() }}</p>
+        <p class="mt-1 text-xs text-muted">{{ shiftFootnote() }}</p>
       </div>
 
       <p class="pc-eyebrow">This {{ store.words().area }}, everyone together</p>
@@ -51,7 +51,7 @@ const CLOCK_TICK_MS = 30_000;
       <div class="grid grid-cols-2 gap-2">
         @for (card of statCards(); track card.label) {
           <div class="pc-panel p-3">
-            <p class="text-xs text-base-content/60">{{ card.label }}</p>
+            <p class="text-xs text-muted">{{ card.label }}</p>
             <p class="text-lg font-bold tabular-nums">{{ card.value }}</p>
           </div>
         }
@@ -70,9 +70,7 @@ const CLOCK_TICK_MS = 30_000;
               }
             </ul>
           } @else {
-            <p class="mt-2 text-xs text-base-content/60">
-              No issues recorded yet. They appear as you log conversations.
-            </p>
+            <p class="mt-2 text-xs text-muted">No issues recorded yet. They appear as you log conversations.</p>
           }
         </div>
       }
@@ -110,7 +108,7 @@ const CLOCK_TICK_MS = 30_000;
         <label class="flex min-h-11 items-center justify-between gap-3">
           <span>
             Work offline
-            <span class="block text-xs text-base-content/60">Hold results on this phone until you sync</span>
+            <span class="block text-xs text-muted">Hold results on this phone until you sync</span>
           </span>
           <input
             type="checkbox"
