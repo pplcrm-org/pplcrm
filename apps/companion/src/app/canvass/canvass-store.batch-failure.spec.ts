@@ -420,7 +420,7 @@ describe('CanvassStore sync, batch-level rejection', () => {
       store.quickSurvey('11', tempId, 'supporter');
       const queued = store.queue().map((e) => e.op.op_id);
       store.online.set(true);
-      await store.flush();
+      await store.flush(true);
       expect(store.blocked().map((b) => b.entry.op.op_id)).toEqual(queued);
 
       onTurf = true;

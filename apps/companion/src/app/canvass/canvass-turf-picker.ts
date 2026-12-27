@@ -1,11 +1,20 @@
 import { Component, computed, inject, signal } from '@angular/core';
 
-import { haversineKm, type CompanionTurfChoice, type CompanionTurfChoices } from '@common/companion';
+import { haversineKm, type CompanionTurfChoice, type CompanionTurfChoices, type TurfMode } from '@common/companion';
 import { Icon } from '@icons/icon';
+import type { PcIconNameType } from '@icons/icons.index';
 
 import { CanvassStore } from './canvass-store';
+import { outingWords } from './outing-words';
 import { GeoPosition } from './geo-position';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
+
+/** What the volunteer goes there to do. */
+const JOBS: Record<TurfMode, { icon: PcIconNameType; label: string }> = {
+  canvass: { icon: 'chat-bubble-bottom-center-text', label: 'Canvassing' },
+  gotv: { icon: 'document-check', label: 'Reminders to vote' },
+  delivery: { icon: 'yard-sign', label: 'Deliveries' },
+};
 
 /**
  * Pick which turf to walk.
@@ -56,9 +65,12 @@ import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
                 [disabled]="busy() !== null"
                 (click)="open(t)"
               >
+                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                  <pc-icon [name]="job(t).icon" [size]="5" />
+                </span>
                 <span class="min-w-0 flex-1">
-                  <span class="block truncate font-medium">{{ t.name }}</span>
-                  <span class="block truncate text-xs text-base-content/70">{{ subtitle(t) }}</span>
+                  <span class="block font-medium [overflow-wrap:anywhere]">{{ t.name }}</span>
+                  <span class="block text-xs text-base-content/70">{{ subtitle(t) }}</span>
                 </span>
                 @if (t.turf_id === currentTurfId()) {
                   <span class="badge badge-primary badge-sm">Open</span>
@@ -78,9 +90,12 @@ import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
                 [disabled]="busy() !== null"
                 (click)="claim(t)"
               >
+                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                  <pc-icon [name]="job(t).icon" [size]="5" />
+                </span>
                 <span class="min-w-0 flex-1">
-                  <span class="block truncate font-medium">{{ t.name }}</span>
-                  <span class="block truncate text-xs text-base-content/70">{{ subtitle(t) }}</span>
+                  <span class="block font-medium [overflow-wrap:anywhere]">{{ t.name }}</span>
+                  <span class="block text-xs text-base-content/70">{{ subtitle(t) }}</span>
                 </span>
                 <span class="text-xs font-medium text-primary">
                   {{ busy() === t.turf_id ? 'Starting…' : 'Start' }}
@@ -141,7 +156,7 @@ export class CanvassTurfPicker {
   }
 
   protected back(): void {
-    this.store.view.set({ kind: 'list' });
+    this.store.openList();
   }
 
   protected async claim(t: CompanionTurfChoice): Promise<void> {
@@ -159,7 +174,7 @@ export class CanvassTurfPicker {
   protected async open(t: CompanionTurfChoice): Promise<void> {
     if (this.busy()) return;
     if (t.turf_id === this.currentTurfId()) {
-      this.store.view.set({ kind: 'list' });
+      this.store.openList();
       return;
     }
     this.busy.set(t.turf_id);
@@ -236,10 +251,14 @@ export class CanvassTurfPicker {
     return [...c.mine, ...c.available].some((t) => t.centroid_lat != null && t.centroid_lng != null);
   }
 
+  protected job(t: CompanionTurfChoice): { icon: PcIconNameType; label: string } {
+    return JOBS[t.mode ?? 'canvass'];
+  }
+
   protected subtitle(t: CompanionTurfChoice): string {
-    const parts: string[] = [];
+    const parts: string[] = [this.job(t).label];
     if (this.spansCampaigns() && t.campaign_name) parts.push(t.campaign_name);
-    parts.push(`${t.attempted} of ${t.doors} doors`);
+    parts.push(`${t.attempted} of ${t.doors} ${outingWords(t.mode ?? 'canvass', 'walk').doors}`);
     const km = this.distanceKm(t);
     if (km != null) parts.push(km < 1 ? `${Math.round(km * 1000)} m away` : `${km.toFixed(1)} km away`);
     // A turf cut with no boundary map has no area name. Nothing is put in its place: an area name

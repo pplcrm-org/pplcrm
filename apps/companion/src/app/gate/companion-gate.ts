@@ -16,13 +16,25 @@ import { retryDelayMs } from '../offline/request';
 import { deleteTurfCopy } from '../offline/turf-copy';
 import { CompanionApiError, CompanionSessionService } from './companion-api';
 import { DeadLinkPage } from './dead-link-page';
+import { GateScreen } from './gate-screen';
 import { LinkUnreachable } from './link-unreachable';
 
 const POLL_MS = 20_000;
 const RESEND_COOLDOWN_S = 30;
+/** A local number without its area code has seven. */
+/** Without a country code, a number needs its area code: seven digits cannot receive a text. */
+const MIN_MOBILE_DIGITS = 10;
+const MIN_INTERNATIONAL_DIGITS = 8;
 
 type GateView =
   'loading' | 'dead' | 'signed_out' | 'unassigned' | 'identity' | 'verify' | 'pending' | 'ready' | 'unreachable';
+
+/** Digits with the usual separators, and enough of them. The server decides whether it can receive a text. */
+function looksLikeMobile(contact: string): boolean {
+  const digits = contact.replace(/\D/g, '').length;
+  const needed = contact.startsWith('+') ? MIN_INTERNATIONAL_DIGITS : MIN_MOBILE_DIGITS;
+  return /^\+?[\d\s().-]+$/.test(contact) && digits >= needed;
+}
 
 /**
  * The verify + approve gate both companions sit behind (COMPANION-APPS-PLAN.md
@@ -35,7 +47,7 @@ type GateView =
  */
 @Component({
   selector: 'pc-companion-gate',
-  imports: [Notice, DeadLinkPage, FormsModule, LinkUnreachable, RouterLink],
+  imports: [Notice, DeadLinkPage, FormsModule, GateScreen, LinkUnreachable, RouterLink],
   template: `
     <!-- Unsent results outlive a session, so every screen that stands between the volunteer and
          the turf says they are still here. -->
@@ -60,14 +72,13 @@ type GateView =
         </pc-dead-link-page>
       }
       @case ('signed_out') {
-        <div class="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-3 p-6 text-center">
-          <h1 class="text-lg font-semibold">You’re signed out</h1>
-          <p class="text-base-content/70">
+        <pc-gate-screen icon="arrow-right-end-on-rectangle" tone="neutral" heading="You’re signed out">
+          <p pcGateText class="text-base-content/70">
             Scan your organizer’s QR code again or enter its code. If you were sent a personal link, open that link
             again.
           </p>
-          <a routerLink="/" class="btn btn-primary">Enter a code</a>
-        </div>
+          <a routerLink="/" class="btn btn-primary w-full">Enter a code</a>
+        </pc-gate-screen>
       }
       @case ('unreachable') {
         <div class="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-3 p-6 text-center">
@@ -75,51 +86,39 @@ type GateView =
         </div>
       }
       @case ('unassigned') {
-        <div class="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-3 p-6 text-center">
-          <h1 class="text-lg font-semibold">This link isn’t ready yet</h1>
-          <p class="text-base-content/70">
-            It hasn’t been connected to you.
-            @if (access()?.organizerName) {
-              Ask {{ access()?.organizerName }} to re-send your personal link.
-            } @else {
-              Ask your organizer to re-send your personal link.
-            }
+        <pc-gate-screen icon="paper-clip" tone="neutral" heading="This link isn’t ready yet">
+          <p pcGateText class="text-base-content/70">
+            It hasn’t been connected to you. Ask {{ access()?.organizerName || 'your organizer' }} to re-send your
+            personal link.
           </p>
-        </div>
+        </pc-gate-screen>
       }
       @case ('pending') {
-        <div class="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-4 p-6 text-center">
-          <span class="loading loading-ring loading-lg text-primary" aria-hidden="true"></span>
-          <h1 class="text-lg font-semibold">You’re verified, waiting for approval</h1>
-          <p class="text-base-content/70">
+        <pc-gate-screen
+          icon="check-circle"
+          tone="success"
+          heading="You’re verified, waiting for approval"
+          [eyebrow]="access()?.organizationName"
+        >
+          <p pcGateText class="text-base-content/70">
             {{ access()?.organizerName || 'Your organizer' }} has been notified. This page checks automatically; keep it
             open or come back later.
           </p>
-          <button type="button" class="btn btn-outline btn-sm" [disabled]="checking()" (click)="checkNow()">
-            @if (checking()) {
-              Checking…
-            } @else {
-              Check again
-            }
+          <button type="button" class="btn btn-outline btn-primary w-full" [disabled]="checking()" (click)="checkNow()">
+            {{ checking() ? 'Checking…' : 'Check again' }}
           </button>
-        </div>
+        </pc-gate-screen>
       }
       @case ('identity') {
-        <div class="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-5 p-6">
-          <header class="flex flex-col gap-1 text-center">
-            @if (access()?.organizationName) {
-              <p class="pc-eyebrow">
-                {{ access()?.organizationName }}
-              </p>
-            }
-            <h1 class="text-lg font-semibold">Join as a volunteer</h1>
-            <!-- What am I signing up for? Answered before anything is typed (§1). -->
+        <pc-gate-screen icon="add-volunteer" heading="Join as a volunteer" [eyebrow]="access()?.organizationName">
+          <!-- What am I signing up for? Answered before anything is typed (§1). -->
+          <p pcGateText class="text-base-content/70">
             @if (access()?.joiningLabel) {
-              <p class="text-base-content/70">You’ll be helping with {{ access()?.joiningLabel }}.</p>
+              You’ll be helping with {{ access()?.joiningLabel }}.
             } @else {
-              <p class="text-base-content/70">Tell us who you are and we’ll send a code to confirm it.</p>
+              Tell us who you are and we’ll send a code to confirm it.
             }
-          </header>
+          </p>
 
           @if (access()?.closed) {
             <pc-notice tone="warning" role="status">
@@ -138,7 +137,7 @@ type GateView =
             </pc-notice>
           }
 
-          <form class="flex flex-col gap-3" (submit)="submitIdentity($event)">
+          <form class="flex flex-col gap-3 pc-panel p-4" (submit)="submitIdentity($event)">
             <label class="flex flex-col gap-1">
               <span class="text-xs font-medium text-base-content/70">Your name</span>
               <input
@@ -183,25 +182,13 @@ type GateView =
               }
             </button>
           </form>
-        </div>
+        </pc-gate-screen>
       }
       @case ('verify') {
-        <div class="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-5 p-6">
-          <header class="flex flex-col gap-1 text-center">
-            @if (access()?.organizationName) {
-              <p class="pc-eyebrow">
-                {{ access()?.organizationName }}
-              </p>
-            }
-            <h1 class="text-lg font-semibold">
-              @if (access()?.volunteerName) {
-                Hi {{ access()?.volunteerName }}. Let’s confirm it’s you
-              } @else {
-                Let’s confirm it’s you
-              }
-            </h1>
-            <p class="text-base-content/70">This personal link only works for you, so we verify each new phone once.</p>
-          </header>
+        <pc-gate-screen icon="lock-closed" [heading]="verifyHeading()" [eyebrow]="access()?.organizationName">
+          <p pcGateText class="text-base-content/70">
+            This personal link only works for you, so we verify each new phone once.
+          </p>
 
           @if (!sentTo()) {
             <div class="flex flex-col gap-2">
@@ -265,7 +252,7 @@ type GateView =
           @if (!sentTo() && error()) {
             <p class="text-center text-sm text-error" role="alert">{{ error() }}</p>
           }
-        </div>
+        </pc-gate-screen>
       }
       @default never;
     }
@@ -331,6 +318,11 @@ export class CompanionGate implements OnInit {
     return waiting === 1
       ? '1 result is waiting on this phone. To send it, sign in here and open your assignment.'
       : `${waiting} results are waiting on this phone. To send them, sign in here and open your assignment.`;
+  });
+
+  protected readonly verifyHeading = computed(() => {
+    const name = this.access()?.volunteerName;
+    return name ? `Hi ${name}. Let’s confirm it’s you` : 'Let’s confirm it’s you';
   });
 
   protected codeValue = '';
@@ -410,6 +402,15 @@ export class CompanionGate implements OnInit {
     if (!code || !this.joinName.trim() || !contact) return;
     if (contact.includes('@') && !emailSchema.safeParse(contact).success) {
       this.error.set('Enter a complete email address, like name@example.com.');
+      return;
+    }
+    // Without the @ it would be read as a mobile number, so say what each of the two looks like.
+    if (!contact.includes('@') && !looksLikeMobile(contact)) {
+      this.error.set(
+        /\p{L}/u.test(contact)
+          ? 'Enter a complete email address, like name@example.com, or a mobile number.'
+          : 'Enter the complete mobile number, with the area code.',
+      );
       return;
     }
     this.sending.set(true);

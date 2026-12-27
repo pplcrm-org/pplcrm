@@ -90,6 +90,27 @@ describe('CanvassMap', () => {
     return { fixture, internals: fixture.componentInstance as unknown as MapInternals };
   }
 
+  // A driven outing showed only the first street, two of its sixteen stops, in another order than the list.
+  it('shows every stop of a driven outing, numbered in driving order', async () => {
+    const stops = [
+      door({ id: '10', walk_order: 3, street: 'Alder St', street_num: '2', lat: 43.7, lng: -79.2 }),
+      door({ id: '20', walk_order: 1, street: 'Birch St', street_num: '9', lat: 43.71, lng: -79.21 }),
+      door({ id: '30', walk_order: 2, street: 'Alder St', street_num: '1', lat: 43.72, lng: -79.22 }),
+    ];
+    const body: CompanionTurfPayload = { ...payload(stops), mode: 'delivery', travel: 'drive' };
+    vi.stubGlobal('fetch', () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) }));
+    await store.load('tok');
+    vi.unstubAllGlobals();
+
+    const { internals } = create();
+
+    expect(Object.fromEntries(internals.markers().map((m) => [m.id, m.label]))).toEqual({
+      '20': '1',
+      '30': '2',
+      '10': '3',
+    });
+  });
+
   it('goes to the next street with doors left from a finished one', () => {
     store.payload.set(
       payload([

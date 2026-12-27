@@ -51,6 +51,9 @@ export function turfKeyOf(entry: QueuedOp): string {
  */
 export const MY_DOORS_KEY_PREFIX = 'pc-canvass-mydoors:';
 
+/** When this volunteer last pressed the start button under the note about their location. */
+export const LOCATION_TOLD_KEY = 'pc-canvass-location-told';
+
 /**
  * A stand-in real id, used only to validate a stored op that carries a temp one.
  *

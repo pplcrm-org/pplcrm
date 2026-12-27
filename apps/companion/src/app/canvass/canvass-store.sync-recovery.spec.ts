@@ -553,9 +553,7 @@ describe('results recorded on the phone', () => {
       expect(store.payload()?.turf_id).toBe(OTHER_TURF);
     });
 
-    // KNOWN DEFECT TR-A6-1: a turf with no tally of its own keeps showing the tally of the turf before it.
-    // The control is "are counted for the turf on which they were recorded", where the app is reloaded.
-    it.fails('starts the tally of a turf on which nothing was recorded at zero', async () => {
+    it('starts the tally of a turf on which nothing was recorded at zero', async () => {
       store.doorOutcome('10', 'refused');
       await settle();
       expect(await store.switchTurf(OTHER_TURF)).toBe(true);
@@ -848,7 +846,7 @@ describe('results recorded on the phone', () => {
       if (answer) server.fetch.mockImplementation(answer);
       await vi.advanceTimersByTimeAsync(5 * MINUTE);
       expect(store.payload()?.turf_id).toBe(TURF);
-      expect(store.view()).toEqual({ kind: 'list' });
+      expect(store.view()).toEqual({ kind: 'landing' });
       expect(store.loadError()).toBeNull();
     });
 

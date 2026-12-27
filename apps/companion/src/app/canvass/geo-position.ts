@@ -28,9 +28,8 @@ export interface GeoFix extends LatLng {
  *
  * Deliberately never prompts on load. A permission dialog thrown up on first paint —
  * before the volunteer has done anything or knows why — is the kind of thing people
- * refuse reflexively, and a refusal is sticky. It fires on an explicit tap, or when a
- * turf opens (the store starts the location broadcast — the volunteer has just been told
- * the campaign sees their position, so the prompt has its context).
+ * refuse reflexively, and a refusal is sticky. It fires on an explicit tap: the start
+ * button under the note about who sees the location, "Find me on the map", or sorting by distance.
  */
 @Service()
 export class GeoPosition {

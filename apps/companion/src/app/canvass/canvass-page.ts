@@ -4,6 +4,7 @@ import { Component, computed, effect, inject, input } from '@angular/core';
 import { Notice } from '@uxcommon/components/notice/notice';
 import { Icon } from '@icons/icon';
 
+import { GateScreen } from '../gate/gate-screen';
 import { CompanionGate } from '../gate/companion-gate';
 import { noSignalText } from '../offline/offline-text';
 import { CanvassBuilding } from './canvass-building';
@@ -47,6 +48,7 @@ type TabId = 'list' | 'map' | 'me';
     CanvassTurfPicker,
     DeliveryHousehold,
     DriveList,
+    GateScreen,
     GotvHousehold,
     Icon,
     NgTemplateOutlet,
@@ -71,25 +73,25 @@ type TabId = 'list' | 'map' | 'me';
       (ready)="onReady()"
     >
       @if (store.shiftEnded()) {
-        <div class="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-3 p-6 text-center">
-          <h1 class="text-lg font-semibold">Shift ended</h1>
-          <p class="text-base-content/70">This phone is signed out, and the names and addresses are deleted from it.</p>
+        <pc-gate-screen icon="check-circle" tone="success" heading="Shift ended">
+          <p pcGateText class="text-base-content/70">
+            This phone is signed out, and the names and addresses are deleted from it.
+          </p>
           @if (store.unsyncedCount() > 0) {
-            <pc-notice tone="warning" role="status" class="text-left">
+            <pc-notice tone="warning" role="status">
               <p class="text-sm">
                 {{ store.unsyncedCount() }} {{ store.unsyncedCount() === 1 ? 'result has' : 'results have' }} not
                 reached pplCRM. To send {{ store.unsyncedCount() === 1 ? 'it' : 'them' }}, sign in here again.
               </p>
             </pc-notice>
           }
-          <button type="button" class="btn btn-outline btn-primary" (click)="reloadPage()">Sign in again</button>
-        </div>
+          <button type="button" class="btn btn-outline btn-primary w-full" (click)="reloadPage()">Sign in again</button>
+        </pc-gate-screen>
       } @else if (store.openElsewhere()) {
-        <div class="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-3 p-6 text-center">
-          <h1 class="text-lg font-semibold">Open in another tab</h1>
-          <p class="text-base-content/70">Use one tab at a time. Go to the other tab, or continue here.</p>
-          <button type="button" class="btn btn-primary" (click)="reloadPage()">Continue here</button>
-        </div>
+        <pc-gate-screen icon="document-duplicate" tone="neutral" heading="Open in another tab">
+          <p pcGateText class="text-base-content/70">Use one tab at a time. Go to the other tab, or continue here.</p>
+          <button type="button" class="btn btn-primary w-full" (click)="reloadPage()">Continue here</button>
+        </pc-gate-screen>
       }
       <!-- Outside the payload guard on purpose: the picker is how a volunteer recovers
            when the turf they arrived on is gone, so it must render with no turf loaded. -->

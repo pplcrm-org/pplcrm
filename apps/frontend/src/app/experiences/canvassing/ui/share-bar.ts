@@ -21,7 +21,8 @@ export function answerSegments(mix: AnswerMix): ShareSegment[] {
     { key: 'non_supporter', label: 'Non-supporters', value: mix.non_supporter, color: 'bg-error' },
     { key: 'not_voting', label: 'Not voting', value: mix.not_voting, color: 'bg-base-content/30' },
     { key: 'already_voted', label: 'Already voted', value: mix.already_voted, color: 'bg-info' },
-    { key: 'no_answer', label: 'No answer', value: mix.no_answer, color: 'bg-base-300' },
+    { key: 'reminded', label: 'Reminded to vote', value: mix.reminded, color: 'bg-primary' },
+    { key: 'no_answer', label: 'Nobody home', value: mix.no_answer, color: 'bg-base-300' },
   ];
 }
 
