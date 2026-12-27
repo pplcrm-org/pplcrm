@@ -292,6 +292,49 @@ the non-obvious traps below explain the mechanics.
 - The forms grid filters by the active context (`options.campaignId` → web-forms repo).
   See `pplcrm-campaigns` for the full contexts model.
 
+## Sign-up sheet mode (a form on a volunteer's tablet, 2026-12-26)
+
+A published non-donation form can be shown on a volunteer's tablet at a stall (`/s/:code` in
+`apps/companion`), one member of the public after another, also with no connection. Movement plan
+(`planFeatureGate('forms')` + `planFeatureGate('companions')`).
+
+- **Backend** — `apps/backend/src/app/modules/stall/`: `StallLinksService` (staff tRPC router
+  `stallLinks`: `forForm`, `create`, `revoke` (admin/owner), `reviewList`, `acceptReview`,
+  `discardReview`, `waitingForVolunteer`) and `StallDeviceService` (REST `GET /api/stall/:code`,
+  `POST /api/stall/:code/entries`, in `routes/stall-public.route.ts`). Shared schema:
+  `libs/common/src/lib/schemas/stall.schema.ts`. Migration `2026-12-26-stall-sign-up.ts`
+  (`stall_links`, `stall_devices`, `stall_review_entries`, five provenance columns on
+  `form_submissions`, `companion_ops` scope `'stall'`).
+- **The stall module imports no other module** (`local/no-new-cross-module-import`). It declares the
+  methods it calls on web-forms, companion-access and notifications as interfaces in
+  `modules/stall/ports.ts`; `modules/stall.wiring.ts` (outside every module) builds the one
+  `StallController` with the real objects, and `modules/trpc.ts` (`createStallLinksRouter`) and
+  `routes.ts` (the `controller` plugin option) use it. A new call into another module = a new method
+  on a port, never an import.
+- **No second copy of the submission logic.** An entry runs `PublicSubmissionService.submitFormPublic`
+  with `PublicSubmitOptions.origin` (`StallOrigin` in `lib/stall-origin.ts`, shared by both
+  modules). `origin` does
+  four things and nothing else: `claim(trx)` runs first inside the write transaction and makes a
+  retried upload a no-op (`EntryAlreadyAppliedError`); `submittedAt` becomes the consent time
+  (`recordFormConsent({ consentAt })`) and `form_submissions.submitted_at`; the row gets
+  `source = 'stall'`, `stall_link_id`, `companion_session_id`, `volunteer_person_id`; and the
+  notification job is queued with `alertStaff: false` (thank-you email yes, staff alert no).
+  Consent source stays `'form'` (owner decision). The bot check and the anonymous IP limit are
+  skipped (`skipBotCheck`, `skipIpRateLimit`): the device session is the credential.
+- **Per-entry answers** (`StallAckStatus`): `accepted`, `duplicate`, `review` (the tablet deletes
+  its copy for these three), `retry`, `refused` (the tablet keeps it).
+- **Needs review** (`stall_review_entries`): an entry the form refused at upload, one from a session
+  whose access ended (7 days of grace, `STALL_GRACE_DAYS`), or one made after the link was turned
+  off. Staff accept (same `submitFormPublic`, original tablet time) or discard (answers erased) in
+  `ui/form-stall-review.ts`, shown above the responses. Links are managed in
+  `ui/form-stall-links.ts` (the form's **Sign-up sheet** tab).
+- **Limits**: 25 entries a request, 40 upload requests an hour per device session, 400 a day per
+  link (durable limiter), 512 KiB body. Constants in `stall.schema.ts`.
+- **`answerErrors()`** moved to `libs/common/src/lib/public-answer-errors.ts` so the tablet checks
+  an entry with the same rules as the public page.
+- Tests: `modules/stall/stall.spec.ts`, `apps/companion/src/app/stall/*.spec.ts`,
+  `experiences/forms/ui/form-stall.spec.ts`. Help article id `sign-up-sheet`.
+
 ## After changes
 
 Update the Forms Help Center article (`libs/common/src/lib/help/articles/engagement.ts`, id `forms`) and

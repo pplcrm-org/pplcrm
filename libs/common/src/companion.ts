@@ -55,6 +55,31 @@ export { emailSchema } from './lib/schemas/core.schema';
 
 export { JOIN_CODE_ALPHABET, JOIN_CODE_LENGTH } from './lib/schemas/join-codes.schema';
 
+export { CHECKIN_OPS_MAX_PER_BATCH, CheckinWalkInObj } from './lib/schemas/event-checkin.schema';
+export type {
+  CheckinGuest,
+  CheckinOpAck,
+  CheckinOpType,
+  CheckinPayload,
+  CheckinRefusal,
+  CheckinResultsResponse,
+  CheckinTicketType,
+  CheckinWalkInType,
+} from './lib/schemas/event-checkin.schema';
+
+export { answerErrors } from './lib/public-answer-errors';
+export { contactFieldInput } from './lib/contact-field-input';
+export type { FormField } from './lib/schemas/web-forms.schema';
+export { STALL_ENTRIES_MAX_PER_BATCH, STALL_PIN_LENGTH } from './lib/schemas/stall.schema';
+export type {
+  StallAck,
+  StallConfig,
+  StallEntryType,
+  StallLinkState,
+  StallUploadResult,
+  StallUploadType,
+} from './lib/schemas/stall.schema';
+
 export { SUPPORT_LEVEL_LABELS } from './lib/schemas/campaigns.schema';
 export type { SupportLevel } from './lib/schemas/campaigns.schema';
 

@@ -205,10 +205,24 @@ export class VolunteerAccessPage implements OnInit {
     return pending > 0 ? `${volunteers} · ${formatNumber(pending)} awaiting approval` : volunteers;
   }
 
+  /** Sign-up sheet entries this volunteer's tablets last said they hold. Unknown counts as none. */
+  private async waitingSignups(volunteerId: string): Promise<number> {
+    try {
+      return await this.svc.waitingSignups(volunteerId);
+    } catch {
+      return 0;
+    }
+  }
+
   protected async revoke(row: CompanionVolunteerRow): Promise<void> {
+    const waiting = await this.waitingSignups(row.id);
+    const held =
+      waiting > 0
+        ? ` Their tablet last reported ${waiting} sign-up sheet ${waiting === 1 ? 'entry' : 'entries'} waiting to upload. Those go to the Needs review list of the form instead of becoming responses.`
+        : '';
     const confirmed = await this.confirmDlg.confirm({
       title: `Revoke ${this.displayName(row)}'s access?`,
-      message: 'Every device they verified stops working on their next request. You can approve them again later.',
+      message: `Every device they verified stops working on their next request. You can approve them again later.${held}`,
       variant: 'danger',
       confirmText: 'Revoke access',
     });

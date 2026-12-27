@@ -61,6 +61,8 @@ apps/
           2026-12-25-sending-resumed-at.ts
           2026-12-26-email-opt-outs.ts
           2026-12-26-pledge-card-session-created-at.ts
+          2026-12-26-stall-sign-up.ts
+          2026-12-26-z-event-checkin-links.ts
           schema.sql
         config/
           email-folders.config.ts
@@ -264,6 +266,7 @@ apps/
           signin-attempts.ts
           sla-policy.ts
           slug.ts
+          stall-origin.ts
           statement-timeout.ts
           storage-key.ts
           storage.service.ts
@@ -414,6 +417,7 @@ apps/
               companion-access-lookups.service.ts
               companion-access-service.base.ts
               companion-session.service.ts
+              event-checkin-links.service.ts
               join-codes.service.ts
               join.service.ts
               volunteer-approval.service.ts
@@ -527,11 +531,15 @@ apps/
             trpc.router.ts
           events/
             repositories/
+              event-checkin.repo.ts
               events.repo.ts
               public-rsvp.repo.ts
               registration-jobs.repo.ts
             routes/
+              checkin-public.route.ts
               events-public.route.ts
+            services/
+              event-checkin.service.ts
             controller.ts
             trpc.router.ts
           exports/
@@ -680,6 +688,17 @@ apps/
             free-tier-domains.ts
             sending-domain-claims.ts
             trpc.router.ts
+          stall/
+            repositories/
+              stall.repo.ts
+            routes/
+              stall-public.route.ts
+            services/
+              stall-device.service.ts
+              stall-links.service.ts
+            controller.ts
+            ports.ts
+            trpc.router.ts
           tags/
             repositories/
               tags.repo.ts
@@ -754,6 +773,7 @@ apps/
             zapier.service.ts
             zapier.trpc.router.ts
           event-subscribers.ts
+          stall.wiring.ts
           trpc.ts
         plugins/
           jsend-error-handler.plugin.ts

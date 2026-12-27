@@ -405,4 +405,8 @@ export const FormSubmissionObj = z.object({
   person_name: z.string().nullable(),
   answers: z.record(z.string(), z.unknown()),
   created_at: z.union([z.date(), z.string()]),
+  /** `stall`: signed on a volunteer's tablet in sign-up sheet mode. */
+  source: z.enum(['web', 'stall']),
+  /** For a sign-up sheet entry, when the person signed on the tablet. */
+  submitted_at: z.union([z.date(), z.string()]).nullable(),
 });

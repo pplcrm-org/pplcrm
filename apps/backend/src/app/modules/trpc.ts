@@ -35,6 +35,8 @@ import { CampaignsRouter } from './campaigns/trpc.router';
 import { CanvassingRouter } from './canvassing/trpc.router';
 import { DeliveriesRouter } from './deliveries/trpc.router';
 import { CompanionAccessRouter, JoinCodesRouter } from './companion-access/trpc.router';
+import { createStallLinksRouter } from './stall/trpc.router';
+import { stallController } from './stall.wiring';
 import { DemoRouter } from './demo/trpc.router';
 import { BugReportsRouter } from './bug-reports/trpc.router';
 import { BoundariesRouter } from './boundaries/trpc.router';
@@ -80,6 +82,7 @@ export const trpcRouter = router({
   deliveries: DeliveriesRouter,
   companionAccess: CompanionAccessRouter,
   joinCodes: JoinCodesRouter,
+  stallLinks: createStallLinksRouter(stallController),
   demo: DemoRouter,
   bugReports: BugReportsRouter,
   boundaries: BoundariesRouter,

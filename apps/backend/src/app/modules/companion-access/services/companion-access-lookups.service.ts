@@ -92,6 +92,10 @@ export class CompanionAccessLookups extends CompanionAccessService {
 
   /** "Maple Ward — turf 3" / the campaign name — what the scanner is signing up for. */
   public async joinCodeLabel(code: ResolvedJoinCode, trx?: Transaction<Models>): Promise<string | undefined> {
+    if (code.event_id) {
+      const event = await this.relatedRepo.findEvent(code.tenant_id, code.event_id, trx);
+      return event?.name ? `Check-in for ${event.name}` : 'Event check-in';
+    }
     if (code.turf_id) {
       const turf = await this.relatedRepo.findTurfName(code.tenant_id, code.turf_id, trx);
       if (turf?.name) return String(turf.name);

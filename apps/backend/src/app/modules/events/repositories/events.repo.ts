@@ -20,8 +20,8 @@ export interface PreviousRegistration {
   notes: string | null;
 }
 
-const EVENT_FULL_MESSAGE = 'This event is at full capacity.';
-const TICKET_SOLD_OUT_MESSAGE = 'This ticket type is sold out.';
+export const EVENT_FULL_MESSAGE = 'This event is at full capacity.';
+export const TICKET_SOLD_OUT_MESSAGE = 'This ticket type is sold out.';
 
 export class EventsRepo extends BaseRepository<'events'> {
   constructor() {
@@ -484,6 +484,8 @@ export class EventsRepo extends BaseRepository<'events'> {
           ticket_type_id: input.ticket_type_id,
           status: input.status,
           checked_in_at: null,
+          checked_in_by_name: null,
+          checked_in_by_volunteer_id: null,
           notes: appendNote(existing.notes, input.notes),
           updatedby_id: input.user_id,
           updated_at: sql`now()`,
@@ -527,6 +529,8 @@ export class EventsRepo extends BaseRepository<'events'> {
         status?: 'registered' | 'attended' | 'no_show' | 'cancelled';
         checked_in_at?: Date | null;
         notes?: string | null;
+        checked_in_by_name?: string | null;
+        checked_in_by_volunteer_id?: string | null;
       };
       user_id: string;
     },

@@ -7,7 +7,7 @@ export const SECURITY_DOC: LegalDoc = {
   title: 'Security',
   intro:
     'Your workspace database and backups are hosted in Canada. You decide who can sign in, what staff can change and which assignments volunteers can access.',
-  updated: 'December 24, 2026',
+  updated: 'December 26, 2026',
   blocks: [
     {
       kind: 'h2',
@@ -77,6 +77,10 @@ export const SECURITY_DOC: LegalDoc = {
     {
       kind: 'p',
       text: 'So that volunteers can work with no signal, the companion app stores one copy of the open turf or delivery outing in the phone’s browser, including names, addresses and door history. The app deletes the copy when the volunteer ends the shift or when the server refuses access. It does not open a copy that is 24 hours old, and deletes it then or the next time the app is opened. Unsent results are stored separately and stay on the phone until they are sent or the volunteer discards them. Protect devices with a screen lock. If a phone goes missing, revoke access promptly. Revocation takes effect on the phone when it next connects.',
+    },
+    {
+      kind: 'p',
+      text: 'In sign-up sheet mode a volunteer’s tablet shows one published form to members of the public at a stall. Each entry is stored in the tablet’s browser, not encrypted, until pplCRM confirms it has received it. The tablet then deletes its copy. The volunteer’s screen is behind a 4-digit PIN chosen on the tablet and shows only how many entries are waiting, not what they contain. The PIN keeps a passer-by out of the rest of the app. It does not protect stored entries from someone who has the unlocked tablet and technical knowledge, so keep the tablet with you until it has uploaded. If a link is turned off or a volunteer’s access ends, the tablet keeps any entry pplCRM no longer accepts and tells the volunteer how many it holds.',
     },
     {
       kind: 'p',

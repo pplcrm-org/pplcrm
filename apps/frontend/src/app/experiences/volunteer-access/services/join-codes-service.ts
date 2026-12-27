@@ -2,6 +2,7 @@ import { Service, inject } from '@angular/core';
 
 import type {
   AddJoinCodeType,
+  EventCheckinLink,
   JoinCodePhoneSendResult,
   JoinCodeQr,
   JoinCodeRow,
@@ -19,6 +20,8 @@ import { TRPCService } from '../../../services/api/trpc-service';
 export interface JoinCodeCallOpts {
   silent?: boolean;
 }
+
+const QUIET = { context: { skipErrorHandler: true } };
 
 function trpcOpts(opts?: JoinCodeCallOpts): { context: { skipErrorHandler: boolean } } | undefined {
   return opts?.silent ? { context: { skipErrorHandler: true } } : undefined;
@@ -83,6 +86,24 @@ export class JoinCodesService extends TRPCService {
 
   public revoke(id: string): Promise<void> {
     return this.api.joinCodes.revoke.mutate({ id }) as Promise<void>;
+  }
+
+  /**
+   * An event's check-in link for door volunteers, or null when it has none. The three calls below
+   * show no toast of their own: the event page reports a failure in its own words.
+   */
+  public eventCheckinLink(eventId: string): Promise<EventCheckinLink | null> {
+    return this.api.joinCodes.eventCheckinLink.query({ event_id: eventId }, QUIET) as Promise<EventCheckinLink | null>;
+  }
+
+  /** Creates the event's link, or returns the one it has. */
+  public createEventCheckinLink(eventId: string): Promise<EventCheckinLink> {
+    return this.api.joinCodes.createEventCheckinLink.mutate({ event_id: eventId }, QUIET) as Promise<EventCheckinLink>;
+  }
+
+  /** Turns the event's link off. It stops working at once on every phone. */
+  public revokeEventCheckinLink(eventId: string): Promise<void> {
+    return this.api.joinCodes.revokeEventCheckinLink.mutate({ event_id: eventId }, QUIET) as Promise<void>;
   }
 
   /**

@@ -9,6 +9,7 @@ type CampaignRow = Selectable<Models['campaigns']>;
 type ProfileRow = Selectable<Models['profiles']>;
 type AuthUserRow = Selectable<Models['authusers']>;
 type PersonRow = Selectable<Models['persons']>;
+type EventRow = Selectable<Models['events']>;
 
 /**
  * What the volunteer-access flows read from, and in one case write to, tables that belong to other
@@ -67,6 +68,33 @@ export class CompanionRelatedRecordsRepo extends BaseRepository<'tenants'> {
       .select('name')
       .where('tenant_id', '=', tenant_id)
       .where('id', '=', campaign_id)
+      .executeTakeFirst();
+  }
+
+  /** An event's name, end time and campaign. */
+  public findEvent(
+    tenant_id: string,
+    event_id: string,
+    trx?: Transaction<Models>,
+  ): Promise<Pick<EventRow, 'name' | 'end_time' | 'campaign_id'> | undefined> {
+    return (trx ?? this.db)
+      .selectFrom('events')
+      .select(['name', 'end_time', 'campaign_id'])
+      .where('tenant_id', '=', tenant_id)
+      .where('id', '=', event_id)
+      .executeTakeFirst();
+  }
+
+  /** The first and last name of a person. */
+  public findPersonName(
+    tenant_id: string,
+    person_id: string,
+  ): Promise<Pick<PersonRow, 'first_name' | 'last_name'> | undefined> {
+    return this.db
+      .selectFrom('persons')
+      .select(['first_name', 'last_name'])
+      .where('tenant_id', '=', tenant_id)
+      .where('id', '=', person_id)
       .executeTakeFirst();
   }
 

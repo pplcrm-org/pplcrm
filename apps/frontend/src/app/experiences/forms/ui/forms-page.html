@@ -67,7 +67,15 @@
   <div class="min-h-0 flex-1 overflow-y-auto py-6">
     @if (tab() === 'form') {
     <pc-form-render [form]="form" [orgName]="orgName()" [closed]="form.status === 'archived'"></pc-form-render>
-    } @else { @if (!submissionsLoaded() || submissionsLoading()) {
+    } @else if (tab() === 'stall') {
+    <pc-form-stall-links [formId]="form.id" [published]="form.status === 'published'"></pc-form-stall-links>
+    } @else {
+    <pc-form-stall-review
+      [formId]="form.id"
+      [fields]="form.fields"
+      (accepted)="onStallEntryAccepted()"
+    ></pc-form-stall-review>
+    @if (!submissionsLoaded() || submissionsLoading()) {
     <!-- Skeleton until the first load completes: pc-table's built-in loading rows preview
            the real table. Guarded on submissionsLoaded so the empty state never flashes first. -->
     <pc-table [columns]="3" [loading]="true">
@@ -91,7 +99,13 @@
             {{ row.person_name || 'View person' }}
           </a>
         </td>
-        <td class="whitespace-nowrap text-base-content/60">{{ row.created_at | pcDate: 'compact' }}</td>
+        <td class="whitespace-nowrap text-base-content/60">
+          {{ (row.submitted_at ?? row.created_at) | pcDate: 'compact' }} @if (row.source === 'stall') {
+          <span class="mt-1 block text-xs" title="Signed on a tablet at a stall. This is the time on the tablet."
+            >Sign-up sheet</span
+          >
+          }
+        </td>
         <td>
           @if (response.answers.length > 0) {
           <dl class="flex flex-col gap-1">

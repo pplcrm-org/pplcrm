@@ -494,6 +494,62 @@ export {
 } from './lib/grid-filter-fields';
 
 export { contactFieldInput, type ContactFieldInput } from './lib/contact-field-input';
+export { answerErrors } from './lib/public-answer-errors';
+export {
+  CHECKIN_GUEST_STATUSES,
+  CHECKIN_LATE_SYNC_DAYS,
+  CHECKIN_LINK_GRACE_HOURS,
+  CHECKIN_OPS_MAX_PER_BATCH,
+  CheckinOpObj,
+  CheckinOpResultObj,
+  CheckinResultsEnvelopeObj,
+  CheckinWalkInObj,
+  EventCheckinLinkInputObj,
+  checkinLateSyncEndsAt,
+  checkinLinkEndsAt,
+} from './lib/schemas/event-checkin.schema';
+export type {
+  CheckinGuest,
+  CheckinGuestStatus,
+  CheckinOpAck,
+  CheckinOpResultType,
+  CheckinOpType,
+  CheckinPayload,
+  CheckinRefusal,
+  CheckinResultsResponse,
+  CheckinTicketType,
+  CheckinWalkInType,
+  EventCheckinLink,
+} from './lib/schemas/event-checkin.schema';
+export {
+  AcceptStallReviewObj,
+  AddStallLinkObj,
+  STALL_ACK_STATUSES,
+  STALL_CLOCK_AHEAD_MS,
+  STALL_ENTRIES_MAX_PER_BATCH,
+  STALL_ENTRY_MAX_AGE_DAYS,
+  STALL_GRACE_DAYS,
+  STALL_PIN_LENGTH,
+  STALL_REVIEW_REASONS,
+  STALL_UPLOADS_PER_DEVICE_PER_HOUR,
+  STALL_UPLOADS_PER_LINK_PER_DAY,
+  StallEntryObj,
+  StallUploadObj,
+} from './lib/schemas/stall.schema';
+export type {
+  AcceptStallReviewType,
+  AddStallLinkType,
+  StallAck,
+  StallAckStatus,
+  StallConfig,
+  StallEntryType,
+  StallLinkRow,
+  StallLinkState,
+  StallReviewReason,
+  StallReviewRow,
+  StallUploadResult,
+  StallUploadType,
+} from './lib/schemas/stall.schema';
 export { DEFAULT_LINK_SUBDOMAIN, MAX_DNS_LABEL_LENGTH, isValidDnsLabel, normalizeDnsLabel } from './lib/dns-label';
 export { normalizeE164 } from './lib/phone';
 export { isMergedContactField, planContactMerge, sameEmail, samePhone } from './lib/merge-contact-values';

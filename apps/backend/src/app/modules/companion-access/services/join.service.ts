@@ -162,7 +162,9 @@ export class JoinService extends CompanionAccessService {
           claim_hash: hashToken(claim),
           expires_at: new Date(Date.now() + JOIN_CLAIM_TTL_MS),
           // The link of an archived campaign gives no access, so it must not replace the one they have.
-          join_code_id: closed && volunteer.join_code_id ? volunteer.join_code_id : joinCode.id,
+          // Neither does an event's check-in link: it would end a canvasser's reach into their campaign.
+          join_code_id:
+            (closed || joinCode.event_id !== null) && volunteer.join_code_id ? volunteer.join_code_id : joinCode.id,
           user_id: joinCode.created_by,
         },
         trx,
@@ -222,6 +224,8 @@ export class JoinService extends CompanionAccessService {
     }
 
     const volunteer = resolved.volunteer;
+    // An event's check-in link places nobody and changes nobody's campaign. The app opens its page.
+    if (joinCode.event_id) return { turf_id: null, checkin: true };
     await this.followActiveCampaign(joinCode, volunteer);
 
     const turfId = joinCode.turf_id;

@@ -311,7 +311,16 @@ export class PublicSubmissionRepo extends BaseRepository<'form_submissions'> {
   /** Record the public submission in the activity log of the form. */
   public async insertSubmissionActivity(
     trx: Transaction<Models>,
-    input: { tenant_id: string; user_id: string; form_id: string; form_name: string; person_id: string; email: string },
+    input: {
+      tenant_id: string;
+      user_id: string;
+      form_id: string;
+      form_name: string;
+      person_id: string;
+      email: string;
+      /** Set for an entry typed on a volunteer's tablet at a stall. */
+      stall?: { stall_link_id: string; volunteer_person_id: string | null; submitted_at: Date };
+    },
   ): Promise<void> {
     await trx
       .insertInto('user_activity')
@@ -325,9 +334,16 @@ export class PublicSubmissionRepo extends BaseRepository<'form_submissions'> {
         metadata: JSON.stringify({
           person_id: input.person_id,
           email: input.email,
-          source: 'public_form',
+          source: input.stall ? 'stall' : 'public_form',
           entity_label: input.form_name,
           actor: 'anonymous_visitor',
+          ...(input.stall
+            ? {
+                stall_link_id: input.stall.stall_link_id,
+                volunteer_person_id: input.stall.volunteer_person_id,
+                submitted_at: input.stall.submitted_at.toISOString(),
+              }
+            : {}),
         }),
         createdby_id: input.user_id,
         updatedby_id: input.user_id,
@@ -338,7 +354,19 @@ export class PublicSubmissionRepo extends BaseRepository<'form_submissions'> {
   /** Store the answers of one submission. `answers` is the JSON text. */
   public async insertFormSubmission(
     trx: Transaction<Models>,
-    input: { tenant_id: string; form_id: string; person_id: string; answers: string },
+    input: {
+      tenant_id: string;
+      form_id: string;
+      person_id: string;
+      answers: string;
+      /** Set for an entry typed on a volunteer's tablet at a stall. */
+      stall?: {
+        submitted_at: Date;
+        stall_link_id: string;
+        companion_session_id: string | null;
+        volunteer_person_id: string | null;
+      };
+    },
   ): Promise<void> {
     await trx
       .insertInto('form_submissions')
@@ -347,6 +375,7 @@ export class PublicSubmissionRepo extends BaseRepository<'form_submissions'> {
         form_id: input.form_id,
         person_id: input.person_id,
         answers: input.answers,
+        ...(input.stall ? { source: 'stall' as const, ...input.stall } : {}),
       })
       .execute();
   }
@@ -362,6 +391,8 @@ export class PublicSubmissionRepo extends BaseRepository<'form_submissions'> {
       tenant_id: string;
       form_id: string;
       thank_submitter: boolean;
+      /** False keeps the staff alert back, whatever the form says. */
+      alert_staff: boolean;
       awaits_payment: boolean;
       email: string;
       first_name: string | null;
@@ -380,6 +411,7 @@ export class PublicSubmissionRepo extends BaseRepository<'form_submissions'> {
           type: 'send-webform-notifications',
           formId: input.form_id,
           thankSubmitter: input.thank_submitter,
+          ...(input.alert_staff ? {} : { alertStaff: false }),
           ...(input.awaits_payment ? { awaitsPayment: true } : {}),
           tenantId: input.tenant_id,
           email: input.email,

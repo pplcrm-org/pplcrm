@@ -310,6 +310,8 @@ export const jobPayloadSchema = z.discriminatedUnion('type', [
     formId: idSchema,
     // False when this address already had its thank-you emails for today. Missing on older rows.
     thankSubmitter: z.boolean().optional(),
+    /** False for an entry from a volunteer's tablet at a stall: one upload can carry a hundred of them. */
+    alertStaff: z.boolean().optional(),
     // On a donation form until the gift is recorded. A job whose time comes with it still set belongs to
     // a payment that was never made, and sends nothing.
     awaitsPayment: z.boolean().optional(),

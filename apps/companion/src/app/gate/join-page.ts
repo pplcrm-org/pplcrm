@@ -41,9 +41,17 @@ export class JoinPage {
     void this.openCanvass();
   }
 
-  /** A null turf (unscoped code, blip, turf retired) falls back to the plain shell. */
+  /**
+   * A null turf (unscoped code, blip, turf retired) falls back to the plain shell. A code that
+   * belongs to an event's check-in opens that event's guest list instead.
+   */
   private async openCanvass(): Promise<void> {
-    const turfId = await this.session.joinAttach(this.code());
+    const attached = await this.session.joinAttachResult(this.code());
+    if (attached?.checkin) {
+      await this.router.navigate(['/c', this.code()], { replaceUrl: true });
+      return;
+    }
+    const turfId = attached?.turf_id ?? null;
     await this.router.navigate(['/canvass'], {
       replaceUrl: true,
       ...(turfId ? { queryParams: { turf: turfId } } : {}),

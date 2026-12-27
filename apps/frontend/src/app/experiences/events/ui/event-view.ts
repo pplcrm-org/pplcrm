@@ -37,6 +37,7 @@ import { DetailItem } from '@uxcommon/components/detail-item/detail-item';
 import { PublicLinkPanel } from '@uxcommon/components/public-link-panel/public-link-panel';
 
 import { deleteEventQuestion } from './delete-event-question';
+import { EventCheckinLinkPanel } from './event-checkin-link';
 
 type EventDetail = NonNullable<RouterOutputs['events']['getById']>;
 type TicketType = RouterOutputs['events']['getTicketTypesForEvent'][number];
@@ -79,6 +80,7 @@ function personName(person: { first_name?: string | null; last_name?: string | n
 @Component({
   selector: 'pc-event-view',
   imports: [
+    EventCheckinLinkPanel,
     Notice,
     PcNumberPipe,
     PersonPicker,
