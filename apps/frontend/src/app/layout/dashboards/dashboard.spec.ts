@@ -7,7 +7,6 @@ import { CAN_WRITE } from '@uxcommon/write-access';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsService } from '@experiences/settings/services/settings-service';
 import { AuthService } from '../../auth/auth-service';
-import { SidebarService } from 'apps/frontend/src/app/layout/sidebar/sidebar-service';
 import { TabTitleService } from '../../services/tab-title.service';
 import { TourService } from '../tour/tour.service';
 import { Dashboard } from './dashboard';
@@ -15,11 +14,9 @@ import { Dashboard } from './dashboard';
 describe('Dashboard', () => {
   let fixture: ComponentFixture<Dashboard>;
   let userSignal: ReturnType<typeof signal<{ role: string } | null>>;
-  let mockSidebarSvc: { isMobileOpen: () => boolean };
 
   beforeEach(async () => {
     userSignal = signal<{ role: string } | null>(null);
-    mockSidebarSvc = { isMobileOpen: () => false };
 
     await TestBed.configureTestingModule({
       imports: [Dashboard],
@@ -27,7 +24,6 @@ describe('Dashboard', () => {
         provideRouter([]),
         { provide: AuthService, useValue: { getUserSignal: () => userSignal } },
         { provide: CAN_WRITE, useFactory: () => computed(() => userSignal()?.role !== 'viewer') },
-        { provide: SidebarService, useValue: mockSidebarSvc },
       ],
     })
       // Child components (navbar/sidebar/alerts) have their own specs; here we
@@ -59,12 +55,6 @@ describe('Dashboard', () => {
 
     expect((fixture.componentInstance as unknown as { isViewer: () => boolean }).isViewer()).toBe(false);
   });
-
-  it('delegates isMobileOpen() to the sidebar service', () => {
-    mockSidebarSvc.isMobileOpen = () => true;
-
-    expect(fixture.componentInstance.isMobileOpen()).toBe(true);
-  });
 });
 
 describe('Dashboard with its own template', () => {
@@ -80,7 +70,6 @@ describe('Dashboard with its own template', () => {
       providers: [
         provideRouter(['dashboard', 'people'].map((path) => ({ path, children: [] }))),
         { provide: AuthService, useValue: { getUserSignal: () => signal(null) } },
-        { provide: SidebarService, useValue: { isMobileOpen: () => false } },
         { provide: TourService, useValue: { maybeAutoStart } },
         { provide: SettingsService, useValue: { loadOptional } },
       ],

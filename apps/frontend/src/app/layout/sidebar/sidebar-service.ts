@@ -112,8 +112,8 @@ export class SidebarService {
     return next;
   }
 
-  public toggleMobile() {
-    this.isMobileOpenSubject.update((v) => !v);
+  public openMobile() {
+    this.isMobileOpenSubject.set(true);
   }
 
   private applyFavouritesToItems(items: ISidebarItem[]) {

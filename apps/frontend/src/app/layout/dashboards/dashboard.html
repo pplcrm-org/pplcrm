@@ -4,10 +4,7 @@
   <input class="drawer-toggle" />
   <!-- scroll-pb-14: an entry reached with Tab stops above the bar fixed to the bottom of the sidebar -->
   <div class="drawer-side scroll-pb-14">
-    <!-- translate-none/will-change-auto: undo daisyUI's `.drawer-side > *` translate/will-change,
-         which otherwise make pc-sidebar a containing block for position:fixed in Safari — that
-         traps the full-screen mobile menu overlay inside the zero-width drawer column -->
-    <pc-sidebar class="max-sm:translate-none max-sm:will-change-auto"></pc-sidebar>
+    <pc-sidebar></pc-sidebar>
   </div>
 
   <!-- Add the Navbar and router-outlet for the body -->
@@ -84,7 +81,7 @@
       <pc-setup-return-bar></pc-setup-return-bar>
       <pc-module-off-bar></pc-module-off-bar>
       <pc-alerts></pc-alerts>
-      <div class="flex-1 min-h-0 relative" [class.hidden]="isMobileOpen()">
+      <div class="flex-1 min-h-0 relative">
         <!-- Slim route-transition bar: only appears when a navigation outlasts the loading gate -->
         @if (navPending()) {
         <progress class="progress progress-primary absolute inset-x-0 top-0 z-10 h-0.5 rounded-none"></progress>

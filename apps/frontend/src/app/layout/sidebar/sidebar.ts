@@ -1,6 +1,8 @@
 import {
   Component,
   DestroyRef,
+  ElementRef,
+  Signal,
   WritableSignal,
   computed,
   effect,
@@ -8,14 +10,16 @@ import {
   linkedSignal,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NgTemplateOutlet } from '@angular/common';
 import { NavigationCancel, NavigationEnd, NavigationError, NavigationStart, Router, RouterLink } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { effectivePlanKey, isPrivilegedRole, planAllowsFeature } from '@common';
 import { Icon } from '@icons/icon';
 import { Swap } from '@uxcommon/components/swap/swap';
+import { createModalDialog } from '@uxcommon/components/modal-shell/modal-dialog';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { createRequestGuard } from '@uxcommon/request-guard';
@@ -33,6 +37,13 @@ import { DeliveriesRequestsService } from '@experiences/deliveries/services/deli
 import { VolunteerAccessService } from '@experiences/volunteer-access/services/volunteer-access-service';
 import { EmailsService } from '@experiences/emails/services/emails-service';
 import { EmailFoldersStore } from '@experiences/emails/services/store/email-folders.store';
+
+/** Below Tailwind's `sm`: the sidebar is a menu that slides in over the page. */
+const PHONE_QUERY = '(width < 40rem)';
+/** From Tailwind's `lg` up there is room for the names of the entries. */
+const LARGE_SCREEN_QUERY = '(min-width: 1024px)';
+/** How far a finger moves to the left before it counts as a swipe that closes the menu. */
+const SWIPE_CLOSE_PX = 60;
 
 @Component({
   selector: 'pc-sidebar',
@@ -111,13 +122,22 @@ export class Sidebar {
     this.inboxAllowed() ? (this.emailFoldersStore.assignedOpenCount() ?? this.inboxAssignedOpenFetched()) : null,
   );
 
-  // Tracks whether the viewport is >= lg (1024px) — updated via matchMedia, no RxJS
-  private readonly _mql = typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)') : null;
-  private readonly _isLargeScreen = signal(this._mql?.matches ?? true);
+  private readonly _isLargeScreen = this.trackMedia(LARGE_SCREEN_QUERY);
+  protected readonly isPhone = this.trackMedia(PHONE_QUERY);
+
+  private readonly menuRef = viewChild<ElementRef<HTMLDialogElement>>('menu');
+  /** The menu of a phone. Escape, the back gesture and a tap beside the menu close it. */
+  protected readonly modal = createModalDialog({
+    element: () => this.menuRef()?.nativeElement,
+    canDismiss: () => true,
+    hasUnsavedWork: () => false,
+    close: () => this.closeMobile(),
+  });
+  private swipeStart: { x: number; y: number } | null = null;
 
   // True when the sidebar is visually in icon-only mode (either user preference or responsive CSS)
   protected readonly isEffectivelyNarrow = computed(
-    () => !this.isMobileOpen() && (!this._isLargeScreen() || this.isDrawerHalf()),
+    () => !this.isPhone() && (!this._isLargeScreen() || this.isDrawerHalf()),
   );
 
   /** Name of the button at the bottom that switches between the full sidebar and the icon rail. */
@@ -251,11 +271,22 @@ export class Sidebar {
   }
 
   constructor() {
-    if (this._mql) {
-      const handler = (e: MediaQueryListEvent) => this._isLargeScreen.set(e.matches);
-      this._mql.addEventListener('change', handler);
-      this.destroyRef.onDestroy(() => this._mql!.removeEventListener('change', handler));
-    }
+    effect(() => {
+      const open = this.isMobileOpen();
+      const menu = this.menuRef()?.nativeElement;
+      if (menu && open) this.modal.show();
+      else if (menu?.open) menu.close();
+    });
+
+    // Turning the phone can make room for the sidebar. The menu must not come back open after that.
+    effect(() => {
+      if (!this.isPhone()) this.closeMobile();
+    });
+
+    // A back swipe that the browser handles itself changes the page behind the menu.
+    this.router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
+      if (event instanceof NavigationStart && event.navigationTrigger === 'popstate') this.closeMobile();
+    });
 
     effect(() => {
       const flatItems = this.flattenItems(this.items());
@@ -407,6 +438,33 @@ export class Sidebar {
     this.sidebarSvc.closeMobile();
   }
 
+  protected onSwipeStart(event: PointerEvent): void {
+    this.swipeStart = event.pointerType === 'touch' ? { x: event.clientX, y: event.clientY } : null;
+  }
+
+  protected onSwipeEnd(event: PointerEvent): void {
+    const start = this.swipeStart;
+    this.swipeStart = null;
+    if (!start) return;
+    const left = start.x - event.clientX;
+    if (left >= SWIPE_CLOSE_PX && left > Math.abs(event.clientY - start.y)) this.closeMobile();
+  }
+
+  /** The browser took the movement over, to scroll the entries. */
+  protected onSwipeCancel(): void {
+    this.swipeStart = null;
+  }
+
+  /** Whether the window matches a media query, kept up to date. */
+  private trackMedia(query: string): Signal<boolean> {
+    const media = window.matchMedia(query);
+    const matches = signal(media.matches);
+    const update = (event: MediaQueryListEvent): void => matches.set(event.matches);
+    media.addEventListener('change', update);
+    this.destroyRef.onDestroy(() => media.removeEventListener('change', update));
+    return matches.asReadonly();
+  }
+
   private flattenItems(items: ISidebarItem[]): ISidebarItem[] {
     return items.flatMap((item) => (item.children ? [item, ...this.flattenItems(item.children)] : [item]));
   }
@@ -449,10 +507,10 @@ export class Sidebar {
 
   /** Collapse is a text-density preference that only applies to the expanded desktop sidebar.
    *  The narrow icon rail always shows every section's icons — a collapsed section there has no
-   *  visible header, so its items would be unreachable. The full-screen mobile menu likewise
+   *  visible header, so its items would be unreachable. The menu of a phone likewise
    *  always shows everything: it has no chevrons, so a collapsed section would be a dead end. */
   protected isVisuallyCollapsed(name: string): boolean {
-    return !this.isMobileOpen() && !this.isEffectivelyNarrow() && this.isCollapsed(name);
+    return !this.isPhone() && !this.isEffectivelyNarrow() && this.isCollapsed(name);
   }
 
   protected isDrawerHalf() {

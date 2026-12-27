@@ -4,25 +4,17 @@
     <button
       type="button"
       class="btn btn-ghost btn-square touch-target"
-      (click)="toggleMobile()"
+      (click)="openMobile()"
+      aria-haspopup="dialog"
       [attr.aria-expanded]="isMobileOpen()"
-      aria-controls="pc-sidebar-drawer"
-      [attr.aria-label]="isMobileOpen() ? 'Close navigation menu' : 'Open navigation menu'"
-      i18n-aria-label="@@navbar.menu.toggleAriaLabel"
+      aria-label="Open navigation menu"
+      i18n-aria-label="@@navbar.menu.openAriaLabel"
     >
-      <!-- decorative: this button does the work, and a button cannot hold another button -->
-      <pc-swap
-        swapOnIcon="x-mark"
-        swapOffIcon="bars-4"
-        [checked]="isMobileOpen()"
-        animation="rotate"
-        [size]="6"
-        [decorative]="true"
-      ></pc-swap>
+      <pc-icon name="bars-4" [size]="6"></pc-icon>
     </button>
   </div>
 
-  <div class="flex items-center gap-1 justify-end w-full" [class.hidden]="isMobileOpen()">
+  <div class="flex items-center gap-1 justify-end w-full">
     <!-- Breadcrumb trail + record pager for the current page (set by the page, hoisted here) -->
     @if (breadcrumbs.trail(); as trail) { @if (trail.crumbs.length || trail.positionLabel) {
     <pc-breadcrumbs
