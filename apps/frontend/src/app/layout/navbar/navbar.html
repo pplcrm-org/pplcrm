@@ -32,10 +32,8 @@
     } }
 
     <!-- Search bar — the flex-shrinking element so the icon cluster never overflows -->
-    <div
-      *pcAnimateIf="searchBarVisible; enter: 'animate-left'; exit: 'animate-exit-right'"
-      class="min-w-0 max-w-90 shrink grow basis-30"
-    >
+    @if (searchBarVisible()) {
+    <div animate.enter="animate-left" animate.leave="animate-exit-right" class="min-w-0 max-w-90 shrink grow basis-30">
       <label class="input input-primary w-full flex items-center gap-2">
         <pc-icon class="opacity-50 hidden sm:block" viewBox="0 0 24 24" name="magnifying-glass" />
         <input
@@ -52,6 +50,7 @@
         <kbd class="kbd kbd-sm hidden sm:inline-flex border-line">{{ searchCombo }}</kbd>
       </label>
     </div>
+    }
 
     <!-- Search looks like a field where there is room for one (⌘K / Ctrl+K search · ⌘⇧K / Ctrl+Shift+K
          command palette). It opens the filter of the page's table, or the search of the whole workspace. -->

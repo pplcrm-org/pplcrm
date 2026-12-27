@@ -202,8 +202,8 @@ also has to reload.
 `EditingController.commitSingleCell` is the whole story: honor `valueSetter` if present,
 otherwise assign; skip if unchanged; call `AbstractAPIService.update(id, payload)`; **on failure
 revert the row (this edit has no undo snapshot yet) and toast "We couldn’t save that change. The old value is back." or the server's reason**; on success update row caches,
-toast "Saved", and flash the cell (`triggerCellFlash` → `td.cell-flash` keyframe in
-`datagrid.css`, the canonical success-feedback motion from `pplcrm-design-principles` §7).
+toast "Saved", and flash the cell (`triggerCellFlash` → the shared `animate-saved-flash` utility in
+`styles.css`, the canonical success-feedback motion from `pplcrm-design-principles` §7).
 Undo/redo (`undo-redo-mgr.ts`) snapshots rows/selection/filters/sorting/paging as
 `GridSnapshot` (`types.ts`) around every commit — if you add a new mutation path, push a
 snapshot the same way or undo will skip your change. Rows with `deletable: false` block edits

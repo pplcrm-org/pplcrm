@@ -119,6 +119,14 @@ grid + form-editor model is gone; `forms-grid.ts` and `form-editor.ts` were dele
   legacy `string[]` (`"mobile:required"`). Any code reading `web_forms.fields` must handle both — see
   the required-field validation in `submitFormPublic` and `normForm` (which silently drops non-object
   entries).
+- **A gift remembers its donation page (2026-12-27).** `donations.web_form_id` and
+  `donation_pledges.web_form_id` (nullable). The form id travels like `formMailJobId`: Stripe metadata `formId`
+  (in Mock Mode the one-time success address carries `form_id`), then `resolveGiftPage` in `donations.service.ts`,
+  which keeps only a donation-type form of the same workspace and otherwise stores null without failing. A monthly
+  installment copies its pledge's value. Staff-entered gifts, staff checkouts and older gifts are null (no
+  backfill). `donations.getPageTotals` (ledger rules: succeeded gifts, `kept_amount`, per currency, campaign pin)
+  feeds **Gifts** and **Raised** on the Donation pages tab and the page view.
+  A public monthly gift in Mock Mode records no pledge at all, so it shows in no total.
 - **Donations are separate, on purpose.** `form_type ∈ donation|recurring_donation` keeps the legacy
   `add`/`update` path, the Stripe checkout in `submitFormPublic`, and the `/donation-pages`
   (fundraising) UI. **Since 2026-12-27 donation pages are NOT in the Forms list or pane**: they are the

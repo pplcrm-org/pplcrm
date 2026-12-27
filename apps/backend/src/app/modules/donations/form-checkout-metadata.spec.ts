@@ -16,7 +16,10 @@ vi.mock('./donation-guards', async (importOriginal) => ({
 }));
 
 import { env } from '../../../env';
+import { CampaignsRepo } from '../campaigns/repositories/campaigns.repo';
 import { DonationsService } from './services/donations.service';
+
+const FORM_ID = '6f1c2a3b-4d5e-4f60-8a9b-0c1d2e3f4a5b';
 
 /**
  * X1:FE-02. A donation form's emails wait for the payment. Stripe carries their job id to the webhook,
@@ -37,6 +40,7 @@ describe('the checkout of a public donation form', () => {
       const start = (formMailJobId: string | null) =>
         service[method]({ tenant_id: '42', user_id: '7' }, '99', 5000, {}, undefined, {
           campaignId: '314',
+          formId: FORM_ID,
           formMailJobId,
         });
 
@@ -45,6 +49,26 @@ describe('the checkout of a public donation form', () => {
       const [withMail, without] = createSession.mock.calls.map(([params]) => params.metadata);
       expect(withMail).toMatchObject({ campaignId: '314', formMailJobId: '271' });
       expect(without).not.toHaveProperty('formMailJobId');
+    },
+  );
+
+  it.each(['createCheckoutSession', 'createRecurringCheckoutSession'] as const)(
+    '%s tells Stripe which donation page was used, and none for a checkout started by staff',
+    async (method) => {
+      const service = new DonationsService();
+      vi.spyOn(service, 'checkEligibility').mockResolvedValue({ eligible: true });
+      createSession.mockResolvedValue({ url: 'https://stripe.example/session' });
+      const auth = { tenant_id: '42', user_id: '7' };
+
+      await service[method](auth, '99', 5000, {}, undefined, { campaignId: '314', formId: FORM_ID });
+      vi.spyOn(CampaignsRepo.prototype, 'resolveForWrite').mockResolvedValue('314');
+      await service[method](auth, '99', 5000, {}, undefined, undefined, '314');
+      const [fromPage, byStaff] = createSession.mock.calls.map(([params]) => params);
+      expect(fromPage.metadata.formId).toBe(FORM_ID);
+      expect(byStaff.metadata).not.toHaveProperty('formId');
+      if (method === 'createRecurringCheckoutSession') {
+        expect(fromPage.subscription_data.metadata.formId).toBe(FORM_ID);
+      }
     },
   );
 });
@@ -62,6 +86,7 @@ describe('the monthly checkout', () => {
     createSession.mockResolvedValue({ url: 'https://stripe.example/session' });
     return service.createRecurringCheckoutSession({ tenant_id: '42', user_id: '7' }, '99', 1999, address, undefined, {
       campaignId: '314',
+      formId: FORM_ID,
       formMailJobId: null,
     });
   };
@@ -84,6 +109,7 @@ describe('the monthly checkout', () => {
       residencyCountry: 'CA',
       createdBy: '7',
       campaignId: '314',
+      formId: FORM_ID,
     };
     expect(createSession).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({

@@ -196,7 +196,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
           {
             title: 'Choose Set up my workspace',
             detail:
-              'Open [Set up my workspace](/go-live) to remove the demo data, choose a plan, enter your organization details and set up sending. To clear the samples without starting setup, choose **Remove demo data** on the dashboard.',
+              'Open [Set up my workspace](/go-live) to remove the demo data, choose a plan, enter your organization details and set up sending. To clear the samples without starting setup, choose **Remove demo data** on the dashboard. On a phone, tap **What waits until the demo data is gone** first to see the button.',
           },
           {
             title: 'Remove the demo data',
@@ -347,7 +347,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          '**Next-action cards** show tasks past their target, conversations waiting for an owner and a draft newsletter. Click a card to open exactly those items; the conversations card opens the **Unassigned** folder of the Inbox.',
+          '**Next-action cards** show tasks past their target, conversations waiting for an owner and a draft newsletter. Click a card to open exactly those items; the conversations card opens the **Unassigned** folder of the Inbox. On a phone every number is a row; a row that ends in an arrow opens something when you tap it.',
           '**Your tasks** lists up to five open tasks assigned to you, the ones due first on top. A task past its due date is shown in red. **See all your tasks** opens the **Mine** tab in Tasks.',
           '**Field operations** (workspaces with canvassing or deliveries): doors knocked and conversations over the last 7 days, turfs being knocked right now, overall door coverage (doors reached at least once vs every door on your live turfs, with a percentage), sign requests ready to go out, signs delivered in the last 7 days, and volunteers waiting for approval — each one a link to that work. See [Canvassing](/help/canvassing) and [Deliveries](/help/deliveries).',
           '**Stat tiles**: a row of headline numbers. Open and unassigned counts are always live. Workspaces with donations turned on also get a **Donated this month** tile — the same numbers as the Donations page tiles, so the two screens can never disagree. The averages (first response, time to close) cover a time window you pick — the last 7, 30, 60, or 90 days, 30 by default — and are recalculated nightly; the “as of” line shows when, and its **Refresh** link recalculates them on demand. A brand-new workspace shows “being calculated” for a moment instead of zeros.',

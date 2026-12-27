@@ -3,7 +3,6 @@ import {
   DestroyRef,
   ElementRef,
   Signal,
-  WritableSignal,
   computed,
   effect,
   inject,
@@ -30,7 +29,6 @@ import { DuplicatesService } from '@experiences/duplicates/services/duplicates-s
 import { ISidebarItem, isSidebarRouteActive, sidebarLabel } from './sidebar-items';
 import { CampaignContextService } from 'apps/frontend/src/app/services/campaign-context.service';
 import { OrgModeService } from 'apps/frontend/src/app/services/org-mode.service';
-import { AnimateIfDirective } from '@uxcommon/directives/animate-if.directive';
 import { TourAnchor } from '../tour/tour-anchor.directive';
 import { TasksService } from '@experiences/tasks/services/tasks-service';
 import { DeliveriesRequestsService } from '@experiences/deliveries/services/deliveries-requests-service';
@@ -47,7 +45,7 @@ const SWIPE_CLOSE_PX = 60;
 
 @Component({
   selector: 'pc-sidebar',
-  imports: [NgTemplateOutlet, Icon, RouterLink, Swap, AnimateIfDirective, PcNumberPipe, TourAnchor],
+  imports: [NgTemplateOutlet, Icon, RouterLink, Swap, PcNumberPipe, TourAnchor],
   templateUrl: './sidebar.html',
 })
 export class Sidebar {
@@ -170,8 +168,6 @@ export class Sidebar {
     { initialValue: this.router.url },
   );
 
-  private readonly visibilitySignals = new Map<string, WritableSignal<boolean>>();
-
   protected readonly items = computed(() => {
     const role = this.auth.getUser()?.role;
     const allItems = this.sidebarSvc.getItems()();
@@ -286,20 +282,6 @@ export class Sidebar {
     // A back swipe that the browser handles itself changes the page behind the menu.
     this.router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
       if (event instanceof NavigationStart && event.navigationTrigger === 'popstate') this.closeMobile();
-    });
-
-    effect(() => {
-      const flatItems = this.flattenItems(this.items());
-      for (const item of flatItems) {
-        const key = this.getItemKey(item);
-        const visible = !item.hidden && !item.hiddenByFavourite;
-        const existing = this.visibilitySignals.get(key);
-        if (existing) {
-          existing.set(visible);
-        } else {
-          this.visibilitySignals.set(key, signal(visible));
-        }
-      }
     });
 
     // The Inbox count is requested only on a plan that includes the shared inbox. The server
@@ -469,16 +451,6 @@ export class Sidebar {
     return items.flatMap((item) => (item.children ? [item, ...this.flattenItems(item.children)] : [item]));
   }
 
-  private getItemKey(item: ISidebarItem): string {
-    const prefix = item.parent?.type === 'bookmark' ? 'bookmark:' : '';
-    return prefix + item.name + (item.route ?? '');
-  }
-
-  protected getVisibilitySignal(item: ISidebarItem): WritableSignal<boolean> {
-    const key = this.getItemKey(item);
-    return this.visibilitySignals.get(key) ?? signal(!item.hidden && !item.hiddenByFavourite);
-  }
-
   /** The group that contains the current page, with the entry that is highlighted in it. */
   private readonly currentGroup = computed(
     () => {
@@ -501,7 +473,7 @@ export class Sidebar {
     return this.sidebarSvc.isCollapsed(name);
   }
 
-  private isShown(item: ISidebarItem): boolean {
+  protected isShown(item: ISidebarItem): boolean {
     return !item.hidden && !item.hiddenByFavourite;
   }
 

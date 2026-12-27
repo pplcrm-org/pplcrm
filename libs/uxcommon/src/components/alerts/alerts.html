@@ -20,12 +20,13 @@
   [style.bottom]="isPositionBottom() ? 'calc(1rem + var(--pc-bottom-bar, 0px))' : null"
   [class.bottom-auto]="isPositionTop()"
 >
-  @for (alert of alerts(); track alert.id) {
+  @for (alert of alerts(); track alert.id) { @if (alert.visible()) {
   <div
     #card
     class="pc-overlay pointer-events-auto relative flex max-w-130 max-sm:w-full items-start gap-3 overflow-hidden rounded-xl py-3 pl-4 pr-2.5"
     role="alert"
-    *pcAnimateIf="alert.visible; enter: getEnterAnim(); exit: getExitAnim()"
+    [animate.enter]="getEnterAnim()"
+    [animate.leave]="getExitAnim()"
     (mouseenter)="pause(alert.id)"
     (mouseleave)="resume(alert.id, card, $event)"
     (focusin)="pause(alert.id)"
@@ -73,5 +74,5 @@
       </button>
     </div>
   </div>
-  }
+  } }
 </div>

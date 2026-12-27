@@ -1108,6 +1108,8 @@ export interface Donations extends Omit<RecordType, 'createdby_id' | 'updatedby_
   /** `amount` less what was refunded, worked out by the database. Every total counts this, not `amount`. */
   kept_amount: Computed<number>;
   pledge_id: string | null;
+  /** The donation page (`web_forms` row) that took the payment. Null for a gift entered by staff. */
+  web_form_id: string | null;
   first_name: string | null;
   last_name: string | null;
   email: string | null;
@@ -1285,6 +1287,8 @@ export interface DonationPledges extends RecordType {
   person_id: string | null;
   stripe_subscription_id: string | null;
   stripe_customer_id: string | null;
+  /** The donation page that started the pledge. Each of its installments carries it too. */
+  web_form_id: string | null;
   monthly_amount: number;
   /** ISO 4217 code of the amount, fixed when the row is written. */
   currency: string;

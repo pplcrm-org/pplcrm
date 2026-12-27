@@ -165,6 +165,10 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
+        text: 'The **Donation pages** tab and each donation page show **Gifts** and **Raised**. **Gifts** is the number of payments made through the page: each one-time gift, and each monthly payment of a gift started there. **Raised** is what those payments add up to, less anything refunded; gifts in different currencies are added up separately. A gift that was refunded in full or is disputed is not counted. Gifts you enter with **Record donation** and gifts from before pages were tracked are not counted either. If your access is limited to one campaign, only that campaign’s gifts are counted.',
+      },
+      {
+        kind: 'p',
         text: 'The page’s own confirmation email and team alert are sent once the gift is paid. If a donor closes the payment page without paying, nobody is emailed about a gift. After paying, the donor goes to the address you set under **Redirect after payment**, or to a thank-you page if you left it blank. That page names your organization, thanks the donor for the amount and has a button to ask for the link to their giving page. A donor who goes back without paying reads on the donation page that nothing was charged and can try again.',
       },
       { kind: 'h2', id: 'online-limits', text: 'Limits on online gifts' },
@@ -313,6 +317,10 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       {
         kind: 'p',
         text: 'Use [Events](/events) for pages where guests register, and [Shifts](/shifts), under **Volunteers** in the sidebar, to schedule volunteers. Each list shows the next one first, and the **See past events** or **See past shifts** button shows the ones that have ended.',
+      },
+      {
+        kind: 'p',
+        text: 'The edit page of an event or a shift shows a preview of its public page beside the settings (below them on a narrow screen). The preview updates as you type, before you save.',
       },
       { kind: 'h2', id: 'events', text: 'Events' },
       {

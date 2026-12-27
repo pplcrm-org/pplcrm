@@ -259,7 +259,7 @@ surfaces `#0b1220`–`#1a2b45`). Every token differs between them, which is exac
   near-white, giving 2.2:1 on the azure primary. Omitting `color-scheme` is worse — DaisyUI
   emits `color-scheme: normal`, so native scrollbars and form controls ignore the theme.
 - This applies **inside animations too**: the datagrid's saved-row flash animates
-  `color-mix(in srgb, var(--color-success) 50%, transparent)` (`datagrid.css`), so the
+  `color-mix(in srgb, var(--color-success) 22%, transparent)` (`styles.css`), so the
   flash is theme-correct for free. Never hardcode a hue in a keyframe.
 
 ## 6. Prefer the platform: DaisyUI first, CSS over JavaScript
@@ -275,7 +275,7 @@ The implementation preference ladder, in order:
 3. **TypeScript, last** — only when genuine state logic is involved (what to show, when),
    never to move pixels. The datagrid's cell flash is the model split: TS decides _which_
    cells flashed (the `flashedCells` signal in `datagrid.ts`); CSS does all the animating
-   (`td.cell-flash` in `datagrid.css`).
+   (the shared `animate-saved-flash` utility in `styles.css`).
 
 **`btn-outline` always pairs with a color modifier.** `btn-outline` alone renders in
 `base-content` and reads as a disabled/dead button next to real DaisyUI buttons. Which color is
@@ -305,9 +305,12 @@ name the state change an animation narrates, cut it.
 
 - **Enter/exit**: `animate-up/down/left/right`, `animate-drop` (scale-fade), and the matching
   `animate-exit-*` set — all defined once in `styles.css`, entering **200 ms**, leaving **120 ms**.
-  That is the house timing; don't introduce new durations casually.
+  That is the house timing; don't introduce new durations casually. To animate something in and out
+  of the page, use `@if` with Angular's built-in `animate.enter="animate-…"` /
+  `animate.leave="animate-exit-…"` (live: `navbar.html`, `alerts.html`). Angular keeps the element
+  until its leave animation ends; never write a directive or a `setTimeout` for that.
 - **Success feedback**: the saved-cell flash — `animate-saved-flash`, 1.2s ease-out fading from
-  50% success-color to transparent (`datagrid.css`), triggered after inline save and
+  22% success-color to transparent (`styles.css`), triggered after inline save and
   undo/redo. This is the canonical "your change landed" moment; reuse the pattern (semantic
   token, one-shot, fade to nothing) for any new mutation feedback.
 - **Toggles**: `pc-swap` rotate/flip (§6).

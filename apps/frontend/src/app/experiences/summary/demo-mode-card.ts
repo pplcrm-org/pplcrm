@@ -25,10 +25,12 @@ import { DemoService } from './services/demo.service';
  */
 @Component({
   selector: 'pc-demo-mode-card',
+  // A block, so that the page's space between its parts applies to it.
+  host: { '[class]': "visible() ? 'block' : 'hidden'" },
   imports: [Notice],
   template: `
     @if (visible()) {
-      <pc-notice heading="What waits until the demo data is gone">
+      <pc-notice heading="What waits until the demo data is gone" [foldOnPhone]="true">
         You can’t send emails, invite teammates, connect a mailbox or Stripe, or choose a plan.
         @if (canSetUp()) {
           Removing the demo data keeps the records you created.

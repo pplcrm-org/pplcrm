@@ -59,11 +59,6 @@
   scrollbar-gutter: stable both-edges;
 }
 
-/* ── Row saved flash ─────────────────────────────────────────────── */
-:host td.cell-flash {
-  animation: var(--animate-saved-flash) forwards;
-}
-
 /* ── Cells that can be edited ─────────────────────────────────────── */
 /* One click edits the cell, so it shows the outline of a field before the click. */
 :host td.pc-cell-editable {

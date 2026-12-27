@@ -852,7 +852,7 @@
 @if (editingEmailStepIndex() !== null) {
 <dialog
   #emailDialog
-  class="m-0 h-dvh max-h-none w-screen max-w-none flex-col bg-base-100 p-0 text-base-content open:flex"
+  class="animate-drop m-0 h-dvh max-h-none w-screen max-w-none flex-col bg-base-100 p-0 text-base-content open:flex"
   [attr.aria-labelledby]="emailDialogTitleId"
   (cancel)="onEmailDesignerCancel($event)"
   (keydown)="onEmailDesignerKeydown($event)"

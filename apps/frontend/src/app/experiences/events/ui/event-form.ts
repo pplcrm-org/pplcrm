@@ -18,7 +18,6 @@ import { Router, RouterModule } from '@angular/router';
 import { CdkDrag, CdkDragHandle, CdkDragPlaceholder, CdkDropList } from '@angular/cdk/drag-drop';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
-import { Card as PcCard } from '@uxcommon/components/card/card';
 import { DetailHeader as PcDetailHeader } from '@uxcommon/components/detail-header/detail-header';
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { Input as PcInput } from '@uxcommon/components/input/input';
@@ -47,6 +46,9 @@ import { type ItemMove, createOrderSaver } from '@frontend/shared/components/mov
 import { MoveButtons } from '@frontend/shared/components/move-buttons/move-buttons';
 import { confirmDiscard, injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 import { centsToPrice, priceToCents } from './ticket-price';
+import { EventRenderComponent, type PublicEventPreview } from './event-render';
+import { formatStartAndEnd } from '../../../shared/format-in-zone';
+import { SettingsService } from '@experiences/settings/services/settings-service';
 import { changedValues } from '../../../shared/changed-values';
 import { getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
@@ -93,7 +95,6 @@ type TicketType = Awaited<ReturnType<EventsService['getTicketTypes']>>[number];
     RouterModule,
     Icon,
     PcDetailHeader,
-    PcCard,
     FieldsSelector,
     PublicLinkPanel,
     CdkDropList,
@@ -101,6 +102,7 @@ type TicketType = Awaited<ReturnType<EventsService['getTicketTypes']>>[number];
     CdkDragHandle,
     CdkDragPlaceholder,
     MoveButtons,
+    EventRenderComponent,
   ],
   templateUrl: './event-form.html',
   providers: [EventsService],
@@ -114,6 +116,7 @@ export class EventFormComponent implements OnInit {
   private readonly eventsSvc = inject(EventsService);
   private readonly money = inject(WorkspaceCurrencyService);
   private readonly router = inject(Router);
+  private readonly settings = inject(SettingsService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
 
@@ -194,6 +197,49 @@ export class EventFormComponent implements OnInit {
 
   protected slugManuallyEdited = false;
 
+  /** Named in the preview. The real name replaces the default once the settings are read. */
+  protected readonly orgName = signal('Your organization');
+
+  /** The public page as visitors will see it, with the edits that are not saved yet. */
+  protected readonly preview = computed<PublicEventPreview>(() => {
+    const raw = this.payload();
+    const [start, end, zone] = [this.times.start(), this.times.end(), this.times.zone()];
+    return {
+      name: raw.name.trim() || 'Untitled event',
+      description: raw.description.trim(),
+      when: start && end && zone ? formatStartAndEnd(start, end, zone) : '',
+      location: raw.location_address.trim(),
+      capacity: raw.capacity ? Number(raw.capacity) : null,
+      remaining: this.isNew() && raw.capacity ? Number(raw.capacity) : null,
+      contactEmail: raw.contact_email.trim(),
+      contactPhone: raw.contact_phone.trim(),
+      isPast: end !== null && end < new Date(),
+      isPrivate: false,
+      tickets: this.previewTickets(),
+      fields: this.selectedFields(),
+    };
+  });
+
+  /** The stored ticket types, with the row being typed in its place. */
+  private readonly previewTickets = computed<PublicEventPreview['tickets']>(() => {
+    const rows = this.ticketTypes().map((ticket) => ({
+      id: String(ticket.id),
+      name: ticket.name ?? '',
+      description: ticket.description ?? '',
+      price: this.formatPrice(Number(ticket.price_cents ?? 0)),
+    }));
+    const draft = this.ticketDraft();
+    if (!draft?.name.trim()) return rows;
+    const cents = priceToCents(draft.price);
+    const typed = {
+      id: draft.id ?? '',
+      name: draft.name.trim(),
+      description: draft.description.trim(),
+      price: cents === null ? '' : this.formatPrice(cents),
+    };
+    return draft.id === null ? [...rows, typed] : rows.map((row) => (row.id === draft.id ? typed : row));
+  });
+
   protected setTicketText(field: 'name' | 'description' | 'price', event: Event): void {
     const value = (event.target as HTMLInputElement | null)?.value ?? '';
     this.changeTicket({ [field]: value });
@@ -264,6 +310,17 @@ export class EventFormComponent implements OnInit {
   public ngOnInit(): void {
     const end = this._loading.begin();
     void this.loadEvent().finally(() => end());
+    void this.loadOrgName();
+  }
+
+  private async loadOrgName(): Promise<void> {
+    try {
+      await this.settings.load();
+      const name = this.settings.getValue<string>('organization.name', '');
+      if (name) this.orgName.set(name);
+    } catch {
+      // The preview keeps its default name.
+    }
   }
 
   protected closeTicketRow(): void {
@@ -441,6 +498,7 @@ export class EventFormComponent implements OnInit {
       start_time: start,
       end_time: end,
       capacity: raw.capacity ? Number(raw.capacity) : null,
+      remaining: this.isNew() && raw.capacity ? Number(raw.capacity) : null,
       contact_email: raw.contact_email?.trim() || null,
       contact_phone: raw.contact_phone?.trim() || null,
       is_published: !!raw.is_published,

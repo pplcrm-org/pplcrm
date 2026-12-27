@@ -106,6 +106,21 @@ describe('Alerts Component', () => {
     });
   });
 
+  it('takes a dismissed message off the page and leaves the others', () => {
+    const first = new AlertMessage({ id: '1', type: 'error', text: 'First' });
+    const second = new AlertMessage({ id: '2', type: 'error', text: 'Second' });
+    mockAlertSvc.alertList = signal([second, first]);
+    fixture = TestBed.createComponent(Alerts);
+    fixture.detectChanges();
+    const cards = (): Element[] => Array.from(fixture.nativeElement.querySelectorAll('[role="alert"]'));
+    expect(cards()).toHaveLength(2);
+
+    first.visible.set(false);
+    fixture.detectChanges();
+    expect(cards()).toHaveLength(1);
+    expect(cards()[0]?.textContent).toContain('Second');
+  });
+
   it('is shown again above everything else for each message, and closed when there are none', () => {
     const calls: string[] = [];
     const list = signal<AlertMessage[]>([]);

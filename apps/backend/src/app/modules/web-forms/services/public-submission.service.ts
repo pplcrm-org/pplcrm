@@ -580,8 +580,9 @@ export class PublicSubmissionService extends WebFormsService {
   }): Promise<{ redirect_url?: string | null }> {
     const { form, tenant, tenantId, resolvedPersonId, resolvedCreatorId, formMailJobId } = args;
     const { donationCents, country, state } = args.donation;
-    // The gift is recorded under the form's campaign once Stripe reports the payment.
+    // The gift is recorded under this form and its campaign once Stripe reports the payment.
     const publicForm = {
+      formId: String(form.id),
       campaignId: form.campaign_id != null ? String(form.campaign_id) : null,
       formMailJobId,
     };
