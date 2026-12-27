@@ -4,14 +4,17 @@ import type { Models } from '../../../../../../libs/common/src/lib/kysely.models
 import { logger } from '../../logger';
 import { writeDashboardSnapshot } from '../../modules/dashboard/dashboard-stats.service';
 import type { JobPayloadOf } from '../../lib/jobs/job-payloads';
+import { throwIfWorkspacesFailed } from '../../lib/jobs/failed-workspaces';
 import { scheduleNextRun } from '../../lib/jobs/reschedule';
 
 /**
- * Nightly sweep: one dashboard-statistics snapshot per tenant per day. Per-tenant failures are
- * logged and skipped — one workspace's bad data must not stop every other workspace's snapshot,
- * and the stale `computed_at` on the failing tenant's dashboard is itself the visible symptom.
+ * Nightly sweep: one dashboard-statistics snapshot per tenant per day. A failing workspace is
+ * logged and the run goes on, so one workspace's bad data does not stop every other workspace's
+ * snapshot. After the last workspace the job throws if any failed, so the worker tries it again and
+ * reports it once the attempts are used up. A retry is safe: the snapshot of a day is written over.
  */
 export async function handleRefreshDashboardStats(db: Kysely<Models>): Promise<void> {
+  const failedTenantIds: string[] = [];
   try {
     // Workspaces awaiting beta approval have no data, and ones scheduled for deletion are about
     // to lose theirs — neither earns two 90-day aggregate scans a night (REVIEW7 A12).
@@ -27,8 +30,10 @@ export async function handleRefreshDashboardStats(db: Kysely<Models>): Promise<v
         await writeDashboardSnapshot(db, tenantId);
       } catch (tenantErr) {
         logger.error({ err: tenantErr, tenantId }, 'Failed to refresh dashboard stats snapshot for tenant');
+        failedTenantIds.push(tenantId);
       }
     }
+    throwIfWorkspacesFailed('Refreshing the dashboard statistics', failedTenantIds);
   } finally {
     // In a finally so a sweep that dies mid-loop still seeds its successor — otherwise the
     // nightly chain stops until the next process boot re-seeds it (REVIEW7 A3).

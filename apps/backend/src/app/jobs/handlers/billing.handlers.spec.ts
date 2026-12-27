@@ -2,17 +2,27 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const work = vi.hoisted(() => ({
   checkTenantUsage: vi.fn(),
+  checkAllUsageLimits: vi.fn(),
+  scheduleNextRun: vi.fn(),
   syncSubscriptionCollection: vi.fn(),
 }));
 vi.mock('../../modules/billing/usage-limits', () => ({
   checkTenantUsage: work.checkTenantUsage,
-  checkAllUsageLimits: vi.fn(),
+  checkAllUsageLimits: work.checkAllUsageLimits,
+}));
+vi.mock('../../lib/jobs/reschedule', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  scheduleNextRun: work.scheduleNextRun,
 }));
 vi.mock('../../modules/billing/subscription-sync', () => ({
   syncSubscriptionCollection: work.syncSubscriptionCollection,
 }));
 
-import { handleCheckUsageLimits, handleSyncSubscriptionCollection } from './billing.handlers';
+import {
+  handleCheckAllUsageLimits,
+  handleCheckUsageLimits,
+  handleSyncSubscriptionCollection,
+} from './billing.handlers';
 
 /**
  * The billing jobs only hand over to the billing module, whose own specs cover the work. What can go
@@ -44,5 +54,14 @@ describe('the billing jobs', () => {
 
     done.mockRejectedValue(new Error('stripe down'));
     await expect(run()).rejects.toThrow('stripe down');
+  });
+
+  it('the usage check of every workspace tells the worker of a failure, and still plans the next run', async () => {
+    work.checkAllUsageLimits.mockRejectedValue(new Error('The usage check failed for 1 workspace(s): 42'));
+
+    await expect(handleCheckAllUsageLimits(db)).rejects.toThrow('The usage check failed for 1 workspace(s): 42');
+
+    expect(work.scheduleNextRun).toHaveBeenCalledTimes(1);
+    expect(work.scheduleNextRun.mock.calls[0]?.[1]).toBe('check_all_usage_limits');
   });
 });

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BaseRepository } from '../../lib/base.repo';
+import { scheduleNextRun } from '../../lib/jobs/reschedule';
 import { NewslettersController } from '../../modules/newsletters/controller';
 import { recomputeNewsletterStatistics } from '../../modules/newsletters/services/newsletter-statistics';
 import { handlePruneNewsletterEvents } from './newsletter.handlers';
@@ -160,7 +161,7 @@ describe('newsletter totals after old events are pruned', () => {
     expect(await totals()).toMatchObject({ delivered: 1, bounced: 1 });
   });
 
-  it('goes on with the next workspace when one cannot be pruned', async () => {
+  it('goes on with the next workspace when one cannot be pruned, then ends as failed', async () => {
     await addEvent('a@example.org', 'open', 20);
     // The run sees two workspaces, and the first cannot be read. The second is the one of this test.
     const visited = [
@@ -175,9 +176,14 @@ describe('newsletter totals after old events are pruned', () => {
       },
     });
 
-    await handlePruneNewsletterEvents(seen);
+    vi.mocked(scheduleNextRun).mockClear();
+
+    await expect(handlePruneNewsletterEvents(seen)).rejects.toThrow(
+      'Removing old newsletter events failed for 1 workspace(s): broken',
+    );
 
     expect(await eventCount()).toBe(0);
+    expect(scheduleNextRun).toHaveBeenCalledTimes(1);
   });
 
   it('adds someone who opens and clicks it for the first time', async () => {

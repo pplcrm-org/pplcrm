@@ -121,7 +121,7 @@ describe('handleRecomputeAddressFingerprints', () => {
     expect(scheduleNextRun).not.toHaveBeenCalled();
   });
 
-  it('visits every workspace in the nightly run, also after one of them failed', async () => {
+  it('visits every workspace in the nightly run, also after one of them failed, then ends as failed', async () => {
     const workspaces = [await addWorkspace(1), await addWorkspace(1), await addWorkspace(1)];
     const recompute = vi
       .spyOn(DuplicateMaintenanceService.prototype, 'recomputeAllDuplicates')
@@ -129,10 +129,9 @@ describe('handleRecomputeAddressFingerprints', () => {
       .mockRejectedValueOnce(new Error('statement timeout'));
     vi.spyOn(logger, 'error').mockImplementation(() => undefined);
 
-    await handleRecomputeAddressFingerprints(
-      { type: 'recompute_address_fingerprints' },
-      onlyWorkspaces(db, workspaces),
-    );
+    await expect(
+      handleRecomputeAddressFingerprints({ type: 'recompute_address_fingerprints' }, onlyWorkspaces(db, workspaces)),
+    ).rejects.toThrow(/^Recomputing the address fingerprints failed for 1 workspace\(s\): \d+$/);
 
     expect(recompute.mock.calls.map(([tenantId]) => tenantId).sort()).toEqual([...workspaces].sort());
     expect(scheduleNextRun).toHaveBeenCalledTimes(1);

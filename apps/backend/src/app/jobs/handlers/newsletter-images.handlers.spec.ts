@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BaseRepository } from '../../lib/base.repo';
+import { scheduleNextRun } from '../../lib/jobs/reschedule';
 import { StorageService } from '../../lib/storage.service';
 import { markNewsletterImagesSent } from '../../lib/newsletter-images';
 import { NewsletterImagesRepo } from '../../modules/newsletters/repositories/newsletter-images.repo';
@@ -115,8 +116,9 @@ describe('sweepNewsletterImagesForTenant', () => {
     expect(deleteBlob).toHaveBeenCalledTimes(1);
   });
 
-  it('the nightly run goes on with the next workspace when one fails', async () => {
+  it('the nightly run goes on with the next workspace when one fails, then ends as failed', async () => {
     const img = await addImage({ ageDays: 31 });
+    vi.mocked(scheduleNextRun).mockClear();
     const brokenTenant = rand();
     vi.spyOn(NewsletterImagesRepo.prototype, 'tenantsWithSweepCandidates').mockResolvedValue([brokenTenant, tenantId]);
     const candidates = NewsletterImagesRepo.prototype.sweepCandidates;
@@ -128,9 +130,12 @@ describe('sweepNewsletterImagesForTenant', () => {
       return candidates.call(this, input);
     });
 
-    await handleSweepNewsletterImages(db);
+    await expect(handleSweepNewsletterImages(db)).rejects.toThrow(
+      `Removing unused newsletter images failed for 1 workspace(s): ${brokenTenant}`,
+    );
 
     expect(await imageExists(img.publicId)).toBe(false);
+    expect(scheduleNextRun).toHaveBeenCalledTimes(1);
   });
 
   it('keeps an image that was in a sent email, however old', async () => {

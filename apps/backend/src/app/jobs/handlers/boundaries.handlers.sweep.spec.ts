@@ -127,13 +127,15 @@ describe('handleSweepUnmatchedBoundaries', () => {
     expect(await matchJobs(onlyImportedNames)).toEqual([]);
   });
 
-  it('goes on with the next workspace after one failed, and is run again the next night', async () => {
+  it('goes on with the next workspace after one failed, ends as failed, and is run again the next night', async () => {
     const workspaces = [await addWorkspace(), await addWorkspace()];
     for (const id of workspaces) await addMap(id, 'drawn');
     vi.spyOn(logger, 'error').mockImplementation(() => undefined);
     vi.mocked(boundaryJobs.enqueueBoundaryMatch).mockRejectedValueOnce(new Error('lock timeout'));
 
-    await handleSweepUnmatchedBoundaries(onlyWorkspaces(db, workspaces));
+    await expect(handleSweepUnmatchedBoundaries(onlyWorkspaces(db, workspaces))).rejects.toThrow(
+      /^Queuing the nightly boundary match failed for 1 workspace\(s\): \d+$/,
+    );
 
     const queued = [...(await matchJobs(workspaces[0] ?? '')), ...(await matchJobs(workspaces[1] ?? ''))];
     expect(queued).toHaveLength(1);

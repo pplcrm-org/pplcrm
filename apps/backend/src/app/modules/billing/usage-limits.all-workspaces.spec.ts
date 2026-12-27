@@ -74,7 +74,7 @@ describe('checkAllUsageLimits', () => {
     await db.deleteFrom('tenants').where('id', 'in', tenantIds.splice(0)).execute();
   });
 
-  it('warns every workspace that is over a limit, also after one of them could not be checked', async () => {
+  it('warns every other workspace that is over a limit when one could not be checked, then fails', async () => {
     const before = await addWorkspaceOverStorage();
     const broken = await addWorkspaceOverStorage();
     const after = await addWorkspaceOverStorage();
@@ -88,7 +88,9 @@ describe('checkAllUsageLimits', () => {
       })
       .execute();
 
-    await checkAllUsageLimits(onlyWorkspaces(db, tenantIds));
+    await expect(checkAllUsageLimits(onlyWorkspaces(db, tenantIds))).rejects.toThrow(
+      `The usage check failed for 1 workspace(s): ${broken}`,
+    );
 
     expect((await warnedWorkspaces()).sort()).toEqual([before, after].sort());
   });
