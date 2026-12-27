@@ -416,6 +416,25 @@ describe('TeamFormComponent', () => {
     expect(mockRouter.navigate).toHaveBeenCalledWith(['/teams']);
   });
 
+  it('deletes the team the question named when the page has another address by the time of the answer', async () => {
+    mockTeamsSvc.getById.mockResolvedValue({ id: 'team-123', name: 'Outreach Team', volunteers: [] });
+    mockTeamsSvc.delete.mockResolvedValue(true);
+    mockConfirmDialogSvc.confirm.mockImplementation(() => {
+      fixture.componentRef.setInput('id', 'team-456');
+      fixture.detectChanges();
+      return Promise.resolve(true);
+    });
+    await createComponent();
+    fixture.componentRef.setInput('id', 'team-123');
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    await component['deleteTeam']();
+
+    expect(mockConfirmDialogSvc.confirm.mock.calls[0]?.[0].title).toBe('Delete “Outreach Team”?');
+    expect(mockTeamsSvc.delete.mock.calls).toEqual([['team-123']]);
+  });
+
   it('keeps the team when the user says no', async () => {
     mockTeamsSvc.getById.mockResolvedValue({ id: 'team-123', name: 'Outreach Team', volunteers: [] });
     mockConfirmDialogSvc.confirm.mockResolvedValue(false);

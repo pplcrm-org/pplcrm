@@ -200,7 +200,9 @@ export class ShiftFormComponent implements OnInit {
   }
 
   protected async deleteEvent() {
-    if (!this.id()) return;
+    // Taken before the question: the address can change while it is open.
+    const id = this.id();
+    if (!id) return;
     const confirmed = await this.dialogs.confirm({
       title: deleteTitle('shift', this.detail()?.name),
       message: 'Everyone’s sign-ups for it are deleted too. You can’t undo this.',
@@ -211,7 +213,7 @@ export class ShiftFormComponent implements OnInit {
 
     this.saving.set(true);
     try {
-      await this.volunteerEventsSvc.delete(this.id()!);
+      await this.volunteerEventsSvc.delete(id);
       this.volunteerEventsSvc.triggerRefresh();
       this.alerts.showSuccess('Shift deleted');
       // The edits belonged to a record that is gone, so leaving must not ask about them.

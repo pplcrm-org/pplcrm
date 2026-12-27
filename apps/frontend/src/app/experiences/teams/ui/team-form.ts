@@ -362,7 +362,9 @@ export class TeamFormComponent implements OnInit {
   }
 
   protected async deleteTeam() {
-    if (!this.id()) return;
+    // Taken before the question: the address can change while it is open.
+    const id = this.id();
+    if (!id) return;
     const confirmed = await this.dialogs.confirm({
       title: deleteTitle('team', this.detail()?.name),
       message: 'Its volunteers, lists and tasks are kept. You can’t undo this.',
@@ -372,7 +374,7 @@ export class TeamFormComponent implements OnInit {
     if (!confirmed) return;
     this.saving.set(true);
     try {
-      await this.teams.delete(this.id()!);
+      await this.teams.delete(id);
       this.form().reset(); // there is no team left to save, so leaving must not ask
       this.teams.triggerRefresh();
       this.alerts.showSuccess('Team deleted');

@@ -305,6 +305,22 @@ describe('CampaignViewComponent', () => {
       ]);
     });
 
+    it('copies into the campaign that was open when the question was asked, also when another one is open by the answer', async () => {
+      await createComponent({});
+      choose('c-0');
+      tick('Copy email subscriptions');
+      let answer: (yes: boolean) => void = () => undefined;
+      confirm.mockReturnValue(new Promise<boolean>((resolve) => (answer = resolve)));
+      await click('Carry over');
+      expect(confirm).toHaveBeenCalledTimes(1);
+      fixture.componentRef.setInput('id', 'c-9');
+      fixture.detectChanges();
+      answer(true);
+      await vi.waitFor(() => expect(mockCampaignsSvc.carryOver).toHaveBeenCalledTimes(1));
+
+      expect(mockCampaignsSvc.carryOver.mock.calls.map(([asked]) => asked.target_campaign_id)).toEqual(['c-1']);
+    });
+
     it('says why nothing was copied, and can be tried again', async () => {
       mockCampaignsSvc.carryOver.mockRejectedValue(new Error('The campaign is archived.'));
       await createComponent({});

@@ -144,6 +144,9 @@ export class JoinCodePanel {
 
   protected async create(): Promise<void> {
     if (this.busy()) return;
+    // Taken before the name is asked for: the turf or the campaign can change while the question is open.
+    const turfId = this.turfId();
+    const campaignId = this.campaignId();
     const count = this.links().length;
     const suggested = count > 0 ? `Link ${count + 1}` : (this.turfName() ?? 'General sign-up');
     const typed = await this.confirmDlg.prompt({
@@ -157,11 +160,12 @@ export class JoinCodePanel {
     this.busy.set(true);
     try {
       const created = await this.svc.create(
-        { turf_id: this.turfId(), label: typed.trim() || suggested },
+        { turf_id: turfId, label: typed.trim() || suggested },
         undefined,
-        this.campaignId(),
+        campaignId,
       );
-      this.rows.update((r) => [created, ...r]);
+      // A link of the turf or campaign that was left does not belong in the list of this one.
+      if (this.turfId() === turfId && this.campaignId() === campaignId) this.rows.update((r) => [created, ...r]);
       this.alerts.showSuccess('Link created');
     } catch (err) {
       // A refusal must reach them as the server wrote it, not as a "Try again" that can never work (§3).

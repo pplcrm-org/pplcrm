@@ -259,4 +259,23 @@ describe('AssignTurfDialog — what it says about personal links', () => {
     expect(removeCanvasser).toHaveBeenCalledTimes(2);
     expect(text()).not.toContain('Ann');
   });
+
+  it('takes the canvasser off the turf that the question was about, also when another turf is open by the answer', async () => {
+    const removeCanvasser = vi.fn().mockResolvedValue({});
+    const getCanvassers = vi.fn().mockResolvedValue([{ person_id: 'p1', name: 'Ann', assigned_at: null }]);
+    Object.assign(TestBed.inject(CanvassingService), { removeCanvasser, getCanvassers });
+    await (fixture.componentInstance as any).loadRoster();
+    fixture.detectChanges();
+    vi.mocked(TestBed.inject(ConfirmDialogService).confirm).mockImplementation(() => {
+      fixture.componentRef.setInput('turfId', 't2');
+      fixture.detectChanges();
+      return Promise.resolve(true);
+    });
+
+    const page: HTMLElement = fixture.nativeElement;
+    page.querySelector<HTMLButtonElement>('button[aria-label="Remove Ann from this turf"]')?.click();
+    await fixture.whenStable();
+
+    expect(removeCanvasser.mock.calls).toEqual([[{ turf_id: 't1', volunteer_person_id: 'p1' }]]);
+  });
 });

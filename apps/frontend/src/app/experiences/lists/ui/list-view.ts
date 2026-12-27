@@ -275,6 +275,8 @@ export class ListView implements OnDestroy {
   protected async deleteList() {
     const id = this.id();
     if (!id || this.isSystem()) return;
+    // Taken now: the page can move to another list while the requests and the question are open.
+    const listName = this.listData()?.name ?? '';
     let consumers: unknown = null;
     try {
       consumers = await this.lists.getConsumers(id);
@@ -286,7 +288,6 @@ export class ListView implements OnDestroy {
       this.alerts.showError(refusal);
       return;
     }
-    const listName = this.listData()?.name ?? '';
     const confirmed = await this.dialogs.confirm({
       title: 'Delete list',
       message: buildDeleteConfirmMessage(listName, consumers),
@@ -298,10 +299,11 @@ export class ListView implements OnDestroy {
     if (!confirmed) return;
     this.deleting.set(true);
     try {
-      await this.lists.delete(this.id());
+      await this.lists.delete(id);
       this.lists.triggerRefresh();
       this.alerts.showSuccess('List deleted');
-      await this.router.navigate(['/lists']);
+      // A user who has opened another list meanwhile stays on it.
+      if (this.id() === id) await this.router.navigate(['/lists']);
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t delete the list. Try again.'));
     } finally {

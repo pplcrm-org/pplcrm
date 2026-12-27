@@ -234,7 +234,11 @@ export class CampaignViewComponent {
   protected async runCarryOver(): Promise<void> {
     const sourceId = this.carrySourceId();
     if (!sourceId) return;
-    if (this.carryCopySubscriptions()) {
+    // Taken before the question: another campaign can be open by the time it is answered.
+    const targetId = this.id();
+    const copySupport = this.carryCopySupport();
+    const copySubscriptions = this.carryCopySubscriptions();
+    if (copySubscriptions) {
       const confirmed = await this.dialogs.confirm({
         title: 'Copy email subscriptions?',
         message:
@@ -248,9 +252,9 @@ export class CampaignViewComponent {
     try {
       const result = await this.campaignsSvc.carryOver({
         source_campaign_id: sourceId,
-        target_campaign_id: this.id(),
-        copy_support: this.carryCopySupport(),
-        copy_subscriptions: this.carryCopySubscriptions(),
+        target_campaign_id: targetId,
+        copy_support: copySupport,
+        copy_subscriptions: copySubscriptions,
       });
       const r = result as { support_copied?: number; subscriptions_copied?: number };
       this.alerts.showSuccess(
