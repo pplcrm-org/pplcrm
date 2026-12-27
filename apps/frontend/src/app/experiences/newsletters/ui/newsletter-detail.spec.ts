@@ -986,7 +986,7 @@ describe('NewsletterDetailComponent', () => {
   });
 
   describe('when the page changes to another newsletter while a question is open', () => {
-    const answerAfterLeaving = async (status: string, action: 'resumeSending' | 'sendNow') => {
+    const answerAfterLeaving = async (status: string, action: 'resumeSending' | 'sendNow' | 'cancelSchedule') => {
       await showAs({ status });
       mockDialogs.confirm.mockImplementation(async () => {
         await openNewsletter('2');
@@ -1003,15 +1003,118 @@ describe('NewsletterDetailComponent', () => {
       expect(sentTo()).toEqual(['1']);
     });
 
-    // KNOWN DEFECT TR-A8-4: after a yes, the page acts on the newsletter of its present address, which is
-    // another one when the page has moved on meanwhile (newsletter-detail.ts, sendNow, resumeSending and
-    // cancelSchedule).
-    it.fails.each([
+    it.each([
       ['scheduled', 'sendNow'],
       ['paused', 'resumeSending'],
     ] as const)('does not send the other one (%s, %s)', async (status, action) => {
       await answerAfterLeaving(status, action);
       expect(sentTo()).not.toContain('2');
+      expect(sentTo()).toEqual(['1']);
+    });
+
+    it('takes the newsletter that the question named off the calendar, not the other one', async () => {
+      mockNewslettersSvc.cancelSchedule = vi.fn().mockResolvedValue({});
+      await answerAfterLeaving('scheduled', 'cancelSchedule');
+      expect(mockNewslettersSvc.cancelSchedule.mock.calls).toEqual([['1']]);
+    });
+
+    it.each([
+      ['scheduled', 'sendNow'],
+      ['paused', 'resumeSending'],
+      ['scheduled', 'cancelSchedule'],
+    ] as const)('does not read the first newsletter into the page of the second (%s, %s)', async (status, action) => {
+      mockNewslettersSvc.cancelSchedule = vi.fn().mockResolvedValue({});
+      await showAs({ status });
+      mockDialogs.confirm.mockImplementation(async () => {
+        await openNewsletter('2');
+        mockNewslettersSvc.getById.mockClear();
+        return true;
+      });
+      await component[action]();
+      await settle();
+      expect(mockNewslettersSvc.getById.mock.calls.map(([id]: [string]) => id)).not.toContain('1');
+      expect(mockAlerts.showSuccess).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // The address changes at once, but the page keeps the previous newsletter until the next one has been read.
+  describe('while the next newsletter is still being read', () => {
+    const file = new File(['x'], 'plan.pdf');
+    const actions = {
+      sendNow: { status: 'scheduled', run: () => component['sendNow'](), request: () => mockNewslettersSvc.send },
+      cancelSchedule: {
+        status: 'scheduled',
+        run: () => component['cancelSchedule'](),
+        request: () => mockNewslettersSvc.cancelSchedule,
+      },
+      resumeSending: {
+        status: 'paused',
+        run: () => component['resumeSending'](),
+        request: () => mockNewslettersSvc.send,
+      },
+      deleteDraft: {
+        status: 'draft',
+        run: () => component['deleteDraft'](),
+        request: () => mockNewslettersSvc.deleteDraft,
+      },
+      duplicateNewsletter: {
+        status: 'sent',
+        run: () => component['duplicateNewsletter'](),
+        request: () => mockNewslettersSvc.duplicate,
+      },
+      confirmResend: {
+        status: 'sent',
+        run: () => {
+          component['resendSubject'].set('A new subject');
+          return component['confirmResend']();
+        },
+        request: () => mockNewslettersSvc.resendToNonOpeners,
+      },
+      createClickersList: {
+        status: 'sent',
+        run: () => component['createClickersList'](),
+        request: () => mockNewslettersSvc.createClickersList,
+      },
+      exportBouncesCsv: {
+        status: 'sent',
+        run: () => component['exportBouncesCsv'](),
+        request: () => mockNewslettersSvc.getBounces,
+      },
+    } as const;
+
+    const startReadingTheNext = (): void => {
+      mockNewslettersSvc.getById.mockReturnValue(new Promise(() => undefined));
+      fixture.componentRef.setInput('id', '2');
+      fixture.detectChanges();
+    };
+
+    it.each(Object.keys(actions) as (keyof typeof actions)[])(
+      '%s acts on the newsletter whose name is on screen',
+      async (name) => {
+        vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+        mockNewslettersSvc.cancelSchedule = vi.fn().mockResolvedValue({});
+        mockNewslettersSvc.createClickersList.mockResolvedValue({ id: '5', name: 'Clickers', members: 3 });
+        const action = actions[name];
+        await showAs({ status: action.status });
+        startReadingTheNext();
+        expect(pageText()).toContain('Spring Update');
+
+        await action.run();
+
+        expect(action.request().mock.calls.map(([id]: [string]) => id)).toEqual(['1']);
+      },
+    );
+
+    it('attaches a file to the newsletter whose name is on screen', async () => {
+      mockFilesSvc.uploadFileDirectly.mockResolvedValue({});
+      await showAs({ status: 'draft' });
+      startReadingTheNext();
+
+      await component['onAttachmentSelected']({ target: { files: [file], value: '' } } as unknown as Event);
+
+      expect(mockFilesSvc.uploadFileDirectly.mock.calls.map(([, target]: [File, object]) => target)).toEqual([
+        { entityType: 'newsletter', entityId: '1' },
+      ]);
     });
   });
 
