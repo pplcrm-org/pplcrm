@@ -54,10 +54,13 @@ export async function handleRefreshCompaniesGoogle(
 }
 
 export async function handleCleanupActivities(db: Kysely<Models>): Promise<void> {
-  const activityController = new ActivityController();
-  await activityController.deleteOldActivities();
-
-  await scheduleNextRun(db, 'cleanup_activities', CRON_JOBS.cleanup_activities);
+  try {
+    const activityController = new ActivityController();
+    await activityController.deleteOldActivities();
+  } finally {
+    // In a finally so a run that fails for a workspace still seeds its successor.
+    await scheduleNextRun(db, 'cleanup_activities', CRON_JOBS.cleanup_activities);
+  }
 }
 
 // P-3 (schema review 2026-07-06, §5): retention for the append-mostly tables
@@ -356,9 +359,12 @@ export async function handleDeleteUnusedUpload(
  * Exported so its spec can exercise it alone; calling `handlePruneRetention` in a test would also
  * sweep jobs, webhooks, sessions and exports across every tenant in the shared test database.
  */
-export async function pruneDetachedEmails(db: Kysely<Models>): Promise<{ rows: number }> {
+export async function pruneDetachedEmails(db: Kysely<Models>): Promise<{ rows: number; failedTenantIds: string[] }> {
   const storageService = new StorageService();
   let rowsDeleted = 0;
+  // A workspace whose deletion failed is left out of the later batches of this run. Its messages are
+  // still there, so selecting them again would repeat the same failure without end.
+  const failedTenantIds: string[] = [];
 
   for (;;) {
     // NOTE: intentionally cross-tenant — scheduled platform maintenance with no caller, the same as
@@ -376,6 +382,7 @@ export async function pruneDetachedEmails(db: Kysely<Models>): Promise<{ rows: n
          AND NOT EXISTS (
                SELECT 1 FROM email_comments c
                 WHERE c.email_id = e.id AND c.tenant_id = e.tenant_id)
+         AND NOT (e.tenant_id = ANY(${failedTenantIds}::bigint[]))
        ORDER BY e.id
        LIMIT ${RETENTION_BATCH}
     `.execute(trx),
@@ -392,72 +399,78 @@ export async function pruneDetachedEmails(db: Kysely<Models>): Promise<{ rows: n
     }
 
     for (const [tenantId, emailIds] of idsByTenant) {
-      const attachmentFiles = await db
-        .selectFrom('email_attachments')
-        .select(['email_id', 'file_id'])
-        .where('tenant_id', '=', tenantId)
-        .where('email_id', 'in', emailIds)
-        .where('file_id', 'is not', null)
-        .execute();
-
-      const bodies = await db
-        .selectFrom('email_bodies')
-        .select(['email_id', 'storage_key'])
-        .where('tenant_id', '=', tenantId)
-        .where('email_id', 'in', emailIds)
-        .where('storage_key', 'is not', null)
-        .execute();
-
-      // The delete repeats every condition of the candidate query. A person can comment on,
-      // assign, star or close one of these messages — or the sync can re-attach it — between the
-      // select above and this statement; deleting by id alone destroyed that work. Only the rows
-      // still eligible right now are deleted, and only their storage is purged below.
-      const deleted = await withStatementTimeout(db, LONG_STATEMENT_TIMEOUT_MS, (trx) =>
-        trx
-          .deleteFrom('emails')
+      // One workspace's failure is logged and the sweep goes on with the next workspace.
+      try {
+        const attachmentFiles = await db
+          .selectFrom('email_attachments')
+          .select(['email_id', 'file_id'])
           .where('tenant_id', '=', tenantId)
-          .where('id', 'in', emailIds)
-          .where('detached_at', 'is not', null)
-          .where('detached_at', '<', sql<Date>`now() - make_interval(days => ${DETACHED_EMAIL_RETENTION_DAYS})`)
-          .where('assigned_to', 'is', null)
-          .where('is_favourite', '=', false)
-          .where((eb) => eb.or([eb('status', 'is', null), eb('status', '<>', 'closed')]))
-          .where((eb) =>
-            eb.not(
-              eb.exists(
-                eb
-                  .selectFrom('email_comments as c')
-                  .select('c.id')
-                  .where('c.tenant_id', '=', tenantId)
-                  .whereRef('c.email_id', '=', 'emails.id'),
+          .where('email_id', 'in', emailIds)
+          .where('file_id', 'is not', null)
+          .execute();
+
+        const bodies = await db
+          .selectFrom('email_bodies')
+          .select(['email_id', 'storage_key'])
+          .where('tenant_id', '=', tenantId)
+          .where('email_id', 'in', emailIds)
+          .where('storage_key', 'is not', null)
+          .execute();
+
+        // The delete repeats every condition of the candidate query. A person can comment on,
+        // assign, star or close one of these messages — or the sync can re-attach it — between the
+        // select above and this statement; deleting by id alone destroyed that work. Only the rows
+        // still eligible right now are deleted, and only their storage is purged below.
+        const deleted = await withStatementTimeout(db, LONG_STATEMENT_TIMEOUT_MS, (trx) =>
+          trx
+            .deleteFrom('emails')
+            .where('tenant_id', '=', tenantId)
+            .where('id', 'in', emailIds)
+            .where('detached_at', 'is not', null)
+            .where('detached_at', '<', sql<Date>`now() - make_interval(days => ${DETACHED_EMAIL_RETENTION_DAYS})`)
+            .where('assigned_to', 'is', null)
+            .where('is_favourite', '=', false)
+            .where((eb) => eb.or([eb('status', 'is', null), eb('status', '<>', 'closed')]))
+            .where((eb) =>
+              eb.not(
+                eb.exists(
+                  eb
+                    .selectFrom('email_comments as c')
+                    .select('c.id')
+                    .where('c.tenant_id', '=', tenantId)
+                    .whereRef('c.email_id', '=', 'emails.id'),
+                ),
               ),
-            ),
-          )
-          .returning('id')
-          .execute(),
-      );
-      rowsDeleted += deleted.length;
-      const deletedIds = new Set(deleted.map((r) => String(r.id)));
+            )
+            .returning('id')
+            .execute(),
+        );
+        rowsDeleted += deleted.length;
+        const deletedIds = new Set(deleted.map((r) => String(r.id)));
 
-      const fileIds = [
-        ...new Set(attachmentFiles.filter((r) => deletedIds.has(String(r.email_id))).map((r) => String(r.file_id))),
-      ];
-      await purgeUnreferencedFiles(db, storageService, tenantId, fileIds);
+        const fileIds = [
+          ...new Set(attachmentFiles.filter((r) => deletedIds.has(String(r.email_id))).map((r) => String(r.file_id))),
+        ];
+        await purgeUnreferencedFiles(db, storageService, tenantId, fileIds);
 
-      const bodyKeys = bodies.filter((r) => deletedIds.has(String(r.email_id))).map((r) => String(r.storage_key));
-      for (const key of bodyKeys) {
-        try {
-          await storageService.delete(key);
-        } catch (err) {
-          logger.error({ err }, `Failed to delete pruned email body blob ${key}`);
+        const bodyKeys = bodies.filter((r) => deletedIds.has(String(r.email_id))).map((r) => String(r.storage_key));
+        for (const key of bodyKeys) {
+          try {
+            await storageService.delete(key);
+          } catch (err) {
+            logger.error({ err }, `Failed to delete pruned email body blob ${key}`);
+          }
         }
+      } catch (err) {
+        logger.error({ err, tenantId }, 'Pruning detached emails failed for one workspace; continuing');
+        failedTenantIds.push(tenantId);
       }
     }
 
     if (candidates.rows.length < RETENTION_BATCH) break;
   }
 
-  return { rows: rowsDeleted };
+  return { rows: rowsDeleted, failedTenantIds };
 }
 
 export async function handlePruneRetention(db: Kysely<Models>): Promise<void> {
@@ -639,6 +652,14 @@ export async function handlePruneRetention(db: Kysely<Models>): Promise<void> {
   );
 
   await scheduleNextRun(db, 'prune_retention', CRON_JOBS.prune_retention);
+
+  // After the next run is queued. The worker retries the job and, once the attempts are used up, marks
+  // it failed, which the ops watchdog reports. A retry is safe: every sweep above selects only what is
+  // still past its window.
+  if (prunedDetachedEmails.failedTenantIds.length > 0) {
+    const failed = prunedDetachedEmails.failedTenantIds;
+    throw new Error(`Pruning detached emails failed for ${failed.length} workspace(s): ${failed.join(', ')}`);
+  }
 }
 
 /** The records whose changes can make or remove a possible duplicate. */

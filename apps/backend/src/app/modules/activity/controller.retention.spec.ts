@@ -62,11 +62,17 @@ describe('deleting old activity', () => {
     for (const id of tenantIds) expect(await left(id)).toEqual(['89 days old']);
   });
 
-  // KNOWN DEFECT TR-A4-2: a workspace whose deletion fails, for example because it takes too long, ends the
-  // run, so the workspaces after it keep activity for longer than the 90 days that the page states.
-  it.fails('deletes it in the other workspaces when one workspace fails', async () => {
+  it('deletes it in the other workspaces when one workspace fails', async () => {
     vi.spyOn(ActivityRepo.prototype, 'deleteCreatedBefore').mockRejectedValueOnce(new Error('statement timeout'));
     await new ActivityController().deleteOldActivities().catch(() => undefined);
+    expect(await left(tenantIds[1])).toEqual(['89 days old']);
+  });
+
+  it('reports the failure, so that the job is tried again, after it has visited every workspace', async () => {
+    vi.spyOn(ActivityRepo.prototype, 'deleteCreatedBefore').mockRejectedValueOnce(new Error('statement timeout'));
+    await expect(new ActivityController().deleteOldActivities()).rejects.toThrow(
+      `Deleting old activity failed for 1 workspace(s): ${tenantIds[0]}`,
+    );
     expect(await left(tenantIds[1])).toEqual(['89 days old']);
   });
 });

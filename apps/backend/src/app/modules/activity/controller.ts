@@ -2,6 +2,7 @@ import { TRPCError } from '@trpc/server';
 import { BaseController } from '../../lib/base.controller';
 import { LONG_STATEMENT_TIMEOUT_MS, withStatementTimeout } from '../../lib/statement-timeout';
 import { UserActivityRepo } from '../../lib/user-activity.repo';
+import { logger } from '../../logger';
 import type {
   ExportCsvInputType,
   ExportCsvResponseType,
@@ -87,14 +88,32 @@ export class ActivityController extends BaseController<'user_activity', UserActi
   // flat 90 days for all tenants (was 7 free / 28 paid) to keep that copy honest.
   public static readonly ACTIVITY_RETENTION_DAYS = 90;
 
+  /**
+   * One workspace's failure does not stop the others: it is logged and the run carries on. Once every
+   * workspace has been tried, this throws if any failed, so the job is retried and, once the attempts
+   * are used up, marked failed for the ops watchdog to report. A retry is safe: a workspace that was
+   * cleaned has nothing old left.
+   */
   public async deleteOldActivities(): Promise<void> {
     const tenants = await this.activityRepo.findAllTenantIds();
 
     const thresholdDate = new Date(Date.now() - ActivityController.ACTIVITY_RETENTION_DAYS * 24 * 60 * 60 * 1000);
 
+    const failedTenantIds: string[] = [];
     for (const tenant of tenants) {
-      await withStatementTimeout(this.getRepo().db, LONG_STATEMENT_TIMEOUT_MS, (trx) =>
-        this.activityRepo.deleteCreatedBefore({ tenant_id: tenant.id, before: thresholdDate }, trx),
+      const tenantId = String(tenant.id);
+      try {
+        await withStatementTimeout(this.getRepo().db, LONG_STATEMENT_TIMEOUT_MS, (trx) =>
+          this.activityRepo.deleteCreatedBefore({ tenant_id: tenant.id, before: thresholdDate }, trx),
+        );
+      } catch (err) {
+        logger.error({ err, tenantId }, 'Deleting old activity failed for one workspace; continuing');
+        failedTenantIds.push(tenantId);
+      }
+    }
+    if (failedTenantIds.length > 0) {
+      throw new Error(
+        `Deleting old activity failed for ${failedTenantIds.length} workspace(s): ${failedTenantIds.join(', ')}`,
       );
     }
   }
