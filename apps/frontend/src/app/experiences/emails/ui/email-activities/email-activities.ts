@@ -108,7 +108,7 @@ export class EmailActivities {
       case 'assign':
         return 'bg-info/15 text-info';
       case 'unassign':
-        return 'bg-base-300 text-base-content/50';
+        return 'bg-base-300 text-faint';
       case 'close':
         return 'bg-success/15 text-success';
       case 'reopen':
@@ -123,7 +123,7 @@ export class EmailActivities {
       case 'forward':
         return 'bg-info/15 text-info';
       default:
-        return 'bg-base-300 text-base-content/40';
+        return 'bg-base-300 text-faint';
     }
   }
 

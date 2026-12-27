@@ -5,39 +5,39 @@
     <dl class="divide-y divide-line text-sm">
       @if (selectedTemplateName(); as templateName) {
       <div class="flex items-center justify-between gap-4 py-2.5">
-        <dt class="text-base-content/60">Template</dt>
+        <dt class="text-muted">Template</dt>
         <dd class="font-medium">{{ templateName }}</dd>
       </div>
       }
       <div class="flex items-center justify-between gap-4 py-2.5">
-        <dt class="text-base-content/60">Subject</dt>
+        <dt class="text-muted">Subject</dt>
         <dd class="truncate text-right font-medium">{{ regularPayload().subject || '—' }}</dd>
       </div>
       <div class="flex items-center justify-between gap-4 py-2.5">
-        <dt class="text-base-content/60">From</dt>
+        <dt class="text-muted">From</dt>
         <dd class="truncate text-right font-medium">
           {{ regularPayload().fromName }} &lt;{{ regularPayload().fromAddress || '—' }}&gt;
         </dd>
       </div>
       <div class="flex items-center justify-between gap-4 py-2.5">
-        <dt class="shrink-0 text-base-content/60">People chosen</dt>
+        <dt class="shrink-0 text-muted">People chosen</dt>
         <dd class="text-right">
           <span class="block font-medium tabular-nums text-primary">
             {{ estimatedPeopleLabel(estimatedAudienceCount()) }}
           </span>
-          <span class="block text-xs text-base-content/60">{{ onlySubscribedText }}.</span>
+          <span class="block text-xs text-muted">{{ onlySubscribedText }}.</span>
         </dd>
       </div>
       @if (sendQuota(); as quota) { @if (quota.remaining != null && quota.cap != null) {
       <div class="flex items-center justify-between gap-4 py-2.5">
-        <dt class="text-base-content/60">Monthly allowance</dt>
+        <dt class="text-muted">Monthly allowance</dt>
         <dd class="font-medium tabular-nums" [class.text-error]="quotaShortfall()">
           {{ formatCount(quota.remaining) }} of {{ formatCount(quota.cap) }} emails left
         </dd>
       </div>
       } }
       <div class="flex items-center justify-between gap-4 py-2.5">
-        <dt class="text-base-content/60">Timing</dt>
+        <dt class="text-muted">Timing</dt>
         <dd class="text-right font-medium">{{ timingSummary() }}</dd>
       </div>
     </dl>
@@ -76,7 +76,7 @@
         />
         <span>
           <span class="block text-sm font-medium">Send now</span>
-          <span class="block text-xs text-base-content/60">Queued the moment you confirm.</span>
+          <span class="block text-xs text-muted">Queued the moment you confirm.</span>
         </span>
       </label>
       <label
@@ -92,7 +92,7 @@
         />
         <span>
           <span class="block text-sm font-medium">Schedule for later</span>
-          <span class="block text-xs text-base-content/60">Delivered automatically at the time you pick.</span>
+          <span class="block text-xs text-muted">Delivered automatically at the time you pick.</span>
         </span>
       </label>
     </div>
@@ -122,13 +122,13 @@
         <input
           id="newsletter-add-review-step-send-time"
           type="time"
-          class="input input-bordered input-sm w-full"
+          class="input input-sm w-full"
           [formField]="form().scheduledTime"
           (input)="onTimingChange()"
         />
       </div>
       @if (zone(); as zone) {
-      <p class="text-xs text-base-content/60 sm:col-span-2">
+      <p class="text-xs text-muted sm:col-span-2">
         Both are in your workspace’s time zone, {{ zone }} ({{ zoneNameAt() | timeZoneLabel: zone }}).
       </p>
       } @if (timingNeedsDate() && showFieldErrors()) {
@@ -166,19 +166,19 @@
       >
         <span class="text-lg font-semibold tabular-nums">{{ preflightView().score }}</span>
       </div>
-      <p class="max-w-[10rem] text-center text-xs font-medium">{{ preflightBandCopy(preflightView().band) }}</p>
+      <p class="max-w-40 text-center text-xs font-medium">{{ preflightBandCopy(preflightView().band) }}</p>
     </div>
     <div class="min-w-0 flex-1 space-y-3">
       @if (preflightView().kind === 'quick') {
-      <p class="text-xs text-base-content/60">
+      <p class="text-xs text-muted">
         Quick check of the content only. Run the full check to include the spam-filter score and the AI content review.
       </p>
       } @else if (preflightView().aiStatus === 'unavailable') {
-      <p class="text-xs text-base-content/60">
+      <p class="text-xs text-muted">
         The AI content review couldn’t run this time. The score is based on the other checks.
       </p>
       } @else if (preflightView().aiStatus === 'not_required') {
-      <p class="text-xs text-base-content/60">
+      <p class="text-xs text-muted">
         The AI content review wasn’t needed for this check. The score is based on the standard checks.
       </p>
       } @if (preflightView().findings.length === 0) {
@@ -195,10 +195,10 @@
           </span>
           <span class="min-w-0 flex-1">
             <span class="block text-sm font-medium">{{ f.message }}</span>
-            <span class="block text-xs text-base-content/60">{{ f.hint }}</span>
+            <span class="block text-xs text-muted">{{ f.hint }}</span>
           </span>
           @if (f.deduction > 0) {
-          <span class="shrink-0 text-xs tabular-nums text-base-content/50">−{{ f.deduction }} points</span>
+          <span class="shrink-0 text-xs tabular-nums text-faint">−{{ f.deduction }} points</span>
           }
         </li>
         }

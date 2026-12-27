@@ -28,28 +28,12 @@
   >
     <div class="flex items-center gap-2">
       <span class="pc-eyebrow">Must match</span>
-      <div class="join border border-base-300" role="group" aria-label="How many of the conditions must match">
-        <button
-          type="button"
-          class="btn btn-xs join-item font-medium px-3"
-          [class.btn-primary]="group().conjunction === 'AND'"
-          [class.btn-ghost]="group().conjunction !== 'AND'"
-          [attr.aria-pressed]="group().conjunction === 'AND'"
-          (click)="setConjunction('AND')"
-        >
-          All of these
-        </button>
-        <button
-          type="button"
-          class="btn btn-xs join-item font-medium px-3"
-          [class.btn-primary]="group().conjunction === 'OR'"
-          [class.btn-ghost]="group().conjunction !== 'OR'"
-          [attr.aria-pressed]="group().conjunction === 'OR'"
-          (click)="setConjunction('OR')"
-        >
-          Any of these
-        </button>
-      </div>
+      <pc-segmented-choice
+        label="How many of the conditions must match"
+        [options]="conjunctions"
+        [value]="group().conjunction"
+        (valueChange)="setConjunction($event)"
+      />
     </div>
 
     <div class="flex flex-wrap items-center gap-1.5">
@@ -77,7 +61,7 @@
       <!-- Field Selector -->
       <select
         aria-label="Field"
-        class="select select-bordered select-sm w-full sm:w-36 md:w-44 text-xs font-medium"
+        class="select select-sm w-full sm:w-36 md:w-44 text-xs font-medium"
         [value]="item.field"
         (change)="setField(i, $any($event.target).value)"
       >
@@ -100,7 +84,7 @@
       @let fieldDef = getFieldDef(item.field);
       <select
         aria-label="Condition"
-        class="select select-bordered select-sm col-span-2 w-full sm:col-span-1 sm:w-28 md:w-36 text-xs"
+        class="select select-sm col-span-2 w-full sm:col-span-1 sm:w-28 md:w-36 text-xs"
         [value]="item.op"
         (change)="setOp(i, $any($event.target).value)"
       >
@@ -111,7 +95,7 @@
 
       <!-- Value Input -->
       @if (showValueInput(item)) {
-      <div class="col-span-2 flex min-w-0 items-center gap-2 sm:col-span-1 sm:flex-1 sm:min-w-[150px]">
+      <div class="col-span-2 flex min-w-0 items-center gap-2 sm:col-span-1 sm:flex-1 sm:min-w-37.5">
         @if (fieldDef?.inputType === 'autocomplete') {
         <div class="w-full sm:max-w-xs">
           <pc-autocomplete
@@ -126,7 +110,7 @@
         } } @else if (fieldDef?.inputType === 'select') {
         <select
           aria-label="Value"
-          class="select select-bordered select-sm w-full sm:max-w-xs text-xs"
+          class="select select-sm w-full sm:max-w-xs text-xs"
           [value]="item.value"
           (change)="setRuleValue(i, $any($event.target).value)"
         >
@@ -139,7 +123,7 @@
         <input
           aria-label="Value"
           type="number"
-          class="input input-bordered input-sm w-full bg-base-100 text-xs sm:max-w-32"
+          class="input input-sm w-full bg-base-100 text-xs sm:max-w-32"
           placeholder="Type a number"
           [value]="item.value || ''"
           (input)="setRuleValue(i, $any($event.target).value)"
@@ -148,7 +132,7 @@
         <input
           aria-label="Value"
           type="text"
-          class="input input-bordered input-sm w-full bg-base-100 text-xs"
+          class="input input-sm w-full bg-base-100 text-xs"
           placeholder="Type a value"
           [value]="item.value || ''"
           (input)="setRuleValue(i, $any($event.target).value)"
@@ -174,7 +158,7 @@
       <div class="flex justify-end pt-1">
         <button
           type="button"
-          class="btn btn-ghost btn-xs text-error hover:bg-error/10 font-semibold flex items-center gap-1"
+          class="btn btn-ghost btn-xs text-error hover:bg-error/10 flex items-center gap-1"
           (click)="removeItem(i)"
         >
           <pc-icon name="trash" [size]="3"></pc-icon>

@@ -1,6 +1,6 @@
 <pc-detail-layout
-  [title]="formRecord()?.name || 'Form'"
-  eyebrow="Form"
+  [title]="formRecord()?.name || 'Donation page'"
+  eyebrow="Donation page"
   [crumbs]="crumbs()"
   [gate]="_loading"
   [hasRecord]="!!formRecord()"
@@ -41,8 +41,10 @@
   <pc-record-columns>
     <div pc-record-aside>
       <pc-section title="Details">
-        <pc-detail-item label="Responses" [value]="responsesText()"></pc-detail-item>
-        <pc-detail-item label="Fields" [value]="'' + fieldsCount()"></pc-detail-item>
+        <pc-detail-item
+          label="Gift"
+          [value]="formRecord()!.form_type === 'recurring_donation' ? 'Monthly' : 'One-time'"
+        ></pc-detail-item>
         <pc-detail-item
           label="Confirmation"
           [value]="formRecord()!.send_confirmation !== false ? 'Sent to the person' : 'Not sent'"
@@ -53,6 +55,17 @@
         ></pc-detail-item>
         @if (formRecord()!.redirect_url) {
         <pc-detail-item label="Goes on to" [value]="formRecord()!.redirect_url" [copyable]="true"></pc-detail-item>
+        }
+        <pc-detail-item label="Gifts" [value]="giftTotals()?.gifts ?? '—'"></pc-detail-item>
+        <pc-detail-item label="Raised" [value]="giftTotals()?.raised ?? '—'"></pc-detail-item>
+        <p class="mt-2 text-xs text-base-content/70">
+          Counts gifts made through this page. Gifts from before pages were tracked are not included.
+        </p>
+        <p class="mt-2 text-xs text-base-content/70">Gifts made on this page are listed with all your other gifts.</p>
+        @if (formRecord()!.form_type === 'recurring_donation') {
+        <a routerLink="/donations/pledges" class="link link-primary text-xs">See monthly pledges in Donations</a>
+        } @else {
+        <a routerLink="/donations" class="link link-primary text-xs">See gifts in Donations</a>
         }
       </pc-section>
 
@@ -114,66 +127,13 @@
       </pc-tab-panel>
 
       <pc-tab-panel id="fieldsPreview" [activeTab]="tabs.tab()">
-        <div class="flex flex-col gap-4">
-          <h2 class="text-sm font-semibold text-base-content">Preview of the fields</h2>
-          <div class="pc-panel p-4 max-w-sm">
-            @if (selectedFields().includes('first_name')) {
-            <div class="form-control mb-3">
-              <span class="text-2xs font-semibold text-base-content/50">First name</span>
-              <input
-                aria-label="First name"
-                type="text"
-                class="input input-bordered input-xs"
-                placeholder="First name"
-                disabled
-              />
-            </div>
-            } @if (selectedFields().includes('last_name')) {
-            <div class="form-control mb-3">
-              <span class="text-2xs font-semibold text-base-content/50">Last name</span>
-              <input
-                aria-label="Last name"
-                type="text"
-                class="input input-bordered input-xs"
-                placeholder="Last name"
-                disabled
-              />
-            </div>
-            }
-            <div class="form-control mb-3">
-              <span class="text-2xs font-semibold text-base-content/50">Email *</span>
-              <input
-                aria-label="Email"
-                type="text"
-                class="input input-bordered input-xs"
-                placeholder="you@example.com"
-                disabled
-              />
-            </div>
-            @if (selectedFields().includes('mobile')) {
-            <div class="form-control mb-3">
-              <span class="text-2xs font-semibold text-base-content/50">Mobile phone</span>
-              <input
-                aria-label="Mobile phone"
-                type="text"
-                class="input input-bordered input-xs"
-                placeholder="Phone number"
-                disabled
-              />
-            </div>
-            } @if (selectedFields().includes('notes')) {
-            <div class="form-control mb-3">
-              <span class="text-2xs font-semibold text-base-content/50">Notes</span>
-              <textarea
-                aria-label="Notes"
-                class="textarea textarea-bordered textarea-xs"
-                placeholder="How can we help?"
-                disabled
-              ></textarea>
-            </div>
-            }
-          </div>
-        </div>
+        @if (previewForm(); as preview) {
+        <pc-donation-render
+          [form]="preview"
+          [orgName]="orgName()"
+          [closed]="formRecord()!.status === 'archived'"
+        ></pc-donation-render>
+        }
       </pc-tab-panel>
     </pc-tabs>
   </pc-record-columns>

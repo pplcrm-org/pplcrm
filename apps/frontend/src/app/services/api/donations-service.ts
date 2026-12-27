@@ -17,6 +17,7 @@ export type DonationsListScope = 'all' | 'one-time';
 
 export type DonationLedgerRow = RouterOutputs['donations']['getAll']['rows'][number];
 export type DonationLedgerSummary = RouterOutputs['donations']['getLedgerSummary'];
+export type DonationPageTotals = RouterOutputs['donations']['getPageTotals'][number];
 
 /** For reads whose only user shows a failure itself. */
 const CALLER_SHOWS_FAILURE = { context: { skipErrorHandler: true } };
@@ -106,6 +107,12 @@ export class DonationsService extends AbstractAPIService<'donations', Record<str
   public getLedgerSummary(scope: DonationsListScope): Promise<DonationLedgerSummary> {
     // The donations page says itself that the totals could not be loaded.
     return this.api.donations.getLedgerSummary.query({ scope }, { signal: this.ac.signal, ...CALLER_SHOWS_FAILURE });
+  }
+
+  /** Gifts and money raised for each donation page. A page without a counted gift has no entry. */
+  public getPageTotals(): Promise<DonationPageTotals[]> {
+    // The pages that show these put a dash where a number could not be read.
+    return this.api.donations.getPageTotals.query(undefined, { signal: this.ac.signal, ...CALLER_SHOWS_FAILURE });
   }
 
   // ── One-time donations ──────────────────────────────────────────────────────

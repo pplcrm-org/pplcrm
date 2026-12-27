@@ -196,7 +196,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
           {
             title: 'Choose Set up my workspace',
             detail:
-              'Open [Set up my workspace](/go-live) to remove the demo data, choose a plan, enter your organization details and set up sending. To clear the samples without starting setup, choose **Remove demo data** on the dashboard.',
+              'Open [Set up my workspace](/go-live) to remove the demo data, choose a plan, enter your organization details and set up sending. To clear the samples without starting setup, choose **Remove demo data** on the dashboard. On a phone, tap **What waits until the demo data is gone** first to see the button.',
           },
           {
             title: 'Remove the demo data',
@@ -275,7 +275,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
           'Collapse any section by clicking its heading (useful for areas you rarely use). The section of the page you are on opens by itself, and closes again when you leave if you had it closed. Collapsing applies to the full-width sidebar only; the icon-only rail always shows every icon.',
           'For more room, click **Collapse sidebar** at the bottom of the sidebar. Only the icons stay; click the double arrow in the same place to bring the names back.',
           'On a narrow window the sidebar shrinks to an icon-only rail and the double arrow is hidden; hover an icon to see its name. Widen the window past roughly 1024px to get the names and the double arrow back.',
-          'On a phone the sidebar tucks away: tap the ☰ menu button in the top-left to slide it open, and tap it again (now an ✕) to close.',
+          'On a phone the sidebar tucks away: tap the ☰ menu button in the top-left to slide it in over the page. Choose an entry, or close it with the ✕, a tap on the page beside it, or a swipe to the left.',
           'The logo takes you back to the [Dashboard](/dashboard) from anywhere.',
           'Jump without the mouse: press `g` then a section letter (point at an item to see its letter). Press `?` anytime for the full list. See [Keyboard shortcuts](/help/shortcuts).',
           'Your organization type sets the initial labels and optional modules. You can check the type in the avatar menu. See [Settings and configuration](/help/settings).',
@@ -347,7 +347,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          '**Next-action cards** show tasks past their target, conversations waiting for an owner and a draft newsletter. Click a card to open exactly those items; the conversations card opens the **Unassigned** folder of the Inbox.',
+          '**Next-action cards** show tasks past their target, conversations waiting for an owner and a draft newsletter. Click a card to open exactly those items; the conversations card opens the **Unassigned** folder of the Inbox. On a phone every number is a row; a row that ends in an arrow opens something when you tap it.',
           '**Your tasks** lists up to five open tasks assigned to you, the ones due first on top. A task past its due date is shown in red. **See all your tasks** opens the **Mine** tab in Tasks.',
           '**Field operations** (workspaces with canvassing or deliveries): doors knocked and conversations over the last 7 days, turfs being knocked right now, overall door coverage (doors reached at least once vs every door on your live turfs, with a percentage), sign requests ready to go out, signs delivered in the last 7 days, and volunteers waiting for approval — each one a link to that work. See [Canvassing](/help/canvassing) and [Deliveries](/help/deliveries).',
           '**Stat tiles**: a row of headline numbers. Open and unassigned counts are always live. Workspaces with donations turned on also get a **Donated this month** tile — the same numbers as the Donations page tiles, so the two screens can never disagree. The averages (first response, time to close) cover a time window you pick — the last 7, 30, 60, or 90 days, 30 by default — and are recalculated nightly; the “as of” line shows when, and its **Refresh** link recalculates them on demand. A brand-new workspace shows “being calculated” for a moment instead of zeros.',

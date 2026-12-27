@@ -2,8 +2,9 @@
   <!-- A dimmed entry has no href, so it needs its own tab stop and Enter key to say why it is off.
        The title is shown by TitleTooltips, outside the scrolling sidebar, which would cut it off. It is not
        shown when it only repeats the text of the entry, so the icon rail leaves the text out. -->
+  @if (isShown(nav)) {
   <a
-    *pcAnimateIf="getVisibilitySignal(nav); enter: 'animate-none'; exit: 'animate-exit-left'"
+    animate.leave="animate-exit-left"
     class="group/nav mx-2 flex h-[31px] flex-auto items-center rounded-lg px-2.5 max-sm:mx-0 max-sm:h-11"
     [class]="nav.dimmed ? 'opacity-40 cursor-default' : isNavActive(nav) ? '!cursor-pointer' : 'hover:bg-base-content/6 !cursor-pointer'"
     [class.animate-up]="nav.justPinned"
@@ -25,11 +26,11 @@
     @if (!isEffectivelyNarrow()) {
     <span class="flex min-w-0 flex-1 items-center whitespace-nowrap pl-2.5 max-sm:pl-3 max-sm:text-base">
       {{ label(nav) }} @if (nav.indicator) {
-      <span class="indicator-item status status-primary"></span>
+      <span class="status status-primary"></span>
       } @if (nav.badgeCount) {
       <span
         data-badge
-        class="ml-auto pl-2 text-2xs font-medium tabular-nums text-base-content/60"
+        class="ml-auto pl-2 text-2xs font-medium tabular-nums text-muted"
         [attr.title]="
           (nav.badgeCount | pcNumber) +
           (nav.route === '/tasks' ? ' past their target' : nav.route === '/inbox' ? ' open assigned to you' : ' waiting')
@@ -38,57 +39,26 @@
       >
       }
     </span>
-    } @if (nav.shortcut && !isEffectivelyNarrow() && !isMobileOpen()) {
+    } @if (nav.shortcut && !isEffectivelyNarrow() && !isPhone()) {
     <span class="ml-2 hidden items-center gap-0.5 group-hover/nav:flex" aria-hidden="true">
       <kbd class="kbd kbd-xs">g</kbd>
       <kbd class="kbd kbd-xs">{{ nav.shortcut }}</kbd>
     </span>
     }
   </a>
+  }
 </ng-template>
 
-<!-- max-sm: when the mobile menu is open this becomes a full-screen overlay pinned
-     below the navbar (top-14 = the navbar's 3.5rem min-height), keeping the navbar's
-     X button reachable to close it. Inert at sm+ and when closed (hidden wins). -->
-<nav
-  aria-label="Main"
-  i18n-aria-label="@@sidebar.navAriaLabel"
-  class="bg-frame group min-h-full flex-col text-xs font-normal sm:flex max-sm:fixed max-sm:inset-x-0 max-sm:top-14 max-sm:bottom-0 max-sm:z-40 max-sm:min-h-0 max-sm:w-full max-sm:overflow-y-auto max-sm:pb-10"
-  [class.hidden]="!this.isMobileOpen()"
-  [class.w-52]="!isEffectivelyNarrow() || this.isMobileOpen()"
-  [class.w-14]="isEffectivelyNarrow() && !this.isMobileOpen()"
->
-  <a
-    [class.hidden]="isEffectivelyNarrow()"
-    class="mx-4 mb-3 mt-3 block w-28 flex-none cursor-pointer rounded-lg max-sm:mx-auto max-sm:mt-6 max-sm:mb-8 max-sm:w-40"
-    routerLink="/dashboard"
-    aria-label="Go to dashboard"
-    i18n-aria-label="@@sidebar.logoHomeAriaLabel"
-    (click)="this.closeMobile()"
-  >
-    <img src="../../assets/logo.png" alt="Logo" i18n-alt="@@sidebar.logoAlt" />
-  </a>
-
-  <a
-    [class.hidden]="!isEffectivelyNarrow() || this.isMobileOpen()"
-    class="bg-primary/12 text-primary mx-3 mb-3 mt-3 flex h-8 w-8 cursor-pointer items-center justify-center rounded-[9px] text-sm font-bold"
-    routerLink="/dashboard"
-    aria-label="Go to dashboard"
-    i18n-aria-label="@@sidebar.logoHomeAriaLabelCompact"
-    (click)="this.closeMobile()"
-  >
-    <span aria-hidden="true">pC</span>
-  </a>
-
-  <!-- max-sm: the full-screen menu is a centered fixed-width column (aligned icons read
-       better than per-row centering), sections always expanded with no collapse chevrons -->
+<!-- The entries, the same in the sidebar and in the menu of a phone. On a phone the sections are always
+     expanded, with no collapse chevrons. -->
+<ng-template #navEntries>
   @for (item of items(); track item.name) {
-  <div class="flex-none max-sm:mx-auto max-sm:w-64" [class.hidden]="!!item.hidden || !!item.hiddenByFavourite">
+  <div class="flex-none" [class.hidden]="!!item.hidden || !!item.hiddenByFavourite">
     @if (item['type'] === 'subheading' || item['type'] === 'bookmark') {
     <div
-      class="text-base-content/68 mt-3 mb-1 flex items-center justify-between pl-4.5 text-2xs font-medium max-sm:mt-6 max-sm:pl-2.5 max-sm:text-xs"
-      [class.hover:cursor-pointer]="!isEffectivelyNarrow() && !isMobileOpen()"
-      (click)="!isEffectivelyNarrow() && !isMobileOpen() && toggleCollapse(item.name)"
+      class="text-base-content/68 mt-3 mb-1 flex items-center justify-between pl-4.5 text-2xs font-medium max-sm:mt-5 max-sm:pl-2.5 max-sm:text-xs"
+      [class.hover:cursor-pointer]="!isEffectivelyNarrow() && !isPhone()"
+      (click)="!isEffectivelyNarrow() && !isPhone() && toggleCollapse(item.name)"
     >
       <span class="flex-1 min-w-0">
         @if (isEffectivelyNarrow()) {
@@ -97,7 +67,7 @@
       </span>
       @if (item.children?.length) {
       <pc-swap
-        class="text-base-content/40 hover:text-base-content mr-4 max-sm:hidden"
+        class="text-faint hover:text-base-content mr-4 max-sm:hidden"
         [class.hidden]="isEffectivelyNarrow()"
         swapOnIcon="chevron-right"
         swapOffIcon="chevron-down"
@@ -122,6 +92,89 @@
     }
   </div>
   }
+</ng-template>
+
+@if (isPhone()) {
+<!-- A phone has no room for the sidebar: the menu slides in over the left of the page, and the dimmed page
+     stays in view beside it. It stays in the page while closed, so that it can slide out as well.
+     The transition leaves out visibility: an element that is still hidden cannot take the focus. -->
+<dialog
+  #menu
+  class="modal modal-start open:transition-[background-color,opacity]"
+  aria-label="Navigation menu"
+  i18n-aria-label="@@sidebar.menuAriaLabel"
+  (close)="closeMobile()"
+  (cancel)="modal.onCancel($event)"
+>
+  <!-- touch-pan-y leaves sideways movement to the swipe that closes the menu. The list of entries needs
+       it too: a scrolling element does not take it over from its parent. -->
+  <div
+    class="modal-box bg-frame flex h-full max-h-none w-[min(85vw,300px)] touch-pan-y flex-col rounded-none p-0"
+    (pointerdown)="onSwipeStart($event)"
+    (pointerup)="onSwipeEnd($event)"
+    (pointercancel)="onSwipeCancel()"
+  >
+    <div class="flex h-14 flex-none items-center justify-between pl-5 pr-1.5">
+      <a
+        class="block w-28 rounded-lg"
+        routerLink="/dashboard"
+        aria-label="Go to dashboard"
+        i18n-aria-label="@@sidebar.logoHomeAriaLabel"
+        (click)="closeMobile()"
+      >
+        <img src="../../assets/logo.png" alt="Logo" i18n-alt="@@sidebar.logoAlt" />
+      </a>
+      <button
+        type="button"
+        class="btn btn-ghost btn-square touch-target"
+        aria-label="Close navigation menu"
+        i18n-aria-label="@@sidebar.menuCloseAriaLabel"
+        (click)="closeMobile()"
+      >
+        <pc-icon name="x-mark" [size]="5"></pc-icon>
+      </button>
+    </div>
+    <nav
+      aria-label="Main"
+      i18n-aria-label="@@sidebar.navAriaLabel"
+      class="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-2.5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] text-xs font-normal"
+    >
+      <ng-container [ngTemplateOutlet]="navEntries"></ng-container>
+    </nav>
+  </div>
+  <form method="dialog" class="modal-backdrop" (submit)="modal.onBackdrop($event)">
+    <button type="submit" tabindex="-1" aria-label="Close navigation menu">close</button>
+  </form>
+</dialog>
+} @else {
+<nav
+  aria-label="Main"
+  i18n-aria-label="@@sidebar.navAriaLabel"
+  class="bg-frame group flex min-h-full flex-col text-xs font-normal"
+  [class.w-52]="!isEffectivelyNarrow()"
+  [class.w-14]="isEffectivelyNarrow()"
+>
+  <a
+    [class.hidden]="isEffectivelyNarrow()"
+    class="mx-4 mb-3 mt-3 block w-28 flex-none cursor-pointer rounded-lg"
+    routerLink="/dashboard"
+    aria-label="Go to dashboard"
+    i18n-aria-label="@@sidebar.logoHomeAriaLabel"
+  >
+    <img src="../../assets/logo.png" alt="Logo" i18n-alt="@@sidebar.logoAlt" />
+  </a>
+
+  <a
+    [class.hidden]="!isEffectivelyNarrow()"
+    class="bg-primary/12 text-primary mx-3 mb-3 mt-3 flex h-8 w-8 cursor-pointer items-center justify-center rounded-[9px] text-sm font-bold"
+    routerLink="/dashboard"
+    aria-label="Go to dashboard"
+    i18n-aria-label="@@sidebar.logoHomeAriaLabelCompact"
+  >
+    <span aria-hidden="true">pC</span>
+  </a>
+
+  <ng-container [ngTemplateOutlet]="navEntries"></ng-container>
 
   <!-- Stays at the bottom of the window while the entries above it scroll. Below lg the sidebar is
        always the icon rail, so there is nothing to switch. -->
@@ -145,3 +198,4 @@
     </button>
   </div>
 </nav>
+}

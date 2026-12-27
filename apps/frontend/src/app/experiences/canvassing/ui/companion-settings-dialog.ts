@@ -33,9 +33,7 @@ const MAX_ISSUES = 30;
     >
       <div class="flex flex-col gap-4">
         @if (campaignName()) {
-          <p class="text-xs text-base-content/60">
-            Applies to every Companion working a turf cut for {{ campaignName() }}.
-          </p>
+          <p class="text-xs text-muted">Applies to every Companion working a turf cut for {{ campaignName() }}.</p>
         }
 
         <div class="flex flex-col gap-2">
@@ -54,11 +52,11 @@ const MAX_ISSUES = 30;
                 </button>
               </span>
             } @empty {
-              <span class="text-xs text-base-content/50">No issues yet. Canvassers see no issue chips.</span>
+              <span class="text-xs text-faint">No issues yet. Canvassers see no issue chips.</span>
             }
           </div>
           <input
-            class="input input-bordered input-sm w-full"
+            class="input input-sm w-full"
             type="text"
             placeholder="Add an issue and press Enter…"
             aria-label="Add an issue"
@@ -72,7 +70,7 @@ const MAX_ISSUES = 30;
         <label class="flex flex-col gap-2">
           <span class="text-xs font-medium">Door script (shown collapsed at the top of the survey)</span>
           <textarea
-            class="textarea textarea-bordered h-28 w-full text-xs"
+            class="textarea h-28 w-full text-xs"
             placeholder="Hi, I'm {name} with {campaign}. Do you have a minute to talk about the issues that matter to you?"
             [ngModel]="script()"
             (ngModelChange)="script.set($event)"
@@ -82,12 +80,12 @@ const MAX_ISSUES = 30;
         <label class="flex flex-col gap-2">
           <span class="text-xs font-medium">Get-out-the-vote script (get-out-the-vote outings only)</span>
           <textarea
-            class="textarea textarea-bordered h-20 w-full text-xs"
+            class="textarea h-20 w-full text-xs"
             placeholder="Hi, I'm {name} with {campaign}. Election day is coming up. Can we count on you to vote?"
             [ngModel]="gotvScript()"
             (ngModelChange)="gotvScript.set($event)"
           ></textarea>
-          <span class="text-xs text-base-content/50">
+          <span class="text-xs text-faint">
             Shown instead of the door script on turfs cut to get out the vote. Leave blank to use the door script there
             too.
           </span>
@@ -96,12 +94,12 @@ const MAX_ISSUES = 30;
         <label class="flex flex-col gap-2">
           <span class="text-xs font-medium">Delivery notes (delivery outings only)</span>
           <textarea
-            class="textarea textarea-bordered h-20 w-full text-xs"
+            class="textarea h-20 w-full text-xs"
             placeholder="Leave signs standing by the walkway, not in the lawn. Flyers go in the door handle, never the mailbox."
             [ngModel]="deliveryScript()"
             (ngModelChange)="deliveryScript.set($event)"
           ></textarea>
-          <span class="text-xs text-base-content/50">
+          <span class="text-xs text-faint">
             Shown instead of the door script on sign-and-flyer outings. Leave blank to use the door script there too.
           </span>
         </label>
@@ -109,7 +107,7 @@ const MAX_ISSUES = 30;
         <label class="flex flex-col gap-2">
           <span class="text-xs font-medium">Live location detail (the Live tab)</span>
           <select
-            class="select select-bordered select-sm w-full"
+            class="select select-sm w-full"
             [ngModel]="precision()"
             (ngModelChange)="precision.set($event)"
             aria-label="Live location detail"
@@ -117,7 +115,7 @@ const MAX_ISSUES = 30;
             <option value="street">Street level: dots and today’s path on the map</option>
             <option value="turf">Turf level: who is on which turf, no positions</option>
           </select>
-          <span class="text-xs text-base-content/50">
+          <span class="text-xs text-faint">
             Either way, coordinates are deleted at midnight and volunteers see a sharing banner the whole shift.
           </span>
         </label>

@@ -15,6 +15,7 @@ import {
 import { DonationsService } from '../../donations/services/donations.service';
 import { logger } from '../../../logger';
 import { emitDomainEvent } from '../../../lib/domain-events';
+import { EntryAlreadyAppliedError, type StallOrigin } from '../../../lib/stall-origin';
 import {
   maySendConfirmationLink,
   mayThankSubmitter,
@@ -82,9 +83,14 @@ const DONATION_CHECKOUT_LIMIT_WINDOW_MS = 60 * 60 * 1000; // 1 hour
  * What the route says about the caller. A submission made with the workspace's own API key skips
  * the per-IP limits and the bot check.
  */
-interface PublicSubmitOptions {
+export interface PublicSubmitOptions {
   skipIpRateLimit?: boolean;
   skipBotCheck?: boolean;
+  /**
+   * The entry was typed on a volunteer's tablet at a stall. The caller (modules/stall) has checked the
+   * volunteer's device session and counted its own limits, so it also sets the two flags above.
+   */
+  origin?: StallOrigin;
 }
 
 /** What the checkout of a donation form needs from the checks. Zero and '' for a standard form. */
@@ -111,6 +117,7 @@ interface SubmissionWrite {
    * unsubscribed is never sent more, also not for a trusted integration.
    */
   withinDailyLimit: boolean;
+  origin?: StallOrigin;
 }
 
 /** What a confirmation link did. */
@@ -223,7 +230,7 @@ export class PublicSubmissionService extends WebFormsService {
     slug: string,
     rawBody: unknown,
     clientIp: string,
-    opts?: { skipIpRateLimit?: boolean; skipBotCheck?: boolean },
+    opts?: PublicSubmitOptions,
   ): Promise<{ redirect_url?: string | null }> {
     // 1. Rate limiting check. Keyed (workspace-API-key) submissions skip the per-IP window —
     // they come from one integration server and are rate-limited per tenant by the route.
@@ -311,6 +318,7 @@ export class PublicSubmissionService extends WebFormsService {
       thankSubmitter,
       mayConfirm: trusted || withinDailyLimit,
       withinDailyLimit,
+      origin: opts?.origin,
     };
     // Staff can merge this person away between the lookup and the first row that names them. A new run
     // finds the kept one.
@@ -468,7 +476,9 @@ export class PublicSubmissionService extends WebFormsService {
     trx: Transaction<Models>,
     input: SubmissionWrite,
   ): Promise<{ resolvedPersonId: string; resolvedCreatorId: string; formMailJobId: string | null }> {
-    const { tenantId, form, formId, fieldArray, payload, email, contact, thankSubmitter } = input;
+    const { tenantId, form, formId, fieldArray, payload, email, contact, thankSubmitter, origin } = input;
+    // A second upload of one stall entry stops here, before it can write anything.
+    if (origin && !(await origin.claim(trx))) throw new EntryAlreadyAppliedError();
     // Asked again, because the campaign may have been archived since the form was loaded. Before anything
     // else in this transaction, as `holdWritable` asks.
     await this.assertCampaignOpen(form, trx);
@@ -514,6 +524,7 @@ export class PublicSubmissionService extends WebFormsService {
       mayConfirm: input.mayConfirm,
       withinDailyLimit: input.withinDailyLimit,
       creatorId,
+      consentAt: origin?.submittedAt,
     });
 
     // Yard-sign intake (2026-08-20): a checked `yard_sign` catalog box becomes a delivery
@@ -548,6 +559,7 @@ export class PublicSubmissionService extends WebFormsService {
       email,
       contact,
       thankSubmitter,
+      origin,
     });
 
     return { resolvedPersonId: personId, resolvedCreatorId: creatorId, formMailJobId };
@@ -568,8 +580,9 @@ export class PublicSubmissionService extends WebFormsService {
   }): Promise<{ redirect_url?: string | null }> {
     const { form, tenant, tenantId, resolvedPersonId, resolvedCreatorId, formMailJobId } = args;
     const { donationCents, country, state } = args.donation;
-    // The gift is recorded under the form's campaign once Stripe reports the payment.
+    // The gift is recorded under this form and its campaign once Stripe reports the payment.
     const publicForm = {
+      formId: String(form.id),
       campaignId: form.campaign_id != null ? String(form.campaign_id) : null,
       formMailJobId,
     };

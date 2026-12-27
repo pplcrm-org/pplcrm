@@ -22,10 +22,10 @@ import {
 import { CanvassSegmentPicker } from './canvass-segment-picker';
 import { CanvassDoorSummary } from './canvass-door-summary';
 import { CanvassMarkKey } from './canvass-mark-key';
-import { SegmentedChoice, type SegmentedOption } from './segmented-choice';
+import { CanvassProgress } from './canvass-progress';
+import { SegmentedChoice, type SegmentedOption } from '@uxcommon/components/segmented-choice/segmented-choice';
 import { CanvassStore } from './canvass-store';
 import { navigateUrl, nextSegmentLabel, scopeLabel, stanceStyle } from './canvass-ui';
-import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
 
 /**
  * How often the turf re-pulls itself while the walk list is open.
@@ -54,7 +54,7 @@ type ListFilter = 'all' | 'remaining' | 'visited';
  */
 @Component({
   selector: 'pc-canvass-list',
-  imports: [ProgressBar, Icon, CanvassDoorSummary, CanvassSegmentPicker, CanvassMarkKey, SegmentedChoice],
+  imports: [CanvassProgress, Icon, CanvassDoorSummary, CanvassSegmentPicker, CanvassMarkKey, SegmentedChoice],
   template: `
     <div class="flex flex-col gap-4 p-4">
       <header class="flex items-start justify-between gap-3">
@@ -70,13 +70,11 @@ type ListFilter = 'all' | 'remaining' | 'visited';
       </header>
 
       <div class="pc-panel p-4">
-        <p class="font-medium">{{ progressLine() }}</p>
-        <pc-progress-bar
-          class="mt-2"
+        <pc-canvass-progress
           label="Progress on this street"
+          [line]="progressLine()"
           [value]="scopeAttempted()"
           [max]="scopeTotal()"
-          [valueText]="progressLine()"
         />
         <p class="mt-1 text-xs text-base-content/70">{{ turfLine() }}</p>
         <!-- Several people can be walking this turf, so say how fresh these numbers are
@@ -112,13 +110,23 @@ type ListFilter = 'all' | 'remaining' | 'visited';
         }
       </div>
 
-      <pc-segmented-choice [label]="'Filter ' + store.words().doors" [options]="filterOptions()" [(value)]="filter" />
+      <pc-segmented-choice
+        size="lg"
+        [label]="'Filter ' + store.words().doors"
+        [options]="filterOptions()"
+        [(value)]="filter"
+      />
 
       <!-- One side of the street at a time — how streets are actually walked. Only shown
            when the street genuinely splits into two numbered sides; composes with the
            filter row above ("Remaining" + "Odd" = the working set). -->
       @if (store.sideBreakdown().available) {
-        <pc-segmented-choice label="Side of the street" [options]="sideOptions()" [(value)]="store.sideFilter" />
+        <pc-segmented-choice
+          size="lg"
+          label="Side of the street"
+          [options]="sideOptions()"
+          [(value)]="store.sideFilter"
+        />
       }
 
       @if (store.mode() !== 'delivery') {
@@ -145,10 +153,7 @@ type ListFilter = 'all' | 'remaining' | 'visited';
                 <span class="block truncate text-xs text-base-content/70">{{ buildingSubtitle(entry) }}</span>
               </span>
               @if (buildingPeople(entry); as n) {
-                <span
-                  class="flex shrink-0 items-center gap-1 text-xs tabular-nums text-base-content/60"
-                  [title]="peopleTitle(n)"
-                >
+                <span class="flex shrink-0 items-center gap-1 text-xs tabular-nums text-muted" [title]="peopleTitle(n)">
                   <pc-icon name="user-group" [size]="4" [label]="peopleTitle(n)" /><span aria-hidden="true">{{
                     n
                   }}</span>

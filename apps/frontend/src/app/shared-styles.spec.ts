@@ -30,10 +30,11 @@ const matches = (source: string, pattern: RegExp): string[] => Array.from(source
 const DEPARTURES: Departure[] = [
   {
     what: 'dialogs built by hand',
-    // The three shared dialogs, the command palette, and two that fill the whole page and take their
-    // behaviour from createModalDialog: the email designer of an automation and the QR code of a join link.
+    // The three shared dialogs, the command palette, and three with a layout of their own that take their
+    // behaviour from createModalDialog: the email designer of an automation, the QR code of a join link,
+    // and the menu of a phone, which slides in and out at the left with the logo at its top.
     instead: 'pc-modal-shell, pc-side-drawer, or ConfirmDialogService for a question',
-    allowed: 6,
+    allowed: 7,
     find: (source) => matches(source, /<dialog\b/g),
     counted: '<dialog class="modal">',
     notCounted: '<pc-modal-shell title="New tag">',

@@ -164,15 +164,7 @@
   } } @case ('2fa') {
   <form (submit)="verify2FA($event)" novalidate>
     <div class="space-y-3">
-      <pc-input
-        label="Verification code"
-        inputmode="numeric"
-        placeholder="6-digit code"
-        [formField]="otpForm.code"
-        autocomplete="one-time-code"
-      >
-        <pc-icon pc-prefix [size]="4" name="shield-exclamation" />
-      </pc-input>
+      <pc-code-input class="items-center" label="Verification code" [formField]="otpForm.code" />
 
       <div>
         <button type="submit" class="btn btn-primary w-full" [disabled]="isLoading() || rateLimitSecondsLeft() > 0">

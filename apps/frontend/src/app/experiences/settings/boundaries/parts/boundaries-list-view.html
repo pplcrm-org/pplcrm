@@ -110,15 +110,13 @@
 </pc-empty-state>
 
 @if (!canEdit()) {
-<p class="text-xs text-base-content/60">
+<p class="text-xs text-muted">
   Only an admin or the workspace owner can add or change a boundary map. You can see the maps this workspace holds.
 </p>
 } } @else {
 
 <div class="flex flex-wrap items-center justify-between gap-3">
-  <p class="text-xs text-base-content/60">
-    {{ sets().length }} of {{ maxSetsPerWorkspace }} maps used in this workspace.
-  </p>
+  <p class="text-xs text-muted">{{ sets().length }} of {{ maxSetsPerWorkspace }} maps used in this workspace.</p>
   <div class="flex flex-wrap items-center gap-2">
     <a routerLink="/imports/new" [queryParams]="importAreaNamesParams" class="btn btn-outline btn-primary btn-sm"
       >Import households</a
@@ -166,7 +164,7 @@
   adding another.
 </pc-notice>
 } @if (!canEdit()) {
-<p class="text-xs text-base-content/60">Only an admin or the workspace owner can add or change a boundary map.</p>
+<p class="text-xs text-muted">Only an admin or the workspace owner can add or change a boundary map.</p>
 }
 
 <pc-table [columns]="6" [loading]="loading()">
@@ -189,12 +187,12 @@
       } @else {
       <span class="font-semibold">{{ set.label }}</span>
       }
-      <div class="text-base-content/60">{{ scopeLabel(set) }}</div>
+      <div class="text-muted">{{ scopeLabel(set) }}</div>
     </td>
     <td>{{ coversLabel(set) }}</td>
     <td>
       {{ sourceLabel(set) }} @if (!set.viewable) {
-      <div class="text-base-content/60">Area names only, so there is no shape to open.</div>
+      <div class="text-muted">Area names only, so there is no shape to open.</div>
       }
     </td>
     <td class="text-right tabular-nums">{{ set.feature_count | pcNumber }}</td>
@@ -221,7 +219,7 @@
   }
 
   <ng-container pcTableFooter>
-    <p class="px-3 py-2 text-xs text-base-content/60">
+    <p class="px-3 py-2 text-xs text-muted">
       A map's areas are matched against every household that has coordinates. Households without coordinates are matched
       once they get them.
     </p>

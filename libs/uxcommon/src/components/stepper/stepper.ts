@@ -1,4 +1,4 @@
-import { Component, computed, input, output } from '@angular/core';
+import { Component, booleanAttribute, computed, input, output } from '@angular/core';
 import { Icon } from '@icons/icon';
 
 /** Terminal states a step can end in besides simply being done. */
@@ -73,15 +73,17 @@ export interface StepperStep {
         }
       </ol>
     } @else {
-      <ol class="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <ol class="flex items-center" [class]="oneLine() ? 'gap-1' : 'flex-wrap gap-x-3 gap-y-2'">
         @for (step of steps(); track step.id; let i = $index) {
-          <li class="flex items-center gap-3">
+          <li class="flex items-center" [class]="oneLine() ? (i > 0 ? 'min-w-0 flex-auto gap-1' : 'gap-1') : 'gap-3'">
             @if (i > 0) {
-              <span class="h-px w-6 bg-base-300" aria-hidden="true"></span>
+              <span class="h-px bg-base-300" [class]="oneLine() ? 'flex-1' : 'w-6'" aria-hidden="true"></span>
             }
             <button
               type="button"
-              class="flex items-center gap-2 rounded-md py-1 text-xs transition-colors"
+              class="flex items-center rounded-md py-1 text-xs transition-colors"
+              [class.gap-2]="!oneLine()"
+              [class.gap-1]="oneLine()"
               [class]="pillClass(step)"
               [disabled]="!!step.locked"
               [attr.title]="tooltip(step)"
@@ -94,7 +96,8 @@ export interface StepperStep {
               >
                 {{ resolvedState(step) === 'done' ? '✓' : i + 1 }}
               </span>
-              {{ step.label }}
+              <!-- On the narrowest phones one line has room for the name of the current step only. -->
+              <span [class.max-[22rem]:sr-only]="oneLine() && step.id !== currentId()">{{ step.label }}</span>
             </button>
           </li>
         }
@@ -106,6 +109,8 @@ export class Stepper {
   public readonly steps = input.required<readonly StepperStep[]>();
   public readonly currentId = input.required<string>();
   public readonly orientation = input<'horizontal' | 'vertical'>('horizontal');
+  /** Keeps a short horizontal flow on one line across the whole width of a narrow card, such as sign-up. */
+  public readonly oneLine = input(false, { transform: booleanAttribute });
 
   /** Emits the step id when a reachable step is clicked. Locked steps never emit. */
   public readonly stepSelected = output<string>();
@@ -134,9 +139,9 @@ export class Stepper {
       case 'current':
         return 'font-semibold text-primary';
       case 'skipped':
-        return 'text-base-content/60';
+        return 'text-muted';
       case 'todo':
-        return 'text-base-content/60';
+        return 'text-muted';
       default:
         return 'text-base-content/80';
     }
@@ -149,7 +154,7 @@ export class Stepper {
 
   protected pillClass(step: StepperStep): string {
     if (step.id === this.currentId()) return 'font-semibold text-base-content';
-    if (step.locked) return 'cursor-not-allowed text-base-content/60';
+    if (step.locked) return 'cursor-not-allowed text-muted';
     return 'cursor-pointer font-medium text-base-content/80 hover:text-primary';
   }
 

@@ -5,6 +5,7 @@ import { findOrCreateSubmittedAddressHousehold, type SubmittedAddress } from '..
 import { InternalError } from '../../../errors/app-errors';
 import { logger } from '../../../logger';
 import { emitDomainEvent } from '../../../lib/domain-events';
+import type { StallOrigin } from '../../../lib/stall-origin';
 import { mustConfirmByEmail, queueSubscriptionConfirmation } from '../../campaigns/subscription-confirmation';
 import type { PublicSubmissionRepo } from '../repositories/public-submission.repo';
 import type { WebFormsRepo } from '../repositories/web-forms.repo';
@@ -159,6 +160,8 @@ export async function recordFormConsent(
     mayConfirm: boolean;
     withinDailyLimit: boolean;
     creatorId: string;
+    /** When the person gave consent, if that was not now: the time on a volunteer's tablet. */
+    consentAt?: Date;
   },
 ): Promise<void> {
   const { tenantId, campaignId, personId, email, firstName, doubleOptIn, mayConfirm, creatorId } = args;
@@ -178,7 +181,7 @@ export async function recordFormConsent(
     ...subscription,
     email,
     status: doubleOptIn ? 'pending' : 'subscribed',
-    consent_at: doubleOptIn ? null : new Date(),
+    consent_at: doubleOptIn ? null : (args.consentAt ?? new Date()),
     user_id: creatorId,
   });
 
@@ -315,9 +318,10 @@ export async function recordSubmissionAndQueueEmails(
     email: string;
     contact: SubmissionContact;
     thankSubmitter: boolean;
+    origin?: StallOrigin;
   },
 ): Promise<string | null> {
-  const { form, tenantId, formId, personId, creatorId, payload, email, thankSubmitter } = args;
+  const { form, tenantId, formId, personId, creatorId, payload, email, thankSubmitter, origin } = args;
   const { firstName, lastName, mobile, notes } = args.contact;
   // Trigger web form submitted workflows
   try {
@@ -342,6 +346,15 @@ export async function recordSubmissionAndQueueEmails(
     form_name: form.name,
     person_id: personId,
     email,
+    ...(origin
+      ? {
+          stall: {
+            stall_link_id: origin.stallLinkId,
+            volunteer_person_id: origin.volunteerPersonId,
+            submitted_at: origin.submittedAt,
+          },
+        }
+      : {}),
   });
 
   // Persist a durable response record (answers snapshot + person FK) for the Responses tab.
@@ -359,6 +372,16 @@ export async function recordSubmissionAndQueueEmails(
       form_id: String(form.id),
       person_id: personId,
       answers: JSON.stringify(answers),
+      ...(origin
+        ? {
+            stall: {
+              submitted_at: origin.submittedAt,
+              stall_link_id: origin.stallLinkId,
+              companion_session_id: origin.sessionId,
+              volunteer_person_id: origin.volunteerPersonId,
+            },
+          }
+        : {}),
     });
   }
 
@@ -368,6 +391,8 @@ export async function recordSubmissionAndQueueEmails(
     tenant_id: tenantId,
     form_id: String(form.id),
     thank_submitter: thankSubmitter,
+    // One tablet can upload a hundred entries at once; staff read them in the Responses tab instead.
+    alert_staff: origin === undefined,
     awaits_payment: awaitsPayment,
     email,
     first_name: firstName,

@@ -48,7 +48,7 @@
     <section class="flex flex-col gap-3" aria-labelledby="automation-recipes">
       <div>
         <h2 id="automation-recipes" class="text-sm font-semibold">Start from a recipe</h2>
-        <p class="mt-0.5 text-xs text-base-content/60">
+        <p class="mt-0.5 text-xs text-muted">
           A ready-made sequence with starter text. It is saved as a draft, so you can read every email first.
         </p>
       </div>
@@ -62,7 +62,7 @@
           <pc-icon [name]="recipe.icon" [size]="5" class="shrink-0 text-primary"></pc-icon>
           <span class="min-w-0">
             <span class="block text-xs font-semibold">{{ recipe.title }}</span>
-            <span class="mt-0.5 block text-xs text-base-content/60">{{ recipe.description }}</span>
+            <span class="mt-0.5 block text-xs text-muted">{{ recipe.description }}</span>
           </span>
         </button>
         }
@@ -76,7 +76,7 @@
           <h2 id="automation-triggers" class="text-sm font-semibold">
             {{ isNew() ? 'Or choose what starts it' : 'Choose what starts it' }}
           </h2>
-          <p class="mt-0.5 text-xs text-base-content/60">
+          <p class="mt-0.5 text-xs text-muted">
             A person enters the automation each time this happens. You add the steps next.
           </p>
         </div>
@@ -101,7 +101,7 @@
                 <pc-icon [name]="card.icon" [size]="5" class="shrink-0 text-primary"></pc-icon>
                 <span class="min-w-0">
                   <span class="block text-xs font-semibold">{{ card.title }}</span>
-                  <span class="block text-xs text-base-content/60">{{ card.description }}</span>
+                  <span class="block text-xs text-muted">{{ card.description }}</span>
                 </span>
               </button>
             </li>
@@ -113,7 +113,7 @@
     </section>
 
     @if (isNew()) {
-    <p class="text-xs text-base-content/60">
+    <p class="text-xs text-muted">
       One message to everyone, now or at a set time, is a
       <a routerLink="/newsletters/add" class="link link-primary font-medium">newsletter</a>.
     </p>
@@ -180,11 +180,11 @@
               <span class="text-sm font-semibold text-base-content">{{ triggerMeta()?.title ?? 'Trigger' }}</span>
             </div>
             @if (triggerMeta()?.note; as note) {
-            <p class="mt-2 text-xs text-base-content/60">{{ note }}</p>
+            <p class="mt-2 text-xs text-muted">{{ note }}</p>
             } @if (triggerNeedsTarget()) {
             <select
               [attr.aria-label]="triggerMeta()?.title ?? 'Trigger'"
-              class="select select-bordered select-sm mt-3 w-full text-xs"
+              class="select select-sm mt-3 w-full text-xs"
               (change)="setTriggerTarget($any($event.target).value)"
             >
               <option value="" [selected]="!payload().trigger_event_id">Any</option>
@@ -204,7 +204,7 @@
                 type="number"
                 [min]="lapsedMinDays"
                 [max]="lapsedMaxDays"
-                class="input input-bordered input-sm w-20 text-center"
+                class="input input-sm w-20 text-center"
                 data-testid="lapsed-days"
                 [value]="payload().trigger_event_id"
                 (change)="setLapsedDays($event)"
@@ -219,7 +219,7 @@
                   type="number"
                   min="0"
                   [max]="dateArrivesMaxDays"
-                  class="input input-bordered input-sm w-20 text-center"
+                  class="input input-sm w-20 text-center"
                   [value]="dateArrivesDaysBefore()"
                   (change)="setDateArrivesDays($any($event.target).value)"
                 />
@@ -227,7 +227,7 @@
               </div>
               <select
                 aria-label="Campaign"
-                class="select select-bordered select-sm w-full text-xs"
+                class="select select-sm w-full text-xs"
                 (change)="setDateArrivesCampaign($any($event.target).value)"
               >
                 <option value="" [selected]="!dateArrivesCampaignId()">Choose a campaign…</option>
@@ -240,13 +240,11 @@
                 }
               </select>
               @if (datedCampaigns().length === 0) {
-              <span class="text-base-content/60"
-                >Only campaigns with an end date are listed. Set one under Campaigns first.</span
-              >
+              <span class="text-muted">Only campaigns with an end date are listed. Set one under Campaigns first.</span>
               }
               <select
                 aria-label="List of people"
-                class="select select-bordered select-sm w-full text-xs"
+                class="select select-sm w-full text-xs"
                 (change)="setDateArrivesList($any($event.target).value)"
               >
                 <option value="" [selected]="!dateArrivesListId()">Choose the list to enroll…</option>
@@ -256,7 +254,7 @@
                 <option [value]="opt.id" [selected]="opt.id === dateArrivesListId()">{{ opt.name }}</option>
                 }
               </select>
-              <span class="text-base-content/60"
+              <span class="text-muted"
                 >Everyone on the list on that day is enrolled once. If you move the end date, the emails move with
                 it.</span
               >
@@ -394,7 +392,7 @@
                 <input
                   aria-label="Email subject"
                   type="text"
-                  class="input input-bordered input-sm w-full text-xs"
+                  class="input input-sm w-full text-xs"
                   placeholder="Email subject"
                   [value]="step.subject ?? ''"
                   (input)="setStepEmailSubject(i, $any($event.target).value)"
@@ -402,7 +400,7 @@
                 @if (hasEarlierEmailStep(i)) {
                 <select
                   aria-label="When to send this email"
-                  class="select select-bordered select-sm mt-2 w-full text-xs"
+                  class="select select-sm mt-2 w-full text-xs"
                   (change)="setStepSendCondition(i, $any($event.target).value)"
                 >
                   @for (option of sendConditionOptions; track option.value) {
@@ -412,14 +410,14 @@
                   }
                 </select>
                 @if (step.config.send_condition) {
-                <p class="mt-1 text-xs leading-relaxed text-base-content/50">
+                <p class="mt-1 text-xs leading-relaxed text-faint">
                   Checked when this step runs, so put a Wait before it to give people time. Clicks are more reliable
                   than opens, because Apple Mail opens emails by itself.
                 </p>
                 } } } @case ('add_tag') {
                 <select
                   aria-label="Tag to add"
-                  class="select select-bordered select-sm w-full text-xs"
+                  class="select select-sm w-full text-xs"
                   (change)="setStepTag(i, $any($event.target).value)"
                 >
                   <option value="" [selected]="!step.config.tag_id">Choose a tag…</option>
@@ -432,7 +430,7 @@
                 } @case ('add_to_list') {
                 <select
                   aria-label="List to add to"
-                  class="select select-bordered select-sm w-full text-xs"
+                  class="select select-sm w-full text-xs"
                   (change)="setStepList(i, $any($event.target).value)"
                 >
                   <option value="" [selected]="!step.config.list_id">Choose a static list…</option>
@@ -443,7 +441,7 @@
                   }
                 </select>
                 @if (staticPeopleLists().length === 0) {
-                <p class="mt-1 text-xs text-base-content/50">
+                <p class="mt-1 text-xs text-faint">
                   You have no static list of people yet. This step cannot use a smart list, because a smart list fills
                   itself.
                 </p>
@@ -451,7 +449,7 @@
                 <input
                   aria-label="Task title"
                   type="text"
-                  class="input input-bordered input-sm w-full text-xs"
+                  class="input input-sm w-full text-xs"
                   placeholder="Task title"
                   [value]="step.config.task_title ?? ''"
                   (input)="setStepTaskTitle(i, $any($event.target).value)"
@@ -459,7 +457,7 @@
                 } @case ('notify_team') {
                 <select
                   aria-label="Who to notify"
-                  class="select select-bordered select-sm w-full text-xs"
+                  class="select select-sm w-full text-xs"
                   (change)="setStepNotifyMember(i, $any($event.target).value)"
                 >
                   <option value="" [selected]="!step.config.notify_user_id">Automation owner</option>
@@ -544,13 +542,13 @@
                       >{{ payload().status === 'active' ? 'Running' : 'Paused after you save' }}</span
                     >
                   </label>
-                  <p class="mt-1 text-xs leading-relaxed text-base-content/50">
+                  <p class="mt-1 text-xs leading-relaxed text-faint">
                     @if (payload().status === 'active') { Runs every time the trigger fires. To pause it, switch this
                     off and save. } @else { It keeps running until you save. }
                   </p>
                   } @else {
                   <p class="text-xs font-semibold">{{ runState() }}</p>
-                  <p class="mt-1 text-xs leading-relaxed text-base-content/50">
+                  <p class="mt-1 text-xs leading-relaxed text-faint">
                     @if (storedStatus() === 'paused') { Nothing runs or queues until it is activated again. } @else {
                     Nobody is enrolled and nothing is sent until it is activated. }
                   </p>
@@ -560,13 +558,13 @@
                 <!-- Email type: relationship vs marketing. Locked triggers show a read-only line;
                    ambiguous triggers get the selector. The server enforces locked classes too. -->
                 <div>
-                  <p class="py-1 pl-1 text-xs font-semibold text-base-content/70">Email type</p>
+                  <p class="py-1 pc-field-caption">Email type</p>
                   @if (lockedMessageClass(); as locked) {
                   <p class="text-xs font-semibold">
                     {{ locked === 'relationship' ? 'Relationship' : 'Marketing' }}
-                    <span class="font-normal text-base-content/60">(set by the trigger)</span>
+                    <span class="font-normal text-muted">(set by the trigger)</span>
                   </p>
-                  <p class="mt-1 text-xs leading-relaxed text-base-content/50">
+                  <p class="mt-1 text-xs leading-relaxed text-faint">
                     @if (locked === 'relationship') { These emails answer something the person did, so they can also go
                     to contacts who never subscribed to your newsletter. People who unsubscribed, whose address bounced
                     or who are marked do-not-contact are always skipped. } @else { Only subscribed contacts get these
@@ -575,7 +573,7 @@
                   } @else {
                   <select
                     aria-label="Email type"
-                    class="select select-bordered select-sm w-full"
+                    class="select select-sm w-full"
                     (change)="setMessageClass($any($event.target).value)"
                   >
                     <option value="marketing" [selected]="payload().message_class === 'marketing'">Marketing</option>
@@ -583,7 +581,7 @@
                       Relationship
                     </option>
                   </select>
-                  <p class="mt-1 text-xs leading-relaxed text-base-content/50">
+                  <p class="mt-1 text-xs leading-relaxed text-faint">
                     @if (payload().message_class === 'marketing') { Only subscribed contacts get these emails. Enter
                     your organization’s mailing address before you activate it. } @else { These emails can also go to
                     contacts who never subscribed. Choose this only if they answer something the person did. You are
@@ -605,7 +603,7 @@
                   (changed)="onConditionsChange()"
                 ></pc-query-builder>
                 @if (!hasConditions()) {
-                <p class="mt-2 text-xs text-base-content/50">No conditions. Everyone the trigger applies to enters.</p>
+                <p class="mt-2 text-xs text-faint">No conditions. Everyone the trigger applies to enters.</p>
                 }
               </div>
             </section>
@@ -624,13 +622,11 @@
                   />
                   <span class="flex min-w-0 flex-col">
                     <span class="text-xs font-semibold">{{ option.label }}</span>
-                    <span class="text-xs text-base-content/60">{{ option.hint }}</span>
+                    <span class="text-xs text-muted">{{ option.hint }}</span>
                   </span>
                 </label>
                 } @if (exitConditions().length === 0) {
-                <p class="text-xs text-base-content/50">
-                  None chosen. Everyone gets every step unless they unsubscribe.
-                </p>
+                <p class="text-xs text-faint">None chosen. Everyone gets every step unless they unsubscribe.</p>
                 }
               </div>
             </section>
@@ -702,7 +698,7 @@
                 @if (run.status === 'failed' && run.error) {
                 <span class="truncate text-2xs text-error" [title]="run.error">{{ run.error }}</span>
                 } @else if (run.error && (run.status === 'skipped' || run.step_kind === 'exit')) {
-                <span class="truncate text-2xs text-base-content/60" [title]="run.error">{{ run.error }}</span>
+                <span class="truncate text-2xs text-muted" [title]="run.error">{{ run.error }}</span>
                 }
               </li>
               }
@@ -716,7 +712,7 @@
     <!-- ENROLLED CONTACTS ------------------------------------------------------>
     <pc-tab-panel id="enrolled" [activeTab]="activeTab()">
       <div class="flex flex-col gap-4">
-        <p class="text-xs text-base-content/60">
+        <p class="text-xs text-muted">
           Enrollment is per contact. Someone who is already in the sequence is not enrolled a second time.
         </p>
 
@@ -752,7 +748,7 @@
               @for (en of enrollments(); track en.id) {
               <tr>
                 <td class="text-xs font-semibold">{{ contactName(en) }}</td>
-                <td class="text-xs text-base-content/60">{{ en.enrolled_at | pcDate: 'compact' }}</td>
+                <td class="text-xs text-muted">{{ en.enrolled_at | pcDate: 'compact' }}</td>
                 <td class="text-xs text-base-content/70">{{ stepPositionLabel(en) }}</td>
                 <td>
                   <pc-status-badge
@@ -780,7 +776,7 @@
           </table>
         </div>
         @if (enrollmentPageCount() > 1) {
-        <div class="flex items-center justify-between gap-3 text-xs text-base-content/60">
+        <div class="flex items-center justify-between gap-3 text-xs text-muted">
           <span aria-live="polite">{{ enrollmentRangeLabel() }}</span>
           <div class="flex gap-2">
             <button
@@ -841,7 +837,7 @@
             <pc-icon [name]="sk.icon" [size]="4" class="text-primary"></pc-icon>
             <span class="flex flex-col">
               <span class="text-xs font-semibold">{{ sk.label }}</span>
-              <span class="text-2xs text-base-content/50">{{ sk.hint }}</span>
+              <span class="text-2xs text-faint">{{ sk.hint }}</span>
             </span>
           </button>
         </li>
@@ -856,7 +852,7 @@
 @if (editingEmailStepIndex() !== null) {
 <dialog
   #emailDialog
-  class="animate-fade-in m-0 h-dvh max-h-none w-screen max-w-none flex-col bg-base-100 p-0 text-base-content open:flex"
+  class="animate-drop m-0 h-dvh max-h-none w-screen max-w-none flex-col bg-base-100 p-0 text-base-content open:flex"
   [attr.aria-labelledby]="emailDialogTitleId"
   (cancel)="onEmailDesignerCancel($event)"
   (keydown)="onEmailDesignerKeydown($event)"
@@ -869,7 +865,7 @@
           {{ canWrite() ? 'Email designer' : 'Email' }}: step {{ editingEmailStepIndex()! + 1 }}
         </h2>
         @if (canWrite()) {
-        <p class="text-xs text-base-content/60">Done keeps your changes. Save the automation to store them.</p>
+        <p class="text-xs text-muted">Done keeps your changes. Save the automation to store them.</p>
         }
       </div>
     </div>

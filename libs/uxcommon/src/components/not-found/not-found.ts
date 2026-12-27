@@ -4,7 +4,7 @@ import { Component } from '@angular/core';
   selector: 'pc-not-found',
   template: `<main class="flex min-h-screen items-center justify-center bg-base-200/50 p-6 text-base-content">
     <section class="pc-panel w-full max-w-md p-8 text-center">
-      <img class="mx-auto mb-6 w-[168px]" src="assets/logo.png" alt="pplCRM" />
+      <img class="mx-auto mb-6 w-42" src="assets/logo.png" alt="pplCRM" />
       <p class="pc-eyebrow">Error 404</p>
       <h1 class="mt-1 text-xl font-bold">Page not found</h1>
       <p class="mt-2 text-sm text-base-content/70">

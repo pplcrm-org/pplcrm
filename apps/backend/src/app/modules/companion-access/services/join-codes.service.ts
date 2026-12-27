@@ -326,7 +326,9 @@ export class JoinCodesService extends CompanionAccessService {
   private async requireJoinCode(auth: IAuthKeyPayload, id: string): Promise<ResolvedJoinCode> {
     const code = await this.joinCodesRepo.findById({ tenant_id: auth.tenant_id, id });
     const scopes = await this.joinCodeScopes(auth.tenant_id);
-    if (!code || (scopes !== null && !scopes.includes(code.campaign_id))) {
+    // An event's check-in link is managed on the event's page only. Replacing it here would make a
+    // code without an event, which is a general link into the campaign.
+    if (!code || code.event_id !== null || (scopes !== null && !scopes.includes(code.campaign_id))) {
       throw new NotFoundError('We couldn’t find that join link.');
     }
     return code;

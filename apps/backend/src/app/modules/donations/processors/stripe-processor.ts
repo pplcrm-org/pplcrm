@@ -11,6 +11,8 @@ export interface OneTimeCheckoutParams {
   customUrls?: { successUrl?: string; cancelUrl?: string };
   /** The campaign whose donation form started this checkout; the webhook records the gift under it. */
   campaignId?: string | null;
+  /** That donation form (`web_forms.id`); the gift is recorded as made through it. */
+  formId?: string | null;
   /** The job with that form's emails, which waits until the gift is recorded. */
   formMailJobId?: string | null;
 }
@@ -42,7 +44,7 @@ export class StripeDonationProcessor {
   }
 
   public async createOneTimeCheckout(params: OneTimeCheckoutParams): Promise<{ url: string | null }> {
-    const { tenantId, userId, personId, amountCents, address, customUrls, campaignId, formMailJobId } = params;
+    const { tenantId, userId, personId, amountCents, address, customUrls, campaignId, formId, formMailJobId } = params;
 
     if (isMockMode) {
       const mockSessionId = 'cs_mock_' + Math.random().toString(36).substring(7);
@@ -53,6 +55,7 @@ export class StripeDonationProcessor {
       if (customUrls?.successUrl) {
         const separator = redirectBase.includes('?') ? '&' : '?';
         redirectBase += `${separator}is_mock=true&person_id=${personId}&amount_cents=${amountCents}&province=${encodeURIComponent(address.state || '')}&country=${encodeURIComponent(address.country || '')}&tenant_id=${tenantId}&user_id=${userId}`;
+        if (formId) redirectBase += `&form_id=${formId}`;
         if (formMailJobId) redirectBase += `&form_mail_job_id=${formMailJobId}`;
       }
 
@@ -91,6 +94,7 @@ export class StripeDonationProcessor {
           residencyCountry: address.country || '',
           createdBy: userId,
           ...(campaignId ? { campaignId } : {}),
+          ...(formId ? { formId } : {}),
           ...(formMailJobId ? { formMailJobId } : {}),
         },
       },

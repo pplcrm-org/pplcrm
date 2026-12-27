@@ -184,7 +184,7 @@ export class DonationsGridComponent implements OnInit {
         const kept = escapeHtml(this.money.format(Number(params.value ?? 0), currency));
         const refunded = Number(params?.data?.['refunded_amount'] ?? 0);
         if (refunded <= 0) return kept;
-        return `${kept}<span class="block text-xs font-normal text-base-content/60">${escapeHtml(this.money.format(refunded, currency))} refunded</span>`;
+        return `${kept}<span class="block text-xs font-normal text-muted">${escapeHtml(this.money.format(refunded, currency))} refunded</span>`;
       },
     },
     {

@@ -50,23 +50,28 @@ interface MyTask {
           (retry)="load()"
         />
       } @else if (tasks().length > 0) {
-        <ul>
+        <ul class="pc-phone-rows">
           @for (task of tasks(); track task.id) {
-            <li class="border-b border-line last:border-0">
+            <li class="border-line md:border-b md:last:border-0">
               <a
                 [routerLink]="['/tasks', task.id]"
-                class="-mx-2 flex items-center gap-3 rounded-md px-2 py-2.5 text-xs hover:bg-base-200"
+                class="-mx-2 flex items-center gap-3 rounded-md px-2 py-2.5 text-xs hover:bg-base-200 max-md:mx-0 max-md:min-h-15 max-md:rounded-none max-md:px-3.5"
               >
                 <pc-icon name="document-check" [size]="4" class="shrink-0 text-base-content/50"></pc-icon>
-                <span class="min-w-0 flex-1 truncate font-medium text-base-content">{{ task.name }}</span>
-                @if (dueText(task); as due) {
-                  <span
-                    class="shrink-0"
-                    [class.text-error]="task.overdue"
-                    [class.text-base-content/65]="!task.overdue"
-                    >{{ due }}</span
-                  >
-                }
+                <span class="flex min-w-0 flex-1 gap-3 max-md:flex-col max-md:gap-0">
+                  <span class="min-w-0 truncate font-medium text-base-content max-md:text-sm md:flex-1">{{
+                    task.name
+                  }}</span>
+                  @if (dueText(task); as due) {
+                    <span
+                      class="shrink-0"
+                      [class.text-error]="task.overdue"
+                      [class.text-base-content/65]="!task.overdue"
+                      >{{ due }}</span
+                    >
+                  }
+                </span>
+                <pc-icon name="chevron-right" [size]="4" class="shrink-0 text-base-content/60 md:hidden"></pc-icon>
               </a>
             </li>
           }

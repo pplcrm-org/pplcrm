@@ -16,7 +16,7 @@ export interface PcBreadcrumb {
   imports: [RouterLink, Icon],
   template: `
     <div class="flex min-w-0 items-center justify-between gap-3">
-      <nav aria-label="Breadcrumb" class="min-w-0 text-xs text-base-content/50">
+      <nav aria-label="Breadcrumb" class="min-w-0 text-xs text-faint">
         <ol class="flex flex-wrap items-center gap-1.5">
           @for (crumb of crumbs(); track $index; let last = $last; let first = $first) {
             <li class="flex min-w-0 items-center gap-1.5">
@@ -33,7 +33,7 @@ export interface PcBreadcrumb {
               } @else {
                 <span
                   class="max-w-48 truncate font-medium"
-                  [class]="first ? 'text-sm font-semibold text-base-content' : 'text-base-content/60'"
+                  [class]="first ? 'text-sm font-semibold text-base-content' : 'text-muted'"
                   [attr.aria-current]="last ? 'page' : null"
                 >
                   {{ crumb.label }}
@@ -57,7 +57,7 @@ export interface PcBreadcrumb {
           >
             <pc-icon name="chevron-left" [size]="4"></pc-icon>
           </button>
-          <span class="whitespace-nowrap px-1 text-xs tabular-nums text-base-content/50">{{ positionLabel() }}</span>
+          <span class="whitespace-nowrap px-1 text-xs tabular-nums text-faint">{{ positionLabel() }}</span>
           <button
             type="button"
             class="btn btn-circle btn-ghost btn-xs"

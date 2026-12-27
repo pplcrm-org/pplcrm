@@ -3,7 +3,6 @@ import { ElementRef, Component, computed, effect, inject, input, signal, untrack
 import { FormField, form, validateStandardSchema } from '@angular/forms/signals';
 import { Router, RouterModule } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
-import { Card as PcCard } from '@uxcommon/components/card/card';
 import { DetailHeader as PcDetailHeader } from '@uxcommon/components/detail-header/detail-header';
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { Input as PcInput } from '@uxcommon/components/input/input';
@@ -25,6 +24,9 @@ import { TimeZoneLabelPipe } from '../../../shared/pipes/time-zone-label.pipe';
 import { publicPageUrl } from '../../../shared/public-pages';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { injectTypedTimes } from '../../events/ui/typed-times';
+import { EventRenderComponent, type PublicEventPreview } from '../../events/ui/event-render';
+import { formatStartAndEnd } from '../../../shared/format-in-zone';
+import { SettingsService } from '@experiences/settings/services/settings-service';
 import { ShiftsService } from '../services/shifts-service';
 import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
@@ -55,9 +57,9 @@ function isZeroCapacity(capacity: number | null): boolean {
     PcToggle,
     RouterModule,
     PcDetailHeader,
-    PcCard,
     FieldsSelector,
     PublicLinkPanel,
+    EventRenderComponent,
   ],
   templateUrl: './shift-form.html',
 })
@@ -67,6 +69,7 @@ export class ShiftFormComponent implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly dialogs = inject(ConfirmDialogService);
   private readonly router = inject(Router);
+  private readonly settings = inject(SettingsService);
   private readonly volunteerEventsSvc = inject(ShiftsService);
 
   private slugTimeoutId: ReturnType<typeof setTimeout> | null = null;
@@ -139,6 +142,29 @@ export class ShiftFormComponent implements OnInit {
   protected readonly slugUnique = signal<boolean | null>(null);
   protected slugManuallyEdited = false;
 
+  /** Named in the preview. The real name replaces the default once the settings are read. */
+  protected readonly orgName = signal('Your organization');
+
+  /** The public page as visitors will see it, with the edits that are not saved yet. */
+  protected readonly preview = computed<PublicEventPreview>(() => {
+    const raw = this.payload();
+    const [start, end, zone] = [this.times.start(), this.times.end(), this.times.zone()];
+    return {
+      name: raw.name.trim() || 'Untitled shift',
+      description: raw.description.trim(),
+      when: start && end && zone ? formatStartAndEnd(start, end, zone) : '',
+      location: raw.location_address.trim(),
+      capacity: raw.capacity ? Number(raw.capacity) : null,
+      remaining: this.isNew() && raw.capacity ? Number(raw.capacity) : null,
+      contactEmail: raw.contact_email.trim(),
+      contactPhone: raw.contact_phone.trim(),
+      isPast: this.eventPassed(),
+      isPrivate: raw.is_private,
+      tickets: [],
+      fields: this.selectedFields(),
+    };
+  });
+
   public readonly id = input<string>();
 
   constructor() {
@@ -191,11 +217,22 @@ export class ShiftFormComponent implements OnInit {
   }
 
   public ngOnInit(): void {
+    void this.loadOrgName();
     const end = this._loading.begin();
     try {
       void this.loadEvent().finally(() => end());
     } catch {
       end();
+    }
+  }
+
+  private async loadOrgName(): Promise<void> {
+    try {
+      await this.settings.load();
+      const name = this.settings.getValue<string>('organization.name', '');
+      if (name) this.orgName.set(name);
+    } catch {
+      // The preview keeps its default name.
     }
   }
 
@@ -324,6 +361,7 @@ export class ShiftFormComponent implements OnInit {
       start_time: start,
       end_time: end,
       capacity: raw.capacity ? Number(raw.capacity) : null,
+      remaining: this.isNew() && raw.capacity ? Number(raw.capacity) : null,
       contact_email: raw.contact_email?.trim() || null,
       contact_phone: raw.contact_phone?.trim() || null,
       is_private: !!raw.is_private,

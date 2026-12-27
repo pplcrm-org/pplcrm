@@ -583,15 +583,18 @@ export class AccessSessionService extends CompanionAccessService {
     const state = full
       ? `The volunteer link ${linkName} is full: ${verified_count} of ${max_uses} volunteers have joined. New people can't join with it.`
       : `${verified_count} of ${max_uses} volunteers have joined with the volunteer link ${linkName}. It stops accepting new people at ${max_uses}.`;
-    const next =
-      max_uses < JOIN_LINK_MAX_LIMIT
+    const next = code.event_id
+      ? 'For more people, turn the link off on the event page and create a new one.'
+      : max_uses < JOIN_LINK_MAX_LIMIT
         ? `You can allow ${raisedJoinLinkLimit(max_uses) - max_uses} more on the same link.`
         : `${JOIN_LINK_MAX_LIMIT} is the maximum for one link. Create another link for more people.`;
     const message = `${state} ${next}`;
     // Where the link's count and button are: a turf's links are on the turf, the rest on Approvals.
-    const path = code.turf_id
-      ? `/canvassing/${code.turf_id}?join=1`
-      : `/volunteer-access?campaign=${code.campaign_id ?? NO_CAMPAIGN_PARAM}`;
+    const path = code.event_id
+      ? `/events/${code.event_id}`
+      : code.turf_id
+        ? `/canvassing/${code.turf_id}?join=1`
+        : `/volunteer-access?campaign=${code.campaign_id ?? NO_CAMPAIGN_PARAM}`;
     const url = `${env.appUrl}${path}`;
 
     for (const admin of await this.activeAdmins(tenant_id, trx)) {

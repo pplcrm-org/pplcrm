@@ -8,7 +8,7 @@
 >
   <!-- Step 1 — what the volunteers are going out to do. -->
   @if (step() === 1) {
-  <p class="-mt-3 text-sm text-base-content/60">
+  <p class="-mt-3 text-sm text-muted">
     Cutting splits a group of addresses into turfs: batches of doors that sit next to each other, so one volunteer can
     work a batch in an evening. First, what is this outing for?
   </p>
@@ -26,7 +26,7 @@
       <pc-icon [name]="card.icon" [size]="6" class="mt-1 shrink-0 text-primary" />
       <span>
         <span class="block font-medium">{{ card.label }}</span>
-        <span class="block text-sm text-base-content/60">{{ card.description }}</span>
+        <span class="block text-sm text-muted">{{ card.description }}</span>
       </span>
     </button>
     }
@@ -36,7 +36,7 @@
   <!-- Step 2 (delivery) — what the volunteers carry. The doors are the approved request
        pool, so there is no list to pick; the purpose decides which requests count. -->
   @if (step() === 2 && mode() === 'delivery') {
-  <p class="-mt-3 text-sm text-base-content/60">
+  <p class="-mt-3 text-sm text-muted">
     What are the volunteers carrying? The doors come from the approved requests: every household with a matching one
     that no outing is already serving.
   </p>
@@ -52,7 +52,7 @@
       (click)="choosePurpose(p)"
     >
       <span class="block font-medium">{{ purposeLabels[p] }}</span>
-      <span class="block text-sm text-base-content/60">{{ purposeDescriptions[p] }}</span>
+      <span class="block text-sm text-muted">{{ purposeDescriptions[p] }}</span>
     </button>
     }
   </div>
@@ -60,7 +60,7 @@
 
   <!-- Step 2 — whose doors. Named presets first, an existing list as the escape hatch. -->
   @if (step() === 2 && mode() !== 'delivery') {
-  <p class="-mt-3 text-sm text-base-content/60">
+  <p class="-mt-3 text-sm text-muted">
     Whose doors do we knock? “Refresh doors” on a turf adds new matches later, without touching any knock already
     logged.
   </p>
@@ -75,14 +75,14 @@
     >
       <button type="button" class="w-full text-left" (click)="choosePreset(preset)">
         <span class="block font-medium">{{ presetLabels[preset] }}</span>
-        <span class="block text-sm text-base-content/60">{{ presetDescriptions[preset] }}</span>
+        <span class="block text-sm text-muted">{{ presetDescriptions[preset] }}</span>
       </button>
       @if (preset === 'not_recent' && universeChoice() === 'not_recent') {
       <label class="mt-2 flex items-center gap-2 text-sm">
         Days:
         <input
           type="number"
-          class="input input-bordered input-sm w-20"
+          class="input input-sm w-20"
           min="1"
           max="365"
           [value]="notRecentDays()"
@@ -102,11 +102,11 @@
     >
       <button type="button" class="w-full text-left" (click)="chooseList()">
         <span class="font-medium">An existing list</span>
-        <span class="block text-sm text-base-content/60">Any list you have already built, smart or static.</span>
+        <span class="block text-sm text-muted">Any list you have already built, smart or static.</span>
       </button>
       @if (universeChoice() === 'list') {
       <select
-        class="select select-bordered select-sm mt-2 w-full"
+        class="select select-sm mt-2 w-full"
         (change)="onListChange($any($event.target).value)"
         aria-label="Which list"
       >
@@ -124,7 +124,7 @@
 
   <!-- Step 3 — size, walk or drive, preview, cut. -->
   @if (step() === 3) { @if (universeSummary()) {
-  <p class="-mt-3 text-sm text-base-content/60">{{ universeSummary() }}</p>
+  <p class="-mt-3 text-sm text-muted">{{ universeSummary() }}</p>
   }
 
   <!-- No boundary map is a normal starting condition, not a fault: say what happens instead and
@@ -141,43 +141,32 @@
   }
 
   <!-- Doors per turf -->
-  <div class="form-control mt-4">
-    <span class="label-text font-medium">Doors per turf</span>
-    <div class="mt-2 flex flex-wrap gap-2">
-      @for (p of presets; track p) {
-      <button
-        type="button"
-        class="btn btn-primary btn-sm"
-        [class.btn-outline]="doorsPerTurf() !== p"
-        [attr.aria-pressed]="doorsPerTurf() === p"
+  <div class="mt-4">
+    <span class="font-medium" aria-hidden="true">Doors per turf</span>
+    <div class="mt-2">
+      <pc-segmented-choice
+        label="Doors per turf"
+        [options]="presets"
+        [value]="doorsPerTurf()"
         [disabled]="saving()"
-        (click)="setDoors(p)"
-      >
-        {{ p }}
-      </button>
-      }
+        (valueChange)="setDoors($event)"
+      />
     </div>
-    <span class="mt-2 text-xs text-base-content/50">{{ timeHelper() }}</span>
+    <span class="mt-1.5 block text-xs text-faint">{{ timeHelper() }}</span>
   </div>
 
   <!-- Walk or drive -->
-  <div class="form-control mt-4">
-    <span class="label-text font-medium">On foot or by car?</span>
-    <div class="mt-2 flex gap-2">
-      @for (t of travelModes; track t) {
-      <button
-        type="button"
-        class="btn btn-primary btn-sm"
-        [class.btn-outline]="travel() !== t"
-        [attr.aria-pressed]="travel() === t"
+  <div class="mt-4">
+    <span class="font-medium" aria-hidden="true">On foot or by car?</span>
+    <div class="mt-2">
+      <pc-segmented-choice
+        label="On foot or by car?"
+        [options]="travelModes"
+        [(value)]="travel"
         [disabled]="saving()"
-        (click)="setTravel(t)"
-      >
-        {{ travelLabels[t] }}
-      </button>
-      }
+      />
     </div>
-    <span class="mt-2 text-xs text-base-content/50">
+    <span class="mt-1.5 block text-xs text-faint">
       Walking turfs group by street, so a volunteer works one side at a time. Driving turfs get an ordered stop list
       with navigation.
     </span>
@@ -197,7 +186,7 @@
     <!-- The boundary promise comes from THIS preview's own `bounded` flag, resolved by the server
          for this cut — never from "does the workspace hold any map", which proves nothing about
          whether one applies to this campaign's office. -->
-    <p class="mt-1 text-base-content/60">
+    <p class="mt-1 text-muted">
       @if (p.bounded) { Doors in a turf sit next to each other, and a turf never crosses a boundary line. Those lines
       follow the rivers, rail lines and big roads, so a volunteer is not sent across one. } @else if (hasBoundaryMap()
       === true) { These turfs do not follow a boundary map. They are grouped purely by how close the doors are to each
@@ -212,23 +201,23 @@
       turf. Once their address is located, refresh a nearby turf or cut again to include them.
     </p>
     } @if (p.already_in_turf > 0) {
-    <p class="mt-1 text-base-content/60">
+    <p class="mt-1 text-muted">
       {{ countOf(p.already_in_turf, 'more door is', 'more doors are') }} left out, because {{ p.already_in_turf === 1 ?
       'it is' : 'they are' }} already in a turf for this campaign and outing type.
     </p>
     } } @else if (p.already_in_turf > 0) {
-    <p class="text-base-content/60">
+    <p class="text-muted">
       @if (p.already_in_turf === 1) { The only located door here is } @else { All {{ p.already_in_turf | pcNumber }}
       located doors here are } already in a turf for this campaign and outing type, so there is nothing new to cut. To
       cut them again, retire the turfs they are in first.
     </p>
     } @else if (mode() === 'delivery') {
-    <p class="text-base-content/60">
+    <p class="text-muted">
       No approved requests with a located address are waiting, so there is nothing to cut. Approve some requests first.
       Doors already out with another outing don’t count.
     </p>
     } @else {
-    <p class="text-base-content/60">
+    <p class="text-muted">
       None of these people has an address we could place on the map yet, so there is nothing to cut. Addresses are
       located automatically shortly after they are added.
     </p>

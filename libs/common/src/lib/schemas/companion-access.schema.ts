@@ -124,6 +124,8 @@ export type CompanionJoinAttachType = z.infer<typeof CompanionJoinAttachObj>;
 /** Response of POST /api/companion/join/attach — the turf to open, if the code named one. */
 export interface CompanionJoinAttachResult {
   turf_id: string | null;
+  /** The code is an event's check-in link: the app opens the check-in page for it, not a turf. */
+  checkin?: boolean;
 }
 
 /** A verifiable contact on file, masked for display — never the raw value. */

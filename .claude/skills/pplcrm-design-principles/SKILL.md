@@ -157,6 +157,7 @@ same way. These are the assigned idioms; do not invent a parallel one:
 | Async status                     | one indicator per surface, chosen by what is being waited for. **Content read for the first time:** `pc-loading-block` (`libs/uxcommon/src/components/loading-block/loading-block.ts`; `rows` / `form` / `page`) or `[loading]` on `pc-table` / `pc-stat-card`, shown until the gate's `loaded`; it stays invisible for its first 300ms (set `[gated]="true"` only when the gate's `visible` shows it). **Work with a known total:** `pc-progress-bar` with the figures written beside it. **A busy button:** `loading loading-spinner loading-xs` inside the button. **Rows being read again:** keep them; the datagrid draws one thin line above them. Record pages get all of this from `pc-detail-layout` — hand it the gate (`[gate]="_loading"`), never `gate.visible()` or an expression mixing loading with the record check, which cancels the gate's minimum-display timer | a bar without a total; a raw `<progress>`; a large centred spinner or a "Loading…" sentence in place of content; two indicators for one wait; a zero, "No …" or an empty state before the first read has finished |
 | Icon/state toggle                | `pc-swap` (`libs/uxcommon/src/components/swap/swap.ts`) — DaisyUI swap with `rotate` (default) or `flip`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | JS-driven icon switching, bespoke toggle CSS                                                                                                                                                                      |
 | Tabs (page/record sections)      | one component in two variants — `pc-tab-bar` / `pc-tabs` (`libs/uxcommon/src/components/tabs/tabs.ts`) with count badges, labels only. `variant="underline"` for tabs that **switch surface** (People/Households/Companies, Forms/Responses, Requests/Routes); `variant="pill"` (default) for tabs **within** one surface (record sections, status filter rows). `pc-grain-tabs` is the reference underline row and renders through this component                                                                                                                                                                                                                                                                                                                                                                                                                                   | DaisyUI `tabs-lifted`/`tabs-bordered`/`tabs-box`, a `join` button group used as tabs, hand-rolled tab rows of either look                                                                                         |
+| Pick one of a few short options  | `pc-segmented-choice` (`libs/uxcommon/src/components/segmented-choice/segmented-choice.ts`): two to five options, all in view, real radio buttons; `size="lg"` in the volunteer app. Not for sections (tabs), a choice that a second tap clears, or options that need a sentence each (radio list)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | Row / kebab (⋯) actions          | `pc-row-actions` (`libs/uxcommon/src/components/row-actions/row-actions.ts`) — the ⋯ trigger + popover menu; project `<li>` items, pass `[label]`. Renders as a top-layer `popover` dropdown so it is never clipped by the table shell's scroll box. See `pplcrm-table`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | a hand-rolled `dropdown dropdown-end` per page (drifts on width/z-index; gets clipped by `overflow` ancestors)                                                                                                    |
 | Destructive action placement     | demoted to the ⋯ overflow menu (`pc-row-actions`), behind the danger confirm                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Delete at equal rank beside Edit in the header                                                                                                                                                                    |
 | Reorder / drag placement         | `@angular/cdk/drag-drop` — handle-only drag when the row holds interactive content (checkboxes, inputs, links); whole-card drag on kanban cards. `*cdkDragPlaceholder` uses the shared `.pc-drop-indicator` (slim rows) or `.pc-drop-slot` (card-sized) from `styles.css`; optimistic apply with rollback + error toast; always keep a click/keyboard path: `pc-move-buttons` with `createOrderSaver` (`apps/frontend/src/app/shared/components/move-buttons/`), or "+" insert. Live: newsletter blocks, tasks board, subtasks, form fields, workflow steps, route stops, ticket types                                                                                                                                                                                                                                                                                               | native HTML5 dragstart for new surfaces (no touch support; the datagrid header reorder is grandfathered legacy), hand-rolled pointer dragging, per-surface placeholder styling                                    |
@@ -243,16 +244,23 @@ surfaces `#0b1220`–`#1a2b45`). Every token differs between them, which is exac
   applies it to `text-success`, `text-warning`, `text-info`, status badges and `btn-outline`
   automatically. Keep writing the normal class names. A notice is a tint, never a solid fill:
   `alert alert-warning` gives the pale tint and the line by itself (`styles.css`).
-- **Muted text has a floor.** The same file draws `text-base-content/40` to `/60` at the lightest
-  opacity that still reads at 4.5:1 (`--muted-text`, `--muted-text-strong`), and field borders at
-  3:1 (`--field-border`). So `/40`, `/45` and `/50` look the same on text: use weight or size for
-  hierarchy, not a paler shade. Icons keep their own opacity. `readable.spec.ts` calculates it.
+- **Muted text has two names.** `text-muted` for secondary text and `text-faint` for the least
+  important (`themes.css`). Each is the lightest amount that still reads at 4.5:1 in its theme
+  (`--muted-text-strong`, `--muted-text`); field borders are at 3:1 (`--field-border`). Do not write
+  `text-base-content/40` to `/60` on text: `readable.css` raises them to the same two amounts, only
+  as a safety net. On a `pc-icon` those opacities are fine and stay as written. Use weight or size
+  for a further step.
+- **Every class must exist.** `apps/frontend/src/styles.spec.ts` fails on a class in a template that
+  Tailwind, DaisyUI and our style sheets do not know. DaisyUI 5 removed `input-bordered`,
+  `select-bordered`, `textarea-bordered`, `form-control`, `label-text` and `card-compact`.
+- **A dot is DaisyUI's `status`**: `status status-success`, or `status bg-live` for our own colours;
+  `size-2.5` for a larger one.
 - **Set every content token in both blocks.** DaisyUI silently derives any token a theme omits,
   and its guesses are not safe: the dark theme's omitted `--color-primary-content` derived to a
   near-white, giving 2.2:1 on the azure primary. Omitting `color-scheme` is worse — DaisyUI
   emits `color-scheme: normal`, so native scrollbars and form controls ignore the theme.
 - This applies **inside animations too**: the datagrid's saved-row flash animates
-  `color-mix(in srgb, var(--color-success) 50%, transparent)` (`datagrid.css`), so the
+  `color-mix(in srgb, var(--color-success) 22%, transparent)` (`styles.css`), so the
   flash is theme-correct for free. Never hardcode a hue in a keyframe.
 
 ## 6. Prefer the platform: DaisyUI first, CSS over JavaScript
@@ -263,12 +271,12 @@ The implementation preference ladder, in order:
    `dropdown`, `swap`, `skeleton`, `loading`, `toast`… Check DaisyUI's catalog before building
    _any_ new widget; it ships theme-token styling, states, and accessibility for free.
 2. **Plain CSS** — a transition, a keyframe, a `:hover`/`:focus-visible` rule, a grid/flex
-   layout. Shared keyframes live in the `@layer utilities` block of `styles.css`;
+   layout. Shared keyframes live in the animations `@theme` block of `styles.css`;
    component-scoped ones next to the component (`datagrid.css`).
 3. **TypeScript, last** — only when genuine state logic is involved (what to show, when),
    never to move pixels. The datagrid's cell flash is the model split: TS decides _which_
    cells flashed (the `flashedCells` signal in `datagrid.ts`); CSS does all the animating
-   (`td.cell-flash` in `datagrid.css`).
+   (the shared `animate-saved-flash` utility in `styles.css`).
 
 **`btn-outline` always pairs with a color modifier.** `btn-outline` alone renders in
 `base-content` and reads as a disabled/dead button next to real DaisyUI buttons. Which color is
@@ -291,20 +299,36 @@ measuring DOM to animate heights) are rejected in review even when they work.
 
 Animation here is micro-delight in service of narration — the same disclosure principle as §2,
 expressed in time. A good animation answers a state question the user would otherwise have to
-infer: _did my save land? where did that panel come from? is this toggled on?_ If you cannot
-name the state change an animation narrates, cut it.
+infer: _did my save land? where did that panel come from? is this toggled on?_ It may also simply
+make the app more enjoyable to use, as long as it is not overdone.
+
+**The test:** it explains something or marks a moment worth enjoying, and it would still be welcome
+the 50th time that person sees it. If not, cut it.
+
+**How often someone sees it decides how much it may do:**
+
+| How often               | Motion                  | Examples                                                                      |
+| ----------------------- | ----------------------- | ----------------------------------------------------------------------------- |
+| All day                 | Almost none, very quick | Grid rows, typing, tabs, marking a door                                       |
+| Now and then            | Smooth and gentle       | Opening a section, dialogs, cards settling after a drag                       |
+| Rare, worth celebrating | A little joy, once      | Newsletter sent, turf finished, fundraising goal reached, workspace goes live |
+
+Whatever the row, motion never makes people wait, never loops for decoration and never plays on an
+error. Purely decorative effects (DaisyUI's `aura`, `text-rotate`, `hover-3d`) stay out of the app;
+the marketing website may use them.
 
 **The blessed vocabulary** — reuse before inventing:
 
 - **Enter/exit**: `animate-up/down/left/right`, `animate-drop` (scale-fade), and the matching
   `animate-exit-*` set — all defined once in `styles.css`, entering **200 ms**, leaving **120 ms**.
-  That is the house timing; don't introduce new durations casually.
-- **Success feedback**: the saved-cell flash — `row-saved-flash`, 1.2s ease-out fading from
-  50% success-color to transparent (`datagrid.css`), triggered after inline save and
+  That is the house timing; don't introduce new durations casually. To animate something in and out
+  of the page, use `@if` with Angular's built-in `animate.enter="animate-…"` /
+  `animate.leave="animate-exit-…"` (live: `navbar.html`, `alerts.html`). Angular keeps the element
+  until its leave animation ends; never write a directive or a `setTimeout` for that.
+- **Success feedback**: the saved-cell flash — `animate-saved-flash`, 1.2s ease-out fading from
+  22% success-color to transparent (`styles.css`), triggered after inline save and
   undo/redo. This is the canonical "your change landed" moment; reuse the pattern (semantic
   token, one-shot, fade to nothing) for any new mutation feedback.
-- **Attention**: `animate-flash` (1s opacity pulse, runs once) for drawing the eye to a thing
-  that just changed elsewhere on screen.
 - **Toggles**: `pc-swap` rotate/flip (§6).
 - **Spinners**: `animate-spin` only while genuinely working, and only behind a loading gate
   (e.g. `tool-button.ts`) so nothing spins on a sub-300ms response.
@@ -312,18 +336,23 @@ name the state change an animation narrates, cut it.
 **The rules:**
 
 - **Felt, not watched.** Transitions are 150–300ms and run once. Feedback fades may take ~1.2s
-  to decay. Nothing loops except a spinner that is honestly still working.
+  to decay. Two things may loop, each only while it is true: a spinner that is honestly still
+  working, and a quiet pulse on a small dot for something still going on (live: "Sharing your
+  location" in the companion app, a volunteer who is in the field). It stops when the thing stops.
 - **Motion never blocks input** and never delays data appearing. Animate the container's
   entrance, not the user's wait.
-- **Animate `transform` and `opacity`** (plus `background-color` for flashes) — exactly what
-  the existing keyframes do. Never animate layout (width/height/top/margin): it's janky and
-  it moves things out from under the cursor.
+- **Animate `transform`, `opacity` and height** (plus `background-color` for flashes). Height is
+  for something that grows, shrinks, opens or closes. Do it in CSS: DaisyUI's `collapse` for a
+  section that opens (live: the door script in `canvass-survey.ts`), or `interpolate-size` /
+  `grid-template-rows` elsewhere, never heights measured in TypeScript (§6). Do not animate width,
+  top or margin: it's janky and it moves things out from under the cursor.
 - **One moment of motion per interaction.** A save may flash the cell — it does not also
   bounce the button and slide the toast in from three directions.
-- **Honor `prefers-reduced-motion`.** The global guard exists at the bottom of `styles.css`
-  (`@media (prefers-reduced-motion: reduce)` collapsing all animation/transition durations) —
+- **Honor `prefers-reduced-motion`.** The global guard is `libs/uxcommon/src/styles/motion.css`
+  (it collapses all animation/transition durations and stops loops), loaded by the CRM and the
+  companion app, not the website —
   new animations are covered automatically; don't add per-component opt-outs.
-- New keyframes, if truly needed, go in the `@layer utilities` block of `styles.css` (app-wide)
+- New keyframes, if truly needed, go in the animations `@theme` block of `styles.css` (app-wide)
   or the component's own CSS file (scoped), use `var(--color-*)` tokens (§5), and get an
   `animate-*` utility name consistent with the existing set.
 
@@ -366,8 +395,8 @@ Before shipping any UI change, ask:
 4. Did I reuse the assigned idiom for every job I touched (§4)?
 5. Toggle the dark theme: does everything still read (§5)?
 6. Is every new behavior on the lowest possible rung — DaisyUI, then CSS, then TS (§6)?
-7. Does every animation narrate a state change, run once, use the house timing, and live in
-   CSS (§7)?
+7. Does every animation explain something or mark a moment worth enjoying, suit how often it is
+   seen, use the house timing, and live in CSS (§7)?
 8. Read every button label aloud: sentence case, verb + noun, honest about scale (§4)?
 
 Then run the `pplcrm-page-layout-ux` checklist if a record page changed, and the

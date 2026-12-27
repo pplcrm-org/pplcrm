@@ -57,7 +57,7 @@ describe('Toggle Component', () => {
     fixture.componentRef.setInput('label', 'Send reminders');
     fixture.detectChanges();
 
-    fixture.debugElement.query(By.css('.label-text')).nativeElement.click();
+    fixture.debugElement.query(By.css('label > span > span')).nativeElement.click();
     fixture.detectChanges();
 
     expect(payload().testField).toBe(true);
@@ -93,14 +93,14 @@ describe('Toggle Component', () => {
     fixture.componentRef.setInput('label', '<b>Bold</b> reminders');
     fixture.detectChanges();
 
-    const labelSpan = fixture.debugElement.query(By.css('.label-text'));
+    const labelSpan = fixture.debugElement.query(By.css('label > span > span'));
     expect(labelSpan.nativeElement.textContent.trim()).toBe('<b>Bold</b> reminders');
     expect(labelSpan.nativeElement.querySelector('b')).toBeNull();
   });
 
   it('renders no label text when none is given', () => {
     setup();
-    expect(fixture.debugElement.query(By.css('.label-text'))).toBeNull();
+    expect(fixture.debugElement.query(By.css('label > span > span'))).toBeNull();
   });
 
   it('shows a validation message only after the field has been touched', () => {

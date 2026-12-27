@@ -53,7 +53,7 @@
       @for (opt of narrowTypeOptions(); track opt.label) {
       <button
         type="button"
-        class="btn btn-sm join-item border-0 font-normal gap-1.5"
+        class="btn btn-sm join-item border-0 gap-1.5"
         [class.btn-primary]="selectedNarrowType() === opt.value"
         [class.btn-ghost]="selectedNarrowType() !== opt.value"
         (click)="selectNarrowType(opt.value)"
@@ -185,7 +185,7 @@
               @if (isSortable(getColDefById(h.column.id))) {
               <button
                 type="button"
-                class="flex-grow cursor-pointer text-left"
+                class="grow cursor-pointer text-left"
                 [class.text-right!]="getColDefById(h.column.id)?.alignRight"
                 data-header-label
                 (click)="toggleHeaderSort(h, $event)"
@@ -193,7 +193,7 @@
                 {{ h.column.columnDef.header || h.column.id }}
               </button>
               } @else {
-              <span class="flex-grow" data-header-label>{{ h.column.columnDef.header || h.column.id }}</span>
+              <span class="grow" data-header-label>{{ h.column.columnDef.header || h.column.id }}</span>
               }
               <pc-icon [name]="sortIndicatorForHeader(h)" [size]="4"></pc-icon>
               @if (showColumnMenus()) {
@@ -233,7 +233,7 @@
                         @if (filterFields() && filterChoicesFor(h.column.id)?.length) {
                         <li class="px-2 py-1">
                           <select
-                            class="select select-bordered select-xs w-full"
+                            class="select select-xs w-full"
                             aria-label="Filter value"
                             i18n-aria-label="@@datagrid.columns.filterValuePlaceholder"
                             (change)="onHeaderFilterChoice(h.column.id, $any($event.target).value)"
@@ -262,7 +262,7 @@
                               [checked]="isOptionChecked(h.column.id, opt)"
                               (change)="onToggleFilterOption(h.column.id, opt, $any($event.target).checked)"
                             />
-                            <span class="label-text">{{ opt }}</span>
+                            <span>{{ opt }}</span>
                           </label>
                         </li>
                         }
@@ -278,7 +278,7 @@
                         } @else {
                         <li class="px-2 py-1">
                           <input
-                            class="input input-bordered input-xs w-full"
+                            class="input input-xs w-full"
                             [type]="filterInputTypeFor(h.column.id)"
                             min="0"
                             step="1"
@@ -482,7 +482,7 @@
           && ec.id === toId(r.original) && ec.field === col.field;
           <td
             [pcEditable]="editableCfg(r.original, col)"
-            [class.cell-flash]="col.field && flashedCells().has(toId(r.original) + ':' + col.field)"
+            [class.animate-saved-flash]="col.field && flashedCells().has(toId(r.original) + ':' + col.field)"
             [attr.tabindex]="tabStop === cellKey(toId(r.original), cell.column.id) ? 0 : -1"
             (focus)="focusedCell.set({ rowId: toId(r.original), colId: cell.column.id })"
             (keydown)="onCellKeydown($event)"
@@ -514,7 +514,7 @@
               <div class="shrink-0 px-2 pt-1.5 pb-1 border-b border-base-300">
                 <input
                   type="text"
-                  class="input input-bordered input-xs w-full"
+                  class="input input-xs w-full"
                   placeholder="Search tags…"
                   aria-label="Search tags"
                   i18n-aria-label="@@datagrid.tags.searchAriaLabel"
@@ -540,7 +540,7 @@
                   <span class="text-xs">{{ tag.charAt(0).toUpperCase() + tag.slice(1) }}</span>
                 </label>
                 } @if (!filteredTagChoices(col).length) {
-                <div class="text-xs text-base-content/50 px-3 py-2">
+                <div class="text-xs text-faint px-3 py-2">
                   @if (tagSearch()) {
                   <ng-container i18n="Datagrid|Message when tag search yields no results@@datagrid.tags.noMatch"
                     >No tags match "{{ tagSearch() }}"</ng-container
@@ -566,7 +566,7 @@
             </div>
             } @else if (editorCfg) { @if (editorCfg.multiple) {
             <select
-              class="select select-bordered w-full"
+              class="select w-full"
               [attr.aria-label]="columnLabelFor(cell.column.id)"
               (change)="onMultiSelectEditorChange($event)"
               multiple
@@ -580,7 +580,7 @@
             </select>
             } @else {
             <select
-              class="select select-bordered w-full select-xs"
+              class="select w-full select-xs"
               [attr.aria-label]="columnLabelFor(cell.column.id)"
               (change)="onSelectChange(r.original, col, $any($event.target).value)"
               autofocus
@@ -591,7 +591,7 @@
             </select>
             } } @else if (textCfg.textarea) {
             <textarea
-              class="textarea textarea-bordered textarea-sm w-full"
+              class="textarea textarea-sm w-full"
               [attr.aria-label]="columnLabelFor(cell.column.id)"
               [rows]="textCfg.rows"
               [value]="editingValueText()"
@@ -601,7 +601,7 @@
             } @else {
             <input
               [type]="inputTypeFor(col)"
-              class="input input-bordered input-xs w-full"
+              class="input input-xs w-full"
               [attr.aria-label]="columnLabelFor(cell.column.id)"
               [value]="editingValueText()"
               (input)="editingValue.set($any($event.target).value)"
@@ -632,7 +632,7 @@
             <span class="text-base-content/30">—</span>
             } @else if (dotClassFor(r.original, col); as dot) {
             <span class="flex items-center gap-2">
-              <span class="h-2 w-2 shrink-0 rounded-full" [class]="dot" aria-hidden="true"></span>
+              <span class="status shrink-0" [class]="dot" aria-hidden="true"></span>
               <span class="min-w-0 truncate">{{ formattedVal }}</span>
             </span>
             } @else { {{ formattedVal }} } } @else { @if (col.doorColumn) { @let doorSubtitle =
@@ -662,12 +662,12 @@
                   data-record-link
                   [attr.href]="recordHref(recordLinks, toId(r.original))"
                   (click)="onDoorLinkClick($event)"
-                  class="w-fit max-w-full cursor-pointer text-base-content/55 underline-offset-[3px] hover:underline"
+                  class="w-fit max-w-full cursor-pointer text-muted underline-offset-[3px] hover:underline"
                   i18n="Datagrid|Fallback label for a record with no name@@datagrid.rows.unnamed"
                   >Unnamed person</a
                 >
                 } @if (doorSubtitle) {
-                <span class="text-2xs text-base-content/60">{{ doorSubtitle }}</span>
+                <span class="text-2xs text-muted">{{ doorSubtitle }}</span>
                 }
               </div>
             </div>
@@ -757,19 +757,17 @@
     <!-- End-of-list marker: with the shell stretching to the pinned footer, a short page
          would otherwise read as data that failed to load. -->
     <div class="sticky left-0 bg-base-100 px-2 py-2">
-      <div class="flex items-center gap-3 py-2 text-2xs text-base-content/50">
-        <span class="h-px flex-1 bg-line"></span>
+      <div class="divider my-2 text-2xs text-faint before:h-px after:h-px">
         <span
-          class="whitespace-nowrap tabular-nums"
+          class="tabular-nums"
           i18n="Datagrid|Marker under the last row showing the list is complete@@datagrid.rows.endOfList"
           >End of list · {{ totalCountAll() }} {{ nounFor(totalCountAll()) }}</span
         >
-        <span class="h-px flex-1 bg-line"></span>
       </div>
     </div>
     }
   </div>
-  <div class="flex flex-wrap items-center justify-between mt-2 gap-x-3 gap-y-1 text-xs text-base-content/60">
+  <div class="flex flex-wrap items-center justify-between mt-2 gap-x-3 gap-y-1 text-xs text-muted">
     <div class="min-w-0"><ng-content select="[pcGridFooterStart]"></ng-content></div>
     <!-- Below sm the page size and the first/last buttons are left out, so that "next page" fits. -->
     <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -778,7 +776,7 @@
           >Page size:</span
         >
         <select
-          class="select select-bordered select-xs"
+          class="select select-xs"
           aria-label="Rows per page"
           i18n-aria-label="@@datagrid.pagination.pageSize.ariaLabel"
           (change)="onPageSizeChange($any($event.target).value)"
@@ -872,7 +870,7 @@
   boxClass="w-11/12 max-w-3xl pc-modal-fullscreen"
 >
   <p
-    class="text-xs text-base-content/60 -mt-4 mb-4"
+    class="text-xs text-muted -mt-4 mb-4"
     i18n="Datagrid|Description of the advanced filter builder modal@@datagrid.advancedFilter.description"
   >
     Build complex matching rules with custom operators and conjunction logic.

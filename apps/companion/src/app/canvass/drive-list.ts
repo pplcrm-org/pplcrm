@@ -6,6 +6,7 @@ import { Icon } from '@icons/icon';
 import { isAttempted } from './canvass-derive';
 import { CanvassDoorSummary } from './canvass-door-summary';
 import { CanvassMarkKey } from './canvass-mark-key';
+import { CanvassProgress } from './canvass-progress';
 import {
   performQuickAction,
   quickActionsFor,
@@ -15,8 +16,7 @@ import {
 } from './canvass-quick-actions';
 import { CanvassStore } from './canvass-store';
 import { navigateUrl } from './canvass-ui';
-import { SegmentedChoice, type SegmentedOption } from './segmented-choice';
-import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
+import { SegmentedChoice, type SegmentedOption } from '@uxcommon/components/segmented-choice/segmented-choice';
 
 /** Same cadence as the walk list: fresh enough for a group, kind to a pocketed phone. */
 const REFRESH_MS = 60_000;
@@ -41,7 +41,7 @@ type ListFilter = 'all' | 'remaining' | 'visited';
  */
 @Component({
   selector: 'pc-drive-list',
-  imports: [ProgressBar, Icon, CanvassDoorSummary, CanvassMarkKey, SegmentedChoice],
+  imports: [CanvassProgress, Icon, CanvassDoorSummary, CanvassMarkKey, SegmentedChoice],
   template: `
     <div class="flex flex-col gap-4 p-4">
       <header class="flex items-start justify-between gap-3">
@@ -57,13 +57,11 @@ type ListFilter = 'all' | 'remaining' | 'visited';
       </header>
 
       <div class="pc-panel p-4">
-        <p class="font-medium">{{ progressLine() }}</p>
-        <pc-progress-bar
-          class="mt-2"
+        <pc-canvass-progress
           label="Progress on this outing"
+          [line]="progressLine()"
           [value]="attempted()"
           [max]="stops().length"
-          [valueText]="progressLine()"
         />
         <button
           type="button"
@@ -83,7 +81,7 @@ type ListFilter = 'all' | 'remaining' | 'visited';
         </button>
       }
 
-      <pc-segmented-choice label="Filter stops" [options]="filterOptions()" [(value)]="filter" />
+      <pc-segmented-choice size="lg" label="Filter stops" [options]="filterOptions()" [(value)]="filter" />
 
       @if (store.mode() !== 'delivery') {
         <pc-canvass-mark-key [households]="filtered()" />

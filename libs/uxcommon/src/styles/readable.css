@@ -20,9 +20,9 @@ label.select pc-icon {
 }
 
 /* ── Muted text ────────────────────────────────────────────────────────────
-   The lighter text opacities are below 4.5:1, so they are drawn at the lightest amount that is
-   not. Keep writing the normal class names. Icons keep their own opacity, and `:where()` adds no
-   specificity, so hover: and other variants still win. */
+   Write `text-muted` or `text-faint` (themes.css). This is the safety net for the opacities that are
+   too light to read: they are drawn at the amounts of those two. Icons keep their own opacity, and
+   `:where()` adds no specificity, so hover: and other variants still win. */
 @layer utilities {
   .text-base-content\/40:where(:not(pc-icon)),
   .text-base-content\/45:where(:not(pc-icon)),
@@ -43,7 +43,8 @@ label.select pc-icon {
     .input,
     .select,
     .textarea,
-    .file-input {
+    .file-input,
+    .otp {
       --input-color: color-mix(in oklab, var(--color-base-content) var(--field-border), transparent);
     }
     .checkbox,

@@ -35,7 +35,7 @@
               <pc-icon name="check-circle" class="text-primary ml-auto" [size]="4"></pc-icon>
               }
             </span>
-            <span class="text-xs text-base-content/60">{{ configs[t].description }}</span>
+            <span class="text-xs text-muted">{{ configs[t].description }}</span>
           </button>
           }
         </div>
@@ -57,7 +57,7 @@
           (removed)="chooseAnotherFile()"
         ></pc-file-picker>
         @if (!fileName()) {
-        <ul class="text-xs text-base-content/60 space-y-1 list-disc list-inside">
+        <ul class="text-xs text-muted space-y-1 list-disc list-inside">
           <li>First row must have column headers. They drive the automatic mapping on the next step.</li>
           @if (config().supportsEmailReview) {
           <li>Duplicates are matched by email, so we’ll catch them on the review step, not silently.</li>
@@ -98,12 +98,12 @@
         <div class="flex flex-col md:flex-row md:items-center gap-3 p-3 bg-base-100">
           <div class="flex-1 min-w-0">
             <div class="font-mono text-sm text-base-content truncate">{{ header }}</div>
-            <div class="text-xs text-base-content/50 truncate">{{ sampleValues(idx) || '—' }}</div>
+            <div class="text-xs text-faint truncate">{{ sampleValues(idx) || '—' }}</div>
           </div>
           <div class="flex items-center gap-2">
             <select
               [attr.aria-label]="'Field for the column ' + header"
-              class="select select-bordered select-sm w-56"
+              class="select select-sm w-56"
               [value]="mapping()[idx] || ''"
               (change)="setMapping(idx, $any($event.target).value)"
             >
@@ -158,7 +158,7 @@
     @if (checkingDuplicates()) {
     <div class="pc-part">
       <div class="flex flex-col">
-        <p class="text-xs text-base-content/60">Checking for people you already have…</p>
+        <p class="text-xs text-muted">Checking for people you already have…</p>
         <pc-loading-block shape="rows" label="Checking for people you already have" [gated]="true" />
       </div>
     </div>
@@ -170,7 +170,7 @@
         <p class="text-sm text-base-content">
           This file is large, so only its first {{ rowCount() | pcNumber }} rows were read to set up the column mapping.
         </p>
-        <p class="text-xs text-base-content/60">
+        <p class="text-xs text-muted">
           Row totals and skipped rows are counted while the import runs and reported in the completion summary.
         </p>
         } @else {
@@ -179,9 +179,9 @@
           imported as {{ config().noun }}
         </p>
         @if (missingRequiredRowCount() > 0) {
-        <p class="text-xs text-base-content/60">{{ skippedRowsText() }}</p>
+        <p class="text-xs text-muted">{{ skippedRowsText() }}</p>
         } } @if (config().reviewNote) {
-        <p class="text-xs text-base-content/60">{{ config().reviewNote }}</p>
+        <p class="text-xs text-muted">{{ config().reviewNote }}</p>
         }
       </div>
     </div>
@@ -256,12 +256,12 @@
         <ul class="space-y-1">
           @for (row of badEmailRows(); track row.idx) {
           <li class="text-sm">
-            <span class="text-base-content/60">Row {{ row.idx }}:</span>
+            <span class="text-muted">Row {{ row.idx }}:</span>
             <span class="font-mono text-base-content">{{ row.email }}</span>
           </li>
           }
         </ul>
-        <p class="text-xs text-base-content/60">
+        <p class="text-xs text-muted">
           We’ll leave these email addresses blank and import the rest of each row. The summary will show how many empty
           rows we skipped.
         </p>
@@ -274,22 +274,22 @@
     <div class="pc-part">
       <div class="flex flex-col gap-4">
         @if (config().supportsTags) {
-        <label class="form-control gap-1">
-          <span class="pl-1 text-xs font-semibold text-base-content/70">Tag everything in this import</span>
+        <label class="gap-1">
+          <span class="pc-field-caption">Tag everything in this import</span>
           <input
             type="text"
-            class="input input-bordered"
+            class="input"
             placeholder="Optional. Separate tags with commas"
             [value]="tagsText()"
             (input)="tagsText.set($any($event.target).value)"
           />
         </label>
         } @if (config().supportsList) {
-        <label class="form-control gap-1">
-          <span class="pl-1 text-xs font-semibold text-base-content/70">Add everyone to a list</span>
+        <label class="gap-1">
+          <span class="pc-field-caption">Add everyone to a list</span>
           <input
             type="text"
-            class="input input-bordered"
+            class="input"
             list="existing-static-lists"
             placeholder="Optional. New or existing list"
             [value]="listName()"
@@ -353,7 +353,7 @@
           <li>Added to list: {{ listName().trim() }}</li>
           }
         </ul>
-        <p class="text-base-content/60">
+        <p class="text-muted">
           The import runs in the background. Once started you can navigate away, and it lands in import history and the
           Activity log.
         </p>
@@ -374,15 +374,15 @@
         <pc-icon name="arrow-path" class="animate-spin text-primary" [size]="8"></pc-icon>
         @if (uploading()) {
         <p class="text-base-content font-medium">Uploading {{ fileName() }}…</p>
-        <p class="text-xs text-base-content/60">Keep this browser tab open until the file has been uploaded.</p>
+        <p class="text-xs text-muted">Keep this browser tab open until the file has been uploaded.</p>
         } @else { @if (previewMode()) {
         <p class="text-base-content font-medium">Importing {{ fileName() }}…</p>
         } @else {
         <p class="text-base-content font-medium">Importing {{ counted(finalRowCount(), 'row') }}…</p>
         }
         <ng-container [ngTemplateOutlet]="rowsDoneBar" />
-        <p class="text-xs text-base-content/60">{{ runningHint() }}</p>
-        <p class="text-xs text-base-content/60">
+        <p class="text-xs text-muted">{{ runningHint() }}</p>
+        <p class="text-xs text-muted">
           You can leave this page. The import keeps running in the background and its result lands in import history.
         </p>
         <button type="button" class="btn btn-ghost btn-sm gap-2 mt-2" (click)="backToHistory()">
@@ -397,7 +397,7 @@
         <pc-icon name="arrow-path" class="animate-spin text-primary" [size]="8"></pc-icon>
         <p class="text-base-content font-medium">This import has not finished yet</p>
         <ng-container [ngTemplateOutlet]="rowsDoneBar" />
-        <p class="text-xs text-base-content/60 max-w-lg">
+        <p class="text-xs text-muted max-w-lg">
           It is taking longer than usual and continues in the background. You do not need to import the file again. The
           result appears here and in the import history.
         </p>
@@ -440,7 +440,7 @@
           }
         </ul>
         @if (showGeocodePacingNote()) {
-        <p class="text-xs text-base-content/60">
+        <p class="text-xs text-muted">
           Imported addresses are located gradually in the background over the coming days, within your workspace’s daily
           lookup budget. Results appear on household pages as they complete.
         </p>
@@ -481,7 +481,7 @@
 
 <!-- What to do with duplicate rows. The counts are left out while they are not known. -->
 <ng-template #duplicateChoice>
-  <div class="form-control gap-2 mt-2">
+  <div class="gap-2 mt-2">
     <label class="flex items-start gap-3 cursor-pointer">
       <input
         type="radio"
@@ -492,7 +492,7 @@
       />
       <span class="text-sm">
         <span class="font-medium text-base-content">Merge into existing</span>
-        <span class="block text-xs text-base-content/60"> Recommended: fills blank fields, never overwrites </span>
+        <span class="block text-xs text-muted"> Recommended: fills blank fields, never overwrites </span>
       </span>
     </label>
     <label class="flex items-start gap-3 cursor-pointer">
@@ -518,7 +518,7 @@
       />
       <span class="text-sm">
         <span class="font-medium text-base-content">Import as new anyway</span>
-        <span class="block text-xs text-base-content/60">
+        <span class="block text-xs text-muted">
           @if (duplicateChoiceRowCount(); as count) { Creates {{ counted(count, 'duplicate') }} to resolve later in
           Duplicates } @else { Creates duplicates to resolve later in Duplicates }
         </span>
@@ -537,11 +537,11 @@
       [max]="rows.total"
       [valueText]="(rows.done | pcNumber) + ' of ' + (rows.total | pcNumber) + ' rows'"
     />
-    <p class="mt-1 text-center text-xs tabular-nums text-base-content/60">
+    <p class="mt-1 text-center text-xs tabular-nums text-muted">
       {{ rows.done | pcNumber }} of {{ rows.total | pcNumber }} rows
     </p>
   </div>
   } @else {
-  <p class="text-xs text-base-content/60">Counting rows…</p>
+  <p class="text-xs text-muted">Counting rows…</p>
   }
 </ng-template>

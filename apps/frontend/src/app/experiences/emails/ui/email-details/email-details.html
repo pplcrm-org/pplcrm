@@ -33,7 +33,7 @@
     <div class="flex items-center gap-4 border-b border-line text-xs">
       <button
         type="button"
-        class="-mb-px flex items-center gap-1.5 border-b-2 border-transparent px-1 pb-1.5 text-base-content/60 transition-colors hover:text-base-content"
+        class="-mb-px flex items-center gap-1.5 border-b-2 border-transparent px-1 pb-1.5 text-muted transition-colors hover:text-base-content"
         [class.!border-primary]="openPanel() === 'comments'"
         [class.!text-primary]="openPanel() === 'comments'"
         [class.font-semibold]="openPanel() === 'comments'"
@@ -53,7 +53,7 @@
       </button>
       <button
         type="button"
-        class="-mb-px flex items-center gap-1.5 border-b-2 border-transparent px-1 pb-1.5 text-base-content/60 transition-colors hover:text-base-content"
+        class="-mb-px flex items-center gap-1.5 border-b-2 border-transparent px-1 pb-1.5 text-muted transition-colors hover:text-base-content"
         [class.!border-primary]="openPanel() === 'activity'"
         [class.!text-primary]="openPanel() === 'activity'"
         [class.font-semibold]="openPanel() === 'activity'"
@@ -71,7 +71,7 @@
       @if (openPanel()) {
       <button
         type="button"
-        class="text-xs text-base-content/50 underline underline-offset-2 hover:text-base-content"
+        class="text-xs text-faint underline underline-offset-2 hover:text-base-content"
         (click)="closePanel()"
         i18n="EmailDetails|Hide open panel@@emailDetails.tab.hide"
       >
@@ -82,13 +82,13 @@
 
     @if (openPanel() === 'comments') {
     <div
-      class="animate-drop max-h-96 min-h-0 overflow-auto email-scrollbar rounded-lg border border-base-300 bg-base-100"
+      class="animate-drop max-h-96 min-h-0 overflow-auto scrollbar-thin scrollbar-thumb-base-300 scrollbar-track-base-200 rounded-lg border border-base-300 bg-base-100"
     >
       <pc-email-comments [email]="email()"></pc-email-comments>
     </div>
     } @else if (openPanel() === 'activity') {
     <div
-      class="animate-drop max-h-52 min-h-0 overflow-auto email-scrollbar rounded-lg border border-base-300 bg-base-100"
+      class="animate-drop max-h-52 min-h-0 overflow-auto scrollbar-thin scrollbar-thumb-base-300 scrollbar-track-base-200 rounded-lg border border-base-300 bg-base-100"
     >
       <pc-email-activities [email]="email()" [headerless]="true"></pc-email-activities>
     </div>

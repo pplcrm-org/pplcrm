@@ -11,6 +11,9 @@
 /* Readable text, label and field-border colours, shared with the CRM. */
 @import '../../../libs/uxcommon/src/styles/readable.css';
 
+/* Less motion for a reader who asked for it, shared with the CRM. */
+@import '../../../libs/uxcommon/src/styles/motion.css';
+
 /* The small label above a group of controls: the same look as in the CRM (apps/frontend/src/styles.css). */
 @utility pc-eyebrow {
   font-size: var(--text-2xs);
@@ -43,16 +46,17 @@ pc-alerts .btn {
   min-width: 2.75rem;
 }
 
-/* The section tabs at the bottom of the canvass page. Messages (pc-alerts) appear above them. */
+/* The bar at the bottom of the canvass and check-in pages: the height of DaisyUI's dock, with the space
+   for the phone's own bar under it. Messages (pc-alerts) appear above it. */
 :root:has(.pc-bottom-bar) {
-  --pc-bottom-bar: 3.5rem;
+  --pc-bottom-bar: calc(4rem + env(safe-area-inset-bottom));
 }
 
 /* Space under a page with the tabs, so that its last control can be scrolled clear of them, and of a
    message above them. */
 .pc-tab-page {
-  padding-bottom: 5rem;
+  padding-bottom: calc(var(--pc-bottom-bar) + 1rem);
 }
 :root:has(pc-alerts [role='alert']) .pc-tab-page {
-  padding-bottom: 10rem;
+  padding-bottom: calc(var(--pc-bottom-bar) + 6rem);
 }

@@ -532,7 +532,7 @@ export class NewsletterDetailComponent {
         label: m.label,
         current: this.formatPercent(current),
         delta: previous ? `${delta >= 0 ? '+' : '−'}${Math.abs(delta).toFixed(1)} points vs "${previous.name}"` : null,
-        deltaClass: Math.abs(delta) < 0.05 ? 'text-base-content/50' : good ? 'text-success' : 'text-error',
+        deltaClass: Math.abs(delta) < 0.05 ? 'text-faint' : good ? 'text-success' : 'text-error',
         bars: m.values.map((v, i) => ({
           height: Math.max(8, (v / max) * 100),
           isCurrent: i === m.values.length - 1,

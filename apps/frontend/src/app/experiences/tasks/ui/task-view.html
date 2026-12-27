@@ -97,7 +97,7 @@
             @if (canWrite()) {
             <button
               type="button"
-              class="btn btn-ghost btn-sm -ml-2 h-7.5 min-h-0 justify-between px-2 text-xs font-medium"
+              class="btn btn-ghost btn-sm -ml-2 h-7.5 min-h-0 justify-between px-2 text-xs"
               [attr.aria-expanded]="isEditingDueDate()"
               [attr.aria-label]="'Due date: ' + (t.due_at ? (asDate(t.due_at) | pcDay: 'compact') : 'none') + '. Change it'"
               (click)="isEditingDueDate.set(!isEditingDueDate())"
@@ -242,7 +242,7 @@
                 *pcCanWrite
                 type="button"
                 cdkDragHandle
-                class="btn btn-ghost btn-xs btn-circle cursor-grab text-base-content/40 hover:text-base-content"
+                class="btn btn-ghost btn-xs btn-circle cursor-grab text-faint hover:text-base-content"
                 title="Drag to reorder"
                 aria-label="Drag to reorder subtask"
               >
@@ -295,7 +295,7 @@
           <div *pcCanWrite class="flex gap-2 mt-2">
             <input
               aria-label="New subtask"
-              class="input input-bordered input-sm grow"
+              class="input input-sm grow"
               placeholder="Add a subtask..."
               [value]="subtaskName()"
               (input)="subtaskName.set($any($event.target).value)"
@@ -368,7 +368,7 @@
               <a class="group min-w-0 flex-1" [href]="url" target="_blank" rel="noopener noreferrer">
                 <span class="block truncate font-medium text-primary group-hover:underline">{{ a.filename }}</span>
                 @if (siteName(url) !== a.filename) {
-                <span class="mt-0.5 block truncate text-base-content/60">{{ siteName(url) }}</span>
+                <span class="mt-0.5 block truncate text-muted">{{ siteName(url) }}</span>
                 }
                 <span class="sr-only">(opens in a new tab)</span>
               </a>
@@ -403,7 +403,7 @@
             <div class="flex flex-col sm:flex-row gap-2">
               <input
                 aria-label="Link name"
-                class="input input-bordered input-sm grow"
+                class="input input-sm grow"
                 placeholder="Name, for example Flyer draft"
                 maxlength="255"
                 [value]="attName()"
@@ -413,7 +413,7 @@
                 type="url"
                 inputmode="url"
                 aria-label="Link address"
-                class="input input-bordered input-sm grow"
+                class="input input-sm grow"
                 placeholder="Address, for example https://example.org/flyer"
                 [value]="attUrl()"
                 [attr.aria-invalid]="!!linkError()"

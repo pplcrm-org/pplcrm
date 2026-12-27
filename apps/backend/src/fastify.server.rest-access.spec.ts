@@ -44,6 +44,15 @@ const STAFF: Readonly<Record<string, string>> = {
 /** Reads the join code before the device, so here it answers 404. With a real code: companion-public.route.spec.ts. */
 const JOIN_ATTACH = 'POST /api/companion/join/attach';
 
+/** Sign-up sheet mode. These read the link's code before the device too, so with an unknown code they answer 404. With a real code: stall.spec.ts. */
+const STALL_FORM = 'GET /api/stall/:code';
+const STALL_UPLOAD = 'POST /api/stall/:code/entries';
+/** Addresses that look up the code in the address or body before they look at the device. */
+/** Event check-in at the door. The event's code is read before the device too. With a real code: event-checkin.spec.ts. */
+const CHECKIN_LIST = 'GET /api/checkin/:code';
+const CHECKIN_RESULTS = 'POST /api/checkin/:code/results';
+const CODE_BEFORE_DEVICE: readonly string[] = [JOIN_ATTACH, STALL_FORM, STALL_UPLOAD, CHECKIN_LIST, CHECKIN_RESULTS];
+
 /** A volunteer's verified device, sent as `X-Companion-Session`. */
 const DEVICE: readonly string[] = [
   'GET /api/canvass/my-turfs',
@@ -54,6 +63,10 @@ const DEVICE: readonly string[] = [
   'POST /api/canvass/turf/:turfId/results',
   'POST /api/canvass/turf/:turfId/segment',
   JOIN_ATTACH,
+  STALL_FORM,
+  STALL_UPLOAD,
+  CHECKIN_LIST,
+  CHECKIN_RESULTS,
 ];
 
 /** A workspace API key, sent as `Authorization: Bearer`. */
@@ -186,7 +199,7 @@ describe('who may call the addresses that are not tRPC procedures', () => {
   );
 
   it.each(DEVICE)('%s refuses a device that is not verified', async (address) => {
-    const refused = address === JOIN_ATTACH ? 404 : 401;
+    const refused = CODE_BEFORE_DEVICE.includes(address) ? 404 : 401;
     expect((await call(address)).status).toBe(refused);
     expect((await call(address, { 'x-companion-session': 'f'.repeat(64) })).status).toBe(refused);
   });
@@ -217,6 +230,8 @@ const BODIES: Readonly<Record<string, object>> = {
   'POST /api/canvass/turf/:turfId/segment': { street_key: null },
   'POST /api/canvass/t/:token/results': { ops: [{ op_id: 'spec-op-00000001' }] },
   'POST /api/companion/join/attach': { code: 'ABC123' },
+  [STALL_UPLOAD]: { waiting: 0, entries: [] },
+  [CHECKIN_RESULTS]: { ops: [{ op_id: 'spec-op-00000001' }] },
   'POST /api/companion/approve/:token': { decision: 'approve' },
   'POST /api/companion/organizer/:token/decide': { volunteer_id: '1', decision: 'approve' },
   'POST /api/donor-portal/:token/card/confirm': { session_id: 'cs_1' },

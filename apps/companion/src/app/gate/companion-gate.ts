@@ -1,6 +1,7 @@
 import { Component, DestroyRef, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { CodeInput } from '@uxcommon/components/code-input/code-input';
 import { Notice } from '@uxcommon/components/notice/notice';
 
 import {
@@ -47,7 +48,7 @@ function looksLikeMobile(contact: string): boolean {
  */
 @Component({
   selector: 'pc-companion-gate',
-  imports: [Notice, DeadLinkPage, FormsModule, GateScreen, LinkUnreachable, RouterLink],
+  imports: [CodeInput, Notice, DeadLinkPage, FormsModule, GateScreen, LinkUnreachable, RouterLink],
   template: `
     <!-- Unsent results outlive a session, so every screen that stands between the volunteer and
          the turf says they are still here. -->
@@ -141,7 +142,7 @@ function looksLikeMobile(contact: string): boolean {
             <label class="flex flex-col gap-1">
               <span class="text-xs font-medium text-base-content/70">Your name</span>
               <input
-                class="input input-bordered min-h-11 w-full"
+                class="input min-h-11 w-full"
                 type="text"
                 name="name"
                 autocomplete="name"
@@ -153,7 +154,7 @@ function looksLikeMobile(contact: string): boolean {
             <label class="flex flex-col gap-1">
               <span class="text-xs font-medium text-base-content/70">Email or mobile number</span>
               <input
-                class="input input-bordered min-h-11 w-full"
+                class="input min-h-11 w-full"
                 type="text"
                 name="contact"
                 inputmode="email"
@@ -162,7 +163,7 @@ function looksLikeMobile(contact: string): boolean {
                 placeholder="dana@example.com"
                 [(ngModel)]="joinContact"
               />
-              <span class="text-2xs text-base-content/55">
+              <span class="text-2xs text-muted">
                 We send a one-time code here. {{ access()?.organizerName || 'Your organizer' }} approves you before you
                 see anything.
               </span>
@@ -217,16 +218,14 @@ function looksLikeMobile(contact: string): boolean {
           } @else {
             <form class="flex flex-col gap-3" (submit)="confirm($event)">
               <p class="text-center text-base-content/70">Enter the 6-digit code sent to {{ sentTo() }}.</p>
-              <input
-                class="input input-bordered w-full text-center text-2xl tracking-[0.4em]"
-                type="text"
-                inputmode="numeric"
-                autocomplete="one-time-code"
-                maxlength="6"
-                placeholder="••••••"
-                aria-label="6-digit verification code"
-                [(ngModel)]="codeValue"
-                name="code"
+              <pc-code-input
+                class="items-center"
+                size="lg"
+                ariaLabel="6-digit verification code"
+                [invalid]="error() !== null"
+                [touched]="true"
+                [value]="codeValue"
+                (valueChange)="onCode($event)"
               />
               @if (error()) {
                 <p class="text-center text-sm text-error" role="alert">{{ error() }}</p>
@@ -271,6 +270,8 @@ export class CompanionGate implements OnInit {
   public readonly openOffline = input<(() => boolean) | null>(null);
   /** Fires when the gate opens — the app behind it can start loading data. */
   public readonly ready = output<void>();
+  /** Fires when the server says the link does not work: the page drops what it kept for that link. */
+  public readonly refused = output<void>();
 
   protected readonly access = signal<CompanionAccessPayload | null>(null);
   protected readonly checking = signal(false);
@@ -366,6 +367,12 @@ export class CompanionGate implements OnInit {
     } finally {
       this.checking.set(false);
     }
+  }
+
+  /** The message was about the code that was sent, not about the one being typed now. */
+  protected onCode(code: string): void {
+    this.codeValue = code;
+    this.error.set(null);
   }
 
   protected async confirm(event: Event): Promise<void> {
@@ -503,6 +510,7 @@ export class CompanionGate implements OnInit {
     // The server refused this phone or this link, so the turf must not stay on it.
     if (access.state !== 'ready' && this.kind() !== 'join') deleteTurfCopy();
     this.access.set(access);
+    if (access.state === 'dead') this.refused.emit();
     const wasReady = this.state() === 'ready';
     this.state.set(access.state);
     if (access.state === 'pending_approval') {

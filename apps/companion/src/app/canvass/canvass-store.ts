@@ -400,6 +400,15 @@ export class CanvassStore {
   public readonly words = computed(() => outingWords(this.payload() ? this.mode() : null, this.travel()));
   /** Turf-wide stats — these include every canvasser's work, not just this device's. */
   public readonly stats = computed(() => meStats(this.households()));
+  /** No door of the whole turf is still owed a visit. */
+  public readonly turfFinished = computed(() => {
+    const { doors_attempted, doors_total } = this.stats();
+    return doors_total > 0 && doors_attempted === doors_total;
+  });
+  /** The turf that a result recorded on this phone has just finished, until the list has celebrated it. */
+  private readonly justFinishedTurf = signal<string | null>(null);
+  /** An undone result that is recorded again finishes the turf a second time; that is not news. */
+  private celebratedTurf: string | null = null;
   /** Doors this volunteer logged on this device this shift. */
   public readonly myDoorCount = computed(() => this.myDoorIds().size);
   /** Everything recorded on this phone that is not in pplCRM yet — queued or held. */
@@ -2129,12 +2138,24 @@ export class CanvassStore {
     };
     const householdId = String(op.payload.household_id);
     const countedDoor = !this.myDoorIds().has(householdId);
+    const wasFinished = this.turfFinished();
     this.lastAction.set({ op_id: op.op_id, op, household_id: householdId, countedDoor });
     this.localOps.update((l) => [...l, entry]);
+    if (!wasFinished && this.turfFinished()) this.justFinishedTurf.set(turfId ?? null);
     this.queue.update((q) => [...q, entry]);
     this.markMyDoor(householdId);
     this.persistQueue();
     void this.flush();
+    return true;
+  }
+
+  /** True once: the turf on screen was just finished by a result recorded here. */
+  public takeCelebration(): boolean {
+    const turfId = this.justFinishedTurf();
+    if (turfId == null) return false;
+    this.justFinishedTurf.set(null);
+    if (turfId !== this.payload()?.turf_id || turfId === this.celebratedTurf || !this.turfFinished()) return false;
+    this.celebratedTurf = turfId;
     return true;
   }
 

@@ -17,7 +17,7 @@
         <pc-icon [name]="t.icon" [size]="4" class="text-primary"></pc-icon>
         {{ t.name }}
       </h3>
-      <p class="mt-0.5 text-xs text-base-content/60">{{ t.description }}</p>
+      <p class="mt-0.5 text-xs text-muted">{{ t.description }}</p>
     </div>
   </button>
   }
@@ -53,7 +53,7 @@
             <pc-icon name="bookmark" [size]="4" class="text-primary"></pc-icon>
             {{ tpl.name }}
           </h3>
-          <p class="mt-0.5 text-xs text-base-content/60">{{ savedTemplateSubtitle(tpl) }}</p>
+          <p class="mt-0.5 text-xs text-muted">{{ savedTemplateSubtitle(tpl) }}</p>
         </div>
       </button>
       <button
@@ -72,7 +72,7 @@
 
 <!-- Cross-link: per-person triggered email is the Automations page's job, not a newsletter. -->
 <div class="rounded-lg border border-line bg-base-200/40 p-4">
-  <p class="text-xs text-base-content/60">
+  <p class="text-xs text-muted">
     Want to email each supporter when <span class="font-semibold">they</span> do something (join, donate, sign up to
     volunteer)? That's an <a routerLink="/automations" class="link link-primary font-medium">Automation</a>.
   </p>

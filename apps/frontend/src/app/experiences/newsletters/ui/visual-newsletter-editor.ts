@@ -20,6 +20,7 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Notice } from '@uxcommon/components/notice/notice';
 import { TabBar, type PcTabOption } from '@uxcommon/components/tabs/tabs';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { SegmentedChoice, type SegmentedOption } from '@uxcommon/components/segmented-choice/segmented-choice';
 
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { SettingsService } from '../../settings/services/settings-service';
@@ -86,6 +87,7 @@ interface PaletteEntry {
     InlineBlockText,
     NgTemplateOutlet,
     Notice,
+    SegmentedChoice,
   ],
   templateUrl: './visual-newsletter-editor.html',
   host: { '(document:keydown)': 'onDocumentKeydown($event)' },
@@ -97,6 +99,10 @@ export class VisualNewsletterEditorComponent implements OnInit {
   protected readonly blocks = signal<EmailBlock[]>([]);
   protected readonly selectedBlockId = signal<string | null>(null);
   protected readonly previewMode = signal<'desktop' | 'mobile'>('desktop');
+  protected readonly previewModes: SegmentedOption<'desktop' | 'mobile'>[] = [
+    { id: 'desktop', label: 'Desktop' },
+    { id: 'mobile', label: 'Mobile' },
+  ];
   protected readonly editorMode = signal<'visual' | 'code'>('visual');
   protected readonly activeTab = signal<'blocks' | 'edit'>('blocks');
 

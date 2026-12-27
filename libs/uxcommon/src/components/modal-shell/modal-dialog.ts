@@ -138,13 +138,14 @@ function hasOpenMenu(dialog: HTMLDialogElement | undefined): boolean {
  * a form already focused on the way out of it.
  *
  * Anything explicitly marked `autofocus` wins; otherwise the first enabled field. If a dialog has no
- * fields at all, focus stays where the browser put it.
+ * fields at all, focus stays where the browser put it. A radio button does not count: its group is a setting
+ * further down, and the first button of the group is often not the chosen one.
  */
 function focusFirstField(dialog: HTMLDialogElement): void {
   const target =
     dialog.querySelector<HTMLElement>('[autofocus]') ??
     dialog.querySelector<HTMLElement>(
-      'input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])',
+      'input:not([type=hidden], [type=radio]):not([disabled]), select:not([disabled]), textarea:not([disabled])',
     );
   target?.focus();
 }

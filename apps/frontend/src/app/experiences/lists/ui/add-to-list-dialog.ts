@@ -45,7 +45,7 @@ interface StaticList {
               <label for="add-to-list-choice" class="text-xs font-medium">List</label>
               <select
                 id="add-to-list-choice"
-                class="select select-bordered select-sm mt-1.5 w-full"
+                class="select select-sm mt-1.5 w-full"
                 aria-describedby="add-to-list-help"
                 (change)="choice.set($any($event.target).value)"
               >
@@ -57,7 +57,7 @@ interface StaticList {
                 }
                 <option [value]="newList" [selected]="choice() === newList">New list…</option>
               </select>
-              <p id="add-to-list-help" class="mt-1.5 text-xs text-base-content/60">
+              <p id="add-to-list-help" class="mt-1.5 text-xs text-muted">
                 Only static lists are shown. Smart lists pick their own members.
               </p>
             </div>
@@ -69,13 +69,13 @@ interface StaticList {
                 id="add-to-list-name"
                 type="text"
                 autocomplete="off"
-                class="input input-bordered input-sm mt-1.5 w-full"
+                class="input input-sm mt-1.5 w-full"
                 [attr.maxlength]="maxName"
                 [value]="name()"
                 (input)="name.set($any($event.target).value)"
               />
               @if (!lists().length) {
-                <p class="mt-1.5 text-xs text-base-content/60">You have no static list of {{ object() }} yet.</p>
+                <p class="mt-1.5 text-xs text-muted">You have no static list of {{ object() }} yet.</p>
               }
             </div>
           }

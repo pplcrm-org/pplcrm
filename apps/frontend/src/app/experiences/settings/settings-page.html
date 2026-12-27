@@ -18,7 +18,7 @@
            workspace-level title block would just repeat what the back link already says. -->
       <div class="space-y-1 md:block" [class.hidden]="!isIndex()">
         <h1 pcPageTitle>Workspace settings</h1>
-        <p class="text-xs text-base-content/60">
+        <p class="text-xs text-muted">
           Applies to everyone in this workspace. @if (headerSection()) { Changes take effect when you save. }
         </p>
       </div>
@@ -113,7 +113,7 @@
           <!-- Per-section dirty dot (§5a): unsaved changes stay visible from other sections -->
           @if (item.section && isSectionDirty(item.section)) {
           <span
-            class="ml-auto inline-block h-2 w-2 shrink-0 rounded-full bg-warning"
+            class="ml-auto status status-warning shrink-0"
             title="Unsaved changes in this section"
             aria-label="Unsaved changes in this section"
           ></span>
@@ -133,7 +133,7 @@
           <!-- One notch up below md, where this is the screen's own title (the workspace-level
              h1 is hidden there); back to the desktop size once the page h1 is above it. -->
           <h2 class="text-base font-semibold">{{ section.config.title }}</h2>
-          <p class="mt-0.5 text-xs text-base-content/60">{{ section.config.description }}</p>
+          <p class="mt-0.5 text-xs text-muted">{{ section.config.description }}</p>
         </header>
 
         <!-- (form content) -->
@@ -186,12 +186,12 @@
               </pc-select>
               } @case ('day-toggles') {
               <div class="flex flex-col gap-1">
-                <span class="pl-1 text-xs font-semibold text-base-content/70">{{ field.config.label }}</span>
+                <span class="pc-field-caption">{{ field.config.label }}</span>
                 <div class="flex flex-wrap gap-1.5" role="group" [attr.aria-label]="field.config.label">
                   @for (day of dayChips; track day.value) {
                   <button
                     type="button"
-                    class="btn btn-sm min-w-12 font-medium"
+                    class="btn btn-sm min-w-12"
                     [class.btn-primary]="isDaySelected(section, field.controlName, day.value)"
                     [class.btn-outline]="!isDaySelected(section, field.controlName, day.value)"
                     [class.btn-accent]="!isDaySelected(section, field.controlName, day.value)"
@@ -203,7 +203,7 @@
                   }
                 </div>
                 @if (field.config.helper) {
-                <p class="pl-1 text-xs text-base-content/60">{{ field.config.helper }}</p>
+                <p class="pl-1 text-xs text-muted">{{ field.config.helper }}</p>
                 }
               </div>
               } @default {
@@ -276,9 +276,7 @@
             <fieldset class="min-w-0 space-y-6" [disabled]="!planSelected()">
               <div class="space-y-1">
                 <h3 class="text-xs font-semibold text-base-content/90">Verified sender email addresses</h3>
-                <p class="text-xs text-base-content/50">
-                  Add and verify email addresses to select them as campaign defaults.
-                </p>
+                <p class="text-xs text-faint">Add and verify email addresses to select them as campaign defaults.</p>
               </div>
 
               <!-- Add new sender email form -->
@@ -288,7 +286,7 @@
                     aria-label="New sender email address"
                     type="email"
                     placeholder="sender@example.com"
-                    class="input input-bordered w-full"
+                    class="input w-full"
                     [value]="senderEmailInput()"
                     (input)="senderEmailInput.set($any($event.target).value)"
                   />
@@ -351,7 +349,7 @@
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div class="space-y-1">
                 <h4 class="text-xs font-bold text-base-content/90">Check addresses for duplicates</h4>
-                <p class="text-xs text-base-content/50">
+                <p class="text-xs text-faint">
                   Compares every household address again. Use this if households at the same address are not listed as
                   duplicates. You can do this once a month.
                 </p>
@@ -387,7 +385,7 @@
         <header class="border-b border-line pb-3">
           <!-- Same one-notch-up-below-md rule as the config-driven sections above. -->
           <h2 class="text-base font-semibold">{{ custom.title }}</h2>
-          <p class="mt-0.5 text-xs text-base-content/60">{{ custom.description }}</p>
+          <p class="mt-0.5 text-xs text-muted">{{ custom.description }}</p>
         </header>
 
         <!-- A section the server refuses (the demo, no plan chosen, a plan without it) shows the one reason and

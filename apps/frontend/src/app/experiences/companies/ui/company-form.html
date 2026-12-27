@@ -41,7 +41,7 @@
                 (blurred)="onNameBlur()"
               ></pc-input>
               @if (lookingUp()) {
-              <p class="flex items-center gap-1 pl-1 text-xs text-base-content/60">
+              <p class="flex items-center gap-1 pl-1 text-xs text-muted">
                 <span class="loading loading-spinner loading-xs"></span>
                 Looking up details on Google…
               </p>
@@ -110,11 +110,11 @@
           <h3 class="block text-sm font-semibold">Overview</h3>
           <dl class="flex flex-col gap-3 text-sm">
             <div class="flex items-center justify-between gap-4">
-              <dt class="text-base-content/60">People</dt>
+              <dt class="text-muted">People</dt>
               <dd class="text-right font-medium tabular-nums text-base-content">{{ employeeCount() | pcNumber }}</dd>
             </div>
             <div class="flex items-center justify-between gap-4">
-              <dt class="text-base-content/60">Enrichment</dt>
+              <dt class="text-muted">Enrichment</dt>
               <dd>
                 @if (isEnriched()) {
                 <pc-status-badge type="success">Enriched</pc-status-badge>

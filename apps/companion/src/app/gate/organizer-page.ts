@@ -59,7 +59,7 @@ const POLL_MS = 20_000;
             (click)="fullscreen.set(true)"
           >
             @if (p.matrix; as matrix) {
-              <span class="block w-full max-w-[240px]">
+              <span class="block w-full max-w-60">
                 <pc-qr [matrix]="matrix" [alt]="'QR code to join ' + (p.joiningLabel || 'this campaign')" />
               </span>
             }
@@ -89,7 +89,7 @@ const POLL_MS = 20_000;
               <div class="flex items-center gap-3 pc-panel p-3">
                 <span class="min-w-0 flex-1">
                   <span class="block truncate font-medium">{{ person.name }}</span>
-                  <span class="block truncate text-xs text-base-content/60">{{ line(person) }}</span>
+                  <span class="block truncate text-xs text-muted">{{ line(person) }}</span>
                 </span>
                 <!-- Approve is the expected answer at a launch, so it is the primary
                      control and the decline lives behind the smaller, quieter one. -->
@@ -122,7 +122,7 @@ const POLL_MS = 20_000;
             }
           </section>
 
-          <footer class="flex flex-col gap-1 text-xs text-base-content/50">
+          <footer class="flex flex-col gap-1 text-xs text-faint">
             <p>{{ approvedLine(p) }}</p>
             <p>{{ expiryLine(p) }}</p>
           </footer>

@@ -1,4 +1,4 @@
-<div class="pc-page max-w-7xl space-y-6">
+<div class="pc-page space-y-6">
   @if (error() && !detail() && !isNew()) {
   <pc-load-failed [message]="error()!" (retry)="retryLoad()" />
   } @else if (!isNew() && !detail()) {
@@ -7,7 +7,7 @@
   <div class="space-y-6">
     <pc-detail-header
       [title]="isNew() ? 'New event' : detail()?.name || 'Event'"
-      [eyebrow]="isNew() ? '' : 'Edit event'"
+      eyebrow="Event"
       [crumbs]="crumbs()"
       [subtitle]="isNew() ? 'A public page where people RSVP or get tickets.' : 'Update the event and its ticket types.'"
       [form]="form"
@@ -26,15 +26,13 @@
     <pc-notice tone="error">{{ text }}</pc-notice>
     }
 
-    <form
-      (submit)="save($event)"
-      [attr.inert]="saving() ? '' : null"
-      class="grid grid-cols-1 md:grid-cols-3 gap-6"
-      novalidate
-    >
-      <!-- Left 2 cols: Main details -->
-      <div class="md:col-span-2 space-y-6">
-        <pc-card title="Event details">
+    <!-- Unlike the donation editor, the settings flex and the preview is fixed, and the two stand side by side
+         only from xl: the ticket table needs the width. -->
+    <div class="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_420px]">
+      <form (submit)="save($event)" [attr.inert]="saving() ? '' : null" class="flex min-w-0 flex-col gap-6" novalidate>
+        <!-- Settings, in the style of the donation page editor -->
+        <section class="flex flex-col gap-3">
+          <h2 class="pc-eyebrow">Event details</h2>
           <pc-input
             id="event-name"
             label="Event name"
@@ -53,10 +51,10 @@
               [error]="slugUnique() === false ? 'That page address is already in use. Try adding the date.' : null"
               (input)="onSlugInput()"
             >
-              <span pc-prefix class="text-xs text-base-content/50 font-mono">/e/</span>
+              <span pc-prefix class="text-xs text-faint font-mono">/e/</span>
             </pc-input>
             @if (slugChecking()) {
-            <p class="text-xs text-base-content/50 mt-0.5 flex items-center gap-1 pl-1">
+            <p class="text-xs text-faint mt-0.5 flex items-center gap-1 pl-1">
               <span class="loading loading-spinner loading-xs"></span> Checking availability…
             </p>
             } @else if (slugUnique() === true) {
@@ -78,21 +76,22 @@
             [formField]="form.location_address"
             placeholder="e.g. 123 Main St, City Hall Ballroom"
           ></pc-input>
+        </section>
 
-          <div class="divider mt-4"></div>
+        <section class="flex flex-col gap-3">
+          <h2 class="pc-eyebrow">Collected fields</h2>
+          <p class="text-xs text-muted">Choose which fields appear on the public RSVP form.</p>
           <div>
-            <h3 class="text-sm font-semibold text-base-content">Collected fields</h3>
-            <p class="mb-3 text-xs text-base-content/70">Choose which fields appear on the public RSVP form.</p>
             <pc-fields-selector
               [selectedFields]="selectedFields()"
               (fieldsChange)="selectedFields.set($event)"
             ></pc-fields-selector>
           </div>
+        </section>
 
-          <div class="divider"></div>
-
-          <h3 class="text-sm font-semibold text-base-content">Organizer contact</h3>
-          <p class="text-xs text-base-content/60">For people who have questions about this event.</p>
+        <section class="flex flex-col gap-3">
+          <h2 class="pc-eyebrow">Organizer contact</h2>
+          <p class="text-xs text-muted">For people who have questions about this event.</p>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <pc-input
@@ -109,20 +108,25 @@
               placeholder="e.g. 555-0199"
             ></pc-input>
           </div>
-        </pc-card>
+        </section>
 
         <!-- Ticket Types (only for existing events) -->
         @if (!isNew()) {
-        <pc-card title="Ticket types" subtitle="Leave this empty for a free RSVP without tickets.">
-          <button
-            pc-card-actions
-            type="button"
-            class="btn btn-xs btn-primary gap-1"
-            (click)="startAddTicket()"
-            [disabled]="addingTicket() || !ticketsGate.loaded()"
-          >
-            <pc-icon name="plus" [size]="3"></pc-icon> Add ticket type
-          </button>
+        <section class="flex flex-col gap-3">
+          <div class="flex items-start justify-between gap-4">
+            <div class="min-w-0">
+              <h2 class="pc-eyebrow">Ticket types</h2>
+              <p class="mt-0.5 text-xs text-muted">Leave this empty for a free RSVP without tickets.</p>
+            </div>
+            <button
+              type="button"
+              class="btn btn-xs btn-primary shrink-0 gap-1"
+              (click)="startAddTicket()"
+              [disabled]="addingTicket() || !ticketsGate.loaded()"
+            >
+              <pc-icon name="plus" [size]="3"></pc-icon> Add ticket type
+            </button>
+          </div>
 
           <!-- The row for a new ticket type, or in the place of the one being edited. -->
           <ng-template #ticketRow>
@@ -136,7 +140,7 @@
                     aria-label="Ticket name"
                     type="text"
                     maxlength="100"
-                    class="input input-bordered input-xs w-full"
+                    class="input input-xs w-full"
                     placeholder="Ticket name *"
                     [value]="draft.name"
                     (input)="setTicketText('name', $event)"
@@ -146,7 +150,7 @@
                     aria-label="Ticket description (optional)"
                     type="text"
                     maxlength="500"
-                    class="input input-bordered input-xs w-full"
+                    class="input input-xs w-full"
                     placeholder="Description (optional)"
                     [value]="draft.description"
                     (input)="setTicketText('description', $event)"
@@ -155,7 +159,7 @@
                 </div>
               </td>
               <td>
-                <label class="input input-bordered input-xs w-28">
+                <label class="input input-xs w-28">
                   <span class="text-base-content/65">{{ currencyCode() }}</span>
                   <input
                     [attr.aria-label]="'Price in ' + currencyCode() + ' (blank for a free ticket)'"
@@ -174,7 +178,7 @@
                 <input
                   aria-label="Number of tickets (blank for no limit)"
                   type="number"
-                  class="input input-bordered input-xs w-20 tabular-nums"
+                  class="input input-xs w-20 tabular-nums"
                   placeholder="No limit"
                   min="1"
                   [value]="draft.capacity ?? ''"
@@ -223,7 +227,7 @@
           } @else if (ticketTypes().length === 0 && !addingTicket()) {
           <p class="text-sm text-base-content/65">No ticket types yet. People RSVP for free.</p>
           } @else { @if (ticketTypes().length > 1) {
-          <p class="text-xs text-base-content/50 mb-2">
+          <p class="text-xs text-faint mb-2">
             Drag the handle, or use the up and down buttons, to set the order attendees see.
           </p>
           }
@@ -256,7 +260,7 @@
                     <button
                       type="button"
                       cdkDragHandle
-                      class="btn btn-ghost btn-xs btn-square cursor-grab text-base-content/40 active:cursor-grabbing"
+                      class="btn btn-ghost btn-xs btn-square cursor-grab text-faint active:cursor-grabbing"
                       aria-label="Drag to reorder ticket type"
                     >
                       <pc-icon name="bars-3" [size]="4"></pc-icon>
@@ -272,7 +276,7 @@
                   <td>
                     <div class="font-semibold">{{ ticket.name }}</div>
                     @if (ticket.description) {
-                    <div class="text-2xs text-base-content/50 mt-0.5">{{ ticket.description }}</div>
+                    <div class="text-2xs text-faint mt-0.5">{{ ticket.description }}</div>
                     }
                   </td>
                   <td class="font-mono">{{ formatPrice(ticket.price_cents) }}</td>
@@ -308,20 +312,11 @@
             </table>
           </div>
           }
-        </pc-card>
+        </section>
         }
-      </div>
 
-      <!-- Right col: Scheduling, toggles -->
-      <div class="space-y-6">
-        @if (!isNew() && publicUrl()) {
-        <pc-public-link-panel
-          [url]="publicUrl()"
-          label="Public RSVP link"
-          subtitle="Share this link so people can RSVP for the event."
-        ></pc-public-link-panel>
-        }
-        <pc-card title="Scheduling">
+        <section class="flex flex-col gap-3">
+          <h2 class="pc-eyebrow">Scheduling</h2>
           @if (times.zone(); as zone) {
           <pc-input
             id="start-time"
@@ -340,7 +335,7 @@
               [formField]="form.end_time"
               [error]="endBeforeStartError() ? 'The event must end after it starts.' : null"
             ></pc-input>
-            <p class="mt-1 pl-1 text-xs text-base-content/60">
+            <p class="mt-1 pl-1 text-xs text-muted">
               Both times are in your workspace’s time zone, {{ zone }} ({{ times.zoneNameAt() | timeZoneLabel: zone }}).
             </p>
           </div>
@@ -355,9 +350,10 @@
             [formField]="form.capacity"
             placeholder="Unlimited"
           ></pc-input>
-        </pc-card>
+        </section>
 
-        <pc-card title="Publishing and emails">
+        <section class="flex flex-col gap-3">
+          <h2 class="pc-eyebrow">Publishing and emails</h2>
           <pc-toggle
             label="Published"
             hint="Everyone with the link can see the page and RSVP."
@@ -375,9 +371,26 @@
             hint="Email everyone who registered 24 hours before the event."
             [formField]="form.send_reminder"
           ></pc-toggle>
-        </pc-card>
+        </section>
+      </form>
+
+      <!-- Preview. It stays in view while the settings scroll; 13rem is what the bars around the page take. -->
+      <div
+        class="flex min-w-0 flex-col xl:sticky xl:top-0 xl:max-h-[calc(100dvh-13rem)] xl:self-start xl:border-l xl:border-line xl:pl-6"
+      >
+        <pc-public-link-panel
+          class="shrink-0 border-b border-line pb-4"
+          [compact]="true"
+          [url]="isNew() ? '' : publicUrl()"
+          [unavailable]="isNew() ? 'Create the event to get its link.' : ''"
+          label="Public RSVP link"
+          subtitle="Share this link so people can RSVP for the event."
+        ></pc-public-link-panel>
+        <div class="min-h-0 flex-1 overflow-y-auto py-6">
+          <pc-event-render kind="event" [orgName]="orgName()" [preview]="preview()"></pc-event-render>
+        </div>
       </div>
-    </form>
+    </div>
   </div>
   }
 </div>

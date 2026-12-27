@@ -84,6 +84,8 @@ export class WebFormsRepo extends BaseRepository<'web_forms'> {
         'form_submissions.person_id',
         'form_submissions.answers',
         'form_submissions.created_at',
+        'form_submissions.source',
+        'form_submissions.submitted_at',
         'persons.first_name',
         'persons.last_name',
       ])

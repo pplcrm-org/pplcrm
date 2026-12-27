@@ -71,88 +71,99 @@
   <!-- What needs somebody now. Every number on this page is a pc-stat-card; the ones that lead somewhere are a link
        or a button round it. Colour only says that something waits. -->
   @if (statsState() !== 'failed') {
-  <div class="pc-stat-strip grid-cols-1 md:grid-cols-3">
-    @if (statsState() === 'loading') {
-    <pc-stat-card title="Tasks past their target" [loading]="true" />
-    <pc-stat-card title="Conversations without an owner" [loading]="true" />
-    <pc-stat-card title="Draft newsletters" [loading]="true" />
-    } @else {
-    <!-- Tasks past their target -->
-    @if (totalTaskSlaBreaches() > 0) {
-    <button
-      type="button"
-      class="cursor-pointer rounded-lg py-1 text-left hover:bg-base-200"
-      (click)="toggleSlaDetails('tasks')"
-    >
-      <pc-stat-card
-        [title]="totalTaskSlaBreaches() === 1 ? 'Task past its target' : 'Tasks past their target'"
-        [value]="totalTaskSlaBreaches()"
-        valueColorClass="text-warning"
+  <div>
+    <h2 class="mb-3 text-sm font-semibold text-base-content md:hidden">Needs attention</h2>
+    <div class="pc-stat-strip pc-phone-rows grid-cols-1 md:grid-cols-3">
+      @if (statsState() === 'loading') {
+      <pc-stat-card phoneRow="plain" title="Tasks past their target" [loading]="true" />
+      <pc-stat-card phoneRow="plain" title="Conversations without an owner" [loading]="true" />
+      <pc-stat-card phoneRow="plain" title="Draft newsletters" [loading]="true" />
+      } @else {
+      <!-- Tasks past their target -->
+      @if (totalTaskSlaBreaches() > 0) {
+      <button
+        type="button"
+        class="cursor-pointer rounded-lg py-1 text-left hover:bg-base-200"
+        (click)="toggleSlaDetails('tasks')"
       >
+        <pc-stat-card
+          phoneRow="link"
+          [title]="totalTaskSlaBreaches() === 1 ? 'Task past its target' : 'Tasks past their target'"
+          [value]="totalTaskSlaBreaches()"
+          valueColorClass="text-warning"
+        >
+          <ng-container pc-stat-desc>
+            {{ unassignedTaskSlaBreaches() | pcNumber }} unassigned · target: closed within {{ taskSlaHours() }} working
+            hours
+            <span class="mt-1 block text-xs font-medium text-primary max-md:hidden"
+              >View the {{ countOf(totalTaskSlaBreaches(), "task") }}</span
+            >
+          </ng-container>
+        </pc-stat-card>
+      </button>
+      } @else {
+      <pc-stat-card phoneRow="plain" class="py-2 max-md:order-1" title="Tasks open longer than your target" [value]="0">
         <ng-container pc-stat-desc>
-          {{ unassignedTaskSlaBreaches() | pcNumber }} unassigned · target: closed within {{ taskSlaHours() }} working
-          hours
-          <span class="mt-1 block text-xs font-medium text-primary"
-            >View the {{ countOf(totalTaskSlaBreaches(), "task") }}</span
+          Target: closed within {{ taskSlaHours() }} working hours<span class="max-md:hidden">
+            of being added. Due dates are not counted here.</span
           >
         </ng-container>
       </pc-stat-card>
-    </button>
-    } @else {
-    <pc-stat-card
-      class="py-2"
-      title="Tasks open longer than your target"
-      [value]="0"
-      [description]="'Target: closed within ' + taskSlaHours() + ' working hours of being added. Due dates are not counted here.'"
-    />
-    }
+      }
 
-    <!-- Conversations nobody has taken -->
-    <a routerLink="/inbox" [queryParams]="{ folder: 'unassigned' }" class="rounded-lg py-1 hover:bg-base-200">
-      <pc-stat-card
-        title="Conversations without an owner"
-        [value]="unassignedOpenCount()"
-        [valueColorClass]="unassignedOpenCount() > 0 ? 'text-warning' : 'text-base-content'"
+      <!-- Conversations nobody has taken -->
+      <a
+        routerLink="/inbox"
+        [queryParams]="{ folder: 'unassigned' }"
+        class="rounded-lg py-1 hover:bg-base-200"
+        [class.max-md:order-1]="unassignedOpenCount() === 0"
       >
-        <ng-container pc-stat-desc>
-          @if (unassignedOpenCount() === 0) { Everything open has an owner } @else { @if (oldestUnassignedAgeHours() !=
-          null) { Oldest arrived {{ roundedHours(oldestUnassignedAgeHours()) }} ago · {{ firstResponseText() }} } @else
-          { Awaiting first response }
-          <span class="mt-1 block text-xs font-medium text-primary"
-            >{{ canWrite() ? 'Triage the inbox' : 'Open the inbox' }}</span
-          >
-          }
-        </ng-container>
-      </pc-stat-card>
-    </a>
+        <pc-stat-card
+          phoneRow="link"
+          title="Conversations without an owner"
+          [value]="unassignedOpenCount()"
+          [valueColorClass]="unassignedOpenCount() > 0 ? 'text-warning' : 'text-base-content'"
+        >
+          <ng-container pc-stat-desc>
+            @if (unassignedOpenCount() === 0) { Everything open has an owner } @else { @if (oldestUnassignedAgeHours()
+            != null) { Oldest arrived {{ roundedHours(oldestUnassignedAgeHours()) }} ago · {{ firstResponseText() }} }
+            @else { Awaiting first response }
+            <span class="mt-1 block text-xs font-medium text-primary max-md:hidden"
+              >{{ canWrite() ? 'Triage the inbox' : 'Open the inbox' }}</span
+            >
+            }
+          </ng-container>
+        </pc-stat-card>
+      </a>
 
-    <!-- Draft newsletter -->
-    @if (draftNewsletter(); as draft) {
-    <a [routerLink]="['/newsletters', draft.id]" class="min-w-0 rounded-lg py-1 hover:bg-base-200">
-      <pc-stat-card title="Newsletter not sent yet" [value]="1">
-        <ng-container pc-stat-desc>
-          <span class="block truncate"
-            >"{{ draft.name }}"@if (draft.total_recipients > 0) { · {{ countOf(draft.total_recipients, "person",
-            "people") }} chosen}</span
-          >
-          <span class="mt-1 block text-xs font-medium text-primary"
-            >{{ canWrite() ? 'Review and send' : 'Open the newsletter' }}</span
-          >
-        </ng-container>
-      </pc-stat-card>
-    </a>
-    } @else {
-    <a routerLink="/newsletters" class="rounded-lg py-1 hover:bg-base-200">
-      <pc-stat-card title="Draft newsletters" [value]="0">
-        <ng-container pc-stat-desc>
-          No drafts waiting
-          <span class="mt-1 block text-xs font-medium text-primary"
-            >{{ canWrite() ? 'Start a newsletter' : 'Open newsletters' }}</span
-          >
-        </ng-container>
-      </pc-stat-card>
-    </a>
-    } }
+      <!-- Draft newsletter -->
+      @if (draftNewsletter(); as draft) {
+      <a [routerLink]="['/newsletters', draft.id]" class="min-w-0 rounded-lg py-1 hover:bg-base-200">
+        <pc-stat-card phoneRow="link" title="Newsletter not sent yet" [value]="1">
+          <ng-container pc-stat-desc>
+            <span class="block truncate"
+              >"{{ draft.name }}"@if (draft.total_recipients > 0) { · {{ countOf(draft.total_recipients, "person",
+              "people") }} chosen}</span
+            >
+            <span class="mt-1 block text-xs font-medium text-primary max-md:hidden"
+              >{{ canWrite() ? 'Review and send' : 'Open the newsletter' }}</span
+            >
+          </ng-container>
+        </pc-stat-card>
+      </a>
+      } @else {
+      <a routerLink="/newsletters" class="max-md:order-1 rounded-lg py-1 hover:bg-base-200">
+        <pc-stat-card phoneRow="link" title="Draft newsletters" [value]="0">
+          <ng-container pc-stat-desc>
+            No drafts waiting
+            <span class="mt-1 block text-xs font-medium text-primary max-md:hidden"
+              >{{ canWrite() ? 'Start a newsletter' : 'Open newsletters' }}</span
+            >
+          </ng-container>
+        </pc-stat-card>
+      </a>
+      } }
+    </div>
   </div>
   }
 
@@ -188,12 +199,15 @@
     <section class="min-w-0" aria-labelledby="field-operations-title">
       <div class="mb-3 flex items-baseline justify-between gap-3">
         <h2 id="field-operations-title" class="text-sm font-semibold text-base-content">Field operations</h2>
-        <a routerLink="/canvassing" class="text-xs font-medium text-primary hover:underline">Open canvassing</a>
+        <a routerLink="/canvassing" class="text-xs font-medium text-primary hover:underline max-md:hidden"
+          >Open canvassing</a
+        >
       </div>
-      <div class="-mx-2 grid grid-cols-2 gap-x-2 gap-y-1">
+      <div class="pc-phone-rows -mx-2 grid grid-cols-2 gap-x-2 gap-y-1">
         @if (showCanvassingRows() && statsState() !== 'failed') {
         <a routerLink="/canvassing" class="rounded-lg py-1 hover:bg-base-200">
           <pc-stat-card
+            phoneRow="link"
             title="Doors knocked"
             [value]="fieldStats()?.doorsKnocked7d ?? '—'"
             [description]="fieldStats() ? 'Last 7 days · ' + countOf(fieldStats()!.conversations7d, 'conversation') : 'Last 7 days'"
@@ -201,6 +215,7 @@
         </a>
         <a routerLink="/canvassing" class="rounded-lg py-1 hover:bg-base-200">
           <pc-stat-card
+            phoneRow="link"
             title="Turfs being knocked"
             [value]="fieldStats()?.turfsKnockingNow ?? '—'"
             description="Right now"
@@ -208,6 +223,7 @@
         </a>
         <a routerLink="/canvassing" class="rounded-lg py-1 hover:bg-base-200">
           <pc-stat-card
+            phoneRow="link"
             title="Doors covered"
             [value]="doorsCovered()"
             [description]="turfCoveragePct() === null ? 'All live turfs' : turfCoveragePct() + '% of all live turfs'"
@@ -216,11 +232,17 @@
         } @if (showDeliveriesRow()) {
         <!-- Delivery requests live on the Canvassing page's Requests tab now. -->
         <a routerLink="/canvassing" [queryParams]="{ tab: 'requests' }" class="rounded-lg py-1 hover:bg-base-200">
-          <pc-stat-card title="Sign requests" [value]="signsReady() ?? '—'" description="Ready to go out" />
+          <pc-stat-card
+            phoneRow="link"
+            title="Sign requests"
+            [value]="signsReady() ?? '—'"
+            description="Ready to go out"
+          />
         </a>
         @if (statsState() !== 'failed') {
         <a routerLink="/canvassing" [queryParams]="{ tab: 'requests' }" class="rounded-lg py-1 hover:bg-base-200">
           <pc-stat-card
+            phoneRow="link"
             title="Signs delivered"
             [value]="fieldStats()?.signsDelivered7d ?? '—'"
             description="Last 7 days"
@@ -231,6 +253,7 @@
            silently bounce to the dashboard (REVIEW7 D5). -->
         <a routerLink="/volunteer-access" class="rounded-lg py-1 hover:bg-base-200">
           <pc-stat-card
+            phoneRow="link"
             title="Volunteers"
             [value]="volunteersWaiting() ?? '—'"
             [valueColorClass]="(volunteersWaiting() ?? 0) > 0 ? 'text-warning' : 'text-base-content'"
@@ -253,33 +276,44 @@
   </div>
 
   @if (statsState() !== 'failed') {
-  <div class="pc-stat-strip grid-cols-2" [class.lg:grid-cols-3]="showDonationsTile()">
-    <a routerLink="/inbox" [queryParams]="{ folder: 'open' }" class="rounded-lg py-1 hover:bg-base-200">
-      <pc-stat-card
-        title="Open emails"
-        [value]="totalOpenCount()"
-        [loading]="isInitialLoading()"
-        description="All open inbox conversations"
-      />
-    </a>
-    <a routerLink="/people" class="rounded-lg py-1 hover:bg-base-200">
-      <pc-stat-card
-        title="New contacts"
-        [value]="activeContactsCount()"
-        [loading]="isInitialLoading()"
-        description="In the last 30 days"
-      />
-    </a>
-    @if (showDonationsTile()) {
-    <a routerLink="/donations" class="rounded-lg py-1 hover:bg-base-200">
-      <pc-stat-card
-        title="Donated this month"
-        [value]="donatedThisMonth()"
-        [loading]="isInitialLoading()"
-        [description]="(donationsMonth() ? countOf(donationsMonth()!.thisMonthCount, 'gift') + ' · ' : '') + 'same numbers as the Donations page'"
-      />
-    </a>
-    }
+  <div>
+    <h2 class="mb-3 text-sm font-semibold text-base-content md:hidden">At a glance</h2>
+    <div class="pc-stat-strip pc-phone-rows grid-cols-2" [class.lg:grid-cols-3]="showDonationsTile()">
+      <a routerLink="/inbox" [queryParams]="{ folder: 'open' }" class="rounded-lg py-1 hover:bg-base-200">
+        <pc-stat-card
+          phoneRow="link"
+          title="Open emails"
+          [value]="totalOpenCount()"
+          [loading]="isInitialLoading()"
+          description="All open inbox conversations"
+        />
+      </a>
+      <a routerLink="/people" class="rounded-lg py-1 hover:bg-base-200">
+        <pc-stat-card
+          phoneRow="link"
+          title="New contacts"
+          [value]="activeContactsCount()"
+          [loading]="isInitialLoading()"
+          description="In the last 30 days"
+        />
+      </a>
+      @if (showDonationsTile()) {
+      <a routerLink="/donations" class="rounded-lg py-1 hover:bg-base-200">
+        <pc-stat-card
+          phoneRow="link"
+          title="Donated this month"
+          [value]="donatedThisMonth()"
+          [loading]="isInitialLoading()"
+        >
+          <ng-container pc-stat-desc>
+            @if (donationsMonth(); as month) {{{ countOf(month.thisMonthCount, "gift") }}<span class="max-md:hidden">
+              · same numbers as the Donations page</span
+            >} @else {same numbers as the Donations page}
+          </ng-container>
+        </pc-stat-card>
+      </a>
+      }
+    </div>
   </div>
 
   <!-- Growth chart (2fr) + Coming up (1fr) -->
@@ -288,15 +322,15 @@
     <div class="min-w-0 lg:col-span-2">
       <div class="mb-4 flex items-center justify-between">
         <h2 class="text-sm font-semibold text-base-content">New contacts</h2>
-        <span class="text-xs text-base-content/50"
+        <span class="text-xs text-faint"
           >Last 30 days@if (!isInitialLoading()) { · +{{ activeContactsCount() | pcNumber }}}</span
         >
       </div>
 
       @if (isInitialLoading()) {
-      <div class="skeleton h-[200px] w-full rounded-lg"></div>
+      <div class="skeleton h-50 w-full rounded-lg"></div>
       } @else if (linePoints().length > 0) {
-      <div class="relative h-[200px] w-full">
+      <div class="relative h-50 w-full">
         <svg viewBox="0 0 600 200" class="h-full w-full overflow-visible">
           <defs>
             <linearGradient id="contactsArea" x1="0" y1="0" x2="0" y2="1">
@@ -319,7 +353,7 @@
             [attr.x]="12"
             [attr.y]="label.y + 3"
             text-anchor="end"
-            class="fill-current text-2xs tabular-nums text-base-content/40"
+            class="fill-current text-2xs tabular-nums text-faint"
           >
             {{ label.value }}
           </text>
@@ -348,12 +382,7 @@
             (mouseleave)="hoveredPoint.set(null)"
           ></circle>
           } @for (label of xAxisLabels(); track label.x) {
-          <text
-            [attr.x]="label.x"
-            [attr.y]="195"
-            text-anchor="middle"
-            class="fill-current text-2xs text-base-content/40"
-          >
+          <text [attr.x]="label.x" [attr.y]="195" text-anchor="middle" class="fill-current text-2xs text-faint">
             {{ formatChartDay(label.date) }}
           </text>
           }
@@ -367,7 +396,7 @@
         >
           <div class="pc-eyebrow">{{ formatDate(p.date) }}</div>
           <div class="mt-0.5 flex items-center gap-1.5 whitespace-nowrap text-sm font-bold text-base-content">
-            <span class="h-2 w-2 rounded-full bg-primary"></span>
+            <span class="status status-primary"></span>
             +{{ countOf(p.count, "contact") }}
           </div>
         </div>
@@ -404,7 +433,7 @@
             </span>
             <span class="min-w-0">
               <span class="block truncate text-sm font-medium text-base-content">{{ ev.name }}</span>
-              <span class="block text-xs text-base-content/55">
+              <span class="block text-xs text-muted">
                 {{ formatEventTime(ev.start_time) }}@if (ev.capacity != null) { · {{ countOf(ev.capacity, "spot") }} }
               </span>
             </span>
@@ -443,11 +472,7 @@
     @if (isInitialLoading()) {
     <div class="skeleton h-40 w-full rounded-lg"></div>
     } @else {
-    <div
-      class="mb-5 flex items-center gap-2 text-xs"
-      [class.text-warning]="isStale()"
-      [class.text-base-content/50]="!isStale()"
-    >
+    <div class="mb-5 flex items-center gap-2 text-xs" [class.text-warning]="isStale()" [class.text-faint]="!isStale()">
       @if (snapshotRefreshPending()) {
       <span class="loading loading-spinner loading-xs"></span>
       <span>Refreshing…</span>

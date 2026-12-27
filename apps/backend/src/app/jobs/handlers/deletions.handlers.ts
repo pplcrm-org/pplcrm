@@ -41,6 +41,10 @@ export const TENANT_SCOPED_TABLES = [
   'campaign_areas',
   'boundary_sets',
   'bug_reports',
+  // Sign-up sheet mode. Before campaign_join_codes and web_forms, which stall_links points at.
+  'stall_review_entries',
+  'stall_devices',
+  'stall_links',
   'companion_organizer_tokens',
   'campaign_join_codes',
   'campaign_person_facts',

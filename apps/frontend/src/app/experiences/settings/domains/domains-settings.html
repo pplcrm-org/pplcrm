@@ -10,7 +10,7 @@
         } Add domain
       </button>
     </form>
-    <p class="text-xs text-base-content/50 mt-2">
+    <p class="text-xs text-faint mt-2">
       Enter the domain you send email from (the part after the &#64; in your From address). A short checklist shows you
       how to prove that you own it. After that, your newsletters can come from any address on it.
     </p>
@@ -18,17 +18,13 @@
     <!-- Disclosed, not shown by default: `email` is right for almost everyone, and a field most
          people should ignore is a field that invites a wrong answer. -->
     @if (!showLinkSubdomain()) {
-    <button
-      type="button"
-      class="link mt-2 self-start text-xs text-base-content/60"
-      (click)="showLinkSubdomain.set(true)"
-    >
+    <button type="button" class="link mt-2 self-start text-xs text-muted" (click)="showLinkSubdomain.set(true)">
       Already using {{ defaultLinkSubdomain }}.yourdomain for something else?
     </button>
     } @else {
     <div class="mt-3 space-y-1.5 rounded-lg border border-line p-3">
       <label for="link-subdomain-input" class="block text-xs font-semibold text-base-content">Link subdomain</label>
-      <p class="text-xs text-base-content/60">
+      <p class="text-xs text-muted">
         Links inside your emails are rewritten to this host so clicks stay on your domain. It has to be a name you
         aren’t already using. Pick anything, for example <span class="font-mono">links</span> or
         <span class="font-mono">go</span>.
@@ -37,12 +33,12 @@
         <input
           id="link-subdomain-input"
           type="text"
-          class="input input-bordered input-sm focus:input-primary w-40 bg-base-100 font-mono"
+          class="input input-sm focus:input-primary w-40 bg-base-100 font-mono"
           [value]="newLinkSubdomain()"
           (input)="newLinkSubdomain.set($any($event.target).value)"
           [disabled]="addingDomain()"
         />
-        <span class="font-mono text-xs text-base-content/50">.{{ newDomain().trim() || 'yourdomain.org' }}</span>
+        <span class="font-mono text-xs text-faint">.{{ newDomain().trim() || 'yourdomain.org' }}</span>
       </div>
     </div>
     }
@@ -94,7 +90,7 @@
 
         <!-- Setup checklist (expanded) -->
         @if (expandedDomain() === item.domain) {
-        <div class="p-5 bg-base-100 space-y-6 animate-slide-down">
+        <div class="p-5 bg-base-100 space-y-6 animate-down">
           @if (item.status === 'verified') {
           <p class="text-xs text-base-content/70">
             This domain is verified and ready to send. The records below must stay in place at your DNS provider; if you
@@ -121,9 +117,7 @@
           <div class="space-y-3">
             <div class="flex items-center justify-between">
               <span class="pc-eyebrow">Required records</span>
-              <span class="text-xs text-base-content/60" style="font-variant-numeric: tabular-nums">
-                {{ foundCount(item) }} of 4 found
-              </span>
+              <span class="text-xs text-muted tabular-nums"> {{ foundCount(item) }} of 4 found </span>
             </div>
 
             @for (rec of requiredRecords(item); track rec.title) {
@@ -131,16 +125,16 @@
               <div class="flex items-start justify-between gap-3">
                 <div class="space-y-0.5">
                   <div class="text-xs font-semibold text-base-content/90">{{ rec.title }}</div>
-                  <p class="text-xs text-base-content/60">{{ rec.subtitle }}</p>
+                  <p class="text-xs text-muted">{{ rec.subtitle }}</p>
                 </div>
                 <pc-status-badge [type]="rec.found ? 'success' : 'ghost'">
                   {{ rec.found ? 'Found' : 'Not found yet' }}
                 </pc-status-badge>
               </div>
               <div class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-xs items-center">
-                <strong class="text-base-content/60 font-medium">Type</strong>
+                <strong class="text-muted font-medium">Type</strong>
                 <span><span class="bg-base-200 px-1.5 py-0.5 rounded font-mono">{{ rec.type }}</span></span>
-                <strong class="text-base-content/60 font-medium">Host</strong>
+                <strong class="text-muted font-medium">Host</strong>
                 <span class="flex items-center gap-1 min-w-0">
                   <span class="bg-base-200 px-1.5 py-0.5 rounded font-mono break-all">{{ rec.host }}</span>
                   <button
@@ -152,7 +146,7 @@
                     <pc-icon name="document-duplicate" [size]="4"></pc-icon>
                   </button>
                 </span>
-                <strong class="text-base-content/60 font-medium">Value</strong>
+                <strong class="text-muted font-medium">Value</strong>
                 <span class="flex items-center gap-1 min-w-0">
                   @if (rec.value) {
                   <span class="bg-base-200 px-1.5 py-0.5 rounded font-mono break-all">{{ rec.value }}</span>
@@ -165,7 +159,7 @@
                     <pc-icon name="document-duplicate" [size]="4"></pc-icon>
                   </button>
                   } @else {
-                  <span class="text-base-content/40">—</span>
+                  <span class="text-faint">—</span>
                   }
                 </span>
               </div>
@@ -177,12 +171,12 @@
                 <input
                   type="text"
                   aria-label="Link subdomain"
-                  class="input input-bordered input-xs focus:input-primary w-32 bg-base-100 font-mono"
+                  class="input input-xs focus:input-primary w-32 bg-base-100 font-mono"
                   [value]="editedLinkSubdomain()"
                   (input)="editedLinkSubdomain.set($any($event.target).value)"
                   [disabled]="savingLinkSubdomain()"
                 />
-                <span class="font-mono text-xs text-base-content/50">.{{ item.domain }}</span>
+                <span class="font-mono text-xs text-faint">.{{ item.domain }}</span>
                 <button
                   type="button"
                   class="btn btn-primary btn-xs"
@@ -205,7 +199,7 @@
               } @else {
               <button
                 type="button"
-                class="link border-t border-line pt-2 text-left text-xs text-base-content/60"
+                class="link border-t border-line pt-2 text-left text-xs text-muted"
                 (click)="startEditingLink(item)"
               >
                 {{ linkSubdomainOf(item) }}.{{ item.domain }} already taken? Use a different name.
@@ -223,16 +217,16 @@
               <div class="flex items-start justify-between gap-3">
                 <div class="space-y-0.5">
                   <div class="text-xs font-semibold text-base-content/90">{{ dmarc.title }}</div>
-                  <p class="text-xs text-base-content/60">{{ dmarc.subtitle }}</p>
+                  <p class="text-xs text-muted">{{ dmarc.subtitle }}</p>
                 </div>
                 <pc-status-badge [type]="dmarc.found ? 'success' : 'ghost'">
                   {{ dmarc.found ? 'Found' : 'Optional' }}
                 </pc-status-badge>
               </div>
               <div class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-xs items-center">
-                <strong class="text-base-content/60 font-medium">Type</strong>
+                <strong class="text-muted font-medium">Type</strong>
                 <span><span class="bg-base-200 px-1.5 py-0.5 rounded font-mono">{{ dmarc.type }}</span></span>
-                <strong class="text-base-content/60 font-medium">Host</strong>
+                <strong class="text-muted font-medium">Host</strong>
                 <span class="flex items-center gap-1 min-w-0">
                   <span class="bg-base-200 px-1.5 py-0.5 rounded font-mono break-all">{{ dmarc.host }}</span>
                   <button
@@ -244,7 +238,7 @@
                     <pc-icon name="document-duplicate" [size]="4"></pc-icon>
                   </button>
                 </span>
-                <strong class="text-base-content/60 font-medium">Value</strong>
+                <strong class="text-muted font-medium">Value</strong>
                 <span class="flex items-center gap-1 min-w-0">
                   <span class="bg-base-200 px-1.5 py-0.5 rounded font-mono break-all">{{ dmarc.value }}</span>
                   <button
@@ -262,7 +256,7 @@
 
           <div class="flex items-center justify-end gap-3 pt-1">
             @if (domainCooldownSeconds()[item.domain]) {
-            <span class="text-xs text-base-content/50">
+            <span class="text-xs text-faint">
               You can check once per minute. Try again in {{ domainCooldownSeconds()[item.domain] }}s.
             </span>
             }

@@ -6,7 +6,7 @@
     <span class="badge badge-sm badge-neutral">{{ coversLabel(set) }}</span>
     <span class="badge badge-sm badge-ghost">{{ sourceLabel(set) }}</span>
   </div>
-  <p class="text-xs text-base-content/60">{{ scopeLabel(set) }}</p>
+  <p class="text-xs text-muted">{{ scopeLabel(set) }}</p>
 </div>
 
 @if (set.source === 'drawn') {
@@ -60,7 +60,7 @@
            center/zoom are non-null only while there is nothing at all to frame, so an empty
            workspace opens on its own country instead of the lat 0 / lng 0 ocean fallback. -->
     <pc-map
-      class="block h-[30rem] w-full rounded-lg"
+      class="block h-120 w-full rounded-lg"
       ariaLabel="Boundary map"
       [markers]="mapMarkers()"
       [clusters]="mapClusters()"
@@ -77,7 +77,7 @@
       (viewportChanged)="onViewportChanged($event)"
     ></pc-map>
 
-    <p class="text-xs text-base-content/60">
+    <p class="text-xs text-muted">
       @if (!pinsLoaded()) { Loading your households. } @else if (pinsFailed() && pinsTotal() === 0) { We couldn’t load
       your households, so none are shown. Move the map to try again. } @else if (pinsTotal() === 0) { No household has
       coordinates yet, so there is nothing to draw around. Households get coordinates from geocoding after an address is
@@ -163,7 +163,7 @@
       <div class="flex items-center justify-between gap-2 pb-2">
         <span class="text-sm font-semibold">Areas in this map</span>
         @if (featuresLoaded() && !featuresFailed()) {
-        <span class="text-xs text-base-content/60">
+        <span class="text-xs text-muted">
           @if (featuresTruncated()) { {{ features().length | pcNumber }} of {{ featuresTotal() | pcNumber }} } @else {
           {{ features().length | pcNumber }} }
         </span>
@@ -200,7 +200,7 @@
           >
             <span class="truncate">{{ feature.name }}</span>
             @if (feature.code) {
-            <span class="shrink-0 text-base-content/50">{{ feature.code }}</span>
+            <span class="shrink-0 text-faint">{{ feature.code }}</span>
             }
           </button>
         </li>

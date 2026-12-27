@@ -52,7 +52,7 @@
         </span>
         <span>
           <span class="font-medium text-base-content">{{ step.title }}</span>
-          <span class="block text-base-content/60">{{ step.detail }}</span>
+          <span class="block text-muted">{{ step.detail }}</span>
         </span>
       </li>
       }
@@ -61,7 +61,7 @@
       <pc-icon name="map-pin" [size]="4" />
       Cut new turfs
     </button>
-    <p class="mt-1 text-xs text-base-content/50">
+    <p class="mt-1 text-xs text-faint">
       Need the source list first?
       <a class="text-primary hover:underline" routerLink="/lists">Build one under Lists</a>.
     </p>
@@ -99,19 +99,17 @@
       <div class="flex flex-wrap items-center gap-6">
         <div>
           <div class="text-xl font-semibold tabular-nums text-base-content">{{ t.doorsKnocked | pcNumber }}</div>
-          <div class="text-xs text-base-content/60">{{ t.doorsKnocked === 1 ? 'door' : 'doors' }} knocked</div>
+          <div class="text-xs text-muted">{{ t.doorsKnocked === 1 ? 'door' : 'doors' }} knocked</div>
         </div>
         <div>
           <div class="text-xl font-semibold tabular-nums text-base-content">{{ t.conversations | pcNumber }}</div>
-          <div class="text-xs text-base-content/60">{{ t.conversations === 1 ? 'conversation' : 'conversations' }}</div>
+          <div class="text-xs text-muted">{{ t.conversations === 1 ? 'conversation' : 'conversations' }}</div>
         </div>
         <div class="min-w-48 flex-1">
           @if (todaySegments().length > 0) {
           <pc-share-bar [segments]="todaySegments()" />
           } @else {
-          <p class="text-xs text-base-content/60">
-            No knocks yet today. Results appear when the volunteers’ phones send them.
-          </p>
+          <p class="text-xs text-muted">No knocks yet today. Results appear when the volunteers’ phones send them.</p>
           }
         </div>
       </div>
@@ -139,7 +137,7 @@
         hint="A turf appears here when its addresses have been located."
       />
       }
-      <p class="mt-2 text-xs text-base-content/50">
+      <p class="mt-2 text-xs text-faint">
         One pin per turf, placed in the middle of its doors and coloured by status. Click a pin to open that turf. A
         turf never crosses a boundary line.
       </p>
@@ -151,7 +149,7 @@
     <div class="pc-table-shell">
       <table class="table pc-table">
         <thead>
-          <tr class="text-xs text-base-content/50">
+          <tr class="text-xs text-faint">
             <th>Turf</th>
             <th class="max-lg:hidden">Doors</th>
             <th>Canvassers</th>
@@ -175,7 +173,7 @@
                 <pc-status-badge [type]="modeTone[t.mode]" size="sm">{{ modeLabel[t.mode] }}</pc-status-badge>
                 }
               </div>
-              <div class="text-xs text-base-content/50">
+              <div class="text-xs text-faint">
                 {{ universeLine(t.list_name, t.target_doors, t.mode) }}@if (t.travel === 'drive') { · driving }
               </div>
               <!-- What the columns that a narrow screen has no room for would say. -->
@@ -189,8 +187,8 @@
               <div class="flex flex-wrap items-center gap-1">
                 @for (c of visibleCanvassers(t); track c.person_id) {
                 <span class="badge badge-ghost badge-sm whitespace-nowrap">{{ c.name }}</span>
-                } @empty { <span class="text-base-content/40">—</span> } @if (extraCanvassers(t) > 0) {
-                <span class="text-xs text-base-content/60">+{{ extraCanvassers(t) }}</span>
+                } @empty { <span class="text-faint">—</span> } @if (extraCanvassers(t) > 0) {
+                <span class="text-xs text-muted">+{{ extraCanvassers(t) }}</span>
                 }
               </div>
               } @else if (t.canvassers.length > 0) {
@@ -203,7 +201,7 @@
                 @for (c of visibleCanvassers(t); track c.person_id) {
                 <span class="badge badge-ghost badge-sm whitespace-nowrap">{{ c.name }}</span>
                 } @if (extraCanvassers(t) > 0) {
-                <span class="text-xs text-base-content/60">+{{ extraCanvassers(t) }}</span>
+                <span class="text-xs text-muted">+{{ extraCanvassers(t) }}</span>
                 }
               </button>
               } @else {
@@ -221,21 +219,18 @@
                   [max]="t.door_count"
                   [valueText]="t.attempted + ' of ' + countOf(t.door_count, 'door')"
                 />
-                <span class="whitespace-nowrap text-xs text-base-content/60"
+                <span class="whitespace-nowrap text-xs text-muted"
                   >{{ t.attempted | pcNumber }} of {{ t.door_count | pcNumber }}</span
                 >
                 @if (t.status === 'in_field') {
-                <span
-                  class="inline-block h-2 w-2 animate-pulse rounded-full bg-success"
-                  title="In the field now"
-                ></span>
+                <span class="status status-success animate-pulse" title="In the field now"></span>
                 }
               </div>
               @if (t.conversations > 0) {
-              <div class="text-xs text-base-content/50">{{ countOf(t.conversations, 'conversation') }}</div>
+              <div class="text-xs text-faint">{{ countOf(t.conversations, 'conversation') }}</div>
               }
             </td>
-            <td class="whitespace-nowrap text-xs text-base-content/60 max-lg:hidden">
+            <td class="whitespace-nowrap text-xs text-muted max-lg:hidden">
               {{ t.last_activity_at ? (t.last_activity_at | pcDateTime: 'short') : '—' }}
             </td>
             <td class="text-right">
@@ -289,7 +284,7 @@
         </tbody>
       </table>
     </div>
-    <div class="mt-3 max-w-3xl space-y-1 text-xs text-base-content/60">
+    <div class="mt-3 max-w-3xl space-y-1 text-xs text-muted">
       <p>
         Adding a canvasser emails and texts them their own Canvass Companion link. The Companion is a web app on their
         phone, so there is nothing to install, and the link works only for them.
@@ -381,9 +376,7 @@
              the one that matches what is drawn is shown, so nothing on screen is unexplained. -->
         <div class="mt-2 flex flex-wrap gap-3 text-xs text-base-content/70">
           @if (showingDoors()) { @for (l of coverageLegend; track l.status) {
-          <span class="flex items-center gap-1">
-            <span class="inline-block h-2 w-2 rounded-full {{ l.dot }}"></span>{{ l.label }}
-          </span>
+          <span class="flex items-center gap-1"> <span class="status {{ l.dot }}"></span>{{ l.label }} </span>
           } } @else { @for (l of turfWalkedLegend; track l.bucket) {
           <span class="flex items-center gap-1">
             <span class="inline-block h-2 w-3 rounded-sm {{ l.dot }}"></span>{{ l.label }}
@@ -399,7 +392,7 @@
              doors themselves; nothing, because the view holds none; or the shaded outlines, because
              the view holds more doors than can be drawn one by one. An empty door list means the
              first of those when the in-view count is zero and the last when it is not. -->
-        <p class="mt-1 text-xs text-base-content/60">
+        <p class="mt-1 text-xs text-muted">
           @if (showingDoors()) { {{ doorsInView() | pcNumber }} of your {{ doorsTotal() | pcNumber }} doors are in this
           view, each shown on its own. Click a turf outline to open that turf. } @else if (doorsInView() === 0) { None
           of your {{ doorsTotal() | pcNumber }} doors are in this view. Zoom out or pan to bring your turfs back on
@@ -414,7 +407,7 @@
         <div class="overflow-x-auto">
           <table class="table pc-table">
             <thead>
-              <tr class="text-xs text-base-content/50">
+              <tr class="text-xs text-faint">
                 <th>{{ boundaryLabel() }}</th>
                 <th>Doors</th>
                 <th class="w-1/2">Coverage</th>
@@ -434,7 +427,7 @@
                     <div class="h-full bg-success" [style.width.%]="barPct(a.conversation, a.doors)"></div>
                     <div class="h-full bg-info" [style.width.%]="barPct(a.attempted, a.doors)"></div>
                   </div>
-                  <div class="mt-1 text-2xs text-base-content/50">
+                  <div class="mt-1 text-2xs text-faint">
                     {{ barPct(a.conversation + a.attempted, a.doors) }}% knocked · {{ a.not_yet | pcNumber }} not yet
                   </div>
                 </td>
@@ -444,7 +437,7 @@
             </tbody>
           </table>
         </div>
-        <p class="mt-2 text-xs text-base-content/50">{{ coverageTableNote() }}</p>
+        <p class="mt-2 text-xs text-faint">{{ coverageTableNote() }}</p>
         }
       </div>
     </div>
@@ -460,7 +453,7 @@
       <h3 class="mb-2 text-sm font-semibold">What voters said at the door</h3>
       <pc-share-bar [segments]="answers(r)" [total]="canvassedResults(r)">
         @if (r.deliveries > 0) {
-        <span class="text-base-content/60">Deliveries {{ r.deliveries | pcNumber }} (not in the bar)</span>
+        <span class="text-muted">Deliveries {{ r.deliveries | pcNumber }} (not in the bar)</span>
         }
       </pc-share-bar>
     </div>
@@ -468,23 +461,23 @@
     <!-- Every result recorded, per day. One door can have several. -->
     <div class="mb-6">
       <h3 class="mb-3 text-sm font-semibold">Results per day</h3>
-      <div class="flex items-end gap-2" style="height: 120px">
+      <div class="flex h-30 items-end gap-2">
         @for (d of r.perDay; track d.day) {
         <div class="flex flex-1 flex-col items-center justify-end gap-1">
-          <div class="flex w-6 flex-col justify-end" style="height: 90px">
+          <div class="flex h-22.5 w-6 flex-col justify-end">
             <div class="w-full rounded-t bg-info" [style.height.%]="barPct(d.deliveries, maxPerDay())"></div>
             <div class="w-full rounded-t bg-base-300" [style.height.%]="barPct(d.no_answer, maxPerDay())"></div>
             <div class="w-full rounded-t bg-primary" [style.height.%]="barPct(d.conversations, maxPerDay())"></div>
           </div>
-          <div class="text-2xs text-base-content/50">{{ dayLabel(d.day) }}</div>
+          <div class="text-2xs text-faint">{{ dayLabel(d.day) }}</div>
         </div>
         }
       </div>
-      <div class="mt-2 flex gap-3 text-xs text-base-content/60">
-        <span class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-primary"></span> Conversation</span>
-        <span class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-base-300"></span> Nobody home</span>
+      <div class="mt-2 flex gap-3 text-xs text-muted">
+        <span class="flex items-center gap-1"><span class="status status-primary"></span> Conversation</span>
+        <span class="flex items-center gap-1"><span class="status bg-base-300"></span> Nobody home</span>
         @if (r.deliveries > 0) {
-        <span class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-info"></span> Delivery</span>
+        <span class="flex items-center gap-1"><span class="status status-info"></span> Delivery</span>
         }
       </div>
     </div>
@@ -495,7 +488,7 @@
       <div class="pc-table-shell">
         <table class="table pc-table">
           <thead>
-            <tr class="text-xs text-base-content/50">
+            <tr class="text-xs text-faint">
               <th>Team</th>
               <th>Doors</th>
               <th>Conversations</th>
@@ -521,29 +514,24 @@
       <div>
         <h3 class="mb-3 text-sm font-semibold">When doors answer</h3>
         @if (r.byHour.length > 0) {
-        <div class="flex items-end gap-1" style="height: 100px">
+        <div class="flex h-25 items-end gap-1">
           @for (h of r.byHour; track h.hour) {
           <div class="flex flex-1 flex-col items-center justify-end gap-1">
             <!-- The column has the height that the bar's percentage is a part of, and is there to
                  point at when nobody answered. -->
-            <div
-              class="flex w-full flex-col justify-end"
-              style="height: 80px"
-              [attr.data-hour]="h.hour"
-              [title]="hourTitle(h)"
-            >
+            <div class="flex h-20 w-full flex-col justify-end" [attr.data-hour]="h.hour" [title]="hourTitle(h)">
               <div class="w-full rounded-t bg-info" [style.height.%]="barPct(answeredPct(h), maxAnsweredPct())"></div>
             </div>
-            <div class="text-2xs text-base-content/50">{{ hourLabel(h.hour) }}</div>
+            <div class="text-2xs text-faint">{{ hourLabel(h.hour) }}</div>
           </div>
           }
         </div>
-        <p class="mt-2 text-xs text-base-content/60">
+        <p class="mt-2 text-xs text-muted">
           The higher the bar, the larger the share of knocks that led to a conversation. @if (eveningsAnswerBest(r)) {
           Evenings answer best. Schedule shifts 4–8 pm when you can. }
         </p>
         } @else {
-        <p class="text-sm text-base-content/60">Not enough knocks to show a pattern yet.</p>
+        <p class="text-sm text-muted">Not enough knocks to show a pattern yet.</p>
         }
       </div>
 
@@ -555,17 +543,17 @@
           @for (c of r.topCanvassers; track c.name) {
           <li class="flex justify-between text-sm">
             <span>{{ c.name }}</span>
-            <span class="text-base-content/60">{{ countOf(c.doors, 'door') }}</span>
+            <span class="text-muted">{{ countOf(c.doors, 'door') }}</span>
           </li>
           }
         </ol>
         } @else {
-        <p class="text-sm text-base-content/60">Canvasser names appear here once volunteers sign their knocks.</p>
+        <p class="text-sm text-muted">Canvasser names appear here once volunteers sign their knocks.</p>
         }
       </div>
     </div>
 
-    <p class="mt-4 text-xs text-base-content/50">
+    <p class="mt-4 text-xs text-faint">
       Every number here comes from the results volunteers record on their phones. A door counts once, however many
       results were recorded there. Contact rate is the share of results that are conversations, without sign and flyer
       deliveries. Support IDs are the results where somebody said they support you. Totals include retired turfs.

@@ -107,6 +107,14 @@ export interface LedgerCurrencyTotals {
   lastMonthCents: number;
 }
 
+/** What the gifts made through one donation page add up to. */
+export interface DonationPageTotals {
+  webFormId: string;
+  giftCount: number;
+  /** A gift keeps the currency it was charged in, so each currency is added up by itself. */
+  byCurrency: { currency: string; totalCents: number }[];
+}
+
 export class DonationsRepo extends BaseRepository<'donations'> {
   constructor() {
     super('donations');
@@ -550,6 +558,40 @@ export class DonationsRepo extends BaseRepository<'donations'> {
       acknowledgedThisMonth: Number(acknowledged?.total ?? 0),
       activePledgeCount: Number(pledges?.total ?? 0),
     };
+  }
+
+  /**
+   * Gifts and money raised for each donation page, counted as the ledger counts them: gifts that
+   * succeeded, at the amount kept, within the caller's campaign pin. A page with no such gift has no
+   * entry.
+   */
+  public async getPageTotals(tenantId: string): Promise<DonationPageTotals[]> {
+    const campaignId = this.campaignPin();
+    const rows = await this.getSelect()
+      .select([
+        'donations.web_form_id',
+        'donations.currency',
+        sql<string>`COALESCE(SUM(donations.kept_amount), 0)`.as('total_cents'),
+        sql<string>`COUNT(*)`.as('total_count'),
+      ])
+      .where('donations.tenant_id', '=', tenantId)
+      .where('donations.status', '=', 'succeeded')
+      .where('donations.web_form_id', 'is not', null)
+      .$if(campaignId != null, (b) => b.where('donations.campaign_id', '=', String(campaignId)))
+      .groupBy(['donations.web_form_id', 'donations.currency'])
+      .orderBy('donations.web_form_id')
+      .orderBy('donations.currency')
+      .execute();
+
+    const pages = new Map<string, DonationPageTotals>();
+    for (const row of rows) {
+      const webFormId = String(row.web_form_id);
+      const page = pages.get(webFormId) ?? { webFormId, giftCount: 0, byCurrency: [] };
+      page.giftCount += Number(row.total_count);
+      page.byCurrency.push({ currency: row.currency, totalCents: Number(row.total_cents) });
+      pages.set(webFormId, page);
+    }
+    return [...pages.values()];
   }
 
   /**

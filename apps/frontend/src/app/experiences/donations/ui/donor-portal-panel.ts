@@ -35,7 +35,7 @@ interface PortalLinkStatus {
       } @else {
         @if (status(); as s) {
           @if (s.live_count === 0) {
-            <p class="text-xs text-base-content/60">No giving-portal link has been sent.</p>
+            <p class="text-xs text-muted">No giving-portal link has been sent.</p>
             <div *pcCanWrite class="flex flex-wrap items-center gap-2">
               @if (isDemo()) {
                 <button
@@ -68,7 +68,7 @@ interface PortalLinkStatus {
                 · last opened {{ s.last_used_at | pcDate: 'compact' }}
               }
             </p>
-            <p class="text-xs text-base-content/60">
+            <p class="text-xs text-muted">
               Sending again adds a new link without turning off
               {{ s.live_count === 1 ? 'the live one' : 'the ' + s.live_count + ' live ones' }}. Revoke stops every live
               link immediately.
@@ -107,7 +107,7 @@ interface PortalLinkStatus {
           @if (lastUrl(); as url) {
             <div class="flex items-center gap-2">
               <button type="button" class="btn btn-outline btn-primary btn-xs" (click)="copy(url)">Copy link</button>
-              <span class="truncate font-mono text-2xs text-base-content/50">{{ url }}</span>
+              <span class="truncate font-mono text-2xs text-faint">{{ url }}</span>
             </div>
           }
         } @else {

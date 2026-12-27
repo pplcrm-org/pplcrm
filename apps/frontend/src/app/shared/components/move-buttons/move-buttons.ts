@@ -16,7 +16,7 @@ import type { ItemMove } from './item-move';
       <button
         #up
         type="button"
-        class="btn btn-ghost btn-xs btn-square text-base-content/60 hover:text-base-content"
+        class="btn btn-ghost btn-xs btn-square text-muted hover:text-base-content"
         title="Move up"
         [attr.aria-label]="'Move ' + name() + ' up'"
         [disabled]="disabled() || index() === 0"
@@ -27,7 +27,7 @@ import type { ItemMove } from './item-move';
       <button
         #down
         type="button"
-        class="btn btn-ghost btn-xs btn-square text-base-content/60 hover:text-base-content"
+        class="btn btn-ghost btn-xs btn-square text-muted hover:text-base-content"
         title="Move down"
         [attr.aria-label]="'Move ' + name() + ' down'"
         [disabled]="disabled() || index() === count() - 1"

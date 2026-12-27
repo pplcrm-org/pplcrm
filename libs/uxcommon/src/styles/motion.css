@@ -1,0 +1,14 @@
+/* For a reader who asked for less motion: every animation and transition ends at once and nothing loops.
+   Shared by the CRM and the companion app, so a component needs no rule of its own. Delays are kept:
+   `pc-appear-late` (themes.css) still waits before it shows. The rules for motion are in
+   .claude/skills/pplcrm-design-principles/SKILL.md, section 7. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

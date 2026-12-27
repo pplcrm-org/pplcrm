@@ -33,13 +33,13 @@
           <ul
             pcMenu
             #replyMenu="pcMenu"
-            class="menu dropdown dropdown-end w-44 select-none rounded-[16px] border border-line bg-base-100 p-1 shadow-[0_8px_30px_rgba(0,0,0,0.12)]"
+            class="menu dropdown dropdown-end w-44 select-none rounded-2xl border border-line bg-base-100 p-1 shadow-[0_8px_30px_rgba(0,0,0,0.12)]"
           >
             <li>
               <button
                 type="button"
                 (click)="handleReply()"
-                class="flex items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-base-content/80 transition-colors hover:cursor-pointer hover:bg-base-300"
+                class="gap-3 py-2 text-sm text-base-content/80 hover:bg-base-300"
               >
                 <pc-icon name="reply" [size]="4" class="text-base-content/60"></pc-icon> Reply
               </button>
@@ -48,7 +48,7 @@
               <button
                 type="button"
                 (click)="handleReplyAll()"
-                class="flex items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-base-content/80 transition-colors hover:cursor-pointer hover:bg-base-300"
+                class="gap-3 py-2 text-sm text-base-content/80 hover:bg-base-300"
               >
                 <pc-icon name="reply-all" [size]="4" class="text-base-content/60"></pc-icon> Reply all
               </button>
@@ -57,7 +57,7 @@
               <button
                 type="button"
                 (click)="handleForward()"
-                class="flex items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-base-content/80 transition-colors hover:cursor-pointer hover:bg-base-300"
+                class="gap-3 py-2 text-sm text-base-content/80 hover:bg-base-300"
               >
                 <pc-icon name="forward" [size]="4" class="text-base-content/60"></pc-icon> Forward
               </button>
@@ -120,13 +120,13 @@
         <ul
           pcMenu
           #moreMenu="pcMenu"
-          class="dropdown dropdown-end pc-dropdown-sheet menu bg-base-100 border border-line sm:rounded-[16px] shadow-[0_8px_30px_rgba(0,0,0,0.12)] sm:w-48 p-1 select-none"
+          class="dropdown dropdown-end pc-dropdown-sheet menu bg-base-100 border border-line sm:rounded-2xl shadow-[0_8px_30px_rgba(0,0,0,0.12)] sm:w-48 p-1 select-none"
         >
           <li *pcCanWrite>
             <button
               type="button"
               (click)="handleCreateTask()"
-              class="flex items-center gap-3 px-3 py-2 text-sm text-base-content/80 hover:bg-base-300 hover:cursor-pointer rounded-lg transition-colors text-left"
+              class="gap-3 py-2 text-sm text-base-content/80 hover:bg-base-300"
             >
               <pc-icon [size]="4" name="task" class="text-base-content/60"></pc-icon> Create task
             </button>
@@ -136,7 +136,7 @@
             <button
               type="button"
               (click)="handleReply()"
-              class="flex items-center gap-3 px-3 py-2 text-sm text-base-content/80 hover:bg-base-300 hover:cursor-pointer rounded-lg transition-colors text-left"
+              class="gap-3 py-2 text-sm text-base-content/80 hover:bg-base-300"
             >
               <pc-icon [size]="4" name="reply" class="text-base-content/60"></pc-icon> Reply
             </button>
@@ -145,7 +145,7 @@
             <button
               type="button"
               (click)="handleReplyAll()"
-              class="flex items-center gap-3 px-3 py-2 text-sm text-base-content/80 hover:bg-base-300 hover:cursor-pointer rounded-lg transition-colors text-left"
+              class="gap-3 py-2 text-sm text-base-content/80 hover:bg-base-300"
             >
               <pc-icon [size]="4" name="reply-all" class="text-base-content/60"></pc-icon> Reply all
             </button>
@@ -154,7 +154,7 @@
             <button
               type="button"
               (click)="handleForward()"
-              class="flex items-center gap-3 px-3 py-2 text-sm text-base-content/80 hover:bg-base-300 hover:cursor-pointer rounded-lg transition-colors text-left"
+              class="gap-3 py-2 text-sm text-base-content/80 hover:bg-base-300"
             >
               <pc-icon [size]="4" name="forward" class="text-base-content/60"></pc-icon> Forward
             </button>
@@ -167,7 +167,7 @@
             <button
               type="button"
               (click)="markAsSpam()"
-              class="flex items-center gap-3 px-3 py-2 text-sm text-base-content/80 hover:bg-base-300 hover:cursor-pointer rounded-lg transition-colors text-left"
+              class="gap-3 py-2 text-sm text-base-content/80 hover:bg-base-300"
             >
               <pc-icon name="exclamation-triangle" [size]="4" class="text-base-content/60"></pc-icon> Mark as spam
             </button>
@@ -177,7 +177,7 @@
             <button
               type="button"
               (click)="moveToInbox()"
-              class="flex items-center gap-3 px-3 py-2 text-sm text-base-content/80 hover:bg-base-300 hover:cursor-pointer rounded-lg transition-colors text-left"
+              class="gap-3 py-2 text-sm text-base-content/80 hover:bg-base-300"
             >
               <pc-icon name="inbox" [size]="4" class="text-base-content/60"></pc-icon> Not spam
             </button>
@@ -187,7 +187,7 @@
             <button
               type="button"
               (click)="handleMarkAsUnread()"
-              class="flex items-center gap-3 px-3 py-2 text-sm text-base-content/80 hover:bg-base-300 hover:cursor-pointer rounded-lg transition-colors text-left"
+              class="gap-3 py-2 text-sm text-base-content/80 hover:bg-base-300"
             >
               <pc-icon name="envelope" [size]="4" class="text-base-content/60"></pc-icon> Mark as unread
             </button>
@@ -199,7 +199,7 @@
             <button
               type="button"
               (click)="toggleFavourite()"
-              class="flex items-center gap-3 px-3 py-2 text-sm text-base-content/80 hover:bg-base-300 hover:cursor-pointer rounded-lg transition-colors text-left"
+              class="gap-3 py-2 text-sm text-base-content/80 hover:bg-base-300"
             >
               <pc-icon
                 [name]="getFavouriteIcon()"
@@ -214,7 +214,7 @@
             <button
               type="button"
               (click)="toggleClosed()"
-              class="flex items-center gap-3 px-3 py-2 text-sm text-base-content/80 hover:bg-base-300 hover:cursor-pointer rounded-lg transition-colors text-left"
+              class="gap-3 py-2 text-sm text-base-content/80 hover:bg-base-300"
             >
               <pc-icon
                 name="check-circle"
@@ -229,7 +229,7 @@
             <button
               type="button"
               (click)="deleteEmail()"
-              class="flex items-center gap-3 px-3 py-2 text-sm text-base-content/80 hover:bg-base-300 hover:cursor-pointer rounded-lg transition-colors text-left"
+              class="gap-3 py-2 text-sm text-base-content/80 hover:bg-base-300"
             >
               <pc-icon name="trash" [size]="4" class="text-error"></pc-icon> Delete
             </button>
@@ -241,7 +241,7 @@
             <button
               type="button"
               (click)="printEmail()"
-              class="flex items-center gap-3 px-3 py-2 text-sm text-base-content/80 hover:bg-base-300 hover:cursor-pointer rounded-lg transition-colors text-left"
+              class="gap-3 py-2 text-sm text-base-content/80 hover:bg-base-300"
             >
               <pc-icon [size]="4" name="print" class="text-base-content/60"></pc-icon> Print
             </button>
@@ -286,7 +286,7 @@
             popover
             [id]="personCardId"
             [style.position-anchor]="personCardAnchor"
-            class="dropdown dropdown-bottom pc-dropdown-sheet card card-compact p-4 shadow-xl bg-base-100 border border-base-300 text-base-content sm:w-96 sm:mt-1 animate-drop"
+            class="dropdown dropdown-bottom pc-dropdown-sheet card p-4 shadow-xl bg-base-100 border border-base-300 text-base-content sm:w-96 sm:mt-1 animate-drop"
           >
             <div class="space-y-4">
               <div class="flex items-center gap-3">
@@ -301,7 +301,7 @@
                       aria-label="First name"
                       #firstNameInput
                       type="text"
-                      class="input input-bordered input-xs w-20"
+                      class="input input-xs w-20"
                       placeholder="First name"
                       [value]="nameDraft().first_name"
                       (input)="nameDraft.set({ first_name: $any($event.target).value, last_name: nameDraft().last_name })"
@@ -311,7 +311,7 @@
                     <input
                       aria-label="Last name"
                       type="text"
-                      class="input input-bordered input-xs w-20"
+                      class="input input-xs w-20"
                       placeholder="Last name"
                       [value]="nameDraft().last_name"
                       (input)="nameDraft.set({ first_name: nameDraft().first_name, last_name: $any($event.target).value })"
@@ -352,7 +352,7 @@
                     </button>
                   </div>
                   } @if (person.company_name) {
-                  <p class="text-xs text-base-content/60">{{ person.company_name }}</p>
+                  <p class="text-xs text-muted">{{ person.company_name }}</p>
                   }
                 </div>
               </div>
@@ -371,7 +371,7 @@
                 </div>
                 } @if (person.notes) {
                 <div class="flex flex-col gap-1 mt-1">
-                  <span class="font-semibold text-base-content/60">Notes:</span>
+                  <span class="font-semibold text-muted">Notes:</span>
                   <p class="italic text-base-content/85 line-clamp-3 bg-base-200/50 p-1.5 rounded">
                     {{ person.notes }}
                   </p>
@@ -395,7 +395,7 @@
                     (tagRemoved)="onTagRemoved($event)"
                   ></pc-tags>
                   @if (!personTags().length) {
-                  <span class="text-xs text-base-content/50 block mt-1"
+                  <span class="text-xs text-faint block mt-1"
                     >No tags yet.{{ canWrite() ? ' Add one above.' : '' }}</span
                   >
                   }
@@ -414,7 +414,7 @@
                     (tagRemoved)="onIssueRemoved($event)"
                   ></pc-tags>
                   @if (!personIssues().length) {
-                  <span class="text-xs text-base-content/50 block mt-1"
+                  <span class="text-xs text-faint block mt-1"
                     >No issues yet.{{ canWrite() ? ' Add one above.' : '' }}</span
                   >
                   }
@@ -427,10 +427,10 @@
         <span class="font-semibold truncate"> {{ email()!.from_name || email()!.from_email }} </span>
         }
         <!-- The raw address is noise on a phone; it lives in the details sheet. -->
-        <span class="text-xs text-base-content/60 truncate max-sm:hidden"> &lt;{{ email()!.from_email }}&gt; </span>
+        <span class="text-xs text-muted truncate max-sm:hidden"> &lt;{{ email()!.from_email }}&gt; </span>
       </div>
 
-      <div class="text-xs text-base-content/60 mt-1">
+      <div class="text-xs text-muted mt-1">
         to
         <div class="inline-block">
           <button
@@ -441,7 +441,7 @@
           >
             @if (getToRecipients().length > 0) { {{ getToRecipients()[0]?.name || getToRecipients()[0]?.email }} @if
             (getToRecipients().length > 1) {
-            <span class="text-base-content/40">+{{ getToRecipients().length - 1 }} more</span>
+            <span class="text-faint">+{{ getToRecipients().length - 1 }} more</span>
             } } @else { {{ email()!.to_email }} }
             <svg class="ml-1 h-3 w-3" viewBox="0 0 20 20" fill="currentColor">
               <path
@@ -600,7 +600,7 @@
   </div>
   <!-- Replied / forwarded marker: one quiet line each, so the team sees the email was answered. -->
   @for (marker of answerMarkers(); track marker.kind) {
-  <p class="mt-2 flex items-center gap-1.5 text-xs text-base-content/60" data-testid="email-answer-line">
+  <p class="mt-2 flex items-center gap-1.5 text-xs text-muted" data-testid="email-answer-line">
     @if (marker.kind === 'forward') {
     <pc-icon name="forward" [size]="3"></pc-icon>
     } @else {

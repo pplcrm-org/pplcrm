@@ -43,6 +43,18 @@ export const appRoutes: Route[] = [
     loadComponent: () => import('./gate/join-page').then((m) => m.JoinPage),
   },
   {
+    // Sign-up sheet mode: a tablet at a stall shows one published form. The code is a join code, so
+    // the volunteer passes the same gate; the device session is the credential for the entries.
+    path: 's/:code',
+    loadComponent: () => import('./stall/stall-page').then((m) => m.StallPage),
+  },
+  {
+    // Event check-in at the door: one event's guest list. The code is a join code that belongs to
+    // the event, so the volunteer passes the same gate; it stops working 12 hours after the event.
+    path: 'c/:code',
+    loadComponent: () => import('./checkin/checkin-page').then((m) => m.CheckinPage),
+  },
+  {
     path: 'a/:token',
     loadComponent: () => import('./gate/approve-page').then((m) => m.ApprovePage),
   },

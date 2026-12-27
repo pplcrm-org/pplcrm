@@ -4,8 +4,6 @@
 }
 
 .badge {
-  display: inline-flex;
-  align-items: center;
   max-width: 100%;
   gap: 0.25rem;
   padding-top: 0.25rem;
@@ -48,21 +46,19 @@
 }
 
 .badge-compact {
-  font-size: 0.75rem !important;
-  font-weight: 400 !important;
-  min-height: 1.25rem !important;
-  height: auto !important;
-  align-items: center !important;
-  padding-top: 0.125rem !important;
-  padding-bottom: 0.125rem !important;
-  padding-left: 0.375rem !important;
-  padding-right: 0.375rem !important;
+  font-size: 0.75rem;
+  font-weight: 400;
+  min-height: 1.25rem;
+  padding-top: 0.125rem;
+  padding-bottom: 0.125rem;
+  padding-left: 0.375rem;
+  padding-right: 0.375rem;
 }
 
 .badge-compact .tag-label {
-  font-size: 0.75rem !important;
-  line-height: 1.15 !important;
-  padding-right: 0 !important;
+  font-size: 0.75rem;
+  line-height: 1.15;
+  padding-right: 0;
 }
 
 .badge-compact .tag-remove:not(.hidden) {

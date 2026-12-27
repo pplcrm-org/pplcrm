@@ -56,6 +56,8 @@ import { CampaignContextService } from '../../../services/campaign-context.servi
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { FormDetail, FormSubmissionRow, FormsService } from '../services/forms-service';
 import { FormRenderComponent } from './form-render';
+import { FormStallLinks } from './form-stall-links';
+import { FormStallReview } from './form-stall-review';
 import { toTargetLists, type TargetList } from '../form-target-lists';
 import { SettingsService } from '@experiences/settings/services/settings-service';
 import { environment } from '../../../../environments/environment';
@@ -100,14 +102,16 @@ const TEMPLATE_CARDS: readonly TemplateCard[] = [
   {
     type: 'pledge',
     icon: 'banknotes',
-    title: 'Pledge',
-    description: 'Name, email and an amount. Collect commitments to give.',
+    // Not "Pledge": Donations has monthly pledges, which charge a card. This form takes no payment.
+    title: 'Promise to give',
+    description: 'Name, email and an amount. Records a promise and takes no payment. For card gifts, use Donations.',
   },
   {
     type: 'rsvp',
     icon: 'ticket',
-    title: 'RSVP',
-    description: 'Name, email and seats. Count heads before an event.',
+    // Not "RSVP": Events has registration. This form only counts who is coming.
+    title: 'Headcount',
+    description: 'Name, email and seats. Counts who is coming without an event page. For registration, use Events.',
   },
   {
     type: 'request',
@@ -225,6 +229,8 @@ const FORM_NOT_OPENED = 'We couldn’t open that form. Showing your forms instea
     StatusBadge,
     Icon,
     FormRenderComponent,
+    FormStallLinks,
+    FormStallReview,
     RouterLink,
     NgTemplateOutlet,
     Table,
@@ -291,7 +297,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   });
   protected readonly selectedId = signal<string | null>(null);
   protected readonly mode = signal<'browse' | 'edit' | 'create'>('browse');
-  private readonly tabInAddress = injectTabInAddress(['form', 'responses']);
+  private readonly tabInAddress = injectTabInAddress(['form', 'responses', 'stall']);
   protected readonly tab = this.tabInAddress.tab;
   protected readonly archivedOpen = signal(false);
   protected readonly mutating = signal(false);
@@ -364,6 +370,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   protected readonly previewTabs = computed<PcTabOption[]>(() => [
     { id: 'form', label: 'Form' },
     { id: 'responses', label: 'Responses', badge: this.selected()?.submission_count ?? 0 },
+    { id: 'stall', label: 'Sign-up sheet' },
   ]);
 
   /** Only read to send the old `?show=donation-pages` address on to Donations. Bound from the query. */
@@ -1114,6 +1121,15 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   /** The newest responses request. A reply to an older one is ignored. */
   private submissionsRequest = 0;
 
+  /** A sign-up sheet entry that waited for review is a response now. */
+  protected onStallEntryAccepted(): void {
+    const id = this.selectedId();
+    this.forms.update((list) =>
+      list.map((form) => (form.id === id ? { ...form, submission_count: (form.submission_count ?? 0) + 1 } : form)),
+    );
+    if (this.submissionsLoaded()) void this.refreshSubmissions();
+  }
+
   /** Read the newest responses without clearing the rows or the ones added by "Load more". */
   private async refreshSubmissions(): Promise<void> {
     const id = this.selectedId();
@@ -1223,8 +1239,8 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   }
 
   protected typeChip(form: FormDetail): string {
-    if (!form.type) return 'Form';
-    return form.type.charAt(0).toUpperCase() + form.type.slice(1);
+    // The name the template card has, so a row and the card it came from read the same.
+    return TEMPLATE_CARDS.find((card) => card.type === form.type)?.title ?? 'Form';
   }
 }
 

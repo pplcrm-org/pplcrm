@@ -62,7 +62,7 @@
         } @else {
         <span class="font-semibold">{{ donorName(pledge) }}</span>
         }
-        <div class="text-base-content/50">{{ pledge.person_email }}</div>
+        <div class="text-faint">{{ pledge.person_email }}</div>
       </td>
       <td class="font-bold text-primary">{{ formatCurrency(pledge.monthly_amount, pledge.currency) }}/mo</td>
       <td>
@@ -70,7 +70,7 @@
       </td>
       <td class="text-base-content/70">{{ formatDate(pledge.started_at) }}</td>
       <td class="text-base-content/70">{{ formatDay(pledge.next_billing_date) }}</td>
-      <td class="text-base-content/60">{{ regionLabel(pledge) || '—' }}</td>
+      <td class="text-muted">{{ regionLabel(pledge) || '—' }}</td>
       <td class="text-right">
         @if (pledge.status !== 'cancelled') {
         <button

@@ -547,6 +547,7 @@ export class WebhookEventWorker {
               metadataCampaignId(stripeObj),
               stripeObj.customer_details ?? undefined,
               stripeObj.metadata.formMailJobId,
+              stripeObj.metadata.formId,
             );
           } else if (isRecurringCheckoutComplete) {
             // Subscription checkout completed — create the pledge record.
@@ -577,6 +578,7 @@ export class WebhookEventWorker {
                 metadataCampaignId(stripeObj),
                 stripeObj.customer_details ?? undefined,
                 stripeObj.metadata.formMailJobId,
+                stripeObj.metadata.formId,
               );
             }
           } else if (isInvoicePaid) {

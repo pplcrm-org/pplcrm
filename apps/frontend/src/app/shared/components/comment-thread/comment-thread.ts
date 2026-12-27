@@ -49,7 +49,7 @@ export interface ThreadComment {
             <div class="chat-header mb-1 flex items-center gap-1.5 px-1 text-xs">
               <span class="font-semibold">{{ nameOf(comment) }}</span>
               @if (comment.createdAt; as moment) {
-                <span class="text-base-content/60" [attr.title]="moment | pcDateTime: 'compact'">
+                <span class="text-muted" [attr.title]="moment | pcDateTime: 'compact'">
                   {{ moment | timeAgo: { thresholdDays: 7, style: 'long', formatDate: writeDate } }}
                 </span>
               }
@@ -106,7 +106,7 @@ export interface ThreadComment {
                 <pc-user-avatar [name]="userDisplay(user)" [size]="6" />
                 <span class="min-w-0">
                   <span class="block truncate text-xs font-semibold">{{ userDisplay(user) }}</span>
-                  <span class="block truncate text-2xs text-base-content/60">{{ user.email }}</span>
+                  <span class="block truncate text-2xs text-muted">{{ user.email }}</span>
                 </span>
               </button>
             }
@@ -115,7 +115,7 @@ export interface ThreadComment {
       </div>
 
       <div class="mt-2 flex items-center justify-end gap-2">
-        <span class="mr-auto text-xs text-base-content/60 max-sm:hidden">{{ sendKeys }} to send</span>
+        <span class="mr-auto text-xs text-muted max-sm:hidden">{{ sendKeys }} to send</span>
         <button type="button" class="btn btn-ghost btn-sm" [disabled]="!draft()" (click)="clear()">Clear</button>
         <button
           type="button"

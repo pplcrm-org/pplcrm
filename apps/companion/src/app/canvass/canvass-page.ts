@@ -133,7 +133,7 @@ type TabId = 'list' | 'map' | 'me';
                 class="flex items-center justify-center gap-2 bg-info px-4 py-1.5 text-center text-xs font-medium text-info-content"
                 role="status"
               >
-                <span class="inline-block h-2 w-2 animate-pulse rounded-full bg-info-content" aria-hidden="true"></span>
+                <span class="status animate-pulse bg-info-content" aria-hidden="true"></span>
                 Sharing your location with the campaign
               </div>
             }
@@ -216,31 +216,25 @@ type TabId = 'list' | 'map' | 'me';
             }
           }
           @if (tabsVisible()) {
-            <p class="mt-auto px-4 pb-3 pt-4 text-center text-xs text-base-content/40">Powered by pplCRM</p>
+            <p class="mt-auto px-4 pb-3 pt-4 text-center text-xs text-faint">Powered by pplCRM</p>
           }
         </div>
 
         @if (tabsVisible()) {
-          <nav
-            class="pc-bottom-bar fixed inset-x-0 bottom-0 z-30 border-t border-base-300 bg-base-100"
-            aria-label="Sections"
-          >
-            <div class="mx-auto grid max-w-md grid-cols-3">
-              @for (tab of tabs(); track tab.id) {
-                <button
-                  type="button"
-                  class="flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs font-medium"
-                  [class.text-primary]="activeTab() === tab.id"
-                  [class.text-base-content]="activeTab() !== tab.id"
-                  [class.opacity-60]="activeTab() !== tab.id"
-                  [attr.aria-current]="activeTab() === tab.id ? 'page' : null"
-                  (click)="openTab(tab.id)"
-                >
-                  <pc-icon [name]="tab.icon" [size]="5"></pc-icon>
-                  {{ tab.label }}
-                </button>
-              }
-            </div>
+          <nav class="pc-bottom-bar dock z-30 justify-center border-t border-base-300" aria-label="Sections">
+            @for (tab of tabs(); track tab.id) {
+              <button
+                type="button"
+                class="text-xs font-medium"
+                [class.text-primary]="activeTab() === tab.id"
+                [class.text-muted]="activeTab() !== tab.id"
+                [attr.aria-current]="activeTab() === tab.id ? 'page' : null"
+                (click)="openTab(tab.id)"
+              >
+                <pc-icon [name]="tab.icon" [size]="5"></pc-icon>
+                {{ tab.label }}
+              </button>
+            }
           </nav>
         }
       }

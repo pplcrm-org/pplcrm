@@ -8,7 +8,10 @@ export interface SingleSelectOption {
 @Component({
   selector: 'pc-singleselect-filter',
   template: `
-    <div class="overflow-y-auto flex flex-col gap-0.5 pr-1 email-scrollbar" [style.max-height.rem]="maxHeight()">
+    <div
+      class="overflow-y-auto flex flex-col gap-0.5 pr-1 scrollbar-thin scrollbar-thumb-base-300 scrollbar-track-base-200"
+      [style.max-height.rem]="maxHeight()"
+    >
       @if (options().length === 0) {
         <div i18n class="px-3 py-3 text-xs text-neutral-400 text-center">No {{ label().toLowerCase() }} found</div>
       } @else {
@@ -21,9 +24,9 @@ export interface SingleSelectOption {
               [name]="radioName()"
               class="radio radio-primary radio-xs shrink-0"
               [checked]="selected() === opt.value"
-              (change)="select.emit(opt.value)"
+              (change)="picked.emit(opt.value)"
             />
-            <span class="label-text truncate flex-1 min-w-0 text-xs" [title]="opt.label">{{ opt.label }}</span>
+            <span class="truncate flex-1 min-w-0 text-xs" [title]="opt.label">{{ opt.label }}</span>
           </label>
         }
       }
@@ -37,5 +40,5 @@ export class SingleselectFilterComponent {
   radioName = input.required<string>();
   maxHeight = input(9);
 
-  select = output<string>();
+  picked = output<string>();
 }

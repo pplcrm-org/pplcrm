@@ -12,9 +12,7 @@ import {
 import { Icon } from '@icons/icon';
 import { Breadcrumbs } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { BreadcrumbsService } from '@uxcommon/components/breadcrumbs/breadcrumbs.service';
-import { Swap } from '@uxcommon/components/swap/swap';
 import { UserAvatarComponent } from '@uxcommon/components/user-avatar/user-avatar';
-import { AnimateIfDirective } from '@uxcommon/directives/animate-if.directive';
 import { Menu, MenuTrigger } from '@uxcommon/directives/menu.directive';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -61,8 +59,6 @@ type NotificationItem = {
     Icon,
     Menu,
     MenuTrigger,
-    Swap,
-    AnimateIfDirective,
     RouterLink,
     FavouriteToggle,
     Breadcrumbs,
@@ -451,8 +447,8 @@ export class Navbar implements OnDestroy {
     void this.fullscreen.toggleFullScreen();
   }
 
-  protected toggleMobile(): void {
-    this.sideBarSvc.toggleMobile();
+  protected openMobile(): void {
+    this.sideBarSvc.openMobile();
   }
 
   protected toggleSearch(): void {

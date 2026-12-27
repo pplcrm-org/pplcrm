@@ -17,6 +17,8 @@ import { createRequestGuard } from '@uxcommon/request-guard';
 import { environment } from '../../../../environments/environment';
 import { AuthService } from '../../../auth/auth-service';
 import { donationPageUrl, publicPageUrl } from '../../../shared/public-pages';
+import { DonationsService } from '../../../services/api/donations-service';
+import { WorkspaceCurrencyService } from '../../../shared/services/currency.service';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
 import { getServerErrorCode, getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
 import { deleteTitle } from '@frontend/shared/delete-title';
@@ -29,8 +31,9 @@ import { Section } from '@uxcommon/components/section/section';
 import { DetailItem } from '@uxcommon/components/detail-item/detail-item';
 import { SystemMetadata } from '@uxcommon/components/system-metadata/system-metadata';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
-import { formatNumber } from '@uxcommon/number-text';
 import { type EmbedCode, PublicLinkPanel } from '@uxcommon/components/public-link-panel/public-link-panel';
+import { SettingsService } from '../../settings/services/settings-service';
+import { DonationFormRenderComponent, type DonationPagePreview } from './donation-render';
 
 /** The page shows its own message, and only while the record is still wanted. */
 const QUIET = { skipErrorHandler: true };
@@ -39,6 +42,7 @@ const QUIET = { skipErrorHandler: true };
   selector: 'pc-form-view',
   imports: [
     CanWriteDirective,
+    DonationFormRenderComponent,
     EmptyState,
     PublicLinkPanel,
     SystemMetadata,
@@ -60,11 +64,14 @@ const QUIET = { skipErrorHandler: true };
 export class FormViewComponent {
   private readonly alertSvc = inject(AlertService);
   private readonly auth = inject(AuthService);
+  private readonly donationsSvc = inject(DonationsService);
+  private readonly money = inject(WorkspaceCurrencyService);
   private readonly formsSvc = inject(FormsService);
   private readonly listsSvc = inject(ListsService);
   private readonly route = inject(ActivatedRoute);
   private readonly userService = inject(UserService);
   private readonly dialogs = inject(ConfirmDialogService);
+  private readonly settings = inject(SettingsService);
 
   readonly id = input.required<string>();
   protected readonly recordNav = injectRecordNavigation('form', this.id);
@@ -77,6 +84,9 @@ export class FormViewComponent {
     const record = this.formRecord();
     return record?.id == null ? null : String(record.id);
   });
+
+  /** What was given through this page. Null while it is not known. */
+  protected readonly giftTotals = signal<{ gifts: string; raised: string } | null>(null);
 
   /** Null while it is not known. */
   protected readonly submissionsCount = signal<number | null>(null);
@@ -99,6 +109,8 @@ export class FormViewComponent {
   ]);
   protected readonly availableLists = signal<Array<{ id: string; name: string }>>([]);
   protected readonly users = signal<IAuthUser[]>([]);
+  /** Named in the preview of an archived page. The real name replaces the default once the settings are read. */
+  protected readonly orgName = signal('Your organization');
   private readonly router = inject(Router);
   private readonly usersById = computed(() => new Map(this.users().map((user) => [String(user.id), user])));
 
@@ -108,7 +120,7 @@ export class FormViewComponent {
 
   protected readonly formTabs = computed<PcTabOption[]>(() => [
     { id: 'targetActions', label: 'Target lists & actions' },
-    { id: 'fieldsPreview', label: 'Fields & layout' },
+    { id: 'fieldsPreview', label: 'Preview' },
     // Activity is the record's history — last tab in every view.
     { id: 'activity', label: 'Activity' },
   ]);
@@ -122,11 +134,15 @@ export class FormViewComponent {
     return ['first_name', 'last_name', 'email', 'mobile', 'notes'];
   });
 
-  protected readonly fieldsCount = computed(() => {
-    const fields = this.selectedFields();
-    // Email is always required and present
-    const standardFieldsCount = fields.filter((f: string) => f !== 'email').length;
-    return standardFieldsCount + 1;
+  /** What the preview draws. The record types `form_type` as any string; a page here takes gifts. */
+  protected readonly previewForm = computed<DonationPagePreview | null>(() => {
+    const record = this.formRecord();
+    if (!record) return null;
+    return {
+      name: record.name,
+      description: record.description,
+      form_type: record.form_type === 'recurring_donation' ? 'recurring_donation' : 'donation',
+    };
   });
 
   protected readonly targetListsNames = computed(() => {
@@ -252,11 +268,6 @@ ${
       : '',
   );
 
-  protected readonly responsesText = computed(() => {
-    const count = this.submissionsCount();
-    return count === null ? 'Not known' : formatNumber(count);
-  });
-
   protected readonly formUrl = computed(() => {
     const record = this.formRecord();
     if (!record?.slug) return '';
@@ -280,6 +291,18 @@ ${
       .getUsers()
       .then((u) => this.users.set(u))
       .catch(() => void 0);
+
+    void this.loadOrgName();
+  }
+
+  private async loadOrgName(): Promise<void> {
+    try {
+      await this.settings.load();
+      const name = this.settings.getValue<string>('organization.name', '');
+      if (name) this.orgName.set(name);
+    } catch {
+      // The preview keeps its default name.
+    }
   }
 
   protected async loadAllData(id: string) {
@@ -289,8 +312,14 @@ ${
       // 1. Load Form details
       const record = await this.formsSvc.getById(id, QUIET);
       if (!isCurrent()) return; // superseded — do not land stale data
-      if (this.recordId() !== id) this.submissionsCount.set(null); // never the previous form's count
+      if (this.recordId() !== id) {
+        // Never the previous form's numbers.
+        this.submissionsCount.set(null);
+        this.giftTotals.set(null);
+      }
       this.formRecord.set(record);
+      // Not waited for: the page is complete without them.
+      void this.loadGiftTotals(id, isCurrent);
     } catch (err) {
       if (!isCurrent()) return;
       // The address already names this record, so the previous one must not stay on screen.
@@ -323,11 +352,20 @@ ${
     } catch (err) {
       if (!isCurrent()) return;
       this.alertSvc.showError(
-        getUserErrorMessage(
-          err,
-          'We couldn’t load the lists and the number of responses. Refresh the page to try again.',
-        ),
+        getUserErrorMessage(err, 'We couldn’t load the lists and some page details. Refresh the page to try again.'),
       );
+    }
+  }
+
+  private async loadGiftTotals(id: string, isCurrent: () => boolean): Promise<void> {
+    try {
+      const rows = await this.donationsSvc.getPageTotals();
+      if (!isCurrent()) return;
+      const page = rows.find((row) => row.webFormId === id);
+      const amounts = (page?.byCurrency ?? []).map((row) => ({ currency: row.currency, cents: row.totalCents }));
+      this.giftTotals.set({ gifts: String(page?.giftCount ?? 0), raised: this.money.formatTotals(amounts) });
+    } catch {
+      if (isCurrent()) this.giftTotals.set(null);
     }
   }
 

@@ -10,6 +10,7 @@ import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 import { Notice } from '@uxcommon/components/notice/notice';
 import { countOf } from '@uxcommon/number-text';
 import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
+import { SegmentedChoice, type SegmentedOption } from '@uxcommon/components/segmented-choice/segmented-choice';
 
 import type {
   CanvassUniversePreset,
@@ -77,7 +78,7 @@ const MIN_PER_HOUR = 60;
 
 @Component({
   selector: 'pc-cut-turfs-dialog',
-  imports: [Icon, ModalShell, Notice, PcNumberPipe, RouterLink],
+  imports: [Icon, ModalShell, Notice, PcNumberPipe, RouterLink, SegmentedChoice],
   templateUrl: './cut-turfs-dialog.html',
 })
 export class CutTurfsDialog implements OnInit {
@@ -143,10 +144,12 @@ export class CutTurfsDialog implements OnInit {
   protected readonly resolvedListId = signal<string | null>(null);
   protected readonly resolvedListName = signal<string | null>(null);
 
-  protected readonly presets = DOORS_PER_TURF_PRESETS;
+  protected readonly presets: SegmentedOption<number>[] = DOORS_PER_TURF_PRESETS.map((n) => ({ id: n, label: `${n}` }));
   protected readonly doorsPerTurf = signal<number>(40);
-  protected readonly travelModes = TURF_TRAVEL_MODES;
-  protected readonly travelLabels = TURF_TRAVEL_LABELS;
+  protected readonly travelModes: SegmentedOption<TurfTravel>[] = TURF_TRAVEL_MODES.map((id) => ({
+    id,
+    label: TURF_TRAVEL_LABELS[id],
+  }));
   protected readonly travel = signal<TurfTravel>('walk');
   protected readonly preview = signal<CutPreview | null>(null);
 
@@ -330,10 +333,6 @@ export class CutTurfsDialog implements OnInit {
   protected setDoors(n: number): void {
     this.doorsPerTurf.set(n);
     void this.refreshPreview();
-  }
-
-  protected setTravel(travel: TurfTravel): void {
-    this.travel.set(travel);
   }
 
   protected async refreshPreview(): Promise<void> {

@@ -202,8 +202,8 @@ also has to reload.
 `EditingController.commitSingleCell` is the whole story: honor `valueSetter` if present,
 otherwise assign; skip if unchanged; call `AbstractAPIService.update(id, payload)`; **on failure
 revert the row (this edit has no undo snapshot yet) and toast "We couldn’t save that change. The old value is back." or the server's reason**; on success update row caches,
-toast "Saved", and flash the cell (`triggerCellFlash` → `td.cell-flash` keyframe in
-`datagrid.css`, the canonical success-feedback motion from `pplcrm-design-principles` §7).
+toast "Saved", and flash the cell (`triggerCellFlash` → the shared `animate-saved-flash` utility in
+`styles.css`, the canonical success-feedback motion from `pplcrm-design-principles` §7).
 Undo/redo (`undo-redo-mgr.ts`) snapshots rows/selection/filters/sorting/paging as
 `GridSnapshot` (`types.ts`) around every commit — if you add a new mutation path, push a
 snapshot the same way or undo will skip your change. Rows with `deletable: false` block edits
@@ -253,7 +253,7 @@ comes from the global `.pc-table` / `.pc-table-shell` token contract in `styles.
 lighter `pc-table` shell also consumes so bespoke tables (Tags/Issues/Donations) stay identical.
 The grid's `<table>` carries `class="table pc-table …"`, its `<th>` deliberately omits font/size
 utilities (the shared `.pc-table thead th` rule supplies them), and `datagrid.css`
-reads `--pc-table-cell-py` for density. No table has stripes: rows are
+reads `--pc-table-header-py` and `--pc-table-row-py` for density. No table has stripes: rows are
 separated by lines, and the row under the pointer gets the shared pale fill. Pinned cells have their own
 background, so `datagrid.css` repeats that fill for them. If you change the grid's table
 typography/density/border, you are changing every table in the app — do it in the token contract,

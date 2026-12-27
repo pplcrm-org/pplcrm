@@ -49,11 +49,11 @@ const MOBILE_ACTIONS_QUERY = '(max-width: 639.98px)';
             </div>
             @if (dirtyFieldCount() > 0) {
               <p class="mt-0.5 flex items-center gap-1.5 text-sm text-warning">
-                <span class="h-1.5 w-1.5 rounded-full bg-warning" aria-hidden="true"></span>
+                <span class="status status-warning size-1.5" aria-hidden="true"></span>
                 Unsaved changes · {{ dirtyFieldCount() }} field{{ dirtyFieldCount() === 1 ? '' : 's' }}
               </p>
             } @else if (subtitle()) {
-              <p class="mt-0.5 text-xs text-base-content/60">{{ subtitle() }}</p>
+              <p class="mt-0.5 text-xs text-muted">{{ subtitle() }}</p>
             }
           </div>
         </div>
@@ -81,9 +81,7 @@ const MOBILE_ACTIONS_QUERY = '(max-width: 639.98px)';
               >
                 <pc-icon name="chevron-left" [size]="4"></pc-icon>
               </button>
-              <span class="whitespace-nowrap px-1 text-xs tabular-nums text-base-content/50">{{
-                positionLabel()
-              }}</span>
+              <span class="whitespace-nowrap px-1 text-xs tabular-nums text-faint">{{ positionLabel() }}</span>
               <button
                 type="button"
                 class="btn btn-circle btn-xs"

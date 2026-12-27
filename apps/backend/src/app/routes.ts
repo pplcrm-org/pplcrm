@@ -10,6 +10,7 @@ import importsDownloadRoute from './modules/imports/routes/imports-download.rout
 import webFormsPublicRoute from './modules/web-forms/routes/web-forms-public.route';
 import volunteerEventsPublicRoute from './modules/volunteer-events/routes/volunteer-events-public.route';
 import eventsPublicRoute from './modules/events/routes/events-public.route';
+import checkinPublicRoute from './modules/events/routes/checkin-public.route';
 import billingWebhookRoute from './modules/billing/routes/billing-webhook.route';
 import newslettersWebhookRoute from './modules/newsletters/routes/newsletters-webhook.route';
 import unsubscribeRoute from './modules/newsletters/routes/unsubscribe.route';
@@ -20,6 +21,9 @@ import donationsWebhookRoute from './modules/donations/routes/donations-webhook.
 import zapierInboundRoute from './modules/zapier/zapier-inbound.route';
 import canvassPublicRoute from './modules/canvassing/routes/canvass-public.route';
 import companionPublicRoute from './modules/companion-access/routes/companion-public.route';
+import { CompanionAccessController } from './modules/companion-access/controller';
+import stallPublicRoute from './modules/stall/routes/stall-public.route';
+import { stallController } from './modules/stall.wiring';
 import donorPortalPublicRoute from './modules/donor-portal/routes/donor-portal-public.route';
 
 export const routes: FastifyPluginCallback = (fastify, _opts, done) => {
@@ -39,6 +43,19 @@ export const routes: FastifyPluginCallback = (fastify, _opts, done) => {
 
   // Companion access layer: verify + approve gate for both volunteer companions
   fastify.register(companionPublicRoute, { prefix: '/api/companion' });
+
+  // Event check-in in the companion (/c/:code): one event's guest list for a door volunteer. The
+  // events module serves it; the volunteer access layer says who is asking, and is handed over here
+  // because neither module may import the other.
+  const companionAccess = new CompanionAccessController();
+  fastify.register(checkinPublicRoute, {
+    prefix: '/api/checkin',
+    resolveAccess: (code, sessionToken) => companionAccess.resolveEventCheckinAccess(code, sessionToken),
+  });
+
+  // Sign-up sheet mode of the companion: a tablet at a stall uploads form entries (device session).
+  // The controller is handed over because the stall module may not import the modules it calls.
+  fastify.register(stallPublicRoute, { prefix: '/api/stall', controller: stallController });
 
   // Donor self-service portal (/g/:token pages; the token is the credential)
   fastify.register(donorPortalPublicRoute, { prefix: '/api/donor-portal' });
