@@ -482,7 +482,7 @@
           && ec.id === toId(r.original) && ec.field === col.field;
           <td
             [pcEditable]="editableCfg(r.original, col)"
-            [class.cell-flash]="col.field && flashedCells().has(toId(r.original) + ':' + col.field)"
+            [class.animate-saved-flash]="col.field && flashedCells().has(toId(r.original) + ':' + col.field)"
             [attr.tabindex]="tabStop === cellKey(toId(r.original), cell.column.id) ? 0 : -1"
             (focus)="focusedCell.set({ rowId: toId(r.original), colId: cell.column.id })"
             (keydown)="onCellKeydown($event)"

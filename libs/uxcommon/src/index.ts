@@ -36,7 +36,6 @@ export * from './components/map/map-types';
 export * from './components/geocode-chip/geocode-chip';
 
 // Directives
-export * from './directives/animate-if.directive';
 export * from './directives/menu.directive';
 export * from './directives/spin-on-click.directive';
 

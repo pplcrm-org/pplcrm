@@ -2,8 +2,9 @@
   <!-- A dimmed entry has no href, so it needs its own tab stop and Enter key to say why it is off.
        The title is shown by TitleTooltips, outside the scrolling sidebar, which would cut it off. It is not
        shown when it only repeats the text of the entry, so the icon rail leaves the text out. -->
+  @if (isShown(nav)) {
   <a
-    *pcAnimateIf="getVisibilitySignal(nav); enter: 'animate-none'; exit: 'animate-exit-left'"
+    animate.leave="animate-exit-left"
     class="group/nav mx-2 flex h-[31px] flex-auto items-center rounded-lg px-2.5 max-sm:mx-0 max-sm:h-11"
     [class]="nav.dimmed ? 'opacity-40 cursor-default' : isNavActive(nav) ? '!cursor-pointer' : 'hover:bg-base-content/6 !cursor-pointer'"
     [class.animate-up]="nav.justPinned"
@@ -45,6 +46,7 @@
     </span>
     }
   </a>
+  }
 </ng-template>
 
 <!-- The entries, the same in the sidebar and in the menu of a phone. On a phone the sections are always
