@@ -1,5 +1,6 @@
 import { Component, ElementRef, afterNextRender, computed, inject, input, output, signal } from '@angular/core';
 import { form, validateStandardSchema } from '@angular/forms/signals';
+import { Disclosure } from '@uxcommon/components/disclosure/disclosure';
 import { AddressAutocomplete } from '@uxcommon/components/address-autocomplete/address-autocomplete';
 import { AddressFormGroup } from '@uxcommon/components/address-form-group/address-form-group';
 import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
@@ -32,7 +33,7 @@ let nextId = 0;
  */
 @Component({
   selector: 'pc-new-household-address',
-  imports: [AddressAutocomplete, AddressFormGroup],
+  imports: [Disclosure, AddressAutocomplete, AddressFormGroup],
   template: `
     <div class="flex flex-col gap-3 rounded-lg border border-base-300 p-3">
       <div class="flex flex-col gap-1.5">
@@ -50,14 +51,11 @@ let nextId = 0;
         </p>
       </div>
 
-      <details class="group" [open]="manualOpen()" (toggle)="onManualToggle($event)">
-        <summary class="cursor-pointer select-none py-1 text-xs font-medium text-muted hover:text-base-content">
-          Enter address manually
-        </summary>
-        <fieldset class="mt-3" [disabled]="saving()">
+      <pc-disclosure label="Enter address manually" [(open)]="manualOpen">
+        <fieldset [disabled]="saving()">
           <pc-address-form-group [form]="form" [showPhone]="false"></pc-address-form-group>
         </fieldset>
-      </details>
+      </pc-disclosure>
 
       <div class="flex flex-wrap justify-end gap-2">
         <button
@@ -142,10 +140,6 @@ export class NewHouseholdAddress {
 
   protected onSearchText(text: string): void {
     this.searchText.set(text);
-  }
-
-  protected onManualToggle(event: Event): void {
-    if (event.target instanceof HTMLDetailsElement) this.manualOpen.set(event.target.open);
   }
 
   protected onPlacePicked(address: AddressType): void {

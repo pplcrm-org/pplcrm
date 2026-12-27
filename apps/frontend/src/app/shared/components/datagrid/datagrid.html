@@ -2,13 +2,13 @@
      full 24px below it would just steal height from the grid. -->
 <div
   class="flex h-full w-full flex-col"
-  [class.px-4]="showToolbar() && (displayTitle() || grainLayout())"
-  [class.sm:px-6]="showToolbar() && (displayTitle() || grainLayout())"
-  [class.pt-4]="showToolbar() && (displayTitle() || grainLayout())"
-  [class.sm:pt-6]="showToolbar() && (displayTitle() || grainLayout())"
-  [class.pb-2]="showToolbar() && (displayTitle() || grainLayout())"
+  [class.px-4]="showToolbar() && (title() || grainLayout())"
+  [class.sm:px-6]="showToolbar() && (title() || grainLayout())"
+  [class.pt-4]="showToolbar() && (title() || grainLayout())"
+  [class.sm:pt-6]="showToolbar() && (title() || grainLayout())"
+  [class.pb-2]="showToolbar() && (title() || grainLayout())"
 >
-  @if (grainLayout()) { @if (displayTitle(); as heading) {
+  @if (grainLayout()) { @if (title(); as heading) {
   <pc-grid-header
     [title]="heading"
     [embedded]="!showToolbar()"
@@ -27,9 +27,9 @@
     <div class="shrink-0 max-sm:ml-auto sm:pb-2"><pc-dg-toolbar /></div>
     }
   </div>
-  } @else { @if (displayTitle()) {
+  } @else { @if (title()) {
   <pc-grid-header
-    [title]="displayTitle()!"
+    [title]="title()!"
     [embedded]="!showToolbar()"
     [open]="showDescription()"
     [description]="description() || ''"
@@ -46,26 +46,7 @@
     @if (showsFilterRow()) { <pc-dg-filter-chips class="min-w-0" /> }
     <div class="shrink-0 sm:ml-auto"><pc-dg-toolbar /></div>
   </div>
-  } } @if (showNarrowTypeFilter()) {
-  <!-- System views: segmented control with per-view counts (composes AND with filters) -->
-  <div class="mb-2 flex flex-wrap items-center gap-2">
-    <div class="join border border-base-300 rounded-lg">
-      @for (opt of narrowTypeOptions(); track opt.label) {
-      <button
-        type="button"
-        class="btn btn-sm join-item border-0 gap-1.5"
-        [class.btn-primary]="selectedNarrowType() === opt.value"
-        [class.btn-ghost]="selectedNarrowType() !== opt.value"
-        (click)="selectNarrowType(opt.value)"
-      >
-        {{ opt.label }} @if (opt.count != null) {
-        <span class="tabular-nums opacity-70">{{ formatCount(opt.count) }}</span>
-        }
-      </button>
-      }
-    </div>
-  </div>
-  } @if (showsFilterRow() && (grainLayout() || displayTitle())) {
+  } } @if (showsFilterRow() && (grainLayout() || title())) {
   <!-- On a phone the filter button stands on the same line as the actions of a grain page. -->
   <pc-dg-filter-chips class="mb-3 block" [class.max-sm:-mt-[2.375rem]]="grainLayout()" />
   } @if (isPageFullySelected() && displayedCount() < totalCountAll()) {

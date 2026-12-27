@@ -88,7 +88,7 @@ const PHONE_NAME_WIDTH_PX = 150;
 
 /** One removable chip in the active-filters row above the grid. */
 export interface GridFilterChip {
-  kind: 'narrow' | 'tag' | 'issue' | 'list' | 'column' | 'advanced' | 'search';
+  kind: 'tag' | 'issue' | 'list' | 'column' | 'advanced' | 'search';
   key: string;
   label: string;
 }
@@ -297,9 +297,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   );
 
   /** True when a filter other than the search is narrowing the results. */
-  private readonly hasOtherFilters = computed(
-    () => this.hasActiveFilters() || this.selectedListId() !== null || this.selectedNarrowType() !== null,
-  );
+  private readonly hasOtherFilters = computed(() => this.hasActiveFilters() || this.selectedListId() !== null);
 
   /**
    * True when anything the user chose — a search, a filter or a list — is narrowing the results. The
@@ -318,17 +316,10 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
       chips.push({ kind: 'search', key: 'search', label: `Search: "${search}"` });
     }
 
-    const narrow = this.selectedNarrowType();
-    if (narrow !== null) {
-      const option = this.narrowTypeOptions().find((o) => o.value === narrow);
-      chips.push({ kind: 'narrow', key: narrow, label: `Type: ${option?.label ?? narrow}` });
-    } else {
-      // Tags chosen via a narrow-type preset are represented by the narrow chip alone.
-      // Selected tags combine with OR and land as a single removable chip (§2).
-      const tags = this.selectedTags();
-      if (tags.length) {
-        chips.push({ kind: 'tag', key: 'tags', label: `Tags: any of ${tags.join(', ')}` });
-      }
+    // Selected tags combine with OR and land as a single removable chip (§2).
+    const tags = this.selectedTags();
+    if (tags.length) {
+      chips.push({ kind: 'tag', key: 'tags', label: `Tags: any of ${tags.join(', ')}` });
     }
 
     // Selected issues combine with OR and land as a single removable chip (§2).
@@ -766,7 +757,6 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   public rowCanSelect = input<(row: GridRow) => boolean>(() => true);
   public limitToTags = input<string[]>([]);
   public limitToIssues = input<string[]>([]);
-  public narrowTypeOptions = input<Array<{ label: string; value: string | null; tags: string[]; count?: number }>>([]);
   public plusIcon = input<PcIconNameType>('plus');
 
   public showToolbar = input<boolean>(true);
@@ -856,36 +846,10 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     return defs.some((col) => col.field === 'issues' || col.field === 'issue');
   });
 
-  public readonly showNarrowTypeFilter = computed(() => this.narrowTypeOptions().length > 0);
-  public readonly selectedNarrowType = signal<string | null>(null);
-  public readonly displayTitle = computed(() => {
-    const selected = this.selectedNarrowType();
-    if (selected !== null) {
-      const option = this.narrowTypeOptions().find((o) => o.value === selected);
-      if (option) return option.label;
-    }
-    return this.title() ?? null;
-  });
-
-  public selectNarrowType(value: string | null): void {
-    // Already on this view — nothing to fetch.
-    if (this.selectedNarrowType() === value) return;
-    this.selectedNarrowType.set(value);
-    const option = this.narrowTypeOptions().find((o) => o.value === value);
-    const tags = option?.tags ?? [];
-    this.tagFilter.selectedTags.set([...tags]);
-    // A view is a server-side tag filter, so fetch page 1 of the new set — but via
-    // the normal loading gate, not doRefresh()'s forced 1s spinner (that's for the
-    // manual Refresh button). Feels like filtering, not a hard reload.
-    void this.loadPage(0);
-  }
-
   public toggleTagFilter(tag: string, checked: boolean) {
-    this.selectedNarrowType.set(null);
     this.tagFilter.toggleTagFilter(tag, checked);
   }
   public clearTagsFilter() {
-    this.selectedNarrowType.set(null);
     this.tagFilter.clearTagsFilter();
   }
   public selectAllTags() {

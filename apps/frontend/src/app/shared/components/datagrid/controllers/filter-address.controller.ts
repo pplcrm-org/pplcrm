@@ -190,7 +190,6 @@ export class FilterAddressController {
 
   private show(filters: GridFilters): void {
     const { grid } = this;
-    grid.selectedNarrowType.set(null);
     grid.selectedTags.set(filters.tags);
     grid.selectedIssues.set(filters.issues);
     grid.selectedListId.set(filters.list);

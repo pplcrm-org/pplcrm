@@ -34,11 +34,9 @@ import { Icon } from '@icons/icon';
               Clear
             </button>
           }
-          <pc-icon
-            name="chevron-down"
-            [size]="3"
-            class="transition-transform group-open:rotate-180 text-base-content/40"
-          ></pc-icon>
+          <span class="transition-transform group-open:rotate-180"
+            ><pc-icon name="chevron-down" [size]="3" class="text-base-content/40"></pc-icon
+          ></span>
         </div>
       </summary>
       <div class="pt-1 pb-2">

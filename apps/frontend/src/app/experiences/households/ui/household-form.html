@@ -110,20 +110,14 @@
             </div>
 
             <!-- Collapsible manual entry -->
-            <details class="group">
-              <summary
-                class="flex cursor-pointer list-none select-none items-center gap-2 py-1 text-sm font-medium text-muted hover:text-base-content"
-              >
-                <pc-icon name="chevron-right" [size]="3" class="transition-transform group-open:rotate-90"></pc-icon>
-                Enter address manually
-              </summary>
-              <div class="mt-4 flex flex-col gap-3 border-l-2 border-base-300 pl-3">
+            <pc-disclosure label="Enter address manually">
+              <div class="flex flex-col gap-3 border-l-2 border-base-300 pl-3">
                 <p class="text-xs leading-snug text-muted">
                   Changes are saved as you type them here. The map pin appears once the address has been found.
                 </p>
                 <pc-address-form-group [form]="form"></pc-address-form-group>
               </div>
-            </details>
+            </pc-disclosure>
           </pc-card>
 
           <!-- Door notes -->
