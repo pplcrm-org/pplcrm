@@ -55,6 +55,7 @@ const PAGES: Array<{ key: string; page: Type<unknown>; rowsIn: string }> = [
   { key: 'pledgesgridroot', page: PledgesGridComponent, rowsIn: 'pledges' },
   { key: 'donationpagespage', page: DonationPagesPageComponent, rowsIn: 'pages' },
   { key: 'donationreceiptspage', page: DonationReceiptsPageComponent, rowsIn: 'receipts' },
+  { key: 'donationpagespage', page: DonationPagesPageComponent, rowsIn: 'pages' },
   { key: 'taskslistroot', page: TasksList, rowsIn: 'tasks' },
   { key: 'tasksboardroot', page: TasksBoard, rowsIn: 'tasks' },
   { key: 'teamsgridroot', page: TeamsGridComponent, rowsIn: 'teams' },
