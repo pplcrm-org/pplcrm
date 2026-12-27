@@ -333,6 +333,17 @@ export class FormsPageComponent implements OnInit, OnDestroy {
 
   protected readonly templateCards = TEMPLATE_CARDS;
   protected readonly elsewhereLinks = ELSEWHERE_LINKS;
+  /**
+   * The fields the server would give a draft of some template. A survey's issue list is the campaign's
+   * own, which only the server knows, so the template's fields stand in until this arrives.
+   */
+  private readonly serverTemplateFields = signal<{ type: FormType; fields: FormField[] } | null>(null);
+  private readonly newFormFields = computed(() => {
+    const type = this.newFormType();
+    const loaded = this.serverTemplateFields();
+    return loaded?.type === type ? loaded.fields : fieldsForTemplate(type);
+  });
+
   /** What the draft will look like, drawn from the chosen template and the name typed so far. */
   protected readonly newFormPreview = computed<FormDetail>(() => {
     const now = new Date();
@@ -354,7 +365,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
       notify_team_on: false,
       target_tags: [],
       target_lists: [],
-      fields: fieldsForTemplate(this.newFormType()),
+      fields: this.newFormFields(),
       submission_count: 0,
       updated_at: now,
       created_at: now,
@@ -503,6 +514,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
       const chosen = TEMPLATE_CARDS.find((card) => card.type === template);
       this.newFormType.set(chosen?.type ?? 'signup');
       this.newFormStep.set(chosen ? 2 : 1);
+      if (chosen) void this.loadTemplateFields(chosen.type);
       return;
     }
 
@@ -515,6 +527,17 @@ export class FormsPageComponent implements OnInit, OnDestroy {
     }
 
     this.mode.set(mode === 'edit' ? 'edit' : 'browse');
+  }
+
+  /** Reads what the draft would start with, so the preview shows the campaign's own issues. */
+  private async loadTemplateFields(type: FormType): Promise<void> {
+    try {
+      const fields = await this.formsSvc.templateFields(type);
+      // Not an answer that arrives after another template was chosen: it would replace that one's.
+      if (this.newFormType() === type) this.serverTemplateFields.set({ type, fields });
+    } catch {
+      // The preview keeps the template's own fields.
+    }
   }
 
   private resetSubmissionState(): void {

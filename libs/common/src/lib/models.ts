@@ -72,6 +72,7 @@ import type {
   UpdateWebFormObj,
   WebFormsObj,
   CreateFormObj,
+  TemplateFieldsObj,
   UpdateFormObj,
   FormSubmissionObj,
   QueryBuilderRuleNode,
@@ -233,6 +234,7 @@ export type AddWebFormType = z.infer<typeof AddWebFormObj>;
 export type UpdateWebFormType = z.infer<typeof UpdateWebFormObj>;
 export type WebFormsType = z.infer<typeof WebFormsObj>;
 export type CreateFormType = z.infer<typeof CreateFormObj>;
+export type TemplateFieldsType = z.infer<typeof TemplateFieldsObj>;
 export type UpdateFormType = z.infer<typeof UpdateFormObj>;
 export type FormSubmissionType = z.infer<typeof FormSubmissionObj>;
 
