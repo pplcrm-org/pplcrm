@@ -90,8 +90,13 @@ export class DonorPortalPage implements OnInit {
     if (!sessionId) return;
 
     try {
-      await this.api.confirmCardUpdate(token, sessionId);
-      this.alerts.showSuccess('Your card has been updated.');
+      const { status } = await this.api.confirmCardUpdate(token, sessionId);
+      if (status === 'superseded') {
+        // The address of an older card page was opened again after a later card change.
+        this.alerts.showInfo('Your monthly gift already uses a card you added later, so nothing was changed.');
+      } else {
+        this.alerts.showSuccess('Your card has been updated.');
+      }
     } catch (err) {
       // A dead link surfaces on the summary load right after; anything else is worth a toast.
       if (!isDeadLinkError(err)) {

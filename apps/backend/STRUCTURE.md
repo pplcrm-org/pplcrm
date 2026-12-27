@@ -60,6 +60,7 @@ apps/
           2026-12-24-drop-unused-search-indexes.ts
           2026-12-25-sending-resumed-at.ts
           2026-12-26-email-opt-outs.ts
+          2026-12-26-pledge-card-session-created-at.ts
           schema.sql
         config/
           email-folders.config.ts

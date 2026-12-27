@@ -1289,6 +1289,8 @@ export interface DonationPledges extends RecordType {
   next_billing_date: ColumnType<Date, Date | string, Date | string> | null;
   /** The last card-update checkout the donor completed, so its notice is emailed once. */
   last_card_session_id: string | null;
+  /** When the payment provider created that checkout. An older one, opened again, changes no card. */
+  last_card_session_created_at: Timestamp | null;
   first_name: string | null;
   last_name: string | null;
   email: string | null;
