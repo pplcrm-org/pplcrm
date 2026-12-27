@@ -586,6 +586,9 @@ export class DonationsService {
       if (customUrls?.successUrl) {
         const sep = successUrl.includes('?') ? '&' : '?';
         successUrl += `${sep}is_mock=true&person_id=${personId}&monthly_amount_cents=${monthlyAmountCents}&province=${encodeURIComponent(address.state || '')}&country=${encodeURIComponent(address.country || '')}&tenant_id=${auth.tenant_id}&user_id=${auth.user_id}&mock_sub_id=${mockSubId}`;
+        // What the real path keeps in Stripe's metadata: the form whose emails wait, and the page itself.
+        if (publicForm?.formMailJobId) successUrl += `&form_mail_job_id=${publicForm.formMailJobId}`;
+        if (publicForm) successUrl += `&form_id=${publicForm.formId}`;
       }
 
       return { url: successUrl, mock: true };

@@ -298,6 +298,34 @@ describe('a public donation form and its payment', () => {
       expect(await gifts()).toEqual([{ web_form_id: formId, pledge_id: null }]);
     });
 
+    it('records a monthly gift made in Mock Mode as a pledge of the page, once', async () => {
+      const formId = await addForm(w, 'monthly', { form_type: 'recurring_donation', fields: FIELDS });
+      await db
+        .insertInto('settings')
+        .values({
+          tenant_id: w.tenantId,
+          key: 'donations.residency_acknowledged',
+          value: JSON.stringify(true),
+          createdby_id: w.userId,
+          updatedby_id: w.userId,
+        })
+        .execute();
+      const { redirect_url } = await submitForm(w, 'monthly', { ...DONOR, email: PERSON_EMAIL });
+      const { pathname, search } = new URL(String(redirect_url));
+      // Twice: the donor may reload the thank-you page.
+      await app.inject({ method: 'GET', url: pathname + search, remoteAddress: '10.60.0.5' });
+      await app.inject({ method: 'GET', url: pathname + search, remoteAddress: '10.60.0.5' });
+
+      const pledges = await db
+        .selectFrom('donation_pledges')
+        .select(['web_form_id', 'status'])
+        .where('tenant_id', '=', w.tenantId)
+        .execute();
+      expect(pledges).toEqual([{ web_form_id: formId, status: 'active' }]);
+      // The pledge is not a gift: in Mock Mode no invoice follows it.
+      expect(await gifts()).toEqual([]);
+    });
+
     it('adds up the gifts of each page as the ledger does, within the workspace and the campaign', async () => {
       const spring = await addForm(w, 'spring', { form_type: 'donation', fields: FIELDS });
       const autumn = await addForm(w, 'autumn', { form_type: 'donation', fields: FIELDS });

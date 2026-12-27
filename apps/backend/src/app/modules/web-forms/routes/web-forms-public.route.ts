@@ -121,6 +121,9 @@ const webFormsPublicRoute: FastifyPluginCallback = (fastify, _, done) => {
       is_mock?: string;
       person_id?: string;
       amount_cents?: string;
+      /** Mock Mode only, a monthly gift: its amount and the made-up subscription it is recorded under. */
+      monthly_amount_cents?: string;
+      mock_sub_id?: string;
       province?: string;
       country?: string;
       tenant_id?: string;
@@ -140,7 +143,7 @@ const webFormsPublicRoute: FastifyPluginCallback = (fastify, _, done) => {
     // harder than the read-only pages (finding M3).
     checkRateLimit(`public-donation-success:${req.ip}`, PUBLIC_WRITE_MAX, PUBLIC_PAGE_WINDOW_MS);
     const { checkout_session_id, is_mock, person_id, amount_cents, province, country, tenant_id, user_id } = req.query;
-    const { form: formSlug, form_mail_job_id, form_id } = req.query;
+    const { form: formSlug, form_mail_job_id, form_id, monthly_amount_cents, mock_sub_id } = req.query;
     // Mock-donation confirmation is a local/dev convenience only. This endpoint is
     // unauthenticated and every parameter (tenant_id, person_id, amount) is
     // attacker-controlled, so it must NEVER record donations unless mock payments are EXPLICITLY
@@ -151,17 +154,32 @@ const webFormsPublicRoute: FastifyPluginCallback = (fastify, _, done) => {
         bindRequestTenant(tenant_id);
         const { DonationsController } = await import('../../donations/controller');
         const donationsController = new DonationsController();
-        await donationsController.confirmMockDonation(
-          tenant_id,
-          user_id || '1',
-          person_id,
-          Number(amount_cents),
-          checkout_session_id,
-          province || '',
-          country || '',
-          form_mail_job_id,
-          form_id,
-        );
+        if (monthly_amount_cents && mock_sub_id) {
+          // A monthly gift is a pledge, not a gift: the address of its checkout carries these two.
+          await donationsController.confirmMockPledge(
+            tenant_id,
+            user_id || '1',
+            person_id,
+            Number(monthly_amount_cents),
+            mock_sub_id,
+            province || '',
+            country || '',
+            form_mail_job_id,
+            form_id,
+          );
+        } else {
+          await donationsController.confirmMockDonation(
+            tenant_id,
+            user_id || '1',
+            person_id,
+            Number(amount_cents),
+            checkout_session_id,
+            province || '',
+            country || '',
+            form_mail_job_id,
+            form_id,
+          );
+        }
       } catch (err) {
         fastify.log.error(err as Error, 'Failed to confirm mock donation on public success page:');
       }

@@ -623,10 +623,29 @@ export class DonationsController extends BaseController<'donations', DonationsRe
     mockSubId: string,
     province: string,
     country: string,
+    /** The emails of the public form that took the payment, which waited for it. */
+    formMailJobId?: string,
+    /** The public donation form that took the payment. */
+    formId?: string,
   ) {
     assertMockPaymentAllowed(monthlyAmountCents);
 
-    return this.recordNewPledge(tenantId, personId, monthlyAmountCents, mockSubId, null, province, country, userId);
+    return this.service.recordNewPledge(
+      tenantId,
+      personId,
+      monthlyAmountCents,
+      mockSubId,
+      null,
+      province,
+      country,
+      userId,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      formMailJobId,
+      formId,
+    );
   }
 
   // ── Internal Write Helpers ───────────────────────────────────────────────────
