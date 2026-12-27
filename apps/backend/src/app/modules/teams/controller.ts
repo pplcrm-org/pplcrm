@@ -6,6 +6,7 @@ import type { Selectable, Transaction } from 'kysely';
 import { BadRequestError, NotFoundError } from '../../errors/app-errors';
 import { BaseController } from '../../lib/base.controller';
 import { pinnedCampaignId } from '../../lib/tenant-context';
+import { logger } from '../../logger';
 import { ListsRepo } from '../lists/repositories/lists.repo';
 import { PersonsRepo } from '../persons/repositories/persons.repo';
 import { MapTeamsPersonsRepo } from './repositories/map-teams-persons.repo';
@@ -98,10 +99,31 @@ export class TeamsController extends BaseController<'teams', TeamsRepo> {
     });
   }
 
+  /**
+   * Members, lists and the team go in one transaction, so a failure in any step leaves the team whole.
+   * The activity log is written after the commit, as `BaseController.delete` does.
+   */
   public async deleteTeam(auth: IAuthKeyPayload, id: string) {
-    await this.mapRepo.deleteByTeam({ tenant_id: auth.tenant_id, team_id: id });
-    await this.mapListsRepo.deleteByTeam({ tenant_id: auth.tenant_id, team_id: id });
-    return this.delete(auth.tenant_id as TypeTenantId<'teams'>, id, auth.user_id);
+    const repo = this.getRepo();
+    const result = await repo.transaction().execute(async (trx) => {
+      await this.mapRepo.deleteByTeam({ tenant_id: auth.tenant_id, team_id: id }, trx);
+      await this.mapListsRepo.deleteByTeam({ tenant_id: auth.tenant_id, team_id: id }, trx);
+      return repo.delete({ tenant_id: auth.tenant_id as TypeTenantId<'teams'>, id }, trx);
+    });
+    try {
+      await this.userActivity.log({
+        tenant_id: auth.tenant_id,
+        user_id: auth.user_id,
+        activity: 'delete',
+        entity: 'teams',
+        entity_id: id,
+        quantity: 1,
+        metadata: { id },
+      });
+    } catch (e) {
+      logger.error({ err: e }, 'Failed to log delete activity');
+    }
+    return result;
   }
 
   public getAllTeams(tenant: string, options?: getAllOptionsType) {

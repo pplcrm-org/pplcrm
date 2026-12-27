@@ -1,5 +1,6 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { TeamsController } from './controller';
+import { TeamsRepo } from './repositories/teams.repo';
 import { BaseRepository } from '../../lib/base.repo';
 import { BadRequestError, NotFoundError } from '../../errors/app-errors';
 import type { IAuthKeyPayload } from '@common';
@@ -197,6 +198,7 @@ describe('TeamsController', () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     await cleanTenant(db, tenantId);
   });
 
@@ -258,6 +260,66 @@ describe('TeamsController', () => {
 
     const mapRows = await db.selectFrom('map_teams_persons').selectAll().where('team_id', '=', created.id).execute();
     expect(mapRows).toHaveLength(0);
+  });
+
+  it('keeps the team, its members and its lists when the last step of the deletion fails', async () => {
+    const memberId = await createPerson(db, tenantId, campaignId, householdId, userId);
+    const listId = await createList(db, tenantId, userId, campaignId);
+    const created = await controller.addTeam(auth, {
+      name: 'Team That Stays',
+      volunteer_ids: [memberId],
+      list_ids: [listId],
+    });
+    // The team row is deleted last, after the members and the lists.
+    vi.spyOn(TeamsRepo.prototype, 'delete').mockRejectedValueOnce(new Error('connection lost'));
+
+    await expect(controller.deleteTeam(auth, created.id)).rejects.toThrow('connection lost');
+
+    const teams = await db.selectFrom('teams').select('name').where('tenant_id', '=', tenantId).execute();
+    expect(teams).toEqual([{ name: 'Team That Stays' }]);
+    const members = await db
+      .selectFrom('map_teams_persons')
+      .select('person_id')
+      .where('tenant_id', '=', tenantId)
+      .where('team_id', '=', created.id)
+      .execute();
+    expect(members.map((row: { person_id: unknown }) => String(row.person_id))).toEqual([memberId]);
+    const lists = await db
+      .selectFrom('map_teams_lists')
+      .select('list_id')
+      .where('tenant_id', '=', tenantId)
+      .where('team_id', '=', created.id)
+      .execute();
+    expect(lists.map((row: { list_id: unknown }) => String(row.list_id))).toEqual([listId]);
+    const logged = await db
+      .selectFrom('user_activity')
+      .select('id')
+      .where('tenant_id', '=', tenantId)
+      .where('entity', '=', 'teams')
+      .where('activity', '=', 'delete')
+      .execute();
+    expect(logged).toEqual([]);
+  });
+
+  it('records the deletion of a team in the activity log', async () => {
+    const created = await controller.addTeam(auth, { name: 'Logged Team', volunteer_ids: [] });
+
+    expect(await controller.deleteTeam(auth, created.id)).toBe(true);
+
+    const logged = await db
+      .selectFrom('user_activity')
+      .select(['user_id', 'entity_id', 'quantity'])
+      .where('tenant_id', '=', tenantId)
+      .where('entity', '=', 'teams')
+      .where('activity', '=', 'delete')
+      .execute();
+    expect(
+      logged.map((row: { user_id: unknown; entity_id: unknown; quantity: unknown }) => ({
+        user_id: String(row.user_id),
+        entity_id: String(row.entity_id),
+        quantity: Number(row.quantity),
+      })),
+    ).toEqual([{ user_id: userId, entity_id: created.id, quantity: 1 }]);
   });
 
   it('should throw NotFoundError when getting a non-existent team', async () => {
