@@ -6,11 +6,11 @@ import { planFeatureGate } from '../../lib/plan-gate';
 import type { StallController } from './controller';
 
 // Sign-up sheet mode needs both halves it is made of: forms (Grassroots) and the volunteer companion
-// (Movement). The companion gate is the higher one, so it is the one that decides.
-const companionsProcedure = authProcedure.use(planFeatureGate('forms')).use(planFeatureGate('companions'));
+// (Movement). The companion gate is the higher one, so it runs first and its message names the plan.
+const companionsProcedure = authProcedure.use(planFeatureGate('companions')).use(planFeatureGate('forms'));
 const adminOrOwnerProcedure = baseAdminOrOwnerProcedure
-  .use(planFeatureGate('forms'))
-  .use(planFeatureGate('companions'));
+  .use(planFeatureGate('companions'))
+  .use(planFeatureGate('forms'));
 
 /**
  * Staff side of sign-up sheet mode. Reads are open to every signed-in user. Everyone but a Viewer may
