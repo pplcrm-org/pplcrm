@@ -24,7 +24,7 @@
       hours of mail come in and syncing starts again.
     </p>
     @if (status()?.syncedAt) {
-    <p class="mt-1 text-base-content/60">Last synced: {{ formatDate(status()!.syncedAt) }}</p>
+    <p class="mt-1 text-muted">Last synced: {{ formatDate(status()!.syncedAt) }}</p>
     }
   </pc-notice>
 
@@ -52,7 +52,7 @@
     <pc-status-badge type="success">Connected</pc-status-badge>
     <p class="truncate text-xs">{{ status()?.msEmail }}</p>
     @if (status()?.syncedAt) {
-    <p class="text-xs text-base-content/60">Last synced: {{ formatDate(status()!.syncedAt) }}</p>
+    <p class="text-xs text-muted">Last synced: {{ formatDate(status()!.syncedAt) }}</p>
     }
   </div>
 
@@ -92,7 +92,7 @@
   </div>
 
   @if (lastSyncResult()) {
-  <p class="text-xs text-base-content/60">Sync complete: {{ countOf(lastSyncResult()!.inserted, 'new email') }}.</p>
+  <p class="text-xs text-muted">Sync complete: {{ countOf(lastSyncResult()!.inserted, 'new email') }}.</p>
   } } @else if (status()?.configured === false) {
   <!-- Server has no Microsoft OAuth credentials: a Connect button would mislead (§2), so explain instead -->
   <p class="text-xs text-base-content/70">
@@ -105,7 +105,7 @@
     <p class="text-xs text-base-content/70">
       Connect your Microsoft account to automatically sync incoming emails into your pplCRM inbox.
     </p>
-    <p class="text-xs text-base-content/60 mt-2">
+    <p class="text-xs text-muted mt-2">
       Syncing starts with the last 48 hours, so your inbox here stays a working queue rather than a copy of your mail
       archive. Everything after that arrives as it lands. Attachments download when you open them.
     </p>

@@ -1,6 +1,6 @@
 <div class="space-y-3">
   <h3 class="text-sm font-semibold text-base-content">Donation receipts</h3>
-  <p class="text-xs text-base-content/60">
+  <p class="text-xs text-muted">
     Official receipts are numbered per year and cannot be changed once issued: to correct one, cancel it and issue a new
     one. Cancelled receipts are kept. Each receipt keeps the details below as they were on the day it was issued.
   </p>
@@ -71,7 +71,7 @@
 
   <!-- A scanned signature is allowed on official receipts -->
   <div class="flex max-w-xl flex-col gap-1">
-    <span class="pl-1 text-xs font-semibold text-base-content/70">Signature image</span>
+    <span class="pc-field-caption">Signature image</span>
     <pc-file-picker
       label="Signature image"
       accept="image/*"
@@ -85,7 +85,7 @@
       (picked)="uploadSignature($event)"
       (removed)="clearSignature()"
     />
-    <p class="pl-1 text-xs text-base-content/60">
+    <p class="pl-1 text-xs text-muted">
       Official receipts carry a signature, and a scanned one is accepted. Printing one is your choice: without it,
       receipts show the signatory's printed name.
     </p>
@@ -93,7 +93,7 @@
 
   <!-- When each document goes out. There is nothing to configure here on purpose. -->
   <div class="flex flex-col gap-4 pt-2 sm:flex-row sm:items-end">
-    <p class="flex-1 text-xs text-base-content/60">
+    <p class="flex-1 text-xs text-muted">
       Every gift is acknowledged by email as soon as it is recorded, whatever you set here. Official tax receipts go out
       once a year with the year-end run under Donations → Receipts &amp; statements, or one at a time from a gift's own
       page when a donor asks sooner.

@@ -37,8 +37,8 @@ function randomHexColor(): string {
           [formField]="form.description"
         ></pc-input>
         <div class="flex items-center gap-2">
-          <label i18n for="new-tag-colour" class="pl-1 text-xs font-semibold text-base-content/70">Colour</label>
-          <input class="input input-bordered input-sm w-24" id="new-tag-colour" type="color" [formField]="form.color" />
+          <label i18n for="new-tag-colour" class="pc-field-caption">Colour</label>
+          <input class="input input-sm w-24" id="new-tag-colour" type="color" [formField]="form.color" />
           @if (form.color().invalid() && form.color().touched()) {
             <span i18n class="text-error text-xs">Use a value like #3366ff</span>
           }

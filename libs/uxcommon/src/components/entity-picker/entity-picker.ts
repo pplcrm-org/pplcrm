@@ -33,7 +33,7 @@ export interface PcPickerOption {
     <div class="space-y-1.5">
       <div class="flex items-baseline justify-between gap-3">
         <span class="pc-eyebrow">{{ label() }}</span>
-        <span class="text-2xs tabular-nums text-base-content/60">{{ summary() }}</span>
+        <span class="text-2xs tabular-nums text-muted">{{ summary() }}</span>
       </div>
 
       <div class="pc-panel overflow-hidden">
@@ -41,7 +41,7 @@ export interface PcPickerOption {
         <div class="relative border-b border-line">
           <!-- pc-icon copies its own class onto an inner div, so positioning utilities put
                on it would apply twice. Position the wrapper, colour the icon. -->
-          <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-base-content/40">
+          <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-faint">
             <pc-icon name="magnifying-glass" [size]="4" />
           </span>
           <input
@@ -88,7 +88,7 @@ export interface PcPickerOption {
               <span class="min-w-0 flex-1">
                 <span class="block truncate text-xs font-medium text-base-content">{{ option.label }}</span>
                 @if (option.hint) {
-                  <span class="block truncate text-2xs text-base-content/50">{{ option.hint }}</span>
+                  <span class="block truncate text-2xs text-faint">{{ option.hint }}</span>
                 }
               </span>
               @if (option.badge) {
@@ -97,7 +97,7 @@ export interface PcPickerOption {
             </label>
           } @empty {
             @if (searching()) {
-              <p class="px-3 py-6 text-center text-xs text-base-content/60">Searching…</p>
+              <p class="px-3 py-6 text-center text-xs text-muted">Searching…</p>
             } @else if (search()) {
               <pc-empty-state
                 icon="magnifying-glass"

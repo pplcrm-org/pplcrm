@@ -21,7 +21,7 @@ const VIEWS: PcTabOption[] = [
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="min-w-0">
         <h1 pcPageTitle>{{ heading() }}</h1>
-        <p class="min-h-4 text-xs tabular-nums text-base-content/60">{{ counts() }}</p>
+        <p class="min-h-4 text-xs tabular-nums text-muted">{{ counts() }}</p>
         <ng-content />
       </div>
       <div *pcCanWrite class="flex items-center gap-2">

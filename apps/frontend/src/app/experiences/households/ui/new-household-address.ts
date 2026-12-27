@@ -36,7 +36,7 @@ let nextId = 0;
   template: `
     <div class="flex flex-col gap-3 rounded-lg border border-base-300 p-3">
       <div class="flex flex-col gap-1.5">
-        <label [for]="inputId" class="pl-1 text-xs font-semibold text-base-content/70">New address</label>
+        <label [for]="inputId" class="pc-field-caption">New address</label>
         <pc-address-autocomplete
           [inputId]="inputId"
           [value]="searchText()"
@@ -45,15 +45,13 @@ let nextId = 0;
           (textChange)="onSearchText($event)"
           (addressSelected)="onPlacePicked($event)"
         ></pc-address-autocomplete>
-        <p class="pl-1 text-xs text-base-content/55">
+        <p class="pl-1 text-xs text-muted">
           Pick a suggestion to fill in every field. Suggestions are powered by Google.
         </p>
       </div>
 
       <details class="group" [open]="manualOpen()" (toggle)="onManualToggle($event)">
-        <summary
-          class="cursor-pointer select-none py-1 text-xs font-medium text-base-content/60 hover:text-base-content"
-        >
+        <summary class="cursor-pointer select-none py-1 text-xs font-medium text-muted hover:text-base-content">
           Enter address manually
         </summary>
         <fieldset class="mt-3" [disabled]="saving()">

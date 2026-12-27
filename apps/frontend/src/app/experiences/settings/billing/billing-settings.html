@@ -59,7 +59,7 @@
         this workspace moves to the Free plan.
       </p>
       } @else {
-      <p class="text-xs text-base-content/60">
+      <p class="text-xs text-muted">
         Renews automatically on <strong>{{ details()?.endsAt | pcDate: 'compact' }}</strong>.
       </p>
       } } @else if (details()?.endsAt) {
@@ -67,9 +67,9 @@
         Your plan has expired or was canceled. Access ends on {{ details()?.endsAt | pcDate: 'compact' }}.
       </p>
       } @else if (onFreePlan()) {
-      <p class="text-xs text-base-content/60">The Free plan does not expire.</p>
+      <p class="text-xs text-muted">The Free plan does not expire.</p>
       } @else {
-      <p class="text-xs text-base-content/60">Pick one below to get started. Free is a real plan, not a trial.</p>
+      <p class="text-xs text-muted">Pick one below to get started. Free is a real plan, not a trial.</p>
       } @if (usageSummary()) {
       <p class="text-xs font-medium text-base-content/70">{{ usageSummary() }}</p>
       }
@@ -123,7 +123,7 @@
     <div class="flex flex-wrap items-end justify-between gap-3">
       <div>
         <h3 class="text-xl font-bold tracking-tight text-base-content">Plans</h3>
-        <p class="text-xs text-base-content/60">Choose the best fit for your campaign team or constituency office.</p>
+        <p class="text-xs text-muted">Choose the best fit for your campaign team or constituency office.</p>
       </div>
 
       <!-- Monthly / Annual billing toggle -->
@@ -158,11 +158,11 @@
         (input)="onSliderInput($event)"
         class="range range-primary range-sm"
       />
-      <div class="flex justify-between text-2xs text-base-content/50 px-1">
+      <div class="flex justify-between text-2xs text-faint px-1">
         <span>{{ formatCount(sliderStops[0]) }}</span>
         <span>{{ formatCount(maxSliderStop()) }}+</span>
       </div>
-      <p class="text-xs text-base-content/60">Paid prices below update live for this subscriber count.</p>
+      <p class="text-xs text-muted">Paid prices below update live for this subscriber count.</p>
     </div>
 
     <div class="grid gap-6 lg:grid-cols-3">
@@ -184,16 +184,16 @@
         <div class="space-y-4">
           <div>
             <h4 class="text-lg font-extrabold text-base-content">{{ plan.name }}</h4>
-            <p class="mt-1 min-h-[32px] text-xs text-base-content/60">{{ plan.blurb }}</p>
+            <p class="mt-1 min-h-8 text-xs text-muted">{{ plan.blurb }}</p>
           </div>
 
           <div>
             <div class="flex items-baseline text-base-content">
               <span class="text-4xl font-extrabold tracking-tight">{{ priceLabel(plan) }}</span>
-              <span class="ml-1 text-xs font-semibold text-base-content/60">{{ priceCadence(plan) }}</span>
+              <span class="ml-1 text-xs font-semibold text-muted">{{ priceCadence(plan) }}</span>
             </div>
             @if (annualNote(plan); as note) {
-            <p class="mt-1 text-xs text-base-content/60">{{ note }} · {{ annualBadge }}</p>
+            <p class="mt-1 text-xs text-muted">{{ note }} · {{ annualBadge }}</p>
             }
           </div>
 
@@ -223,7 +223,7 @@
           </button>
           <!-- Guide, don't just grey out: a disabled button with no reason is a dead end. -->
           @if (blockedReason(plan); as reason) {
-          <p class="text-center text-xs leading-relaxed text-base-content/55">{{ reason }}</p>
+          <p class="text-center text-xs leading-relaxed text-muted">{{ reason }}</p>
           }
         </div>
       </div>
@@ -231,7 +231,7 @@
     </div>
 
     <!-- Enterprise footnote -->
-    <p class="text-xs text-base-content/60 text-center">
+    <p class="text-xs text-muted text-center">
       Running a federation, party or multi-office operation?
       <a [href]="enterpriseMailto" class="link link-primary font-medium">Contact us about Enterprise</a> for custom
       pricing.

@@ -30,7 +30,7 @@ const TONES = {
         </header>
         <ng-content />
       </div>
-      <p class="pt-6 text-center text-xs text-base-content/60">Powered by pplCRM</p>
+      <p class="pt-6 text-center text-xs text-muted">Powered by pplCRM</p>
     </div>
   `,
 })

@@ -284,12 +284,12 @@ function readPolygonPath(shape: google.maps.Polygon): PcLatLng[] {
       <div #mapHost data-testid="map-canvas" class="h-full w-full min-h-40"></div>
     } @else {
       <div
-        class="flex h-full w-full min-h-40 flex-col items-center justify-center gap-2 rounded-lg bg-base-200 text-base-content/40 select-none"
+        class="flex h-full w-full min-h-40 flex-col items-center justify-center gap-2 rounded-lg bg-base-200 text-faint select-none"
         role="img"
         [attr.aria-label]="ariaLabel()"
       >
         <pc-icon name="map-pin" [size]="8" class="text-base-content/25"></pc-icon>
-        <span class="text-xs font-medium text-base-content/50">{{ placeholderLabel() }}</span>
+        <span class="text-xs font-medium text-faint">{{ placeholderLabel() }}</span>
       </div>
     }
   `,

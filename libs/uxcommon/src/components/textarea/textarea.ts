@@ -20,7 +20,7 @@ import { FieldLabel, FieldNotes } from '../field/field-parts';
         [placeholder]="placeholder()"
         [formField]="formField()"
         [rows]="rows()"
-        class="textarea textarea-bordered w-full"
+        class="textarea w-full"
         [class.textarea-error]="isInvalid()"
         [attr.aria-describedby]="describedBy()"
         [attr.aria-invalid]="isInvalid() || null"

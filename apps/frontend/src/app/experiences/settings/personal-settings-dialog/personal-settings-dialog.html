@@ -4,13 +4,13 @@
   [open]="true"
   title="Settings"
   icon="cog-6-tooth"
-  boxClass="max-w-[430px] pc-modal-fullscreen"
+  boxClass="max-w-107.5 pc-modal-fullscreen"
   (closed)="close()"
 >
   <!-- Scope stated up front (§5a) -->
   <div class="flex items-center gap-3">
     <pc-user-avatar [name]="userName()" [size]="10" />
-    <p class="text-xs text-base-content/60">Personal to you. Nothing here affects teammates.</p>
+    <p class="text-xs text-muted">Personal to you. Nothing here affects teammates.</p>
   </div>
 
   <!-- NOTIFICATIONS matrix -->
@@ -28,7 +28,7 @@
       <div class="flex items-center gap-2 py-2">
         <div class="min-w-0 flex-1">
           <div class="text-xs font-medium text-base-content">{{ row.label }}</div>
-          <div class="text-xs text-base-content/55">{{ row.helper }}</div>
+          <div class="text-xs text-muted">{{ row.helper }}</div>
         </div>
         <!-- An empty cell means "this channel isn't yours to turn off here", which is
                the truth for the approval alerts. A disabled toggle would imply otherwise. -->
@@ -83,7 +83,7 @@
     <!-- A text preference that is on with no number on file does nothing. Say so here, next to
            the switch, and point at the one page that fixes it (§3 guide, don't error). -->
     @if (needsMobileForSms()) {
-    <p class="mt-1 text-xs text-base-content/55">
+    <p class="mt-1 text-xs text-muted">
       Text alerts need a mobile number.
       <a routerLink="/profile" class="link link-primary" (click)="close()">Add one to your profile</a>
     </p>
@@ -138,7 +138,7 @@
   <p
     class="text-xs"
     [class.text-error]="loadFailed()"
-    [class.text-base-content/45]="!savedJustNow() && !loadFailed()"
+    [class.text-faint]="!savedJustNow() && !loadFailed()"
     [class.text-success]="savedJustNow() && !loadFailed()"
   >
     {{ loadFailed() ? 'We couldn’t load your settings.' : savedJustNow() ? 'Saved just now' : 'Changes are saved right

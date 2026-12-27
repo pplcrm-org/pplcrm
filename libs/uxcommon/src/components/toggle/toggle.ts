@@ -11,9 +11,9 @@ import { FormField } from '@angular/forms/signals';
       <label class="label cursor-pointer justify-between gap-4 py-1">
         @if (label()) {
           <span class="min-w-0 whitespace-normal">
-            <span class="label-text block text-xs font-semibold text-base-content">{{ label() }}</span>
+            <span class="block text-xs font-semibold text-base-content">{{ label() }}</span>
             @if (hint(); as text) {
-              <span class="mt-0.5 block text-xs font-normal text-base-content/60">{{ text }}</span>
+              <span class="mt-0.5 block text-xs font-normal text-muted">{{ text }}</span>
             }
           </span>
         }

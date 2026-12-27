@@ -39,7 +39,7 @@
             <input
               id="rd-first-name"
               type="text"
-              class="input input-bordered w-full text-sm"
+              class="input w-full text-sm"
               [class.input-error]="newPersonUnnamed()"
               [formField]="newPersonForm.first_name"
             />
@@ -49,7 +49,7 @@
             <input
               id="rd-last-name"
               type="text"
-              class="input input-bordered w-full text-sm"
+              class="input w-full text-sm"
               [class.input-error]="newPersonUnnamed()"
               [formField]="newPersonForm.last_name"
             />
@@ -60,7 +60,7 @@
           <input
             id="rd-email"
             type="email"
-            class="input input-bordered w-full text-sm"
+            class="input w-full text-sm"
             [class.input-error]="newPersonForm.email().touched() && newPersonForm.email().invalid()"
             [formField]="newPersonForm.email"
           />
@@ -83,7 +83,7 @@
         <input
           id="rd-donor"
           type="text"
-          class="input input-bordered w-full pr-10 text-sm"
+          class="input w-full pr-10 text-sm"
           [class.input-error]="donorInvalid()"
           placeholder="Search by name or email"
           [value]="donorSearch()"
@@ -108,7 +108,7 @@
           <div class="flex flex-col min-w-0">
             <span class="text-sm font-medium truncate">{{ p.first_name }} {{ p.last_name }}</span>
             @if (p.email) {
-            <span class="text-xs text-base-content/50 truncate">{{ p.email }}</span>
+            <span class="text-xs text-faint truncate">{{ p.email }}</span>
             }
           </div>
         </button>
@@ -147,13 +147,12 @@
           type="number"
           step="0.01"
           inputmode="decimal"
-          class="input input-bordered w-full pl-16 text-sm tabular-nums"
+          class="input w-full pl-16 text-sm tabular-nums"
           [class.input-error]="amountInvalid()"
           placeholder="50.00"
           [formField]="amountForm"
         />
-        <span
-          class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-base-content/50 font-bold"
+        <span class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-faint font-bold"
           >{{ currencyCode() }}</span
         >
       </div>
@@ -168,11 +167,7 @@
     <!-- Method -->
     <div class="flex flex-col gap-1.5">
       <label class="text-sm font-semibold text-base-content/80" for="rd-method">Method</label>
-      <select
-        id="rd-method"
-        class="select select-bordered w-full text-sm"
-        (change)="setMethod($any($event.target).value)"
-      >
+      <select id="rd-method" class="select w-full text-sm" (change)="setMethod($any($event.target).value)">
         @for (m of methods; track m) {
         <option [value]="m" [selected]="m === method()">{{ methodLabels[m] }}</option>
         }
@@ -185,7 +180,7 @@
       <input
         id="rd-gift-date"
         type="date"
-        class="input input-bordered w-full text-sm"
+        class="input w-full text-sm"
         [class.input-error]="giftDateError() !== null"
         [max]="latestGiftDate()"
         [value]="giftDate()"
@@ -197,7 +192,7 @@
         {{ dateError }}
       </p>
       } @else {
-      <p class="text-xs text-base-content/50">
+      <p class="text-xs text-faint">
         The day the money was received, not the day you are entering it. A cheque dated in December and entered in
         January is receipted for December's tax year.
       </p>
@@ -212,7 +207,7 @@
         <input
           id="rd-street"
           type="text"
-          class="input input-bordered w-full text-sm"
+          class="input w-full text-sm"
           [class.input-error]="addressInvalid() && !street().trim()"
           [value]="street()"
           (input)="street.set($any($event.target).value)"
@@ -224,7 +219,7 @@
         <input
           id="rd-apt"
           type="text"
-          class="input input-bordered w-full text-sm"
+          class="input w-full text-sm"
           [value]="apt()"
           (input)="apt.set($any($event.target).value)"
         />
@@ -235,7 +230,7 @@
           <input
             id="rd-city"
             type="text"
-            class="input input-bordered w-full text-sm"
+            class="input w-full text-sm"
             [class.input-error]="addressInvalid() && !city().trim()"
             [value]="city()"
             (input)="city.set($any($event.target).value)"
@@ -247,7 +242,7 @@
           <input
             id="rd-province"
             type="text"
-            class="input input-bordered w-full text-sm"
+            class="input w-full text-sm"
             [class.input-error]="addressInvalid() && !province().trim()"
             [value]="province()"
             (input)="province.set($any($event.target).value)"
@@ -259,7 +254,7 @@
           <input
             id="rd-postal"
             type="text"
-            class="input input-bordered w-full text-sm"
+            class="input w-full text-sm"
             [class.input-error]="addressInvalid() && !postal().trim()"
             [value]="postal()"
             (input)="postal.set($any($event.target).value)"
@@ -272,7 +267,7 @@
           <label class="text-xs" for="rd-country">Country</label>
           <select
             id="rd-country"
-            class="select select-bordered w-full text-sm"
+            class="select w-full text-sm"
             [class.select-error]="addressInvalid() && !country().trim()"
             (change)="setCountry($any($event.target).value)"
             (blur)="touchedAddress.set(true)"
@@ -292,16 +287,16 @@
       }
     </fieldset>
 
-    <p class="text-xs text-base-content/50 flex items-start gap-1.5">
-      <pc-icon name="banknotes" [size]="4" class="flex-shrink-0 mt-0.5"></pc-icon>
+    <p class="text-xs text-faint flex items-start gap-1.5">
+      <pc-icon name="banknotes" [size]="4" class="shrink-0 mt-0.5"></pc-icon>
       <span>
         This gift joins <span class="font-semibold text-base-content/70">{{ fundName() }}</span>, the campaign you are
         working in. To record it in another campaign, switch to that campaign first.
       </span>
     </p>
 
-    <p class="text-xs text-base-content/50 flex items-start gap-1.5">
-      <pc-icon name="information-circle" [size]="4" class="flex-shrink-0 mt-0.5"></pc-icon>
+    <p class="text-xs text-faint flex items-start gap-1.5">
+      <pc-icon name="information-circle" [size]="4" class="shrink-0 mt-0.5"></pc-icon>
       If the donor has an email address on file, they are emailed a donation receipt when you save. Official tax
       receipts are separate: the year-end run issues them, or you issue one from the gift’s page.
     </p>

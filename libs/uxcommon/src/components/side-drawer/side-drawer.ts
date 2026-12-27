@@ -39,7 +39,7 @@ import { createModalDialog, nextDialogTitleId } from '../modal-shell/modal-dialo
             </button>
           </div>
           <!-- Body -->
-          <div class="p-4 flex flex-col gap-3 overflow-y-auto flex-grow">
+          <div class="p-4 flex flex-col gap-3 overflow-y-auto grow">
             <ng-content></ng-content>
           </div>
           <!-- Footer -->
@@ -94,8 +94,8 @@ export class SideDrawer {
 
   protected widthClass() {
     const s = this.size();
-    if (s === 'lg') return 'sm:w-[700px]';
-    if (s === 'md') return 'sm:w-[540px]';
-    return 'sm:w-[420px]';
+    if (s === 'lg') return 'sm:w-175';
+    if (s === 'md') return 'sm:w-135';
+    return 'sm:w-105';
   }
 }

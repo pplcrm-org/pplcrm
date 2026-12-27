@@ -3,7 +3,7 @@
   <section class="space-y-3">
     <div>
       <h3 class="text-xs font-semibold tracking-tight">Organization type</h3>
-      <p class="mt-0.5 text-xs text-base-content/60">
+      <p class="mt-0.5 text-xs text-muted">
         Sets the wording pplCRM uses and which modules start in your sidebar. It never changes data you already have.
       </p>
     </div>
@@ -26,12 +26,12 @@
           [class.border-base-content/30]="mode() !== m"
         >
           @if (mode() === m) {
-          <span class="h-2 w-2 rounded-full bg-primary"></span>
+          <span class="status status-primary"></span>
           }
         </span>
         <span class="min-w-0">
           <span class="block text-xs font-semibold">{{ modeLabels[m] }}</span>
-          <span class="mt-0.5 block text-xs text-base-content/60">{{ modeDescriptions[m] }}</span>
+          <span class="mt-0.5 block text-xs text-muted">{{ modeDescriptions[m] }}</span>
         </span>
       </button>
       }
@@ -43,7 +43,7 @@
     <div class="flex items-end justify-between gap-4">
       <div>
         <h3 class="text-xs font-semibold tracking-tight">Modules</h3>
-        <p class="mt-0.5 text-xs text-base-content/60">
+        <p class="mt-0.5 text-xs text-muted">
           Turning one off only dims it in the sidebar. Its pages keep working, and nothing is deleted.
         </p>
       </div>
@@ -59,8 +59,8 @@
       <li class="flex items-center justify-between gap-4 px-3.5 py-3">
         <div class="min-w-0">
           <p class="text-xs font-semibold">{{ moduleLabel(id) }}</p>
-          <p class="mt-0.5 text-xs text-base-content/60">{{ blurb(id) }}</p>
-          <p class="mt-1 flex items-center gap-1 text-xs text-base-content/50">
+          <p class="mt-0.5 text-xs text-muted">{{ blurb(id) }}</p>
+          <p class="mt-1 flex items-center gap-1 text-xs text-faint">
             <pc-icon [name]="isEnabled(id) ? 'check-circle' : 'eye-slash'" [size]="3"></pc-icon>
             {{ stateNote(id) }}
           </p>
@@ -78,5 +78,5 @@
     </ul>
   </section>
 
-  <p class="text-center text-xs text-base-content/50">pplCRM v {{ appVersion }}</p>
+  <p class="text-center text-xs text-faint">pplCRM v {{ appVersion }}</p>
 </div>

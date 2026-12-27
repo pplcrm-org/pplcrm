@@ -36,6 +36,14 @@
   --text-2xs--line-height: 1.4;
 }
 
+/* `text-muted` for secondary text and `text-faint` for the least important. Each is the lightest amount
+   that is still readable in its theme (--muted-text-strong and --muted-text below). `inline`, so
+   that a part of the page with its own data-theme gets the amount of that theme. */
+@theme inline {
+  --color-muted: color-mix(in oklab, var(--color-base-content) var(--muted-text-strong), transparent);
+  --color-faint: color-mix(in oklab, var(--color-base-content) var(--muted-text), transparent);
+}
+
 /* pc-icon builds `w-${size} h-${size}` at runtime (icon.ts), which Tailwind's static
    scanner cannot see — without this safelist an icon size only works if some other
    file happens to use the same w-/h- class literally. Covers every [size] in use. */

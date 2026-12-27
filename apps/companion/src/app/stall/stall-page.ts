@@ -143,7 +143,7 @@ const PUBLIC_MODES: ReadonlySet<Mode> = new Set<Mode>(['form', 'thanks', 'paused
         <main class="mx-auto flex min-h-screen w-full max-w-5xl flex-col p-6 md:p-10">
           <header class="mb-6">
             @if (orgName()) {
-              <p class="text-sm font-semibold uppercase tracking-[0.07em] text-base-content/60">{{ orgName() }}</p>
+              <p class="text-sm font-semibold uppercase tracking-[0.07em] text-muted">{{ orgName() }}</p>
             }
             <h1 class="mt-1 text-3xl font-bold">{{ formName() }}</h1>
             @if (form()?.description) {
@@ -274,7 +274,7 @@ const PUBLIC_MODES: ReadonlySet<Mode> = new Set<Mode>(['form', 'thanks', 'paused
         <main class="mx-auto flex min-h-screen max-w-xl flex-col justify-center gap-6 p-6">
           <header class="flex flex-col gap-1">
             @if (orgName()) {
-              <p class="text-sm font-semibold uppercase tracking-[0.07em] text-base-content/60">{{ orgName() }}</p>
+              <p class="text-sm font-semibold uppercase tracking-[0.07em] text-muted">{{ orgName() }}</p>
             }
             <h1 class="text-2xl font-bold">{{ formName() }}</h1>
           </header>

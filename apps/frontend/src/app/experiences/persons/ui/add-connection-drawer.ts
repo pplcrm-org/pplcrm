@@ -47,7 +47,7 @@ function emptyConnection() {
     >
       <div class="flex flex-col gap-4">
         <div class="flex flex-col gap-1">
-          <label i18n for="add-connection-person" class="pl-1 text-xs font-semibold text-base-content/70">Person</label>
+          <label i18n for="add-connection-person" class="pc-field-caption">Person</label>
           <pc-person-picker inputId="add-connection-person" [(person)]="person" [exclude]="[personId()]" />
         </div>
 

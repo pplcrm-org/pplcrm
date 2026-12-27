@@ -1,6 +1,6 @@
 <div class="flex items-center gap-2">
   <button type="button" class="btn btn-outline btn-accent btn-sm" (click)="showList()">All maps</button>
-  <span class="text-xs text-base-content/60">Step 1 of 2: describe the map, then draw its areas.</span>
+  <span class="text-xs text-muted">Step 1 of 2: describe the map, then draw its areas.</span>
 </div>
 
 <!-- Said before anybody draws anything, not after, because it changes what people use it for. -->
@@ -16,7 +16,7 @@
     <pc-input label="Map name" placeholder="Ottawa wards 2022" [formField]="form().label"></pc-input>
     <pc-input label="Vintage (optional)" placeholder="City of Ottawa 2022" [formField]="form().vintage"></pc-input>
   </div>
-  <p class="-mt-2 text-xs text-base-content/60">
+  <p class="-mt-2 text-xs text-muted">
     Vintage is which edition these boundaries are. Old and new maps live side by side, and this is what tells them apart
     a year from now.
   </p>
@@ -28,7 +28,7 @@
         <option [value]="option.id">{{ option.label }}</option>
         }
       </pc-select>
-      <p class="mt-1 pl-1 text-xs text-base-content/60">{{ setSpec().description }}</p>
+      <p class="mt-1 pl-1 text-xs text-muted">{{ setSpec().description }}</p>
     </div>
     <div>
       <pc-select label="What these areas are" [formField]="form().role">
@@ -36,7 +36,7 @@
         <option [value]="option.role">{{ option.label }}</option>
         }
       </pc-select>
-      <p class="mt-1 pl-1 text-xs text-base-content/60">
+      <p class="mt-1 pl-1 text-xs text-muted">
         This is what the map means, and it is never taken from what the areas are called. A Toronto ward elects a
         councillor and is a seat area; a Boston ward elects nobody and is a voting subdivision. Both are called ward.
       </p>

@@ -58,10 +58,10 @@
               [error]="slugUnique() === false ? 'That page address is already in use. Try adding the date.' : null"
               (input)="onSlugInput()"
             >
-              <span pc-prefix class="text-xs text-base-content/50 font-mono">/v/</span>
+              <span pc-prefix class="text-xs text-faint font-mono">/v/</span>
             </pc-input>
             @if (slugChecking()) {
-            <p class="text-xs text-base-content/50 mt-0.5 flex items-center gap-1 pl-1">
+            <p class="text-xs text-faint mt-0.5 flex items-center gap-1 pl-1">
               <span class="loading loading-spinner loading-xs"></span> Checking availability…
             </p>
             } @else if (slugUnique() === true) {
@@ -87,7 +87,7 @@
 
         <section class="flex flex-col gap-3">
           <h2 class="pc-eyebrow">Collected fields</h2>
-          <p class="text-xs text-base-content/60">Choose which fields appear on the public signup form.</p>
+          <p class="text-xs text-muted">Choose which fields appear on the public signup form.</p>
           <div>
             <pc-fields-selector
               [selectedFields]="selectedFields()"
@@ -98,7 +98,7 @@
 
         <section class="flex flex-col gap-3">
           <h2 class="pc-eyebrow">Organizer contact</h2>
-          <p class="text-xs text-base-content/60">For people who have questions about this shift.</p>
+          <p class="text-xs text-muted">For people who have questions about this shift.</p>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <pc-input
@@ -137,7 +137,7 @@
               [formField]="form.end_time"
               [error]="endBeforeStartError() ? 'The shift must end after it starts.' : null"
             ></pc-input>
-            <p class="mt-1 pl-1 text-xs text-base-content/60">
+            <p class="mt-1 pl-1 text-xs text-muted">
               Both times are in your workspace’s time zone, {{ zone }} ({{ times.zoneNameAt() | timeZoneLabel: zone }}).
             </p>
           </div>

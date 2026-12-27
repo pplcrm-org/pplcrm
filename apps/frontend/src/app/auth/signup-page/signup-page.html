@@ -27,7 +27,7 @@
     @if (step() === 1) {
     <div class="flex flex-col gap-1">
       <span class="font-semibold">Your account</span>
-      <span class="label-text-alt text-base-content/70">You’ll be the first admin of this workspace.</span>
+      <span class="text-base-content/70">You’ll be the first admin of this workspace.</span>
     </div>
 
     <pc-input label="First name" [formField]="form.first_name" autocomplete="given-name">
@@ -59,7 +59,7 @@
 
     <button type="submit" class="btn btn-primary">Continue →</button>
 
-    <span class="label-text-alt text-center text-xs text-base-content/70"
+    <span class="text-center text-xs text-base-content/70"
       >By creating your workspace, you agree to the
       <a href="https://pplcrm.com/eula" target="_blank" rel="noopener" class="link">EULA</a>
       and
@@ -72,7 +72,7 @@
     @if (step() === 2) {
     <div class="flex flex-col gap-1">
       <span class="font-semibold">What you organize</span>
-      <span class="label-text-alt text-base-content/70"
+      <span class="text-base-content/70"
         >This decides whether the app says riding or ward, which modules start in your sidebar, and which sample data
         your workspace opens with.</span
       >
@@ -89,7 +89,7 @@
         <select
           id="signup-mode"
           class="ms-0 ps-0"
-          [class.text-base-content/50]="!modeChosen()"
+          [class.text-faint]="!modeChosen()"
           [attr.aria-invalid]="submitAttempted() && !modeChosen() || null"
           [attr.aria-describedby]="submitAttempted() && !modeChosen() ? 'signup-mode-error' : null"
           (change)="onModeChange($event)"
@@ -106,7 +106,7 @@
       Choose what kind of organization this is, or press “Skip for now”.
     </p>
     } @else if (signUpData().mode; as chosenMode) {
-    <span class="label-text-alt text-base-content/70 -my-2 pb-2">{{ modeDescriptions[chosenMode] }}</span>
+    <span class="text-base-content/70 -my-2 pb-2">{{ modeDescriptions[chosenMode] }}</span>
     }
 
     <!-- Electoral questions, and only for the kinds of organization that hold elections. A church
@@ -122,7 +122,7 @@
         <select
           id="signup-country"
           class="ms-0 ps-0"
-          [class.text-base-content/50]="country() == null"
+          [class.text-faint]="country() == null"
           (change)="onCountryChange($event)"
         >
           <option value="" disabled [selected]="country() == null">Choose one</option>
@@ -141,7 +141,7 @@
         <select
           id="signup-level"
           class="ms-0 ps-0"
-          [class.text-base-content/50]="jurisdiction() == null"
+          [class.text-faint]="jurisdiction() == null"
           (change)="onLevelChange($event)"
         >
           <option value="" disabled [selected]="jurisdiction() == null">Choose one</option>
@@ -152,7 +152,7 @@
       </label>
     </div>
     } @if (spec(); as chosenSpec) {
-    <span class="label-text-alt text-base-content/70 -my-2 pb-2">{{ chosenSpec.description }}</span>
+    <span class="text-base-content/70 -my-2 pb-2">{{ chosenSpec.description }}</span>
     }
     <!-- Only levels that are actually identified by a province or state ask for one. A federal
          riding is named nationally, so Canada federal never shows this. -->
@@ -164,7 +164,7 @@
         <select
           id="signup-office-region"
           class="ms-0 ps-0"
-          [class.text-base-content/50]="!officeRegion()"
+          [class.text-faint]="!officeRegion()"
           (change)="onOfficeRegionChange($event)"
         >
           <option value="" disabled [selected]="!officeRegion()">Choose one</option>
@@ -198,7 +198,7 @@
       </label>
     </div>
     @if (atLargeIsLikely()) {
-    <span class="label-text-alt text-base-content/70 -my-2 pb-2"
+    <span class="text-base-content/70 -my-2 pb-2"
       >This state elects its single member of the US House statewide, so a House race here has no district.</span
     >
     } }
@@ -214,7 +214,7 @@
         <select
           id="signup-chamber"
           class="ms-0 ps-0"
-          [class.text-base-content/50]="chamber() == null"
+          [class.text-faint]="chamber() == null"
           (change)="onChamberChange($event)"
         >
           <option value="" [selected]="chamber() == null">Not chosen</option>
@@ -252,7 +252,7 @@
     </datalist>
     } }
 
-    <span class="label-text-alt text-base-content/70 text-xs">
+    <span class="text-base-content/70 text-xs">
       You can change this later in Workspace settings.
       <a href="https://pplcrm.com/docs/campaign-jurisdictions" target="_blank" rel="noopener" class="link"
         >How the office you run for changes the wording</a
@@ -270,7 +270,7 @@
     @if (step() === 3) {
     <div class="flex flex-col gap-1">
       <span class="font-semibold">How to reach you</span>
-      <span class="label-text-alt text-base-content/70"
+      <span class="text-base-content/70"
         >Your address pre-fills the issuer details every donation receipt has to carry, and centres your map on the area
         you work in. The phone number and public email are what appears on the forms people fill in.</span
       >
@@ -327,19 +327,17 @@
          Stating them here is not optional: the alternative is taking a residency choice we
          cannot honour, on a plan the user has not bought, and letting them find out later. -->
     @if (regionPreferenceStated()) {
-    <span class="label-text-alt text-warning -my-2 pb-2">
+    <span class="text-warning -my-2 pb-2">
       Choosing where your data lives is part of the {{ residencyMinPlanName }} plan. On any other plan your data is
       stored in {{ defaultRegionLabel }} and this choice does not apply. @if (regionNotLiveYet()) { {{
       chosenRegionLabel() }} hosting is also not open yet. For now every workspace is created in {{ actualRegionLabel()
       }}, and we have recorded that you asked for {{ chosenRegionLabel() }}. }
     </span>
     } @else {
-    <span class="label-text-alt text-base-content/70 -my-2 pb-2">{{ chosenRegionDescription() }}</span>
+    <span class="text-base-content/70 -my-2 pb-2">{{ chosenRegionDescription() }}</span>
     }
 
-    <span class="label-text-alt text-base-content/70 text-xs"
-      >You can change all of this later in Workspace settings.</span
-    >
+    <span class="text-base-content/70 text-xs">You can change all of this later in Workspace settings.</span>
 
     @if (botCheckKey(); as key) {
     <pc-bot-check [siteKey]="key" [action]="botCheckAction" (token)="botCheckToken.set($event)" />

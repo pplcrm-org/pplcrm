@@ -69,12 +69,12 @@ interface AnswerLine {
                 <dl class="mt-2 flex flex-col gap-0.5 text-sm">
                   @for (line of linesOf(entry); track line.key) {
                     <div>
-                      <dt class="inline text-base-content/60">{{ line.question }}:</dt>
+                      <dt class="inline text-muted">{{ line.question }}:</dt>
                       <dd class="ml-1 inline whitespace-pre-line">{{ line.value }}</dd>
                     </div>
                   }
                 </dl>
-                <p class="mt-2 text-xs text-base-content/60">
+                <p class="mt-2 text-xs text-muted">
                   Signed {{ entry.submitted_at | pcDateTime }}
                   @if (entry.link_label) {
                     · {{ entry.link_label }}
@@ -124,7 +124,7 @@ interface AnswerLine {
             <label class="flex flex-col gap-1">
               <span class="text-sm font-medium">{{ line.question }}</span>
               <input
-                class="input input-bordered w-full"
+                class="input w-full"
                 [attr.data-review-answer]="line.key"
                 [value]="line.value"
                 (input)="setDraft(line.key, $any($event.target).value)"

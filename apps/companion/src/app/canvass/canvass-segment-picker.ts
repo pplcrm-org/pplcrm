@@ -45,9 +45,9 @@ import { GeoPosition } from './geo-position';
           Find the street I’m on
         </button>
       } @else if (position.state() === 'locating') {
-        <p class="text-xs text-base-content/60">Looking for your location…</p>
+        <p class="text-xs text-muted">Looking for your location…</p>
       } @else if (position.state() === 'denied') {
-        <p class="text-xs text-base-content/60">
+        <p class="text-xs text-muted">
           Location is off, so streets are listed in the suggested order. Turn it on in your browser settings to see
           what’s nearest.
         </p>
@@ -73,7 +73,7 @@ import { GeoPosition } from './geo-position';
             </span>
             <span class="flex shrink-0 flex-col items-end gap-0.5">
               @if (distanceLabel(s); as distance) {
-                <span class="text-xs text-base-content/60">{{ distance }}</span>
+                <span class="text-xs text-muted">{{ distance }}</span>
               }
               @if (store.segmentKey() === s.key) {
                 <span class="badge badge-primary badge-sm">Showing</span>
@@ -85,7 +85,7 @@ import { GeoPosition } from './geo-position';
         }
       </section>
 
-      <p class="text-xs text-base-content/60">{{ turfTotal() }}</p>
+      <p class="text-xs text-muted">{{ turfTotal() }}</p>
     </div>
   `,
 })

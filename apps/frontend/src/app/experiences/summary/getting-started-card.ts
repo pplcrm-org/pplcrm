@@ -63,7 +63,7 @@ const STEP_COPY: Record<GoLiveStepId, { label: string; why: string }> = {
                   <a routerLink="/go-live" class="text-xs font-semibold text-primary hover:underline">
                     {{ item.label }}
                   </a>
-                  <span class="block text-xs text-base-content/55">
+                  <span class="block text-xs text-muted">
                     {{ item.deferred ? 'You saved this for later. ' + item.why : item.why }}
                   </span>
                 </span>

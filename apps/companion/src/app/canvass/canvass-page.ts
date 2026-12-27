@@ -133,7 +133,7 @@ type TabId = 'list' | 'map' | 'me';
                 class="flex items-center justify-center gap-2 bg-info px-4 py-1.5 text-center text-xs font-medium text-info-content"
                 role="status"
               >
-                <span class="inline-block h-2 w-2 animate-pulse rounded-full bg-info-content" aria-hidden="true"></span>
+                <span class="status animate-pulse bg-info-content" aria-hidden="true"></span>
                 Sharing your location with the campaign
               </div>
             }
@@ -216,7 +216,7 @@ type TabId = 'list' | 'map' | 'me';
             }
           }
           @if (tabsVisible()) {
-            <p class="mt-auto px-4 pb-3 pt-4 text-center text-xs text-base-content/40">Powered by pplCRM</p>
+            <p class="mt-auto px-4 pb-3 pt-4 text-center text-xs text-faint">Powered by pplCRM</p>
           }
         </div>
 

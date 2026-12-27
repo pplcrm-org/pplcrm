@@ -243,10 +243,17 @@ surfaces `#0b1220`–`#1a2b45`). Every token differs between them, which is exac
   applies it to `text-success`, `text-warning`, `text-info`, status badges and `btn-outline`
   automatically. Keep writing the normal class names. A notice is a tint, never a solid fill:
   `alert alert-warning` gives the pale tint and the line by itself (`styles.css`).
-- **Muted text has a floor.** The same file draws `text-base-content/40` to `/60` at the lightest
-  opacity that still reads at 4.5:1 (`--muted-text`, `--muted-text-strong`), and field borders at
-  3:1 (`--field-border`). So `/40`, `/45` and `/50` look the same on text: use weight or size for
-  hierarchy, not a paler shade. Icons keep their own opacity. `readable.spec.ts` calculates it.
+- **Muted text has two names.** `text-muted` for secondary text and `text-faint` for the least
+  important (`themes.css`). Each is the lightest amount that still reads at 4.5:1 in its theme
+  (`--muted-text-strong`, `--muted-text`); field borders are at 3:1 (`--field-border`). Do not write
+  `text-base-content/40` to `/60` on text: `readable.css` raises them to the same two amounts, only
+  as a safety net. On a `pc-icon` those opacities are fine and stay as written. Use weight or size
+  for a further step.
+- **Every class must exist.** `apps/frontend/src/styles.spec.ts` fails on a class in a template that
+  Tailwind, DaisyUI and our style sheets do not know. DaisyUI 5 removed `input-bordered`,
+  `select-bordered`, `textarea-bordered`, `form-control`, `label-text` and `card-compact`.
+- **A dot is DaisyUI's `status`**: `status status-success`, or `status bg-live` for our own colours;
+  `size-2.5` for a larger one.
 - **Set every content token in both blocks.** DaisyUI silently derives any token a theme omits,
   and its guesses are not safe: the dark theme's omitted `--color-primary-content` derived to a
   near-white, giving 2.2:1 on the azure primary. Omitting `color-scheme` is worse — DaisyUI
@@ -263,7 +270,7 @@ The implementation preference ladder, in order:
    `dropdown`, `swap`, `skeleton`, `loading`, `toast`… Check DaisyUI's catalog before building
    _any_ new widget; it ships theme-token styling, states, and accessibility for free.
 2. **Plain CSS** — a transition, a keyframe, a `:hover`/`:focus-visible` rule, a grid/flex
-   layout. Shared keyframes live in the `@layer utilities` block of `styles.css`;
+   layout. Shared keyframes live in the animations `@theme` block of `styles.css`;
    component-scoped ones next to the component (`datagrid.css`).
 3. **TypeScript, last** — only when genuine state logic is involved (what to show, when),
    never to move pixels. The datagrid's cell flash is the model split: TS decides _which_
@@ -344,7 +351,7 @@ the marketing website may use them.
   (it collapses all animation/transition durations and stops loops), loaded by the CRM and the
   companion app, not the website —
   new animations are covered automatically; don't add per-component opt-outs.
-- New keyframes, if truly needed, go in the `@layer utilities` block of `styles.css` (app-wide)
+- New keyframes, if truly needed, go in the animations `@theme` block of `styles.css` (app-wide)
   or the component's own CSS file (scoped), use `var(--color-*)` tokens (§5), and get an
   `animate-*` utility name consistent with the existing set.
 

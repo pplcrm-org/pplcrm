@@ -60,7 +60,7 @@ function agoLabel(iso: string | null): string {
             ariaLabel="Today's canvassing path"
           >
           </pc-map>
-          <p class="mb-3 text-xs text-base-content/50">
+          <p class="mb-3 text-xs text-faint">
             Today's path only, cleared at midnight. Nothing shows here when their shift is closed.
           </p>
         }
@@ -68,19 +68,19 @@ function agoLabel(iso: string | null): string {
         <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div>
             <div class="text-lg font-semibold tabular-nums">{{ d.today.doors }}</div>
-            <div class="text-xs text-base-content/60">Doors today</div>
+            <div class="text-xs text-muted">Doors today</div>
           </div>
           <div>
             <div class="text-lg font-semibold tabular-nums">{{ d.today.conversations }}</div>
-            <div class="text-xs text-base-content/60">Conversations</div>
+            <div class="text-xs text-muted">Conversations</div>
           </div>
           <div>
             <div class="text-lg font-semibold tabular-nums">{{ d.today.support_ids }}</div>
-            <div class="text-xs text-base-content/60">Support IDs</div>
+            <div class="text-xs text-muted">Support IDs</div>
           </div>
           <div>
             <div class="text-lg font-semibold tabular-nums">{{ distanceLabel() }}</div>
-            <div class="text-xs text-base-content/60">Distance walked</div>
+            <div class="text-xs text-muted">Distance walked</div>
           </div>
         </div>
       </div>

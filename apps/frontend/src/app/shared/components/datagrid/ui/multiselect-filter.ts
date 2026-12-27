@@ -8,7 +8,7 @@ import { Component, input, model, output } from '@angular/core';
         type="text"
         [placeholder]="'Search ' + label().toLowerCase() + '…'"
         [attr.aria-label]="'Search ' + label().toLowerCase()"
-        class="input input-bordered input-xs w-full bg-base-100"
+        class="input input-xs w-full bg-base-100"
         [value]="searchQuery()"
         (input)="searchQuery.set($any($event.target).value)"
       />
@@ -18,7 +18,10 @@ import { Component, input, model, output } from '@angular/core';
         <button i18n class="hover:underline cursor-pointer font-medium" (click)="clearVisible.emit()">Clear</button>
       </div>
       <div class="border-t border-line my-0.5"></div>
-      <div class="overflow-y-auto flex flex-col gap-0.5 pr-1 email-scrollbar" [style.max-height.rem]="maxHeight()">
+      <div
+        class="overflow-y-auto flex flex-col gap-0.5 pr-1 scrollbar-thin scrollbar-thumb-base-300 scrollbar-track-base-200"
+        [style.max-height.rem]="maxHeight()"
+      >
         @if (options().length === 0) {
           <div i18n class="px-3 py-3 text-xs text-neutral-400 text-center">No {{ label().toLowerCase() }} found</div>
         } @else {
@@ -32,7 +35,7 @@ import { Component, input, model, output } from '@angular/core';
                 [checked]="selected().includes(opt)"
                 (change)="optionToggle.emit({ value: opt, checked: $any($event.target).checked })"
               />
-              <span class="label-text truncate flex-1 min-w-0 text-xs" [title]="opt">{{ opt }}</span>
+              <span class="truncate flex-1 min-w-0 text-xs" [title]="opt">{{ opt }}</span>
             </label>
           }
         }

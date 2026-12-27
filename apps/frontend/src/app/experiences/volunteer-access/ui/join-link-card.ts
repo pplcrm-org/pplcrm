@@ -87,7 +87,7 @@ import { DateFormatService } from '../../../shared/services/date-format.service'
           }
         </div>
         <div class="flex min-w-0 flex-1 basis-72 flex-col gap-2">
-          <p class="text-xs text-base-content/60">Can’t scan? Enter this code at {{ joinHost() }}</p>
+          <p class="text-xs text-muted">Can’t scan? Enter this code at {{ joinHost() }}</p>
           <p class="font-mono text-2xl font-semibold tabular-nums tracking-[0.25em]">{{ link().code }}</p>
 
           <div data-testid="link-limit">
@@ -130,10 +130,10 @@ import { DateFormatService } from '../../../shared/services/date-format.service'
           </ng-template>
 
           @if (link().pending_count > 0) {
-            <p class="text-xs text-base-content/60">{{ link().pending_count }} awaiting approval.</p>
+            <p class="text-xs text-muted">{{ link().pending_count }} awaiting approval.</p>
           }
           @if (expiryLine(); as line) {
-            <p class="text-xs text-base-content/60">{{ line }}</p>
+            <p class="text-xs text-muted">{{ line }}</p>
           }
           <!-- Guide, don't error (§3): no mobile on file is a missing setting, not a
                failure, so it ends in the link that fixes it rather than a red toast. -->

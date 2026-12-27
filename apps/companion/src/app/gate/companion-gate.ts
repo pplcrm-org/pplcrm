@@ -141,7 +141,7 @@ function looksLikeMobile(contact: string): boolean {
             <label class="flex flex-col gap-1">
               <span class="text-xs font-medium text-base-content/70">Your name</span>
               <input
-                class="input input-bordered min-h-11 w-full"
+                class="input min-h-11 w-full"
                 type="text"
                 name="name"
                 autocomplete="name"
@@ -153,7 +153,7 @@ function looksLikeMobile(contact: string): boolean {
             <label class="flex flex-col gap-1">
               <span class="text-xs font-medium text-base-content/70">Email or mobile number</span>
               <input
-                class="input input-bordered min-h-11 w-full"
+                class="input min-h-11 w-full"
                 type="text"
                 name="contact"
                 inputmode="email"
@@ -162,7 +162,7 @@ function looksLikeMobile(contact: string): boolean {
                 placeholder="dana@example.com"
                 [(ngModel)]="joinContact"
               />
-              <span class="text-2xs text-base-content/55">
+              <span class="text-2xs text-muted">
                 We send a one-time code here. {{ access()?.organizerName || 'Your organizer' }} approves you before you
                 see anything.
               </span>
@@ -218,7 +218,7 @@ function looksLikeMobile(contact: string): boolean {
             <form class="flex flex-col gap-3" (submit)="confirm($event)">
               <p class="text-center text-base-content/70">Enter the 6-digit code sent to {{ sentTo() }}.</p>
               <input
-                class="input input-bordered w-full text-center text-2xl tracking-[0.4em]"
+                class="input w-full text-center text-2xl tracking-[0.4em]"
                 type="text"
                 inputmode="numeric"
                 autocomplete="one-time-code"

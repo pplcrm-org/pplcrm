@@ -71,7 +71,7 @@ import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
             }
           </div>
           @if (!inline() && unhoused().count > 0) {
-            <p pcGridFooterStart class="truncate text-xs text-base-content/55" i18n>
+            <p pcGridFooterStart class="truncate text-xs text-muted" i18n>
               <button
                 type="button"
                 class="cursor-pointer underline decoration-base-content/30 underline-offset-[3px] transition-colors hover:text-primary hover:decoration-primary"
@@ -486,7 +486,7 @@ export class HouseholdsGrid implements OnInit {
       });
     if (!links.length) return '';
     // Block root truncates at the cell width; inline links stay on one line (not wrapped).
-    return `<span class="block truncate">${links.join('<span class="text-base-content/40">, </span>')}</span>`;
+    return `<span class="block truncate">${links.join('<span class="text-faint">, </span>')}</span>`;
   }
 
   /** Delegated navigation for a clicked member link (renderer HTML can't hold Angular handlers). */

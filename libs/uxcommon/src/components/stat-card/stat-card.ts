@@ -33,7 +33,7 @@ const PHONE_VALUE = 'max-md:col-start-2 max-md:row-span-2 max-md:row-start-1 max
     } @else {
       <div class="mt-1 text-xl font-semibold tabular-nums" [class]="valueClass()" [textContent]="shownValue()"></div>
     }
-    <div class="text-2xs text-base-content/60" [class]="phoneRow() ? 'max-md:col-start-1 max-md:row-start-2' : ''">
+    <div class="text-2xs text-muted" [class]="phoneRow() ? 'max-md:col-start-1 max-md:row-start-2' : ''">
       @if (description()) {
         <span>{{ description() }}</span>
       }

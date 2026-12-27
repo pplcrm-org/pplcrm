@@ -187,7 +187,7 @@ export class TaskView {
   /** The description as HTML. It is stored as plain text when it was not written in the editor of this page. */
   protected readonly detailsHtml = computed(() => taskDetailsHtml(this.task()?.details));
 
-  protected readonly defaultDetails = '<p class="text-base-content/50">No description yet. Click here to add one.</p>';
+  protected readonly defaultDetails = '<p class="text-faint">No description yet. Click here to add one.</p>';
   private readonly activityHistory = viewChild<RecordActivities>('activityHistory');
 
   private refreshActivities() {

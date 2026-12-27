@@ -39,7 +39,7 @@ function fromTyped(typed: string): { first_name: string; last_name: string; emai
           <div class="flex flex-col gap-1">
             <label class="text-xs" [for]="'new-person-' + field.key">{{ field.label }}</label>
             <input
-              class="input input-bordered input-sm w-full"
+              class="input input-sm w-full"
               autocomplete="off"
               [id]="'new-person-' + field.key"
               [type]="field.type"

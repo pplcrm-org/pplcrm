@@ -145,10 +145,7 @@ type ListFilter = 'all' | 'remaining' | 'visited';
                 <span class="block truncate text-xs text-base-content/70">{{ buildingSubtitle(entry) }}</span>
               </span>
               @if (buildingPeople(entry); as n) {
-                <span
-                  class="flex shrink-0 items-center gap-1 text-xs tabular-nums text-base-content/60"
-                  [title]="peopleTitle(n)"
-                >
+                <span class="flex shrink-0 items-center gap-1 text-xs tabular-nums text-muted" [title]="peopleTitle(n)">
                   <pc-icon name="user-group" [size]="4" [label]="peopleTitle(n)" /><span aria-hidden="true">{{
                     n
                   }}</span>

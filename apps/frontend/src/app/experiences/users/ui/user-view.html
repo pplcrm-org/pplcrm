@@ -84,19 +84,14 @@
           <div>
             <label class="mb-1 block text-xs font-medium text-base-content/70" for="user-role">Role</label>
             @if (roleLock(); as reason) {
-            <select
-              id="user-role"
-              class="select select-bordered select-sm w-full"
-              disabled
-              [attr.aria-label]="'Role: ' + reason"
-            >
+            <select id="user-role" class="select select-sm w-full" disabled [attr.aria-label]="'Role: ' + reason">
               <option>{{ roleLabel() }}</option>
             </select>
             <p class="mt-1 text-xs text-warning">{{ reason }}</p>
             } @else {
             <select
               id="user-role"
-              class="select select-bordered select-sm w-full"
+              class="select select-sm w-full"
               [class.animate-saved-flash]="roleFlash()"
               [disabled]="roleSaving()"
               [attr.aria-label]="'Role for ' + displayName()"
@@ -117,7 +112,7 @@
             @if (!targetIsCampaignScoped()) {
             <select
               id="user-campaign"
-              class="select select-bordered select-sm w-full"
+              class="select select-sm w-full"
               disabled
               aria-label="Campaign: admins and owners can work in every campaign"
             >
@@ -127,7 +122,7 @@
             } @else {
             <select
               id="user-campaign"
-              class="select select-bordered select-sm w-full"
+              class="select select-sm w-full"
               [class.animate-saved-flash]="campaignFlash()"
               [disabled]="campaignSaving()"
               [attr.aria-label]="'Campaign for ' + displayName()"
@@ -197,10 +192,10 @@
 
           <!-- Dirty state narrated, not implied (§2) -->
           <div class="flex items-center justify-between gap-3 border-t border-line pt-4">
-            <p class="text-xs text-base-content/60">
+            <p class="text-xs text-muted">
               @if (unsavedChanges.dirtyCount() > 0) {
               <span class="inline-flex items-center gap-1.5 font-medium text-warning">
-                <span class="inline-block h-2 w-2 rounded-full bg-warning"></span>
+                <span class="status status-warning"></span>
                 Unsaved changes · {{ countOf(unsavedChanges.dirtyCount(), 'field') }}
               </span>
               } @else {
