@@ -14,8 +14,10 @@ import { countOf } from '@uxcommon/number-text';
 import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
 import { CanWriteDirective } from '@uxcommon/write-access';
 
+import { AuthService } from '../../../auth/auth-service';
 import { createCachedPageLoader } from '../../../routing/cached-page-loader';
 import { loadFailureReason } from '../../../services/api/user-message';
+import { donationPageUrl } from '../../../shared/public-pages';
 import { DateFormatService } from '../../../shared/services/date-format.service';
 import { DonationsHeader } from './donations-header';
 
@@ -99,6 +101,12 @@ const STATUS_TYPES: Record<FormDetail['status'], PcStatusType> = {
               </td>
               <td class="text-base-content/70">{{ updated(page) }}</td>
               <td class="text-right">
+                @if (page.status === 'published' && page.slug) {
+                  <button type="button" class="btn btn-ghost btn-xs gap-1 text-primary" (click)="copyLink(page.slug)">
+                    <pc-icon name="document-duplicate" [size]="3"></pc-icon>
+                    Copy link
+                  </button>
+                }
                 <a
                   *pcCanWrite
                   [routerLink]="['/donation-pages', page.id, 'edit']"
@@ -117,6 +125,7 @@ const STATUS_TYPES: Record<FormDetail['status'], PcStatusType> = {
 })
 export class DonationPagesPageComponent implements OnInit {
   private readonly alerts = inject(AlertService);
+  private readonly auth = inject(AuthService);
   private readonly dates = inject(DateFormatService);
   private readonly formsSvc = inject(FormsService);
 
@@ -164,6 +173,20 @@ export class DonationPagesPageComponent implements OnInit {
 
   protected updated(page: FormDetail): string {
     return this.dates.format(page.updated_at, 'compact') || '—';
+  }
+
+  protected copyLink(slug: string): void {
+    const url = donationPageUrl(this.auth.getUser()?.tenant_slug, slug);
+    void this.writeLink(url);
+  }
+
+  private async writeLink(url: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(url);
+      this.alerts.showSuccess('Link copied');
+    } catch {
+      this.alerts.showError('We couldn’t copy the link. Open the page and copy it from there.');
+    }
   }
 
   protected retry(): void {

@@ -29,8 +29,9 @@ import { Section } from '@uxcommon/components/section/section';
 import { DetailItem } from '@uxcommon/components/detail-item/detail-item';
 import { SystemMetadata } from '@uxcommon/components/system-metadata/system-metadata';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
-import { formatNumber } from '@uxcommon/number-text';
 import { type EmbedCode, PublicLinkPanel } from '@uxcommon/components/public-link-panel/public-link-panel';
+import { SettingsService } from '../../settings/services/settings-service';
+import { DonationFormRenderComponent, type DonationPagePreview } from './donation-render';
 
 /** The page shows its own message, and only while the record is still wanted. */
 const QUIET = { skipErrorHandler: true };
@@ -39,6 +40,7 @@ const QUIET = { skipErrorHandler: true };
   selector: 'pc-form-view',
   imports: [
     CanWriteDirective,
+    DonationFormRenderComponent,
     EmptyState,
     PublicLinkPanel,
     SystemMetadata,
@@ -65,6 +67,7 @@ export class FormViewComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly userService = inject(UserService);
   private readonly dialogs = inject(ConfirmDialogService);
+  private readonly settings = inject(SettingsService);
 
   readonly id = input.required<string>();
   protected readonly recordNav = injectRecordNavigation('form', this.id);
@@ -99,6 +102,8 @@ export class FormViewComponent {
   ]);
   protected readonly availableLists = signal<Array<{ id: string; name: string }>>([]);
   protected readonly users = signal<IAuthUser[]>([]);
+  /** Named in the preview of an archived page. The real name replaces the default once the settings are read. */
+  protected readonly orgName = signal('Your organization');
   private readonly router = inject(Router);
   private readonly usersById = computed(() => new Map(this.users().map((user) => [String(user.id), user])));
 
@@ -108,7 +113,7 @@ export class FormViewComponent {
 
   protected readonly formTabs = computed<PcTabOption[]>(() => [
     { id: 'targetActions', label: 'Target lists & actions' },
-    { id: 'fieldsPreview', label: 'Fields & layout' },
+    { id: 'fieldsPreview', label: 'Preview' },
     // Activity is the record's history — last tab in every view.
     { id: 'activity', label: 'Activity' },
   ]);
@@ -122,11 +127,15 @@ export class FormViewComponent {
     return ['first_name', 'last_name', 'email', 'mobile', 'notes'];
   });
 
-  protected readonly fieldsCount = computed(() => {
-    const fields = this.selectedFields();
-    // Email is always required and present
-    const standardFieldsCount = fields.filter((f: string) => f !== 'email').length;
-    return standardFieldsCount + 1;
+  /** What the preview draws. The record types `form_type` as any string; a page here takes gifts. */
+  protected readonly previewForm = computed<DonationPagePreview | null>(() => {
+    const record = this.formRecord();
+    if (!record) return null;
+    return {
+      name: record.name,
+      description: record.description,
+      form_type: record.form_type === 'recurring_donation' ? 'recurring_donation' : 'donation',
+    };
   });
 
   protected readonly targetListsNames = computed(() => {
@@ -252,11 +261,6 @@ ${
       : '',
   );
 
-  protected readonly responsesText = computed(() => {
-    const count = this.submissionsCount();
-    return count === null ? 'Not known' : formatNumber(count);
-  });
-
   protected readonly formUrl = computed(() => {
     const record = this.formRecord();
     if (!record?.slug) return '';
@@ -280,6 +284,18 @@ ${
       .getUsers()
       .then((u) => this.users.set(u))
       .catch(() => void 0);
+
+    void this.loadOrgName();
+  }
+
+  private async loadOrgName(): Promise<void> {
+    try {
+      await this.settings.load();
+      const name = this.settings.getValue<string>('organization.name', '');
+      if (name) this.orgName.set(name);
+    } catch {
+      // The preview keeps its default name.
+    }
   }
 
   protected async loadAllData(id: string) {
@@ -323,10 +339,7 @@ ${
     } catch (err) {
       if (!isCurrent()) return;
       this.alertSvc.showError(
-        getUserErrorMessage(
-          err,
-          'We couldn’t load the lists and the number of responses. Refresh the page to try again.',
-        ),
+        getUserErrorMessage(err, 'We couldn’t load the lists and some page details. Refresh the page to try again.'),
       );
     }
   }

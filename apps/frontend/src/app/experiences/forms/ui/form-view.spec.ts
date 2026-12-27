@@ -11,6 +11,7 @@ import { AuthService } from '../../../auth/auth-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { UserService } from '../../../services/user.service';
 import { FormsService } from '../services/forms-service';
+import { SettingsService } from '../../settings/services/settings-service';
 import { FormViewComponent } from './form-view';
 import { NO_ADDRESS_PARAMS } from '@frontend/testing/no-address-params';
 
@@ -48,6 +49,14 @@ describe('FormViewComponent when the record changes', () => {
         { provide: ListsService, useValue: { getAll: vi.fn().mockResolvedValue({ rows: [] }) } },
         { provide: AuthService, useValue: { getUser: () => ({ tenant_slug: 'testorg' }) } },
         { provide: UserService, useValue: users },
+        {
+          provide: SettingsService,
+          useValue: {
+            load: vi.fn().mockResolvedValue(undefined),
+            getValue: vi.fn().mockReturnValue('Test org'),
+            snapshotSignal: () => ({}),
+          },
+        },
         { provide: ConfirmDialogService, useValue: { confirm } },
         { provide: AlertService, useValue: { showError: vi.fn(), showSuccess: vi.fn() } },
         { provide: ActivatedRoute, useValue: { ...NO_ADDRESS_PARAMS, snapshot: { data: {} } } },
@@ -127,7 +136,6 @@ describe('FormViewComponent when the record changes', () => {
     await settle();
     expect(component['formRecord']()?.id).toBe('2');
     expect(component['submissionsCount']()).toBeNull();
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Not known');
   });
 
   // P1:FE-4. The pickers asked for the first 100 or 200 lists, and the others could not be chosen.

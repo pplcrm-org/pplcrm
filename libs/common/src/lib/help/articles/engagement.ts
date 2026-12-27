@@ -150,7 +150,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           {
             title: 'Open [Donations](/donations) and click **New donation page**',
             detail:
-              'Write your appeal and set up the page. Every page you have made is listed on the **Donation pages** tab of Donations; click its name to open it.',
+              'Write your appeal and set up the page. Every page you have made is listed on the **Donation pages** tab of Donations; click its name to open it. A published page also has **Copy link** there.',
           },
           {
             title: 'Share the link',
