@@ -5,6 +5,7 @@ import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 import { UserAvatarComponent } from '@uxcommon/components/user-avatar/user-avatar';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { CAN_WRITE } from '@uxcommon/write-access';
+import { SegmentedChoice, type SegmentedOption } from '@uxcommon/components/segmented-choice/segmented-choice';
 
 import { IAuthUserDetail, UpdateAuthUserType } from '../../../../../../../libs/common/src';
 import { AuthService } from '../../../auth/auth-service';
@@ -123,7 +124,14 @@ const NOTIF_ROWS: NotifRow[] = [
  */
 @Component({
   selector: 'pc-personal-settings-dialog',
-  imports: [ModalShell, PasskeySettingsComponent, RouterLink, SessionSettingsComponent, UserAvatarComponent],
+  imports: [
+    ModalShell,
+    PasskeySettingsComponent,
+    RouterLink,
+    SegmentedChoice,
+    SessionSettingsComponent,
+    UserAvatarComponent,
+  ],
   templateUrl: 'personal-settings-dialog.html',
 })
 export class PersonalSettingsDialog {
@@ -132,10 +140,10 @@ export class PersonalSettingsDialog {
   private readonly alerts = inject(AlertService);
   protected readonly theme = inject(ThemeService);
 
-  protected readonly themeOptions: { label: string; value: ThemePreference }[] = [
-    { label: 'Light', value: 'light' },
-    { label: 'Dark', value: 'dark' },
-    { label: 'System', value: 'system' },
+  protected readonly themeOptions: SegmentedOption<ThemePreference>[] = [
+    { id: 'light', label: 'Light' },
+    { id: 'dark', label: 'Dark' },
+    { id: 'system', label: 'System' },
   ];
 
   /** Two-way open state, driven by the navbar avatar menu. */

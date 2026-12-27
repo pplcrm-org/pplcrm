@@ -28,28 +28,12 @@
   >
     <div class="flex items-center gap-2">
       <span class="pc-eyebrow">Must match</span>
-      <div class="join border border-base-300" role="group" aria-label="How many of the conditions must match">
-        <button
-          type="button"
-          class="btn btn-xs join-item px-3"
-          [class.btn-primary]="group().conjunction === 'AND'"
-          [class.btn-ghost]="group().conjunction !== 'AND'"
-          [attr.aria-pressed]="group().conjunction === 'AND'"
-          (click)="setConjunction('AND')"
-        >
-          All of these
-        </button>
-        <button
-          type="button"
-          class="btn btn-xs join-item px-3"
-          [class.btn-primary]="group().conjunction === 'OR'"
-          [class.btn-ghost]="group().conjunction !== 'OR'"
-          [attr.aria-pressed]="group().conjunction === 'OR'"
-          (click)="setConjunction('OR')"
-        >
-          Any of these
-        </button>
-      </div>
+      <pc-segmented-choice
+        label="How many of the conditions must match"
+        [options]="conjunctions"
+        [value]="group().conjunction"
+        (valueChange)="setConjunction($event)"
+      />
     </div>
 
     <div class="flex flex-wrap items-center gap-1.5">

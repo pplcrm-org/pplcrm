@@ -140,7 +140,7 @@ describe('CanvassMap', () => {
     store.payload.set(payload(parityDoors()));
     const { fixture } = create();
     const results = fixture.debugElement
-      .queryAll(By.css('button'))
+      .queryAll(By.css('[role="radiogroup"] label'))
       .find((b) => (b.nativeElement as HTMLElement).textContent?.trim() === 'Results');
     (results?.nativeElement as HTMLElement).click();
     fixture.detectChanges();
@@ -237,7 +237,8 @@ describe('CanvassMap', () => {
     const looks = new Map(internals.markers().map((m) => [m.variant, `${m.label ?? ''}|${m.halo}`]));
     expect(new Set(looks.values()).size).toBe(looks.size);
 
-    const legend = (fixture.nativeElement as HTMLElement).querySelector('.grid')?.textContent ?? '';
+    const legend =
+      (fixture.nativeElement as HTMLElement).querySelector('.grid:not([role="radiogroup"])')?.textContent ?? '';
     const signs = internals.markers().flatMap((m) => (m.label && !/\d/.test(m.label) ? [m.label] : []));
     expect(signs.length).toBeGreaterThan(0);
     for (const sign of signs) expect(legend).toContain(sign);

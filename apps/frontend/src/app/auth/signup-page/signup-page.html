@@ -5,22 +5,13 @@
 <pc-auth-layout>
   <h1 class="sr-only">Create your workspace</h1>
   <!-- Where am I, and how much is left. Steps already passed can be reopened; answers survive. -->
-  <ul class="steps steps-horizontal w-full mb-3">
-    @for (s of steps; track s; let idx = $index) {
-    <li
-      class="step text-xs"
-      [class.step-primary]="idx <= stepIndex()"
-      [class.cursor-pointer]="canReachStep(s)"
-      [attr.aria-current]="idx === stepIndex() ? 'step' : null"
-      (click)="goToStep(s)"
-    >
-      @if (canReachStep(s)) {
-      <!-- No handler here: the click bubbles to the li, so the numbered circle is clickable too. -->
-      <button type="button" class="cursor-pointer">{{ stepLabels[s] }}</button>
-      } @else { {{ stepLabels[s] }} }
-    </li>
-    }
-  </ul>
+  <pc-stepper
+    class="mb-3 block"
+    oneLine
+    [steps]="stepperSteps()"
+    [currentId]="'' + step()"
+    (stepSelected)="openStep($event)"
+  />
 
   <form (submit)="onFormSubmit($event)" novalidate class="flex flex-col gap-3">
     <!-- ============================ STEP 1 — YOUR ACCOUNT ============================ -->

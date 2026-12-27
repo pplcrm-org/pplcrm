@@ -16,7 +16,7 @@ import {
 import { CanvassSegmentPicker } from './canvass-segment-picker';
 import { CanvassStore } from './canvass-store';
 import { nextSegmentLabel, scopeLabel } from './canvass-ui';
-import { SegmentedChoice, type SegmentedOption } from './segmented-choice';
+import { SegmentedChoice, type SegmentedOption } from '@uxcommon/components/segmented-choice/segmented-choice';
 import { GeoPosition } from './geo-position';
 
 /** What one pin says. Colour and sign both say it, so the map also reads without colour. */
@@ -98,7 +98,7 @@ interface LegendItem {
         }
       </header>
 
-      <pc-segmented-choice label="Map view" [options]="modeOptions()" [(value)]="store.mapMode" />
+      <pc-segmented-choice size="lg" label="Map view" [options]="modeOptions()" [(value)]="store.mapMode" />
 
       @if (store.mapMode() === 'walk') {
         @if (remainingCount() > 0) {

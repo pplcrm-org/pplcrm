@@ -16,7 +16,7 @@ import {
 } from './canvass-quick-actions';
 import { CanvassStore } from './canvass-store';
 import { navigateUrl } from './canvass-ui';
-import { SegmentedChoice, type SegmentedOption } from './segmented-choice';
+import { SegmentedChoice, type SegmentedOption } from '@uxcommon/components/segmented-choice/segmented-choice';
 
 /** Same cadence as the walk list: fresh enough for a group, kind to a pocketed phone. */
 const REFRESH_MS = 60_000;
@@ -81,7 +81,7 @@ type ListFilter = 'all' | 'remaining' | 'visited';
         </button>
       }
 
-      <pc-segmented-choice label="Filter stops" [options]="filterOptions()" [(value)]="filter" />
+      <pc-segmented-choice size="lg" label="Filter stops" [options]="filterOptions()" [(value)]="filter" />
 
       @if (store.mode() !== 'delivery') {
         <pc-canvass-mark-key [households]="filtered()" />
