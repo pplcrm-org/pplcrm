@@ -49,6 +49,15 @@
           }
         </pc-select>
       </div>
+      @if (usersLoading.failed()) {
+      <pc-load-failed
+        [compact]="true"
+        message="We couldn’t load your teammates. Until they load, a team lead can’t be chosen."
+        [reason]="usersLoading.failedReason()"
+        [busy]="usersLoading.active()"
+        (retry)="loadUsers()"
+      />
+      }
 
       <pc-textarea
         id="team-description"
@@ -61,6 +70,15 @@
 
     <!-- Volunteers Section -->
     <pc-card title="Volunteers" subtitle="Search your volunteers and tick everyone who belongs to this team.">
+      @if (peopleLoading.failed()) {
+      <pc-load-failed
+        [compact]="true"
+        [message]="volunteerOptions().length > 0 ? 'We couldn’t load your volunteers. Only the people already on this team are listed.' : 'We couldn’t load your volunteers.'"
+        [reason]="peopleLoading.failedReason()"
+        [busy]="peopleLoading.active()"
+        (retry)="loadPeople()"
+      />
+      } @if (!peopleLoading.failed() || volunteerOptions().length > 0) {
       <pc-entity-picker
         label="Team volunteers"
         plural="volunteers"
@@ -78,8 +96,7 @@
           Go to people
         </a>
       </pc-entity-picker>
-
-      @if (volunteerTotal(); as total) { @if (total > volunteerPageSize) {
+      } @if (volunteerTotal(); as total) { @if (total > volunteerPageSize) {
       <p class="text-xs text-base-content/60">
         This list starts with the first {{ volunteerPageSize | pcNumber }} of {{ total | pcNumber }} volunteers. Search
         to find the others. Anyone you find can also be chosen as captain.
@@ -99,6 +116,15 @@
       title="Target lists"
       subtitle="Pick the lists of people or households this team is responsible for contacting."
     >
+      @if (listsLoading.failed()) {
+      <pc-load-failed
+        [compact]="true"
+        message="We couldn’t load your lists."
+        [reason]="listsLoading.failedReason()"
+        [busy]="listsLoading.active()"
+        (retry)="loadLists()"
+      />
+      } @else {
       <pc-entity-picker
         label="Target lists"
         plural="lists"
@@ -111,7 +137,7 @@
       >
         <a pc-picker-empty-action class="btn btn-outline btn-primary btn-xs" [routerLink]="['/lists']"> Go to lists </a>
       </pc-entity-picker>
-      @if (otherCampaignListCount(); as count) {
+      } @if (otherCampaignListCount(); as count) {
       <p class="mt-3 text-xs text-base-content/65">
         This team also has {{ countOf(count, 'list from another campaign', 'lists from other campaigns') }}. Saving
         keeps {{ count === 1 ? 'it' : 'them' }} on the team.

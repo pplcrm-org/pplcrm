@@ -1,3 +1,4 @@
+import type { Provider } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
@@ -7,6 +8,8 @@ import { PersonsService } from '../../persons/services/persons-service';
 import { TeamsService } from '../services/teams-service';
 import { TeamFormComponent } from './team-form';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
+import { UserService } from '../../../services/user.service';
+import { ListsService } from '../../lists/services/lists-service';
 
 describe('TeamFormComponent', () => {
   let component: TeamFormComponent;
@@ -17,8 +20,11 @@ describe('TeamFormComponent', () => {
   let mockRouter: any;
   let mockActivatedRoute: any;
   let mockConfirmDialogSvc: any;
+  /** Services that only some tests replace. The others use the real ones, whose requests fail. */
+  let moreProviders: Provider[];
 
   beforeEach(async () => {
+    moreProviders = [];
     mockTeamsSvc = {
       getById: vi.fn(),
       add: vi.fn(),
@@ -70,6 +76,7 @@ describe('TeamFormComponent', () => {
         { provide: Router, useValue: mockRouter },
         { provide: ActivatedRoute, useValue: mockActivatedRoute },
         { provide: ConfirmDialogService, useValue: mockConfirmDialogSvc },
+        ...moreProviders,
       ],
     }).compileComponents();
 
@@ -285,11 +292,91 @@ describe('TeamFormComponent', () => {
       expect(await shown()).toContain('No volunteers to choose from yet');
     });
 
-    // KNOWN DEFECT TR-A8-2: when the volunteers cannot be read, the form says that there are none
-    // (team-form.ts, loadPeople only writes the failure to the console; loadLists does the same).
-    it.fails('does not say that there is nobody to choose when the volunteers could not be read', async () => {
+    it('does not say that there is nobody to choose when the volunteers could not be read', async () => {
       mockPersonsSvc.getAll.mockRejectedValue(new Error('Could not reach the server'));
       expect(await shown()).not.toContain('No volunteers to choose from yet');
+    });
+
+    it('says that they could not be loaded, and lists them after Try again', async () => {
+      mockPersonsSvc.getAll.mockRejectedValueOnce(new Error('Could not reach the server'));
+      expect(await shown()).toContain('We couldn’t load your volunteers.');
+
+      await tryAgain('We couldn’t load your volunteers.');
+      expect(mockPersonsSvc.getAll).toHaveBeenCalledTimes(2);
+      expect(pageText()).toContain('Jane Smith');
+      expect(pageText()).not.toContain('We couldn’t load your volunteers.');
+    });
+  });
+
+  const pageText = (): string => ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
+  /** Presses Try again in the notice that holds `message`. */
+  async function tryAgain(message: string): Promise<void> {
+    const notice = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('pc-load-failed')).find((el) =>
+      el.textContent?.includes(message),
+    );
+    if (!notice) throw new Error(`No notice "${message}"`);
+    notice.querySelector('button')?.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+  async function openNewTeam(): Promise<void> {
+    mockActivatedRoute.snapshot.data.mode = 'new';
+    await createComponent();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  describe('the lists to choose from', () => {
+    let getAll: ReturnType<typeof vi.fn>;
+    beforeEach(() => {
+      getAll = vi.fn().mockResolvedValue({ rows: [], count: 0 });
+      moreProviders = [{ provide: ListsService, useValue: { getAll } }];
+    });
+
+    it('control: says that there are no lists when there are none', async () => {
+      await openNewTeam();
+      expect(pageText()).toContain('No lists to assign yet');
+    });
+
+    it('does not say that there are no lists when they could not be read, and lists them after Try again', async () => {
+      getAll.mockRejectedValueOnce(new Error('Could not reach the server'));
+      await openNewTeam();
+      expect(pageText()).not.toContain('No lists to assign yet');
+      expect(pageText()).toContain('We couldn’t load your lists.');
+
+      getAll.mockResolvedValue({ rows: [{ id: '7', name: 'Door knockers', is_dynamic: false, object: 'people' }] });
+      await tryAgain('We couldn’t load your lists.');
+      expect(pageText()).toContain('Door knockers');
+      expect(pageText()).not.toContain('We couldn’t load your lists.');
+    });
+  });
+
+  describe('the organizers to choose a team lead from', () => {
+    let getUsers: ReturnType<typeof vi.fn>;
+    const leads = (): string[] =>
+      Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('#team-lead option')).map(
+        (option) => option.textContent?.trim() ?? '',
+      );
+    beforeEach(() => {
+      getUsers = vi.fn().mockResolvedValue([{ id: 'u-1', first_name: 'Olu', last_name: 'Ade' }]);
+      moreProviders = [{ provide: UserService, useValue: { getUsers } }];
+    });
+
+    it('control: lists them', async () => {
+      await openNewTeam();
+      expect(leads()).toEqual(['No lead', 'Olu Ade']);
+      expect(pageText()).not.toContain('We couldn’t load your teammates.');
+    });
+
+    it('says that they could not be loaded when that is so, and lists them after Try again', async () => {
+      getUsers.mockRejectedValueOnce(new Error('Could not reach the server'));
+      await openNewTeam();
+      expect(pageText()).toContain('We couldn’t load your teammates.');
+
+      await tryAgain('We couldn’t load your teammates.');
+      expect(leads()).toEqual(['No lead', 'Olu Ade']);
+      expect(pageText()).not.toContain('We couldn’t load your teammates.');
     });
   });
 
