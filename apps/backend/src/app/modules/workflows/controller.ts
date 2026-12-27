@@ -8,7 +8,12 @@ import {
   resolveWorkflowMessageClass,
 } from '@common';
 import { BaseController } from '../../lib/base.controller';
-import { assertListsInCallersCampaign } from '../../lib/list-campaign';
+import {
+  assertCampaignsAreCallers,
+  assertListsInCallersCampaign,
+  assertRecordsInCallersCampaign,
+  type CampaignRecordTable,
+} from '../../lib/list-campaign';
 import { WorkflowsRepo } from './repositories/workflows.repo';
 import { WorkflowEnrollmentsRepo } from './repositories/workflow-enrollments.repo';
 import { WorkflowRunsRepo } from './repositories/workflow-runs.repo';
@@ -25,12 +30,39 @@ import { automationEmailProblemQuick, type AutomationEmailContent } from '../../
 const DEFAULT_EMAIL_SUBJECT = 'Automated message';
 
 const NUMERIC_ID = /^\d+$/;
+/** The id of a form, which is a UUID. The other records an automation names have a number. */
+const FORM_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-/** The list a trigger reads: the one people join, or the one whose members a date enrolls. */
-function triggerListId(triggerType: string | undefined, triggerEventId: string | null | undefined): string | null {
-  if (triggerType === 'list_joined') return triggerEventId || null;
-  if (triggerType === 'date_arrives') return parseDateArrivesConfig(triggerEventId)?.list_id ?? null;
-  return null;
+/** A record of one campaign that a trigger names. */
+interface TriggerRecord {
+  table: CampaignRecordTable | 'campaigns';
+  id: string;
+}
+
+/**
+ * The records of one campaign that a trigger names: the list people join, the form that is submitted,
+ * the event people register for, or the campaign whose end date enrolls the members of a list.
+ */
+function triggerRecords(triggerType: string | undefined, triggerEventId: string | null | undefined): TriggerRecord[] {
+  if (!triggerEventId) return [];
+  switch (triggerType) {
+    case 'list_joined':
+      return [{ table: 'lists', id: triggerEventId }];
+    case 'web_form_submitted':
+      return [{ table: 'web_forms', id: triggerEventId }];
+    case 'event_registered':
+      return [{ table: 'events', id: triggerEventId }];
+    case 'date_arrives': {
+      const config = parseDateArrivesConfig(triggerEventId);
+      if (!config) return [];
+      return [
+        { table: 'lists', id: config.list_id },
+        { table: 'campaigns', id: config.campaign_id },
+      ];
+    }
+    default:
+      return [];
+  }
 }
 
 /** The list an "add to list" step writes to. A stored step has its settings as an object or as JSON text. */
@@ -63,7 +95,8 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
 
   /**
    * A list named by an automation follows the campaign of the caller (Campaigns §15): somebody who
-   * belongs to one campaign may name that campaign's lists only. The automation runs later in a job,
+   * belongs to one campaign may name that campaign's lists only (and its forms, events and the
+   * campaign itself: see assertTriggerWithinPin). The automation runs later in a job,
    * which has no caller, so the lists are checked when they are saved. A list the automation named
    * before this save is left alone, so that an automation set up by an administrator can still be edited.
    */
@@ -75,6 +108,31 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
   ): Promise<void> {
     const ids = named.filter((id): id is string => id !== null && NUMERIC_ID.test(id) && !alreadyNamed.includes(id));
     await assertListsInCallersCampaign(trx ?? this.getRepo().db, { tenant_id: tenantId, ids: [...new Set(ids)] });
+  }
+
+  /**
+   * The same rule for what a trigger names: a list, a form, an event, or the campaign of a date. A
+   * record the trigger named before this save is left alone, as for the lists above.
+   */
+  private async assertTriggerWithinPin(
+    tenantId: string,
+    named: TriggerRecord[],
+    alreadyNamed: TriggerRecord[],
+    trx?: Transaction<Models>,
+  ): Promise<void> {
+    const fresh = named.filter(
+      ({ table, id }) =>
+        // An id of the wrong form names no record, and the database would refuse it as a parameter.
+        (table === 'web_forms' ? FORM_ID : NUMERIC_ID).test(id) &&
+        !alreadyNamed.some((before) => before.table === table && before.id === id),
+    );
+    const idsOf = (table: TriggerRecord['table']): string[] => [
+      ...new Set(fresh.filter((record) => record.table === table).map((record) => record.id)),
+    ];
+    assertCampaignsAreCallers(idsOf('campaigns'));
+    for (const table of ['lists', 'web_forms', 'events'] as const) {
+      await assertRecordsInCallersCampaign(trx ?? this.getRepo().db, table, { tenant_id: tenantId, ids: idsOf(table) });
+    }
   }
 
   /** node-postgres serializes JS arrays as Postgres array literals, not JSON — a raw
@@ -114,9 +172,9 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
     WorkflowsController.stringifyExitConditions(row as Record<string, unknown>);
     WorkflowsController.assertLapsedDays(row.trigger_type, row.trigger_event_id);
     WorkflowsController.assertDateArrivesConfig(row.trigger_type, row.status ?? 'draft', row.trigger_event_id);
-    await this.assertListsWithinPin(
+    await this.assertTriggerWithinPin(
       String(row.tenant_id),
-      [triggerListId(row.trigger_type, row.trigger_event_id)],
+      triggerRecords(row.trigger_type, row.trigger_event_id),
       [],
       trx,
     );
@@ -154,10 +212,10 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
       // Not for a bare status change, which must stay possible with an older number.
       if (row.trigger_type !== undefined || row.trigger_event_id !== undefined) {
         WorkflowsController.assertLapsedDays(triggerType, triggerEventId);
-        await this.assertListsWithinPin(
+        await this.assertTriggerWithinPin(
           input.tenant_id,
-          [triggerListId(triggerType, triggerEventId)],
-          [triggerListId(stored?.trigger_type, stored?.trigger_event_id)],
+          triggerRecords(triggerType, triggerEventId),
+          triggerRecords(stored?.trigger_type, stored?.trigger_event_id),
         );
       }
     }
