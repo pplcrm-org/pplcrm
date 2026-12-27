@@ -1,4 +1,4 @@
-import { queueExportInput, logInstantExportInput, dataExportRecord } from '../../../../../../libs/common/src';
+import { queueExportInput, logInstantExportInput, dataExportRecord, idSchema } from '../../../../../../libs/common/src';
 import { z } from 'zod';
 import { authProcedure, router } from '../../../trpc';
 import { ExportsController } from './controller';
@@ -19,7 +19,7 @@ export const ExportsRouter = router({
   list: authProcedure.output(z.array(dataExportRecord)).query(({ ctx }) => exports_.list(ctx.auth)),
 
   delete: authProcedure
-    .input(z.object({ id: z.string() }))
+    .input(z.object({ id: idSchema }))
     .output(z.object({ success: z.boolean() }))
     .mutation(({ input, ctx }) => exports_.deleteExport(input.id, ctx.auth)),
 });

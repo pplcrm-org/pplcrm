@@ -27,7 +27,7 @@ export const TagsRouter = router({
   // campaign's seat set so the number under a campaign-worded heading ("Top ward") is computed
   // on the same map the word comes from.
   getAdminList: authProcedure
-    .input(z.object({ type: z.enum(['tag', 'issue']), campaignId: z.string().optional() }))
+    .input(z.object({ type: z.enum(['tag', 'issue']), campaignId: idSchema.optional() }))
     .query(({ input, ctx }) => tags.getAdminList(input.type, ctx.auth, input.campaignId)),
 
   countDistinctPeople: authProcedure

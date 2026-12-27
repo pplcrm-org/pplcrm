@@ -20,7 +20,7 @@ const filesGetAllOptions = getAllOptions
   .extend({
     /** Restrict to files linked to a specific entity, e.g. entityType: 'newsletter'. */
     entityType: z.string().optional(),
-    entityId: z.string().optional(),
+    entityId: idSchema.optional(),
   })
   .optional();
 
@@ -63,7 +63,7 @@ export const FilesRouter = router({
           .nullable()
           .optional(),
         entityType: z.string().max(MAX_ENTITY_REF_LENGTH).nullable().optional(),
-        entityId: z.string().max(MAX_ENTITY_REF_LENGTH).nullable().optional(),
+        entityId: idSchema.nullable().optional(),
       }),
     )
     .mutation(async ({ input, ctx }) => files.registerFile(input, ctx.auth)),
