@@ -9,7 +9,7 @@ import {
 
 import { z } from 'zod';
 
-import { authProcedure, router } from '../../../trpc';
+import { adminOrOwnerProcedure, authProcedure, router } from '../../../trpc';
 import { HouseholdsController } from './controller';
 import { createCrudRouter } from '../../lib/crud-router';
 
@@ -195,7 +195,8 @@ export const HouseholdsRouter = router({
     households.getLastFingerprintRecomputation(ctx.auth.tenant_id),
   ),
 
-  recomputeAddressFingerprints: authProcedure.mutation(({ ctx }) =>
+  // Maintenance of the whole workspace, started from Workspace settings, which only admins and owners open.
+  recomputeAddressFingerprints: adminOrOwnerProcedure.mutation(({ ctx }) =>
     households.recomputeAddressFingerprints(ctx.auth.tenant_id),
   ),
 });
