@@ -757,14 +757,12 @@
     <!-- End-of-list marker: with the shell stretching to the pinned footer, a short page
          would otherwise read as data that failed to load. -->
     <div class="sticky left-0 bg-base-100 px-2 py-2">
-      <div class="flex items-center gap-3 py-2 text-2xs text-faint">
-        <span class="h-px flex-1"></span>
+      <div class="divider my-2 text-2xs text-faint before:h-px after:h-px">
         <span
-          class="whitespace-nowrap tabular-nums"
+          class="tabular-nums"
           i18n="Datagrid|Marker under the last row showing the list is complete@@datagrid.rows.endOfList"
           >End of list · {{ totalCountAll() }} {{ nounFor(totalCountAll()) }}</span
         >
-        <span class="h-px flex-1"></span>
       </div>
     </div>
     }

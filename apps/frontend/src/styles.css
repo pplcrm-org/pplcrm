@@ -313,7 +313,8 @@ body {
 :root {
   --pc-table-header-size: var(--text-2xs);
   --pc-table-body-size: var(--text-xs); /* text-xs — the default for ALL table body cells */
-  --pc-table-cell-py: 0.375rem; /* the datagrid's compact header row; other tables keep DaisyUI's cell padding */
+  --pc-table-header-py: 0.375rem; /* padding above and below a column heading */
+  --pc-table-row-py: 0.56rem; /* and a body cell: room to read and to tap, the same in every table */
   --pc-table-radius: 0.75rem; /* rounded-xl */
 }
 
@@ -339,8 +340,7 @@ body {
 
   /* Applied alongside DaisyUI `.table`. DaisyUI 5 puts its rules in the later `utilities`
      layer, so a property it sets on the same element wins over this one: these rules set
-     only what it leaves to inheritance. Cell padding is DaisyUI's; use `table-sm` or
-     `table-xs` for denser rows. */
+     only what it leaves to inheritance. The cell padding is below, in DaisyUI's own layer. */
   .pc-table thead th {
     font-size: var(--pc-table-header-size);
     font-weight: 500;
@@ -359,6 +359,18 @@ body {
   }
   .pc-table tbody tr {
     transition: background-color 80ms ease;
+  }
+}
+
+/* Row density. In DaisyUI's layer at its strongest level: over DaisyUI's padding, under a `py-*` utility. */
+@layer utilities {
+  @layer daisyui.l1 {
+    .pc-table :where(th, td) {
+      padding-block: var(--pc-table-row-py);
+    }
+    .pc-table thead :where(th, td) {
+      padding-block: var(--pc-table-header-py);
+    }
   }
 }
 

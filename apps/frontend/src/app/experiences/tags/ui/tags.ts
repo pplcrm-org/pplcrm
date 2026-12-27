@@ -52,7 +52,7 @@ interface TagView {
           @let remainingCount = tags().length - limit()!;
           <button
             type="button"
-            class="badge badge-neutral badge-sm cursor-pointer align-middle"
+            class="badge badge-neutral badge-sm cursor-pointer align-middle hover:bg-base-300!"
             [attr.aria-label]="'Show ' + remainingCount + ' more'"
             (click)="expanded.set(true); $event.stopPropagation()"
           >

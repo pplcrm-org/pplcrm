@@ -253,7 +253,7 @@ comes from the global `.pc-table` / `.pc-table-shell` token contract in `styles.
 lighter `pc-table` shell also consumes so bespoke tables (Tags/Issues/Donations) stay identical.
 The grid's `<table>` carries `class="table pc-table …"`, its `<th>` deliberately omits font/size
 utilities (the shared `.pc-table thead th` rule supplies them), and `datagrid.css`
-reads `--pc-table-cell-py` for its header row. No table has stripes: rows are
+reads `--pc-table-header-py` and `--pc-table-row-py` for density. No table has stripes: rows are
 separated by lines, and the row under the pointer gets the shared pale fill. Pinned cells have their own
 background, so `datagrid.css` repeats that fill for them. If you change the grid's table
 typography/density/border, you are changing every table in the app — do it in the token contract,

@@ -160,16 +160,17 @@
                 </ul>
                 }
               </div>
-              <!-- Block controls (visible on hover or while selected) -->
+              <!-- Block controls (visible on hover or while selected). As high as the "+" seam, which would else
+                   lie over them and take their clicks. -->
               <div
-                class="absolute -top-3 right-2 z-10 group-hover/block:flex items-center gap-1 bg-primary text-primary-content rounded px-1 shadow-md"
+                class="absolute -top-3 right-2 z-20 group-hover/block:flex items-center gap-1 bg-primary text-primary-content rounded px-1 shadow-md"
                 [class.hidden]="selectedBlockId() !== block.id"
                 [class.flex]="selectedBlockId() === block.id"
               >
                 <button
                   type="button"
                   cdkDragHandle
-                  class="p-1 rounded cursor-grab active:cursor-grabbing"
+                  class="p-1 rounded hover:bg-primary-content/20 cursor-grab active:cursor-grabbing"
                   (click)="$event.stopPropagation()"
                   title="Drag to reorder"
                 >
@@ -177,7 +178,7 @@
                 </button>
                 <button
                   type="button"
-                  class="p-1 rounded"
+                  class="p-1 rounded enabled:hover:bg-primary-content/20"
                   (click)="moveBlockUp(idx, $event)"
                   [disabled]="idx === 0"
                   title="Move up"
@@ -186,7 +187,7 @@
                 </button>
                 <button
                   type="button"
-                  class="p-1 rounded"
+                  class="p-1 rounded enabled:hover:bg-primary-content/20"
                   (click)="moveBlockDown(idx, $event)"
                   [disabled]="idx === blocks().length - 1"
                   title="Move down"
@@ -195,7 +196,7 @@
                 </button>
                 <button
                   type="button"
-                  class="p-1 rounded"
+                  class="p-1 rounded hover:bg-primary-content/20"
                   (click)="duplicateBlock(block, $event)"
                   title="Duplicate block"
                 >
