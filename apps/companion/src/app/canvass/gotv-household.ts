@@ -6,14 +6,16 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Notice } from '@uxcommon/components/notice/notice';
 import { Icon } from '@icons/icon';
 
-import { doorStatus, doorStatusLabel, livingResidents } from './canvass-derive';
+import { livingResidents } from './canvass-derive';
 import { CanvassStore } from './canvass-store';
 import {
   initialsOf,
   lastVisitLabel,
   navigateUrl,
+  personResultClass,
   personResultLabel,
-  statusBadgeClass,
+  doorChipClass,
+  doorChipLabel,
   supportLevelLabel,
   timeAgoLabel,
 } from './canvass-ui';
@@ -25,10 +27,10 @@ const CLOCK_TICK_MS = 30_000;
  * GOTV doorstep screen (turfs with mode 'gotv'): remind identified supporters to vote.
  *
  * A sibling of the canvass household screen rather than branches inside it — the two
- * doors do different jobs. Here the visit is two taps per person: **Reminded** (stored as
- * the ordinary supporter survey — "spoke, will vote") or **Already voted** (stored as the
+ * doors do different jobs. Here the visit is two taps per person: **Reminded** (an answer
+ * of its own, which changes nobody's support level) or **Already voted** (stored as the
  * already_voted survey, which writes the person's voting status so the green check
- * renders everywhere). No new vocabulary reaches the server from this screen.
+ * renders everywhere).
  *
  * What stays from the canvass door, because losing it would lose real work: the
  * last-visit line, the yard-sign handover, the DNC skip, the door-level outcomes, and a
@@ -141,7 +143,7 @@ const CLOCK_TICK_MS = 30_000;
                       </span>
                     }
                     @if (p.result; as result) {
-                      <span class="badge badge-success">{{ resultLabel(p) }}</span>
+                      <span [class]="resultClass(result, p.survey?.support ?? null)">{{ resultLabel(p) }}</span>
                     } @else if (priorLabel(p); as prior) {
                       <span class="badge badge-ghost">{{ prior }} on file</span>
                     }
@@ -157,6 +159,11 @@ const CLOCK_TICK_MS = 30_000;
                     Already voted
                   </button>
                 </div>
+              } @else if (!h.dnc && !p.dnc && p.result != null) {
+                <!-- A wrong tap noticed after its Undo is gone. The survey can record any other result. -->
+                <button type="button" class="btn btn-ghost btn-sm self-start" (click)="openSurvey(h, p)">
+                  Change this result
+                </button>
               }
             </div>
           }
@@ -164,7 +171,7 @@ const CLOCK_TICK_MS = 30_000;
 
         @if (!h.dnc) {
           <!-- The door that turns into a real conversation: the full survey, unchanged. -->
-          <button type="button" class="btn btn-outline btn-primary w-full border-dashed" (click)="openSurvey(h)">
+          <button type="button" class="btn btn-outline btn-primary w-full border-dashed" (click)="openSurvey(h, null)">
             Full survey instead
           </button>
 
@@ -177,10 +184,8 @@ const CLOCK_TICK_MS = 30_000;
               @for (option of outcomeOptions; track option.outcome) {
                 <button
                   type="button"
-                  class="btn"
-                  [class.btn-warning]="h.door_outcome === option.outcome"
+                  class="btn btn-primary"
                   [class.btn-outline]="h.door_outcome !== option.outcome"
-                  [class.btn-secondary]="h.door_outcome !== option.outcome"
                   [attr.aria-pressed]="h.door_outcome === option.outcome"
                   (click)="mark(option.outcome)"
                 >
@@ -188,14 +193,14 @@ const CLOCK_TICK_MS = 30_000;
                 </button>
               }
             </div>
-            <p class="text-xs text-base-content/60">"Moved out" means nobody on this list lives here anymore.</p>
+            <p class="text-xs text-base-content/60">“Moved out” means nobody on this list lives here anymore.</p>
           </div>
         }
       </div>
     } @else {
       <div class="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-        <p class="text-base-content/70">This door isn’t in your turf anymore.</p>
-        <button type="button" class="btn btn-primary" (click)="back()">Back to the walk list</button>
+        <p class="text-base-content/70">This door isn’t on your list anymore.</p>
+        <button type="button" class="btn btn-primary" (click)="back()">Back to the {{ store.words().list }}</button>
       </div>
     }
   `,
@@ -209,8 +214,8 @@ export class GotvHousehold implements OnDestroy {
   private readonly clock = setInterval(() => this.now.set(Date.now()), CLOCK_TICK_MS);
 
   protected readonly outcomeOptions: { outcome: CompanionDoorOutcome; label: string; toast: string }[] = [
-    { outcome: 'no_answer', label: 'Nobody home', toast: 'Marked "Nobody home"' },
-    { outcome: 'moved', label: 'Moved out', toast: 'Marked "Moved out"' },
+    { outcome: 'no_answer', label: 'Nobody home', toast: 'Marked “Nobody home”' },
+    { outcome: 'moved', label: 'Moved out', toast: 'Marked “Moved out”' },
   ];
 
   protected readonly household = computed<CompanionHousehold | null>(() => {
@@ -223,11 +228,11 @@ export class GotvHousehold implements OnDestroy {
   }
 
   protected chipClass(h: CompanionHousehold): string {
-    return statusBadgeClass(doorStatus(h));
+    return doorChipClass(h, 'gotv');
   }
 
   protected chipLabel(h: CompanionHousehold): string {
-    return doorStatusLabel(doorStatus(h));
+    return doorChipLabel(h, 'gotv');
   }
 
   protected initials(name: string): string {
@@ -251,13 +256,15 @@ export class GotvHousehold implements OnDestroy {
     return p.result == null ? '' : personResultLabel(p.result, p.survey?.support ?? null);
   }
 
+  protected readonly resultClass = personResultClass;
+
   protected reminded(h: CompanionHousehold, p: CompanionPerson): void {
-    if (this.store.quickSurvey(h.id, p.id, 'supporter')) this.alerts.showSuccess(`Reminded ${p.name} to vote`);
+    if (this.store.quickSurvey(h.id, p.id, 'reminded')) this.store.confirmResult(`Reminded ${p.name} to vote`);
   }
 
   protected voted(h: CompanionHousehold, p: CompanionPerson): void {
     if (this.store.quickSurvey(h.id, p.id, 'already_voted')) {
-      this.alerts.showSuccess(`Marked ${p.name} "Already voted"`);
+      this.store.confirmResult(`Marked ${p.name} “Already voted”`);
     }
   }
 
@@ -275,10 +282,10 @@ export class GotvHousehold implements OnDestroy {
     }
   }
 
-  /** The anonymous full survey — for the door where the conversation went past a reminder. */
-  protected openSurvey(h: CompanionHousehold): void {
+  /** The full survey: for the door where the conversation went past a reminder, or to correct one person's result. */
+  protected openSurvey(h: CompanionHousehold, p: CompanionPerson | null): void {
     if (h.dnc) return;
-    this.store.view.set({ kind: 'survey', household_id: h.id, person_id: null });
+    this.store.view.set({ kind: 'survey', household_id: h.id, person_id: p?.id ?? null });
   }
 
   protected navigate(h: CompanionHousehold): void {

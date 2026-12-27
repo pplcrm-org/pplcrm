@@ -651,6 +651,36 @@ describe('DonationReceiptsController — cancel/reissue refusals', () => {
       expect(successor.amount_cents).toBe(12500);
     });
 
+    describe('a document issued for the first time states what was kept', () => {
+      const lines = async (receiptId: string): Promise<number[]> =>
+        (await new ReceiptsRepo().getItems(seed.tenantId, receiptId)).map((item) => item.amount_cents).sort();
+
+      beforeEach(() => refund(2500));
+
+      it('a tax receipt for one gift, whose advantage must be below what was kept', async () => {
+        await expect(controller.issueReceipt(auth(), donationId, { advantageCents: 7500 })).rejects.toThrow(
+          /advantage/i,
+        );
+        const receipt = await controller.issueReceipt(auth(), donationId, { advantageCents: 7499 });
+        expect(receipt).toMatchObject({ serial: 1, amount_cents: 7500, eligible_cents: 1 });
+        expect(await lines(receipt.id)).toEqual([7500]);
+      });
+
+      it('a tax receipt for the whole year', async () => {
+        await insertDonation(db, seed, 5000);
+        const receipt = await controller.issueCumulativeReceipt(auth(), seed.personId, year, {});
+        expect(receipt).toMatchObject({ amount_cents: 12500, eligible_cents: 12500 });
+        expect(await lines(receipt.id)).toEqual([5000, 7500]);
+      });
+
+      it('an acknowledgement', async () => {
+        const { receipt } = await controller.issueAcknowledgement(seed.tenantId, donationId, seed.userId);
+        if (!receipt) throw new Error('expected an acknowledgement');
+        expect(receipt.amount_cents).toBe(7500);
+        expect(await lines(receipt.id)).toEqual([7500]);
+      });
+    });
+
     it('issues a first receipt for the amount kept', async () => {
       await refund(2500);
       expect((await controller.issueReceipt(auth(), donationId, {})).amount_cents).toBe(7500);

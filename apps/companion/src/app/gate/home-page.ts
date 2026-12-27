@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { JOIN_CODE_ALPHABET, JOIN_CODE_LENGTH } from '@common/companion';
 
 import { CompanionSessionService } from './companion-api';
+import { GateScreen } from './gate-screen';
 
 /**
  * `/` — the door for a volunteer who could not scan the QR.
@@ -19,14 +20,12 @@ import { CompanionSessionService } from './companion-api';
  */
 @Component({
   selector: 'pc-home-page',
+  imports: [GateScreen],
   template: `
-    <div class="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-5 p-6">
-      <header class="flex flex-col gap-1 text-center">
-        <h1 class="text-lg font-semibold">Join as a volunteer</h1>
-        <p class="text-base-content/70">Enter the {{ length }}-character code your organizer gave you.</p>
-      </header>
+    <pc-gate-screen icon="add-volunteer" heading="Join as a volunteer">
+      <p pcGateText class="text-base-content/70">Enter the {{ length }}-character code your organizer gave you.</p>
 
-      <form class="flex flex-col gap-3" (submit)="submit($event)">
+      <form class="flex flex-col gap-3 pc-panel p-4" (submit)="submit($event)">
         <input
           class="input input-bordered min-h-14 w-full text-center font-mono text-2xl uppercase tracking-[0.3em]"
           type="text"
@@ -61,8 +60,8 @@ import { CompanionSessionService } from './companion-api';
         <button type="button" class="btn btn-ghost btn-sm" (click)="resume()">Continue where you left off</button>
       }
 
-      <p class="text-center text-xs text-base-content/55">No code? Ask your organizer for one.</p>
-    </div>
+      <p class="text-center text-xs text-base-content/70">No code? Ask your organizer for one.</p>
+    </pc-gate-screen>
   `,
 })
 export class HomePage {

@@ -151,6 +151,33 @@ describe('the unsubscribe link', () => {
     }
   });
 
+  // Anti-spam law requires the sender's name and postal address in every newsletter.
+  it('stands below the name, the postal address and the disclaimer of the organization, as typed', async () => {
+    const audit = { tenant_id: w.tenantId, createdby_id: w.userId, updatedby_id: w.userId };
+    await db
+      .insertInto('settings')
+      .values(
+        [
+          ['organization.name', 'Smith & Sons'],
+          ['organization.address', '12 Main St\nOttawa <ON>'],
+          ['communications.footer_disclaimer', 'Authorized by the agent of Smith'],
+        ].map(([key, value]) => ({ ...audit, key, value: JSON.stringify(value) })),
+      )
+      .execute();
+    await sendNewsletter();
+
+    const mails = [...delivered().values()];
+    expect(mails).toHaveLength(2);
+    for (const { html, text } of mails) {
+      expect(text).toMatch(
+        /Smith & Sons\n12 Main St\nOttawa <ON>\nAuthorized by the agent of Smith\nUnsubscribe: https?:/,
+      );
+      expect(html).toMatch(
+        /Smith &amp; Sons<.*12 Main St<br>Ottawa &lt;ON&gt;<.*Authorized by the agent of Smith<.*Unsubscribe</,
+      );
+    }
+  });
+
   it('is what {UnsubscribeUrl} in the newsletter becomes, also without click counting', async () => {
     await sendNewsletter({ html_content: '<p><a href="{UnsubscribeUrl}" class="x">Leave</a> or {UnsubscribeUrl}</p>' });
 

@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CompanionHousehold, CompanionOpAck, CompanionPerson, CompanionTurfPayload } from '@common/companion';
+import { COMPANION_OPS_MAX_PER_BATCH } from '@common/companion';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 
 import { CanvassStore, MAX_UNANSWERED_SENDS, classifyResultsResponse, type ResultsVerdict } from './canvass-store';
@@ -419,7 +420,7 @@ describe('CanvassStore sync, batch-level rejection', () => {
       store.quickSurvey('11', tempId, 'supporter');
       const queued = store.queue().map((e) => e.op.op_id);
       store.online.set(true);
-      await store.flush();
+      await store.flush(true);
       expect(store.blocked().map((b) => b.entry.op.op_id)).toEqual(queued);
 
       onTurf = true;
@@ -449,6 +450,70 @@ describe('CanvassStore sync, batch-level rejection', () => {
       ]);
       expect(store.queue()).toHaveLength(0);
     });
+  });
+
+  describe('more results than one request may carry', () => {
+    const OVER = COMPANION_OPS_MAX_PER_BATCH + 10;
+
+    async function queueMany(): Promise<string[]> {
+      await store.load(TOKEN);
+      store.online.set(false);
+      // Alternating outcomes, because the same one twice clears the door.
+      for (let i = 0; i < OVER; i++) store.doorOutcome('10', i % 2 === 0 ? 'refused' : 'no_answer');
+      store.online.set(true);
+      return store.queue().map((e) => e.op.op_id);
+    }
+
+    it('go out in several requests, each within the limit, in the order recorded', async () => {
+      const server = serverMock(() => null);
+      vi.stubGlobal('fetch', server.fetchMock);
+      const recorded = await queueMany();
+      expect(recorded).toHaveLength(OVER);
+
+      await store.flush();
+
+      expect(server.posts.map((p) => p.opIds.length)).toEqual([COMPANION_OPS_MAX_PER_BATCH, 10]);
+      expect(server.acceptedOpIds).toEqual(recorded);
+      expect(store.queue()).toHaveLength(0);
+    });
+
+    it('stop going out when the shift ends during the first request, and the rest stay on the phone', async () => {
+      let ended: Promise<void> | null = null;
+      const server = serverMock(() => {
+        ended ??= store.endShift();
+        return null;
+      });
+      vi.stubGlobal('fetch', server.fetchMock);
+      const recorded = await queueMany();
+
+      await store.flush();
+      await ended;
+
+      expect(server.posts).toHaveLength(1);
+      expect(persistedIds(QUEUE_KEY)).toEqual(recorded.slice(COMPANION_OPS_MAX_PER_BATCH));
+    });
+  });
+
+  // The person was never on the server, so a code recorded for them has to wait for their id.
+  it('sends a one-tap code for a person added at the door under the id the server gave them', async () => {
+    const server = serverMock(
+      () => null,
+      (op) => ({ op_id: op.op_id, status: 'applied', ...(op.type === 'person_create' ? { person_id: '900' } : {}) }),
+    );
+    vi.stubGlobal('fetch', server.fetchMock);
+    await store.load(TOKEN);
+    store.online.set(false);
+    store.addPerson('11', 'Casey New');
+    store.personResult('11', store.householdById('11')?.people[0]?.id ?? '', 'refused');
+    store.online.set(true);
+
+    await store.flush();
+
+    expect(server.acceptedOps.map((op) => [op.type, op.payload['person_id'] ?? null])).toEqual([
+      ['person_create', null],
+      ['person_result', '900'],
+    ]);
+    expect(store.blocked()).toHaveLength(0);
   });
 
   describe('a turf the server cannot take right now', () => {

@@ -19,10 +19,12 @@
       <span class="flex-1 pc-eyebrow">Notifications</span>
       <span class="w-10 whitespace-nowrap text-center pc-eyebrow">Email</span>
       <span class="w-10 whitespace-nowrap text-center pc-eyebrow">In-app</span>
+      @if (hasTextRow()) {
       <span class="w-10 whitespace-nowrap text-center pc-eyebrow">Text</span>
+      }
     </div>
     <div class="mt-2 flex flex-col">
-      @for (row of rows; track row.key) {
+      @for (row of rows(); track row.key) {
       <div class="flex items-center gap-2 py-2">
         <div class="min-w-0 flex-1">
           <div class="text-xs font-medium text-base-content">{{ row.label }}</div>
@@ -54,6 +56,7 @@
           />
           }
         </label>
+        @if (hasTextRow()) {
         <label class="flex w-10 justify-center">
           @if (row.smsKey; as smsKey) {
           <input
@@ -66,6 +69,7 @@
           />
           }
         </label>
+        }
       </div>
       }
     </div>

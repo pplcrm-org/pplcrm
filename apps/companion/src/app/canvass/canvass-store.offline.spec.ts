@@ -162,7 +162,8 @@ describe('canvassing with no signal', () => {
       expect(store.lastRefreshedAt()).toEqual(START);
     });
 
-    it('also opens on /canvass, straight into the list', async () => {
+    it('also opens on /canvass, straight into the list once the shift has started', async () => {
+      store.startShift();
       expect(await reloadOffline(null)).toBe(true);
       expect(store.view()).toEqual({ kind: 'list' });
     });

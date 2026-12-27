@@ -139,6 +139,15 @@ describe('TagsController Integration', () => {
     expect(updated.name).toBe('original');
   });
 
+  it('says that the name is in use when a tag is renamed to it, and changes nothing', async () => {
+    await controller.addTag({ name: 'Donor' }, auth);
+    const other = await controller.addTag({ name: 'Volunteer' }, auth);
+
+    await expect(controller.renameTag(other.id, 'DONOR', auth)).rejects.toThrow(ConflictError);
+    const rows = await db.selectFrom('tags').select('name').where('tenant_id', '=', tenantId).execute();
+    expect(rows.map((row: { name: string }) => row.name).sort()).toEqual(['donor', 'volunteer']);
+  });
+
   it('should lowercase the name when renaming a tag', async () => {
     const created = await controller.addTag({ name: 'Original' }, auth);
 

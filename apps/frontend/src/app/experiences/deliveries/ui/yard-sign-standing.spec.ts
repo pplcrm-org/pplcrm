@@ -87,4 +87,44 @@ describe('YardSignStanding', () => {
 
     expect(select().value).toBe('delivered');
   });
+
+  it('records a new request for this household, then gives it the chosen status', async () => {
+    svc.getSignStatus.mockResolvedValue({ request: null, open_in_other_campaign: null });
+    svc.add.mockResolvedValue({ id: 'r9' });
+    svc.setStatus.mockResolvedValue(undefined);
+    await settle();
+    await choose('approved');
+    expect(svc.add.mock.calls).toEqual([[{ household_id: 'h1', person_id: null, campaign_id: 'c1' }]]);
+    expect(svc.setStatus.mock.calls).toEqual([[['r9'], 'approved']]);
+  });
+
+  it('cannot be changed while another campaign holds the open request, or in an archived campaign', async () => {
+    svc.getSignStatus.mockResolvedValue({ request: null, open_in_other_campaign: { campaign_name: 'Ward 4' } });
+    await settle();
+    await settle();
+    expect(select().disabled).toBe(true);
+    expect(fixture.nativeElement.textContent).toContain('Ward 4');
+
+    svc.getSignStatus.mockResolvedValue(requestWith('new'));
+    fixture.componentRef.setInput('householdId', 'h2');
+    await settle();
+    await settle();
+    expect(select().disabled).toBe(false);
+    (TestBed.inject(CampaignContextService) as any).isArchivedContext.set(true);
+    await settle();
+    expect(select().disabled).toBe(true);
+  });
+
+  it('drops the answer for the household that was open before', async () => {
+    let answerFirst: (value: unknown) => void = () => undefined;
+    svc.getSignStatus.mockImplementation((id: string) =>
+      id === 'h1' ? new Promise((resolve) => (answerFirst = resolve)) : Promise.resolve(requestWith('delivered')),
+    );
+    fixture.detectChanges();
+    fixture.componentRef.setInput('householdId', 'h2');
+    await settle();
+    answerFirst(requestWith('new'));
+    await settle();
+    expect(select().value).toBe('delivered');
+  });
 });

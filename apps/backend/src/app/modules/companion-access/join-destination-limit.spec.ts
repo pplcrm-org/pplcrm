@@ -228,7 +228,7 @@ describe('join codes: per-destination limit and default maximum uses (PUB-2)', (
     expect(enqueueSms).toHaveBeenCalledTimes(4);
     const right = lastCode();
     const wrong = right === '000000' ? '000001' : '000000';
-    await expect(controller.verifyConfirm('join', claim, wrong, null)).rejects.toThrow(/didn't match/);
+    await expect(controller.verifyConfirm('join', claim, wrong, null)).rejects.toThrow(/didn’t match/);
     expect((await controller.verifyConfirm('join', claim, right, null)).status).toBe('pending_approval');
 
     const again = await join(code, { mobile }); // fifth send in the hour

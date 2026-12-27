@@ -154,6 +154,24 @@ describe('ZapierService subscriptions (database invariants)', () => {
     ]);
   });
 
+  it('checks where the host name leads before each delivery, and sends nothing when the check refuses it', async () => {
+    const send = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+    vi.stubGlobal('fetch', send);
+    const url = 'https://hooks.zapier.com/a';
+    const { id } = await service.subscribe(tenantId, 'person_created', url);
+    guard.resolve.mockRejectedValueOnce(new BadRequestError('refused'));
+    await expect(service.fireTrigger(tenantId, 'person_created', {}, id)).rejects.toBeInstanceOf(OutsideServiceError);
+    expect(send).not.toHaveBeenCalled();
+
+    await service.fireTrigger(tenantId, 'person_created', { id: '1' }, id);
+    expect(guard.resolve).toHaveBeenLastCalledWith(url);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith(
+      url,
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ id: '1' }), redirect: 'manual' }),
+    );
+  });
+
   it.each([500, 429, 404])('asks for a retry when the webhook answers %i', async (status) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status })));
     const { id } = await service.subscribe(tenantId, 'person_created', 'https://hooks.zapier.com/a');

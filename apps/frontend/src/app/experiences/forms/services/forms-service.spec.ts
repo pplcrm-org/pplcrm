@@ -79,10 +79,6 @@ describe('FormsService', () => {
     expect(result.count).toBe(2);
   });
 
-  it('should return an empty page for getAllArchived (not supported)', async () => {
-    await expect(service.getAllArchived()).resolves.toEqual({ rows: [], count: 0 });
-  });
-
   it('should fetch and normalize a single form by id', async () => {
     mockApi.webForms.getById.query.mockResolvedValue({
       id: 'f1',
@@ -116,18 +112,6 @@ describe('FormsService', () => {
 
     expect(mockApi.webForms.getSubmissionsCount.query).toHaveBeenCalledWith('f1', CALLER_SHOWS_FAILURE);
     expect(result).toBe(12);
-  });
-
-  it('should reject exportCsv since forms do not support CSV export', async () => {
-    await expect(service.exportCsv({} as any)).rejects.toThrow('Export CSV not supported for forms.');
-  });
-
-  it('should return empty/false placeholders for the unsupported tag operations', async () => {
-    await expect(service.attachTag('f1', 'tag')).resolves.toBeUndefined();
-    await expect(service.detachTag('f1', 'tag')).resolves.toBe(false);
-    await expect(service.getTags('f1')).resolves.toEqual([]);
-    await expect(service.addMany([])).resolves.toEqual([]);
-    await expect(service.count()).resolves.toBe(0);
   });
 
   describe('campaign scoping (§15)', () => {

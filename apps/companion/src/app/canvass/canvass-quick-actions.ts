@@ -14,6 +14,13 @@ export type QuickActionId =
   | 'delivered'
   | 'cant_deliver';
 
+export interface QuickAction {
+  id: QuickActionId;
+  label: string;
+  /** What the volunteer came to do, so its button is the filled one. */
+  main?: true;
+}
+
 /**
  * The row-level one-tap outcomes, shared by the walk list and the drive list so the two
  * views never drift apart on what a row can record (operator rule 2026-09-05: the list row
@@ -21,15 +28,15 @@ export type QuickActionId =
  *
  * A persuasion walk records a stance or a miss; a GOTV walk the reminder, the ballot
  * already cast, or the miss; a delivery outing the drop-off or its failure. The words are
- * the ask, not the storage: "Reminded" is stored as the ordinary supporter survey and
- * "Already voted" as the already_voted one — no new vocabulary anywhere downstream.
+ * also the storage: "Reminded" is an answer of its own that changes nobody's support level, and
+ * "Already voted" is the survey answer of the same name.
  * "Undecided" sits on the persuasion row because it is the commonest answer after a miss
  * (operator, 2026-09-07).
  */
-export function quickActionsFor(mode: TurfMode): { id: QuickActionId; label: string }[] {
+export function quickActionsFor(mode: TurfMode): QuickAction[] {
   if (mode === 'gotv') {
     return [
-      { id: 'reminded', label: 'Reminded' },
+      { id: 'reminded', label: 'Reminded', main: true },
       { id: 'already_voted', label: 'Already voted' },
       { id: 'not_home', label: 'Nobody home' },
     ];
@@ -38,7 +45,7 @@ export function quickActionsFor(mode: TurfMode): { id: QuickActionId; label: str
     // "Couldn't deliver" needs a reason, so it opens the door screen where one is
     // picked — a reasonless record would tell the office nothing about the retry.
     return [
-      { id: 'delivered', label: 'Delivered' },
+      { id: 'delivered', label: 'Delivered', main: true },
       { id: 'cant_deliver', label: 'Couldn’t deliver' },
     ];
   }
@@ -75,7 +82,7 @@ export function performQuickAction(store: CanvassStore, h: CompanionHousehold, a
       store.view.set({ kind: 'household', household_id: h.id });
       return;
     case 'not_home':
-      if (store.doorOutcome(h.id, 'no_answer') === 'set') store.confirmResult('Marked "Nobody home"');
+      if (store.doorOutcome(h.id, 'no_answer') === 'set') store.confirmResult('Marked “Nobody home”');
       return;
     case 'supporter':
       quickStance(store, h, 'supporter', 'supporter');
@@ -88,7 +95,7 @@ export function performQuickAction(store: CanvassStore, h: CompanionHousehold, a
       return;
     case 'reminded': {
       const target = quickTargetId(h);
-      if (!store.quickSurvey(h.id, target, 'supporter')) return;
+      if (!store.quickSurvey(h.id, target, 'reminded')) return;
       store.confirmResult(target ? `Reminded ${targetName(h, target)} to vote` : 'Reminded the household to vote');
       return;
     }
@@ -101,7 +108,7 @@ export function performQuickAction(store: CanvassStore, h: CompanionHousehold, a
         store.view.set({ kind: 'household', household_id: h.id });
         return;
       }
-      if (store.quickSurvey(h.id, target, 'already_voted')) store.confirmResult('Marked "Already voted"');
+      if (store.quickSurvey(h.id, target, 'already_voted')) store.confirmResult('Marked “Already voted”');
       return;
     }
     default: {

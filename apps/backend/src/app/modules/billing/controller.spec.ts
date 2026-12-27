@@ -25,13 +25,25 @@ const {
   stripeSubscriptionsList,
   stripeCheckoutSessionsCreate,
   stripeCustomersCreate,
+  stripePortalSessionsCreate,
+  subscribers,
 } = vi.hoisted(() => ({
   stripeSubscriptionsRetrieve: vi.fn(),
   stripeSubscriptionsUpdate: vi.fn(),
   stripeSubscriptionsList: vi.fn(),
   stripeCheckoutSessionsCreate: vi.fn(),
   stripeCustomersCreate: vi.fn(),
+  stripePortalSessionsCreate: vi.fn(),
+  /** Set to pretend the workspace has this many; null counts the real people. */
+  subscribers: { count: null as number | null },
 }));
+vi.mock('./subscriber-count', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./subscriber-count')>();
+  return {
+    countEmailableSubscribers: (...args: Parameters<typeof actual.countEmailableSubscribers>) =>
+      subscribers.count === null ? actual.countEmailableSubscribers(...args) : Promise.resolve(subscribers.count),
+  };
+});
 vi.mock('stripe', () => ({
   default: class MockStripe {
     webhooks = {
@@ -49,6 +61,11 @@ vi.mock('stripe', () => ({
     };
     customers = {
       create: stripeCustomersCreate,
+    };
+    billingPortal = {
+      sessions: {
+        create: stripePortalSessionsCreate,
+      },
     };
   },
 }));
@@ -659,6 +676,60 @@ describe('BillingController.switchPlan — in-place subscription change', () => 
     ).rejects.toThrow(/already on this plan/);
     expect(stripeSubscriptionsUpdate).not.toHaveBeenCalled();
   });
+
+  it('sends one welcome email, keeps the synced inbox, and stays silent when Stripe reports the same change', async () => {
+    const sendMail = vi.spyOn(TransactionalEmailService.prototype, 'sendMail').mockResolvedValue(undefined as never);
+    const ownerId = String(Math.floor(Math.random() * 100000000) + 1000000);
+    await db
+      .insertInto('authusers')
+      .values({
+        id: ownerId,
+        tenant_id: tenantId,
+        email: `switch-${ownerId}@example.com`,
+        password: 'x',
+        role: 'owner',
+      })
+      .execute();
+    await db
+      .updateTable('tenants')
+      .set({ inbox_purge_scheduled_at: new Date('2099-01-01T00:00:00Z') })
+      .where('id', '=', tenantId)
+      .execute();
+    const item = {
+      id: 'si_switch',
+      price: { id: 'price_test_movement' },
+      quantity: 1,
+      current_period_end: 1_900_000_000,
+    };
+    const live = {
+      id: `sub_${tenantId}`,
+      customer: `cus_${tenantId}`,
+      status: 'active',
+      items: { data: [item] },
+    };
+    stripeSubscriptionsRetrieve.mockResolvedValue(live);
+    stripeSubscriptionsUpdate.mockResolvedValue(live);
+
+    try {
+      await controller.switchPlan({ tenant_id: tenantId, user_id: ownerId }, 'movement');
+      await controller.processWebhookEvent({
+        id: `evt_switch_${tenantId}`,
+        type: 'customer.subscription.updated',
+        created: 1_800_000_000,
+        data: { object: live },
+      } as never);
+
+      expect(sendMail).toHaveBeenCalledTimes(1);
+      expect(sendMail.mock.calls[0]?.[0]).toMatchObject({
+        to: `switch-${ownerId}@example.com`,
+        subject: expect.stringContaining('Movement plan'),
+      });
+      const tenant = await db.selectFrom('tenants').selectAll().where('id', '=', tenantId).executeTakeFirst();
+      expect(tenant.inbox_purge_scheduled_at).toBeNull();
+    } finally {
+      await db.deleteFrom('authusers').where('tenant_id', '=', tenantId).execute();
+    }
+  });
 });
 
 describe('BillingController.processWebhookEvent — receipt email tax line', () => {
@@ -884,6 +955,60 @@ describe('BillingController.getDowngradeImpact', () => {
       await cleanBillingTenant(db, otherId);
     }
   });
+
+  describe('the email sent when the paid plan ends', () => {
+    const end = async (): Promise<string> => {
+      const sendMail = vi.spyOn(TransactionalEmailService.prototype, 'sendMail').mockResolvedValue(undefined as never);
+      await controller.processWebhookEvent({
+        id: `evt_end_${tenantId}`,
+        type: 'customer.subscription.deleted',
+        created: 1_800_000_000,
+        data: {
+          object: { id: `sub_${tenantId}`, customer: `cus_${tenantId}`, status: 'canceled', items: { data: [] } },
+        },
+      } as never);
+      expect(sendMail).toHaveBeenCalledTimes(1);
+      const mail = sendMail.mock.calls[0]?.[0];
+      expect(mail?.to).toBe(`impact-${userId}@example.com`);
+      return String(mail?.text);
+    };
+
+    afterEach(() => {
+      subscribers.count = null;
+      vi.restoreAllMocks();
+    });
+
+    it('names everything that stopped and the day the synced mail is deleted', async () => {
+      await addForm('live-one', 'published');
+      await addForm('live-two', 'published');
+      await addWorkflow('running', 'active');
+      await db
+        .insertInto('workspace_api_keys')
+        .values({ tenant_id: tenantId, slot: 1, key_hash: `hash-${tenantId}`, key_preview: 'ws_p1' })
+        .execute();
+      await db
+        .updateTable('tenants')
+        .set({ inbox_purge_scheduled_at: new Date('2027-03-01T00:30:00Z') })
+        .where('id', '=', tenantId)
+        .execute();
+      subscribers.count = 1001;
+
+      const text = await end();
+
+      expect(text).toContain('You have 1,001 email subscribers and the Free plan allows 1,000');
+      expect(text).toContain('delete the email synced from your mailbox on March 1, 2027');
+      expect(text).toContain('2 published forms stopped accepting responses.');
+      expect(text).toContain('1 API key stopped working');
+      expect(text).toContain('1 automation stopped running.');
+    });
+
+    it('claims nothing stopped for a workspace that used none of it and fits the Free plan', async () => {
+      subscribers.count = 1000;
+      const text = await end();
+      expect(text).toContain('Your paid plan has ended');
+      expect(text).not.toMatch(/what changed|can't send|delete the email|stopped/);
+    });
+  });
 });
 
 describe('BillingController.selectFreePlan', () => {
@@ -975,5 +1100,128 @@ describe('BillingController.selectFreePlan', () => {
 
     await expect(controller.selectFreePlan({ tenant_id: tenantId })).resolves.toEqual({ success: true, plan: 'free' });
     expect((await tenantRow()).subscription_status).toBe('active');
+  });
+});
+
+/** Grassroots ends at 100,000 subscribers and Movement at 200,000; each price step is one Stripe unit. */
+describe('BillingController — the size a plan is bought at', () => {
+  const db = (BaseRepository as any)._db;
+  const controller = new BillingController();
+  let tenantId: string;
+  const auth = () => ({ tenant_id: tenantId, user_id: tenantId });
+  const url = 'https://checkout.stripe.example/session';
+
+  const seed = async (row: Record<string, unknown>): Promise<void> => {
+    ({ tenantId } = await seedBillingTenant(db, row));
+  };
+  const NOT_SUBSCRIBED = { subscription_plan: 'free', subscription_status: null, stripe_subscription_id: null };
+
+  beforeEach(() => {
+    stripeSubscriptionsRetrieve.mockReset();
+    stripeSubscriptionsUpdate.mockReset();
+    stripeCheckoutSessionsCreate.mockReset().mockResolvedValue({ url });
+    stripeCustomersCreate.mockReset();
+  });
+
+  afterEach(async () => {
+    subscribers.count = null;
+    await cleanBillingTenant(db, tenantId);
+  });
+
+  it.each([
+    [1000, 1],
+    [1001, 2],
+    [100_000, 10],
+  ])('a checkout for %d subscribers buys size %d', async (count, quantity) => {
+    await seed(NOT_SUBSCRIBED);
+    subscribers.count = count;
+    await controller.createCheckoutSession(auth(), 'grassroots');
+    expect(stripeCheckoutSessionsCreate.mock.calls[0]?.[0].line_items).toEqual([
+      { price: 'price_test_grassroots', quantity },
+    ]);
+  });
+
+  it('a list above the largest size cannot buy the plan, and Stripe is not asked', async () => {
+    await seed(NOT_SUBSCRIBED);
+    subscribers.count = 100_001;
+    await expect(controller.createCheckoutSession(auth(), 'grassroots')).rejects.toThrow(/too large for this plan/);
+    expect(stripeCheckoutSessionsCreate).not.toHaveBeenCalled();
+  });
+
+  it('a switch is billed for the real list, and refused when the list is too large for the new plan', async () => {
+    await seed({ subscription_plan: 'movement', subscription_quantity: 1 });
+    const live = {
+      id: `sub_${tenantId}`,
+      status: 'active',
+      items: { data: [{ id: 'si_size', quantity: 1, current_period_end: 1_900_000_000 }] },
+    };
+    stripeSubscriptionsRetrieve.mockResolvedValue(live);
+    stripeSubscriptionsUpdate.mockResolvedValue(live);
+
+    subscribers.count = 100_001;
+    await expect(controller.switchPlan(auth(), 'grassroots')).rejects.toThrow(/too large for this plan/);
+    expect(stripeSubscriptionsUpdate).not.toHaveBeenCalled();
+
+    subscribers.count = 100_000;
+    await controller.switchPlan(auth(), 'grassroots');
+    expect(stripeSubscriptionsUpdate).toHaveBeenLastCalledWith(
+      `sub_${tenantId}`,
+      expect.objectContaining({ items: [{ id: 'si_size', price: 'price_test_grassroots', quantity: 10 }] }),
+    );
+    const tenant = await db.selectFrom('tenants').selectAll().where('id', '=', tenantId).executeTakeFirst();
+    expect(tenant).toMatchObject({ subscription_plan: 'grassroots', subscription_quantity: 10 });
+  });
+
+  it('makes one Stripe customer for the workspace and uses it for every later checkout', async () => {
+    await seed({ ...NOT_SUBSCRIBED, stripe_customer_id: null });
+    stripeCustomersCreate.mockResolvedValue({ id: `cus_new_${tenantId}` });
+
+    await controller.createCheckoutSession(auth(), 'grassroots');
+    await controller.createCheckoutSession(auth(), 'movement');
+
+    expect(stripeCustomersCreate).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ name: 'Test Tenant Webhook Quantity', metadata: { tenantId } }),
+    );
+    // The webhook finds the workspace by this id.
+    for (const [params] of stripeCheckoutSessionsCreate.mock.calls) {
+      expect(params).toMatchObject({
+        customer: `cus_new_${tenantId}`,
+        metadata: { tenantId },
+        subscription_data: { metadata: { tenantId } },
+      });
+    }
+    expect(stripeCheckoutSessionsCreate).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('BillingController.createPortalSession', () => {
+  const db = (BaseRepository as any)._db;
+  const controller = new BillingController();
+  let tenantId: string;
+
+  beforeEach(() => {
+    stripePortalSessionsCreate.mockReset().mockResolvedValue({ url: 'https://billing.stripe.example/p' });
+  });
+  afterEach(async () => {
+    await cleanBillingTenant(db, tenantId);
+  });
+
+  it('opens the portal of the workspace’s own customer and returns to the page that reads the live plan', async () => {
+    let customerId: string;
+    ({ tenantId, customerId } = await seedBillingTenant(db));
+
+    expect(await controller.createPortalSession({ tenant_id: tenantId })).toEqual({
+      url: 'https://billing.stripe.example/p',
+    });
+    expect(stripePortalSessionsCreate).toHaveBeenCalledExactlyOnceWith({
+      customer: customerId,
+      return_url: expect.stringMatching(/\/workspace\/billing\?portal_return=true$/),
+    });
+  });
+
+  it('is refused for a workspace that never bought anything', async () => {
+    ({ tenantId } = await seedBillingTenant(db, { stripe_customer_id: null, stripe_subscription_id: null }));
+    await expect(controller.createPortalSession({ tenant_id: tenantId })).rejects.toThrow(/subscribe to a plan first/);
+    expect(stripePortalSessionsCreate).not.toHaveBeenCalled();
   });
 });

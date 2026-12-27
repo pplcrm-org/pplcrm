@@ -107,8 +107,8 @@ describe('CanvassStore sync retries', () => {
   function queueThree(): string[] {
     store.online.set(false);
     store.doorOutcome('10', 'refused');
-    store.doorOutcome('11', 'no_answer');
     store.quickSurvey('10', '1', 'supporter');
+    store.doorOutcome('11', 'no_answer');
     store.online.set(true);
     return store.queue().map((e) => e.op.op_id);
   }

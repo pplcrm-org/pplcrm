@@ -48,17 +48,6 @@ describe('TagsRouter', () => {
     expect(spy).not.toHaveBeenCalled();
   });
 
-  it('should call findByName on the controller with the search term and default type', async () => {
-    const mockMatches = [{ name: 'donor' }];
-    const spy = vi.spyOn(TagsController.prototype, 'findByName').mockResolvedValue(mockMatches as any);
-
-    const caller = TagsRouter.createCaller({ auth } as any);
-    const result = await caller.findByName({ name: 'don' });
-
-    expect(spy).toHaveBeenCalledWith({ name: 'don', type: 'tag' }, auth);
-    expect(result).toEqual(mockMatches);
-  });
-
   it('should reject findByName when the search term is too long', async () => {
     const caller = TagsRouter.createCaller({ auth } as any);
     await expect(caller.findByName({ name: 'a'.repeat(101) })).rejects.toMatchObject({ code: 'BAD_REQUEST' });

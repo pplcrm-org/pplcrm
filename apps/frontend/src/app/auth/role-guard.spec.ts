@@ -48,8 +48,9 @@ describe('roleGuard', () => {
     expect(String(result)).toBe('/signin');
   });
 
-  it('redirects a plain user role to the dashboard and says why', async () => {
-    mockAuth.getUser.mockReturnValue({ role: 'user' });
+  // An account without a role is turned away too.
+  it.each(['user', 'viewer', null])('redirects the role %s to the dashboard and says why', async (role) => {
+    mockAuth.getUser.mockReturnValue({ role });
 
     const result = await run();
 

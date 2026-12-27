@@ -503,6 +503,14 @@ body {
   &:hover:not(:disabled) {
     background-color: var(--color-base-100);
   }
+  /* For a user who may only read, it is a value: no arrow, and nothing that asks for a click. */
+  fieldset[pcWriteFields]:disabled &,
+  &.pc-prop-fixed {
+    border-color: transparent;
+    background-image: none;
+    color: inherit;
+    cursor: default;
+  }
 }
 
 /* The buttons of a filter row: a thin outline while the filter is off, the accent colour while it is on. Also

@@ -4,6 +4,11 @@ import type { TurfMode } from '@common/companion';
 export interface OutingWords {
   /** What was assigned: "this turf", "this outing". */
   area: string;
+  /** One address: "18 doors attempted" on foot, "18 stops done" on a delivery or in a car. */
+  door: string;
+  doors: string;
+  /** What happened to an address that needs no more work today. */
+  done: string;
   /** The page that lists the doors: "Back to the walk list". */
   list: string;
   /** The button that opens the list from the first page. */
@@ -14,10 +19,14 @@ export interface OutingWords {
   again: string;
 }
 
+const DOORS = { door: 'door', doors: 'doors', done: 'attempted' };
+const STOPS = { door: 'stop', doors: 'stops', done: 'done' };
+
 /** `mode` is null while nothing is loaded, because the phone does not know yet what was assigned. */
 export function outingWords(mode: TurfMode | null, travel: 'walk' | 'drive'): OutingWords {
   if (mode === 'delivery') {
     return {
+      ...STOPS,
       area: 'outing',
       list: 'delivery list',
       start: 'Start delivering',
@@ -27,6 +36,7 @@ export function outingWords(mode: TurfMode | null, travel: 'walk' | 'drive'): Ou
   }
   if (mode == null || travel === 'drive') {
     return {
+      ...(mode == null ? DOORS : STOPS),
       area: mode == null ? 'assignment' : 'outing',
       list: 'list',
       start: 'Start',
@@ -35,6 +45,7 @@ export function outingWords(mode: TurfMode | null, travel: 'walk' | 'drive'): Ou
     };
   }
   return {
+    ...DOORS,
     area: 'turf',
     list: 'walk list',
     start: 'Start walking',

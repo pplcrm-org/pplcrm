@@ -621,11 +621,11 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'gotv', text: 'Get out the vote: remind supporters to vote' },
       {
         kind: 'p',
-        text: 'A turf cut in **Get out the vote** mode changes what the volunteer’s phone shows, not how anything is stored. Tapping a door’s row unfolds its one-tap buttons — **Reminded**, **Already voted**, **Nobody home** — plus a Navigate button and an **Open this door** link to the full door screen; the Navigate button is there because a volunteer on such a turf skips most doors and the next one is rarely next door. Opening a door shows one card per person with the same two taps; "Already voted" records the person’s voting status, so the green already-voted check appears everywhere the person does. A door that turns into a real conversation is one tap from the full survey. These turfs have a badge on the [Canvassing](/canvassing) list so you can tell the outings apart.',
+        text: 'A turf cut in **Get out the vote** mode changes what the volunteer’s phone shows. Tapping a door’s row unfolds its one-tap buttons — **Reminded**, **Already voted**, **Nobody home** — plus a Navigate button and an **Open this door** link to the full door screen; the Navigate button is there because a volunteer on such a turf skips most doors and the next one is rarely next door. Opening a door shows one card per person with the same two taps; **Reminded** records that they were reminded and leaves their support level as it was. **Already voted** records the person’s voting status, so the green already-voted check appears everywhere the person does. A door that turns into a real conversation is one tap from the full survey. These turfs have a badge on the [Canvassing](/canvassing) list so you can tell the outings apart.',
       },
       {
         kind: 'p',
-        text: 'Persuasion turfs get row-level quick taps too — **Supporter**, **Undecided**, **Non-supporter**, **Nobody home** — so the common outcomes are recorded without opening the door screen. The confirmation has an **Undo** button for a wrong tap: **Nobody home** can be taken back even after it was sent, and a support answer only until it is sent. On a door with several residents the tap records the household’s stance and the confirmation says so; open the door to record each person. The buttons disappear once a door is attempted. Every row shows who lives there, the address, and who last visited ("Julie L. spoke to someone here 1 day ago"), so nobody re-knocks a door a teammate finished an hour ago.',
+        text: 'Persuasion turfs get row-level quick taps too — **Supporter**, **Undecided**, **Non-supporter**, **Nobody home** — so the common outcomes are recorded without opening the door screen. The confirmation has an **Undo** button for a wrong tap: **Nobody home** and **Delivered** can be taken back even after they were sent. A support answer or a reminder waits a few seconds on the phone, so that you can take it back in that time. On a door with several residents the tap records the household’s stance and the confirmation says so; open the door to record each person. The buttons disappear once a door is attempted. Every row shows who lives there, the address, and who last visited ("Julie L. spoke to someone here 1 day ago"), so nobody re-knocks a door a teammate finished an hour ago.',
       },
       { kind: 'h2', id: 'delivery-outings', text: 'Delivery outings: signs and flyers as turfs' },
       {
@@ -669,7 +669,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          '**Route**. The numbered pins match the door list, up one side of the street and back down the other. Filter the doors by result: **Talked**, **No answer**, **Refused**, **Couldn’t reach** and any other result the turf has, or **To walk**. The printed walk map uses the same words.',
+          '**Route**. The numbered pins match the door list, up one side of the street and back down the other. Filter the doors by result: **Talked**, **Nobody home**, **Refused**, **Couldn’t reach** and any other result the turf has, or **To walk**. The printed walk map uses the same words.',
           '**Visits**. Check who lives at each address, the last result, the canvasser and the time. Click the address for the household or a name for the person’s record. When a volunteer writes a note or ticks issues in a survey, they appear under the door here, and in the activity of the person and the household.',
           '**Volunteers**. Review each canvasser’s door and conversation counts. You can also manage assignments, show the join QR code, refresh the doors from the list, review activity or retire the turf. Retiring cannot be undone: the links of its canvassers stop working, and the turf no longer offers canvassers, a join link or a QR code. To knock its doors again, cut new turfs.',
         ],
@@ -789,19 +789,19 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'companion', text: 'The Canvass Companion' },
       {
         kind: 'p',
-        text: 'The Companion opens in your phone’s browser. After verification, open the assignment and tap **Start walking**, or **Start delivering** on a delivery outing. You can follow the suggested route or visit homes in another order.',
+        text: 'The Companion opens in your phone’s browser. After verification, open the assignment and tap **Start walking**, or **Start delivering** on a delivery outing. That screen says that your campaign sees where you are until you end your shift; the phone asks for your location only after you tap the button. You can follow the suggested route or visit homes in another order.',
       },
       {
         kind: 'list',
         items: [
           '**Find the address.** Each row shows the residents and a headcount. People who share a surname are grouped, for example “Heather & Ross Gagnon”.',
-          '**Record the visit.** Tap a row and choose **Supporter**, **Undecided**, **Non-supporter** or **Nobody home**. If you tapped the wrong one, press **Undo** in the confirmation. A support answer that was already sent has no **Undo**. To record more details, tap **Open this door**. You can add a note, issue, phone number, follow-up or yard sign request without choosing a support level. Use **+ Add someone at this door** for a new resident.',
-          '**Close the door.** If nobody is home, the address is inaccessible, the household refuses or everyone has moved, tap the outcome. You can clear it if needed. Recording one person’s result is enough to move on. Other residents remain available for a later visit.',
+          '**Record the visit.** Tap a row and choose **Supporter**, **Undecided**, **Non-supporter** or **Nobody home**. If you tapped the wrong one, press **Undo** in the confirmation. A support answer is sent a few seconds after you tap it, and has no **Undo** after that. To record more details, tap **Open this door**. You can add a note, issue, phone number, follow-up or yard sign request without choosing a support level. Use **+ Add someone at this door** for a new resident.',
+          '**Close the door.** If nobody is home, the address is inaccessible, the household refuses or everyone has moved out, tap the outcome. You can clear it if needed. Recording one person’s result is enough to move on. Other residents remain available for a later visit.',
         ],
       },
       {
         kind: 'p',
-        text: 'A conversation marks the door **Canvassed**. A result such as “nobody home”, “moved” or “refused” for one person marks it **Visited**. Both count as attempts and remove the address from **Remaining**.',
+        text: 'A conversation marks the door **Canvassed**. A result such as “nobody home”, “moved out” or “refused” for one person marks it **Visited**. Both count as attempts and remove the address from **Remaining**.',
       },
       {
         kind: 'p',
@@ -921,7 +921,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         items: [
           '**Positions exist only during a shift.** A shift opens when the Companion starts reporting and closes when the volunteer taps End shift, after 30 minutes with no activity (shown ending at their last activity, not the timeout), or at midnight. Results recorded without signal are credited to the shift once the phone sends them. A closed shift shows an end time and totals, never a position.',
           '**Coordinates are deleted every night.** Only the day’s totals survive: when the shift ran, doors knocked, distance walked.',
-          '**The volunteer always knows.** The Companion shows a “Sharing your location with the campaign” banner for the whole shift, and confirms when sharing stops. A volunteer who declines location still appears on the board — their row says “Location off” and their knocks and door counts work as usual.',
+          '**The volunteer always knows.** The first screen says that the campaign sees where they are, before the phone asks for the location. The Companion shows a “Sharing your location with the campaign” banner for the whole shift, and confirms when sharing stops. A volunteer who declines location still appears on the board — their row says “Location off” and their knocks and door counts work as usual.',
           '**Canvassers never see each other’s positions.** The Live tab, and the matching blocks on the person record and the turf page, are visible to admins and owners only.',
           '**Turf-level mode.** Set **Live location detail** to turf level in Survey settings and the CRM is only ever sent who is on which turf — no dots, no paths.',
         ],

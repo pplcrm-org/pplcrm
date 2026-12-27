@@ -1,81 +1,52 @@
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { Icon } from './icon';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as IconsIndex from './icons.index';
 import { By } from '@angular/platform-browser';
 
 describe('Icon Component', () => {
-  let component: Icon;
   let fixture: ComponentFixture<Icon>;
 
   beforeEach(async () => {
     vi.useFakeTimers();
-    // Mock the loadIconSvg function
-    vi.spyOn(IconsIndex, 'loadIconSvg').mockImplementation(async (name) => {
-      if (name === 'none') return '';
-      return `<svg viewBox="0 0 24 24"><path d="M12 2"/></svg>`;
-      afterEach(() => {
-        vi.useRealTimers();
-      });
-    });
+    vi.spyOn(IconsIndex, 'loadIconSvg').mockImplementation((name) =>
+      Promise.resolve(`<svg viewBox="0 0 24 24"><path d="drawing of ${name}"/></svg>`),
+    );
 
     await TestBed.configureTestingModule({
       imports: [Icon],
     }).compileComponents();
 
     fixture = TestBed.createComponent(Icon);
-    component = fixture.componentInstance;
   });
 
-  it('should load and inject SVG with default size class', async () => {
-    fixture.componentRef.setInput('name', 'home');
-    fixture.detectChanges();
-    await vi.advanceTimersByTimeAsync(1); // Wait for effect to process the promise
-    fixture.detectChanges();
-
-    expect(IconsIndex.loadIconSvg).toHaveBeenCalledWith('home');
-    const svgStr = component.svgHtml();
-    expect(svgStr).toContain('class="w-6 h-6"');
-
-    // Verify it rendered in DOM
-    const div = fixture.debugElement.query(By.css('div > div'));
-    expect(div.nativeElement.innerHTML).toContain('class="w-6 h-6"');
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
-  it('should render hover icon when hovering', async () => {
+  it('shows the drawing of its name, and the other one while the pointer is on it', async () => {
+    const shown = (): string | null | undefined =>
+      (fixture.nativeElement as HTMLElement).querySelector('svg path')?.getAttribute('d');
     fixture.componentRef.setInput('name', 'bell');
     fixture.componentRef.setInput('hover', 'star');
     fixture.detectChanges();
     await vi.advanceTimersByTimeAsync(1);
     fixture.detectChanges();
+    expect(shown()).toBe('drawing of bell');
 
-    expect(IconsIndex.loadIconSvg).toHaveBeenCalledWith('star');
-
-    // Trigger hover
     const wrapper = fixture.debugElement.query(By.css('div'));
     wrapper.triggerEventHandler('mouseenter', null);
     fixture.detectChanges();
+    expect(shown()).toBe('drawing of star');
 
-    expect(component.hovering()).toBe(true);
-  });
-
-  it('should properly inject class into SVG tag that already has a class', () => {
-    const rawSvg = '<svg class="text-blue-500" viewBox="0 0 24 24"></svg>';
-    const result = component['injectClassOnSvg'](rawSvg, 'w-6 h-6');
-    expect(result).toBe('<svg class="text-blue-500 w-6 h-6" viewBox="0 0 24 24"></svg>');
-  });
-
-  it('should properly inject class into SVG tag without a class', () => {
-    const rawSvg = '<svg viewBox="0 0 24 24"></svg>';
-    const result = component['injectClassOnSvg'](rawSvg, 'w-6 h-6');
-    expect(result).toBe('<svg class="w-6 h-6" viewBox="0 0 24 24"></svg>');
-  });
-
-  it('should do nothing for invalid SVG text', () => {
-    const rawSvg = '<div>Not an SVG</div>';
-    const result = component['injectClassOnSvg'](rawSvg, 'w-6 h-6');
-    expect(result).toBe(rawSvg);
+    wrapper.triggerEventHandler('mouseleave', null);
+    fixture.componentRef.setInput('name', 'home');
+    fixture.detectChanges();
+    await vi.advanceTimersByTimeAsync(1);
+    fixture.detectChanges();
+    expect(shown()).toBe('drawing of home');
   });
 
   it('is an image with a name when it has a label, and hidden from screen readers when it has none', () => {

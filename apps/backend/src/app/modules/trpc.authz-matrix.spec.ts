@@ -3,6 +3,7 @@ import { join } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { GATED_FEATURES, planAllowsFeature, type GatedFeature } from '../../../../../libs/common/src';
 import { adminOrOwnerProcedure, authProcedure, publicProcedure } from '../../trpc';
 import { BaseRepository } from '../lib/base.repo';
 import { hashToken } from '../lib/token-hash';
@@ -16,10 +17,10 @@ import { trpcRouter } from './trpc';
  * the admin-or-owner gate. A procedure that quietly loses its gate (a refactor swaps
  * `adminOrOwnerProcedure` for `authProcedure`) would otherwise ship unnoticed.
  *
- * The two tables below ARE the reviewed permission matrix. Everything not listed in either table
- * is "any signed-in user". Keep them sorted, one name per line. The completeness test derives the
- * same sets from the router itself (via each procedure's middleware list) and requires equality,
- * so the tables cannot go stale in either direction.
+ * The four tables below ARE the reviewed permission matrix. A query that is not listed is open to
+ * any signed-in user; every mutation is listed. Keep them sorted, one name per line. The completeness
+ * test derives the same sets from the router itself (via each procedure's middleware list) and
+ * requires equality, so the tables cannot go stale in either direction.
  *
  * SAFETY RULE: this file only ever calls a procedure with an identity that the tables say must be
  * DENIED. The auth middleware rejects before input validation and before the resolver, so a
@@ -186,6 +187,253 @@ const OWNER_PROCEDURES: readonly string[] = [
   'authusers.pauseTenant',
   'authusers.scheduleTenantDeletion',
 ];
+
+/**
+ * Everything any signed-in Editor may change (built from `authProcedure`; a Viewer may call the few named
+ * in trpc.ts). A mutation that belongs to Admins, such as settings, users and payments, must not be added
+ * here: build it from `adminOrOwnerProcedure`. Being listed says nothing about whose records it reaches:
+ * the limits to one campaign are checked in lib/campaign-sweep.spec.ts.
+ */
+const SIGNED_IN_MUTATIONS: readonly string[] = [
+  'activity.logInteraction',
+  'auth.cancelAccountDeletion',
+  'auth.cancelEmailChange',
+  'auth.deleteAvatar',
+  'auth.deletePasskey',
+  'auth.dismissPasskeyPrompt',
+  'auth.passkeyRegistrationOptions',
+  'auth.reauthPasskeyOptions',
+  'auth.revokeOtherSessions',
+  'auth.revokeSession',
+  'auth.scheduleAccountDeletion',
+  'auth.setTourState',
+  'auth.signOut',
+  'auth.update',
+  'auth.updatePasskeyName',
+  'auth.uploadAvatar',
+  'auth.verifyPasskeyRegistration',
+  'authusers.cancelAccountDeletion',
+  'authusers.cancelEmailChange',
+  'authusers.deleteAvatar',
+  'authusers.deletePasskey',
+  'authusers.dismissPasskeyPrompt',
+  'authusers.passkeyRegistrationOptions',
+  'authusers.reauthPasskeyOptions',
+  'authusers.revokeOtherSessions',
+  'authusers.revokeSession',
+  'authusers.scheduleAccountDeletion',
+  'authusers.setTourState',
+  'authusers.signOut',
+  'authusers.update',
+  'authusers.updatePasskeyName',
+  'authusers.uploadAvatar',
+  'authusers.verifyPasskeyRegistration',
+  'bugReports.report',
+  'campaigns.setSubscription',
+  'campaigns.upsertPersonFact',
+  'canvassing.addTurf',
+  'canvassing.assign',
+  'canvassing.cutTurfs',
+  'canvassing.ensureUniverseList',
+  'canvassing.refreshFromList',
+  'canvassing.removeCanvasser',
+  'canvassing.retire',
+  'canvassing.updateTurf',
+  'companies.add',
+  'companies.create',
+  'companies.delete',
+  'companies.deleteMany',
+  'companies.enrich',
+  'companies.exportCsv',
+  'companies.import',
+  'companies.lookupEnrichment',
+  'companies.mergeCompanies',
+  'companies.update',
+  'connections.add',
+  'connections.remove',
+  'dashboard.refreshStats',
+  'deliveries.addRequest',
+  'deliveries.addRequestsFromList',
+  'deliveries.setRequestStatus',
+  'deliveries.updateRequestNotes',
+  'donations.cancelPledge',
+  'donations.confirmDonation',
+  'donations.confirmMockDonation',
+  'donations.confirmMockPledge',
+  'donations.createCheckout',
+  'donations.createRecurringCheckout',
+  'donations.recordDonation',
+  'donorPortal.revokeLinks',
+  'donorPortal.sendLink',
+  'duplicates.dismissGroups',
+  'duplicates.restoreGroups',
+  'emails.addComment',
+  'emails.assign',
+  'emails.assignMany',
+  'emails.checkRecipients',
+  'emails.delete',
+  'emails.deleteComment',
+  'emails.deleteDraft',
+  'emails.deleteMany',
+  'emails.moveToFolder',
+  'emails.restoreFromTrash',
+  'emails.saveDraft',
+  'emails.setAlwaysShowImages',
+  'emails.setEmailReadStatus',
+  'emails.setFavourite',
+  'emails.setStatus',
+  'emails.setStatusMany',
+  'events.add',
+  'events.addRegistration',
+  'events.addTicketType',
+  'events.checkIn',
+  'events.checkInOverCapacity',
+  'events.delete',
+  'events.deleteRegistration',
+  'events.deleteTicketType',
+  'events.reorderTicketTypes',
+  'events.update',
+  'events.updateRegistration',
+  'events.updateTicketType',
+  'exports.delete',
+  'exports.logInstant',
+  'exports.queue',
+  'files.delete',
+  'files.deleteMany',
+  'files.registerFile',
+  'googleSync.syncNow',
+  'households.add',
+  'households.attachTag',
+  'households.attachTagToMany',
+  'households.clearDoNotContact',
+  'households.create',
+  'households.delete',
+  'households.deleteMany',
+  'households.detachTag',
+  'households.detachTagFromMany',
+  'households.exportCsv',
+  'households.import',
+  'households.mergeHouseholds',
+  'households.recomputeAddressFingerprints',
+  'households.retryGeocoding',
+  'households.update',
+  'imports.delete',
+  'joinCodes.create',
+  'lists.add',
+  'lists.addMembers',
+  'lists.create',
+  'lists.delete',
+  'lists.deleteMany',
+  'lists.exportCsv',
+  'lists.refresh',
+  'lists.removeMembers',
+  'lists.update',
+  'msSync.syncNow',
+  'newsletters.add',
+  'newsletters.addImage',
+  'newsletters.cancelSchedule',
+  'newsletters.create',
+  'newsletters.createClickersList',
+  'newsletters.delete',
+  'newsletters.deleteMany',
+  'newsletters.duplicate',
+  'newsletters.exportCsv',
+  'newsletters.resendToNonOpeners',
+  'newsletters.runPreflight',
+  'newsletters.send',
+  'newsletters.sendTest',
+  'newsletters.templates.add',
+  'newsletters.templates.delete',
+  'newsletters.templates.rename',
+  'newsletters.update',
+  'notifications.markAllRead',
+  'notifications.markRead',
+  'persons.add',
+  'persons.attachTag',
+  'persons.attachTagToMany',
+  'persons.delete',
+  'persons.deleteMany',
+  'persons.detachTag',
+  'persons.detachTagFromMany',
+  'persons.exportCsv',
+  'persons.import',
+  'persons.mergePersons',
+  'persons.moveEntireHousehold',
+  'persons.removeHousehold',
+  'persons.update',
+  'tags.add',
+  'tags.create',
+  'tags.delete',
+  'tags.deleteMany',
+  'tags.exportCsv',
+  'tags.merge',
+  'tags.rename',
+  'tags.update',
+  'tasks.add',
+  'tasks.addAttachment',
+  'tasks.addComment',
+  'tasks.addSubtask',
+  'tasks.delete',
+  'tasks.deleteMany',
+  'tasks.exportCsv',
+  'tasks.import',
+  'tasks.reorder',
+  'tasks.reorderSubtasks',
+  'tasks.update',
+  'tasks.updateMany',
+  'tasks.updateSubtask',
+  'teams.add',
+  'teams.delete',
+  'teams.update',
+  'users.updateUserProfile',
+  'volunteer.add',
+  'volunteer.delete',
+  'volunteer.deleteShift',
+  'volunteer.signupVolunteer',
+  'volunteer.update',
+  'volunteer.updateShift',
+  'webForms.add',
+  'webForms.archive',
+  'webForms.create',
+  'webForms.delete',
+  'webForms.deleteDraft',
+  'webForms.publish',
+  'webForms.restore',
+  'webForms.unpublish',
+  'webForms.update',
+  'webForms.updateLive',
+  'workflows.add',
+  'workflows.addWithSteps',
+  'workflows.cancelEnrollment',
+  'workflows.create',
+  'workflows.delete',
+  'workflows.deleteMany',
+  'workflows.enrollPerson',
+  'workflows.exportCsv',
+  'workflows.saveSteps',
+  'workflows.setStatus',
+  'workflows.update',
+  'workflows.updateWithSteps',
+];
+
+/** The plan feature that every mutation of a router needs. A router that is not listed has no plan gate. */
+const FEATURE_OF_ROUTER: Readonly<Record<string, GatedFeature>> = {
+  canvassing: 'canvassing',
+  companionAccess: 'companions',
+  deliveries: 'deliveries',
+  donationReceipts: 'donations',
+  donations: 'donations',
+  donorPortal: 'donations',
+  emails: 'inbox',
+  joinCodes: 'companions',
+  lists: 'lists',
+  teams: 'volunteers',
+  volunteer: 'volunteers',
+  webForms: 'forms',
+  workflows: 'automations',
+};
+/** Open on every plan: a workspace that went back to Free can still close the links its donors hold. */
+const OPEN_ON_EVERY_PLAN: readonly string[] = ['donorPortal.revokeLinks'];
 
 // ── Router introspection ──────────────────────────────────────────────────────────────────────
 
@@ -386,6 +634,7 @@ describe('trpcRouter permission matrix', () => {
         ['PUBLIC_PROCEDURES', PUBLIC_PROCEDURES],
         ['ADMIN_OR_OWNER_PROCEDURES', ADMIN_OR_OWNER_PROCEDURES],
         ['OWNER_PROCEDURES', OWNER_PROCEDURES],
+        ['SIGNED_IN_MUTATIONS', SIGNED_IN_MUTATIONS],
       ] as const) {
         const sorted = [...table].sort();
         if (JSON.stringify(sorted) !== JSON.stringify(table)) problems.push(`${label} is not sorted`);
@@ -475,6 +724,14 @@ describe('trpcRouter permission matrix', () => {
         missingFromTable: derived.filter((p) => !ADMIN_OR_OWNER_PROCEDURES.includes(p)),
         notAdminInRouter: ADMIN_OR_OWNER_PROCEDURES.filter((p) => !derived.includes(p)),
       }).toEqual({ missingFromTable: [], notAdminInRouter: [] });
+    });
+
+    it('SIGNED_IN_MUTATIONS equals the mutations that need only a sign-in', () => {
+      const derived = ALL_PATHS.filter((p) => gateOf(p) === 'auth' && typeOf(p) === 'mutation');
+      expect({
+        missingFromTable: derived.filter((p) => !SIGNED_IN_MUTATIONS.includes(p)),
+        notSignedInOnlyInRouter: SIGNED_IN_MUTATIONS.filter((p) => !derived.includes(p)),
+      }).toEqual({ missingFromTable: [], notSignedInOnlyInRouter: [] });
     });
 
     it('OWNER_PROCEDURES equals the procedures with the owner middleware', () => {
@@ -582,7 +839,6 @@ describe('trpcRouter permission matrix', () => {
     );
 
     it('fixture control: the plans really differ on every gated feature', async () => {
-      const { GATED_FEATURES, planAllowsFeature } = await import('@common');
       const features = Object.keys(GATED_FEATURES) as Array<keyof typeof GATED_FEATURES>;
       expect(features.filter((f) => !planAllowsFeature('movement', f))).toEqual([]);
       expect(features.filter((f) => planAllowsFeature('free', f))).toEqual([]);
@@ -596,6 +852,38 @@ describe('trpcRouter permission matrix', () => {
         [free.tenantId]: 'free',
       });
     });
+
+    it(
+      'refuses every mutation of a paid module with the message of the feature it belongs to',
+      async () => {
+        const mutations = ALL_PATHS.filter((p) => typeOf(p) === 'mutation' && gateOf(p) !== 'public');
+        const featureOf = (path: string): GatedFeature | undefined =>
+          OPEN_ON_EVERY_PLAN.includes(path) ? undefined : FEATURE_OF_ROUTER[path.split('.')[0]];
+        // A gate that is missing, and a gate on a module that has none.
+        const gated = new Set(gatedPaths);
+        expect(mutations.filter((p) => gated.has(p) !== (featureOf(p) !== undefined))).toEqual([]);
+
+        const caller = callerFor(free.identities.owner);
+        const results = await mapLimit(
+          mutations.filter((p) => gated.has(p)),
+          async (path) => {
+            const message = await resolveProcedure(
+              caller,
+              path,
+            )(undefined).then(
+              () => 'ALLOWED',
+              (error: unknown) => String((error as Error).message),
+            );
+            const feature = featureOf(path);
+            return feature && message.startsWith(`${GATED_FEATURES[feature].label} requires the `)
+              ? null
+              : `${path}: ${message}`;
+          },
+        );
+        expect(results.filter((r) => r !== null)).toEqual([]);
+      },
+      SPEC_TIMEOUT_MS,
+    );
 
     it(
       'rejects every plan-gated mutation and every inbox procedure with FORBIDDEN for a free-plan owner',

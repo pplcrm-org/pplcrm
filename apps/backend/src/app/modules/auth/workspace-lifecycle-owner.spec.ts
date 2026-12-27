@@ -159,6 +159,33 @@ describe('who may delete or pause a workspace', () => {
   });
 });
 
+describe('the link that cancels a deletion without a sign-in', () => {
+  const HOUR = 60 * 60 * 1000;
+  const cancel = (token: string) => as('viewer').cancelTenantDeletionByToken({ tenantId, token });
+
+  it('refuses a link that pplCRM did not make for this workspace and this date', async () => {
+    const auth = new AuthController();
+    const due = new Date(Date.now() + HOUR);
+    await db.updateTable('tenants').set({ deletion_scheduled_at: due }).where('id', '=', tenantId).execute();
+    const good = auth.makeDeletionCancelToken(tenantId);
+    const [expires, mac] = good.split('.') as [string, string];
+
+    const refused = {
+      'made up, of the right length': `${expires}.${mac.replace(/./g, 'a')}`,
+      'for a later date than it was made for': `${Number(expires) + HOUR}.${mac}`,
+      'for another workspace': auth.makeDeletionCancelToken(rand()),
+      'out of date': auth.makeDeletionCancelToken(tenantId, new Date(Date.now() - HOUR)),
+    };
+    for (const [what, token] of Object.entries(refused)) {
+      await expect(cancel(token), what).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    }
+    expect((await state()).deletion_scheduled_at).toEqual(due);
+
+    await cancel(good);
+    expect((await state()).deletion_scheduled_at).toBeNull();
+  });
+});
+
 /**
  * accounts-public-5: the recipient was any row with the role 'owner', so the email with the cancel
  * link could go to an owner who had left, or to an owner who had not asked for the deletion.

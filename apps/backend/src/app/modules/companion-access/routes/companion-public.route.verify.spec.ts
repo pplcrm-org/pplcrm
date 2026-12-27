@@ -230,7 +230,7 @@ describe('confirming a code, and approving from the organizer page', () => {
       const wrong = code === '000000' ? '000001' : '000000';
       for (let i = 0; i < 5; i++) {
         const tried = await post('/verify/confirm', { ...link, code: wrong }, `203.0.113.${20 + i}`);
-        expect(tried).toEqual({ status: 400, body: { error: "That code didn't match. Check it and try again." } });
+        expect(tried).toEqual({ status: 400, body: { error: 'That code didn’t match. Check it and try again.' } });
       }
       const right = await post('/verify/confirm', { ...link, code }, '203.0.113.30');
       expect(right).toEqual({ status: 400, body: { error: 'Too many attempts. Request a new code.' } });

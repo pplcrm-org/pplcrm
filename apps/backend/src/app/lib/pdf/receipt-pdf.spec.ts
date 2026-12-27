@@ -74,7 +74,10 @@ const { FakePdfDocument } = vi.hoisted(() => {
     stroke(): this {
       return this;
     }
-    image(): this {
+    readonly images: unknown[] = [];
+    image(source: unknown): this {
+      if (String(source) === 'corrupt') throw new Error('Unknown image format.');
+      this.images.push(source);
       return this;
     }
     moveDown(lines = 1): this {
@@ -260,5 +263,14 @@ describe('buildReceiptPdf', () => {
 
     const specimenCalls = await drawnText(baseInput({ specimen: true }));
     expect(specimenCalls).toContain('SPECIMEN');
+  });
+
+  it('prints the signature image with the name of who signs, and the name alone when the image is unreadable', async () => {
+    const signatureImage = Buffer.from('signature');
+    expect(await drawnText(baseInput({ signatureImage }))).toContain('Alex Chen, Treasurer');
+    expect(FakePdfDocument.instances.at(-1)?.images).toEqual([signatureImage]);
+
+    expect(await drawnText(baseInput({ signatureImage: Buffer.from('corrupt') }))).toContain('Alex Chen, Treasurer');
+    expect(FakePdfDocument.instances.at(-1)?.images).toEqual([]);
   });
 });

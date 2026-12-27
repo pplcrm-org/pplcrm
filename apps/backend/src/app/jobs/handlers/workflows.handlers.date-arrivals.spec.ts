@@ -18,6 +18,7 @@ import {
   seedAutomationWorkspace,
 } from '../../lib/test-utils/automation-workspace';
 import { CRON_JOBS } from '../../lib/jobs/cron-registry';
+import { ListsController } from '../../modules/lists/controller';
 import { WorkflowsController } from '../../modules/workflows/controller';
 import { handleDetectDateArrivals } from './workflows.handlers';
 
@@ -115,6 +116,30 @@ describe('handleDetectDateArrivals on real rows', () => {
 
     await scanOn(0);
     expect((await enrolledIn(w, countdown)).sort()).toEqual(people.sort());
+  });
+
+  it('goes on with the next automation when one cannot be scanned', async () => {
+    const [alice] = await addToList('Alice');
+    const automations = [await addCountdown(14), await addCountdown(14)];
+    await setEndDate('2026-06-29');
+    const readList = ListsController.prototype.getCurrentMembers;
+    let failed = false;
+    vi.spyOn(ListsController.prototype, 'getCurrentMembers').mockImplementation(function (
+      this: ListsController,
+      auth,
+      list,
+    ) {
+      if (!failed && auth.tenant_id === w.tenantId) {
+        failed = true;
+        return Promise.reject(new Error('The list cannot be read'));
+      }
+      return readList.call(this, auth, list);
+    });
+
+    await scanOn(0);
+
+    const enrolled = [...(await enrolledIn(w, automations[0] ?? '')), ...(await enrolledIn(w, automations[1] ?? ''))];
+    expect(enrolled).toEqual([alice]);
   });
 
   // E1:EV-02

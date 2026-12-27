@@ -7,6 +7,7 @@ import { Icon } from '@icons/icon';
 import { Qr } from '@uxcommon/components/qr/qr';
 
 import { CompanionSessionService, isLinkRefused } from './companion-api';
+import { GateScreen } from './gate-screen';
 import { LinkUnreachable } from './link-unreachable';
 
 /** Same cadence the gate polls at — a launch is a room, not a dashboard. */
@@ -29,7 +30,7 @@ const POLL_MS = 20_000;
  */
 @Component({
   selector: 'pc-organizer-page',
-  imports: [Notice, Icon, LinkUnreachable, Qr],
+  imports: [GateScreen, Notice, Icon, LinkUnreachable, Qr],
   template: `
     <div class="mx-auto flex min-h-screen max-w-md flex-col gap-5 p-5">
       @if (loading()) {
@@ -126,12 +127,16 @@ const POLL_MS = 20_000;
             <p>{{ expiryLine(p) }}</p>
           </footer>
         } @else {
-          <div class="flex flex-1 flex-col items-center justify-center gap-3 text-center">
-            <h1 class="text-lg font-semibold">This organizer link isn’t active</h1>
-            <p class="text-base-content/70">
+          <pc-gate-screen
+            class="-m-5"
+            icon="exclamation-circle"
+            tone="neutral"
+            heading="This organizer link isn’t active"
+          >
+            <p pcGateText class="text-base-content/70">
               It may have expired, or the join code was rotated. Open Approvals in pplCRM and send yourself a new one.
             </p>
-          </div>
+          </pc-gate-screen>
         }
       }
     </div>

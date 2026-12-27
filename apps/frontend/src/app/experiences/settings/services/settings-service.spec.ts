@@ -91,4 +91,19 @@ describe('SettingsService loading', () => {
     expect(await reading).toEqual({ a: 'saved' });
     expect(service.snapshot()).toEqual({ a: 'saved' });
   });
+
+  it.each([
+    ['addVerifiedDomain', ['a.org', 'links'], { domain: 'a.org', linkSubdomain: 'links' }],
+    ['setLinkSubdomain', ['a.org', 'links'], { domain: 'a.org', subdomain: 'links' }],
+    ['verifyVerifiedDomain', ['a.org'], { domain: 'a.org' }],
+    ['deleteVerifiedDomain', ['a.org'], { domain: 'a.org' }],
+  ] as const)('%s shows the domains that the server answered with, and leaves the rest', async (name, args, sent) => {
+    const service = create(vi.fn().mockResolvedValue({ other: 1, 'communications.verified_domains': [] }));
+    await service.load();
+    const mutate = vi.fn().mockResolvedValue([{ domain: 'b.org' }]);
+    Object.assign(service['api'].settings, { [name]: { mutate } });
+    await (service[name] as (...values: readonly string[]) => Promise<unknown>).apply(service, [...args]);
+    expect(mutate.mock.calls).toEqual([[sent]]);
+    expect(service.snapshot()).toEqual({ other: 1, 'communications.verified_domains': [{ domain: 'b.org' }] });
+  });
 });

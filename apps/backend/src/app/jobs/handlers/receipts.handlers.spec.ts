@@ -8,6 +8,7 @@ import { TransactionalSendBlockedError } from '../../lib/mail/transactional-send
 import { buildStatementPdf } from '../../lib/pdf/statement-pdf';
 import { ReceiptsRepo } from '../../modules/donations/repositories/receipts.repo';
 import {
+  handleBackfillDonationAcknowledgements,
   handleRenderReceiptPdf,
   handleRunYearEndStatements,
   receiptPdfFailureHook,
@@ -598,5 +599,50 @@ describe('year-end statement batch', () => {
     const run = await runRow();
     expect([run.status, run.generated_count, run.failed_count]).toEqual(['completed', 2, 1]);
     expect((await statementOf(personWithEmail)).pdf_error).toContain('王');
+  });
+
+  it('stops when the workspace may no longer send, keeps what was made, and says why', async () => {
+    vi.mocked(TransactionalEmailService.prototype.sendMail).mockRejectedValue(
+      new TransactionalSendBlockedError(`Tenant ${tenantId} withheld`, 'sending_paused'),
+    );
+    await handleRunYearEndStatements(runJob(), db);
+
+    const run = await runRow();
+    expect(run.status).toBe('failed');
+    expect(run.error).toMatch(/paused/i);
+    expect(run.error).not.toContain(tenantId);
+    // Nothing tries it again by itself, and the year can be run again.
+    expect(await followUps()).toEqual([]);
+    expect((await statementOf(personWithEmail)).emailed_at).toBeNull();
+  });
+
+  it('acknowledges the gifts recorded before acknowledgements existed, without emailing the donors', async () => {
+    const job = { type: 'backfill-donation-acknowledgements' as const, tenant_id: tenantId, user_id: userId };
+    const acknowledged = async (): Promise<number> =>
+      (
+        await db
+          .selectFrom('donation_receipts')
+          .select('id')
+          .where('tenant_id', '=', tenantId)
+          .where('kind', '=', 'acknowledgement')
+          .execute()
+      ).length;
+    const queued = async (): Promise<Record<string, unknown>[]> =>
+      (await db.selectFrom('background_jobs').select('payload').where('tenant_id', '=', tenantId).execute()).map(
+        (row: { payload: Record<string, unknown> }) => row.payload,
+      );
+
+    await handleBackfillDonationAcknowledgements(job, db);
+    expect(await acknowledged()).toBe(2);
+    const renders = (await queued()).filter((payload) => payload['type'] === 'render-receipt-pdf');
+    expect(renders.map((payload) => payload['email'])).toEqual([false, false]);
+    const [next, ...others] = (await queued()).filter((payload) => payload['type'] === job.type);
+    expect(others).toEqual([]);
+
+    // The next pass finds nothing left, so the sweep ends there.
+    await db.deleteFrom('background_jobs').where('tenant_id', '=', tenantId).execute();
+    await handleBackfillDonationAcknowledgements(next as unknown as typeof job, db);
+    expect(await acknowledged()).toBe(2);
+    expect(await queued()).toEqual([]);
   });
 });

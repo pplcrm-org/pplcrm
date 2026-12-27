@@ -377,6 +377,40 @@ describe('EmailIngesterService dedup (integration)', () => {
 
   // The Message-ID is chosen by the sender. Re-pointing a stored row to every new message that
   // shares one hid the newer message and made the row swap ids on each sync.
+  it('disconnecting a mailbox removes the mail of that mailbox only', async () => {
+    const otherCampaignId = rand();
+    await db
+      .insertInto('campaigns')
+      .values({
+        id: otherCampaignId,
+        tenant_id: tenantId,
+        admin_id: userId,
+        name: 'Other Campaign',
+        createdby_id: userId,
+        updatedby_id: userId,
+      })
+      .execute();
+    const seed = (name: string, providerKey: string | null): Promise<string> =>
+      seedRow({ providerKey, folder: INBOX, imid: `<${name}@example.com>` });
+    await seed('own', 'ms:OWN');
+    const kept = [
+      await seed('gmail', 'google:GMAIL'),
+      await seed('written-here', null),
+      await seed('other', 'ms:OTHER'),
+    ];
+    await db.updateTable('emails').set({ campaign_id: otherCampaignId }).where('id', '=', kept[2]).execute();
+
+    await ingester.removeAllLocalEmails(tenantId, campaignId);
+
+    const left: { id: string }[] = await db
+      .selectFrom('emails')
+      .select('id')
+      .where('tenant_id', '=', tenantId)
+      .orderBy('id')
+      .execute();
+    expect(left.map((row) => String(row.id))).toEqual(kept);
+  });
+
   describe('a Message-ID shared by two different messages', () => {
     it('saves the new message beside a stored one the provider still lists', async () => {
       const imid = `<${rand()}@example.com>`;

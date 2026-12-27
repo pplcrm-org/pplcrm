@@ -77,15 +77,6 @@ describe('TagsService', () => {
     });
   });
 
-  describe('getAll / getAllArchived', () => {
-    it('getAllArchived always resolves with an empty result (archives unsupported)', async () => {
-      const result = await service.getAllArchived();
-
-      expect(result).toEqual({ rows: [], count: 0 });
-      expect(mockApi.tags.getAllWithCounts.query).not.toHaveBeenCalled();
-    });
-  });
-
   describe('getTags', () => {
     it('wraps the single tag name found by id in an array', async () => {
       mockApi.tags.getById.query.mockResolvedValue({ id: '1', name: 'donor' });

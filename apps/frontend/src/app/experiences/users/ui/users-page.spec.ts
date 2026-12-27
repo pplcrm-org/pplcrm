@@ -28,6 +28,7 @@ describe('UsersPageComponent', () => {
   const getAll = vi.fn();
   const showError = vi.fn();
   let seats = { plan: 'movement', seatLimit: 10, seatsUsed: 5 };
+  const alerts = { showSuccess: vi.fn(), showError };
 
   const cell = (id: string): HTMLTableRowElement => {
     const rows: HTMLTableRowElement[] = Array.from(fixture.nativeElement.querySelectorAll('tbody tr'));
@@ -38,8 +39,25 @@ describe('UsersPageComponent', () => {
   const select = (id: string, name: string): HTMLSelectElement | null =>
     cell(id).querySelector(`select[aria-label^="${name}"]`);
 
+  const openPage = async (): Promise<void> => {
+    fixture = TestBed.createComponent(UsersPageComponent);
+    fixture.detectChanges();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      cell('ada');
+    });
+  };
+  const choose = async (menu: HTMLSelectElement | null, value: string): Promise<void> => {
+    if (!menu) throw new Error('no menu');
+    menu.value = value;
+    menu.dispatchEvent(new Event('change'));
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+  };
+
   beforeEach(async () => {
     update.mockReset().mockResolvedValue({});
+    vi.clearAllMocks();
     const waiting = { role: 'viewer', verified: false, previous_email: 'before@example.com' };
     const rows = [
       person('ada', { role: 'admin' }),
@@ -73,7 +91,7 @@ describe('UsersPageComponent', () => {
           provide: AuthService,
           useValue: { getUser: () => ({ id: 'ada', role: 'admin' }), getUserSignal: () => signal(null) },
         },
-        { provide: AlertService, useValue: { showSuccess: vi.fn(), showError } },
+        { provide: AlertService, useValue: alerts },
         { provide: UserService, useValue: { resolveAvatarUrl: () => null } },
         {
           provide: CampaignContextService,
@@ -81,12 +99,7 @@ describe('UsersPageComponent', () => {
         },
       ],
     });
-    fixture = TestBed.createComponent(UsersPageComponent);
-    fixture.detectChanges();
-    await vi.waitFor(() => {
-      fixture.detectChanges();
-      cell('ada');
-    });
+    await openPage();
   });
 
   // G1-3
@@ -111,6 +124,42 @@ describe('UsersPageComponent', () => {
     expect(cell('owner').querySelector('select')?.disabled).toBe(true);
     expect(cell('owner').querySelector('select')?.textContent?.trim()).toBe('Owner');
     expect(fixture.nativeElement.textContent).toContain('4 active, 1 invited');
+  });
+
+  describe('changing a role in the list', () => {
+    it('stores it once for that user, and shows it', async () => {
+      await choose(select('election', 'Role'), 'viewer');
+      expect(update.mock.calls).toEqual([['election', { role: 'viewer' }]]);
+      expect(select('election', 'Role')?.value).toBe('viewer');
+      expect(select('invited', 'Role')?.value).toBe('user');
+      expect(alerts.showSuccess).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['Role', 'viewer', 'user'],
+      ['Campaign', '', '7'],
+    ])('shows the old %s again when the change is refused', async (menu, wanted, old) => {
+      update.mockRejectedValue(new Error('offline'));
+      await choose(select('election', menu), wanted);
+      expect(select('election', menu)?.value).toBe(old);
+      expect(alerts.showError).toHaveBeenCalledTimes(1);
+      expect(alerts.showSuccess).not.toHaveBeenCalled();
+    });
+
+    it('is not offered for your own account', () => {
+      expect(select('ada', 'Role')?.disabled).toBe(true);
+      expect(select('election', 'Role')?.disabled).toBe(false);
+    });
+  });
+
+  it.each([
+    [9, false],
+    [10, true],
+  ])('with %i of 10 seats taken, inviting is closed: %s', async (taken, closed) => {
+    seats = { ...seats, seatsUsed: taken };
+    await openPage();
+    const buttons = [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')];
+    expect(buttons.find((b) => b.textContent?.includes('Invite user'))?.disabled).toBe(closed);
   });
 
   const button = (scope: HTMLElement, name: string): HTMLButtonElement => {

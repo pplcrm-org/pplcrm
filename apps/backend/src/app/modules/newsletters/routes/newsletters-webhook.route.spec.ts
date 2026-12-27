@@ -722,6 +722,122 @@ describe('newsletters webhook route (SendGrid events)', () => {
     });
   });
 
+  describe('events of automation emails', () => {
+    let runId: string;
+
+    const automationEvent = (overrides: EventOverrides): EventOverrides =>
+      makeEvent({ newsletter_id: undefined, workflow_run_id: runId, ...overrides });
+    const runRow = (id = runId): Promise<any> =>
+      db.selectFrom('workflow_runs').selectAll().where('id', '=', id).executeTakeFirstOrThrow();
+    const seconds = (value: Date | null): number | null => (value ? new Date(value).getTime() / 1000 : null);
+    const suppressed = (): Promise<{ email: string; reason: string }[]> =>
+      db.selectFrom('email_suppressions').select(['email', 'reason']).where('tenant_id', '=', tenantId).execute();
+
+    async function addRuns(count: number): Promise<string[]> {
+      const { id } = await db
+        .insertInto('workflows')
+        .values({
+          tenant_id: tenantId,
+          name: 'Welcome',
+          trigger_type: 'manual',
+          createdby_id: userId,
+          updatedby_id: userId,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      const row = { tenant_id: tenantId, workflow_id: id, step_kind: 'send_email', status: 'success' };
+      const rows: { id: string }[] = await db
+        .insertInto('workflow_runs')
+        .values(Array.from({ length: count }, () => row))
+        .returning('id')
+        .execute();
+      return rows.map((r) => String(r.id));
+    }
+
+    beforeEach(async () => {
+      [runId] = (await addRuns(1)) as [string];
+    });
+    afterEach(async () => {
+      await db.deleteFrom('newsletter_send_log').where('tenant_id', '=', tenantId).execute();
+    });
+
+    it('a click counts as an open too, and later events do not move the first time', async () => {
+      await post([automationEvent({ event: 'click', timestamp: 1752700100 })]);
+      await post([
+        automationEvent({ event: 'click', timestamp: 1752700300 }),
+        automationEvent({ event: 'open', timestamp: 1752700200 }),
+      ]);
+      const run = await runRow();
+      expect([seconds(run.clicked_at), seconds(run.opened_at)]).toEqual([1752700100, 1752700100]);
+    });
+
+    it('an open is not a click', async () => {
+      await post([automationEvent({ event: 'open' })]);
+      const run = await runRow();
+      expect(run.opened_at).not.toBeNull();
+      expect(run.clicked_at).toBeNull();
+    });
+
+    it('an event that names another workspace changes nothing of this one', async () => {
+      const other = rand();
+      await db.insertInto('tenants').values({ id: other, name: 'Another workspace' }).execute();
+      try {
+        const events = ['open', 'click', 'bounce', 'spamreport'].map((event) =>
+          automationEvent({ event, type: event === 'bounce' ? 'bounce' : undefined, tenant_id: other }),
+        );
+        expect((await post(events)).statusCode).toBe(200);
+      } finally {
+        await db.deleteFrom('email_suppressions').where('tenant_id', '=', other).execute();
+        await db.deleteFrom('tenants').where('id', '=', other).execute();
+      }
+      expect(await runRow()).toMatchObject({
+        opened_at: null,
+        clicked_at: null,
+        bounced_at: null,
+        spam_reported_at: null,
+      });
+      expect(await suppressed()).toEqual([]);
+    });
+
+    it('a complaint stops all further email to the address, stored in lowercase', async () => {
+      await post([automationEvent({ event: 'spamreport', email: 'Angry@Example.com', timestamp: 1752700500 })]);
+      expect(await suppressed()).toEqual([{ email: 'angry@example.com', reason: 'spam_complaint' }]);
+      const run = await runRow();
+      expect([seconds(run.spam_reported_at), run.bounced_at]).toEqual([1752700500, null]);
+    });
+
+    it('a soft bounce neither stops further email nor counts as a bounce', async () => {
+      await post([automationEvent({ event: 'bounce', type: 'blocked' })]);
+      expect(await suppressed()).toEqual([]);
+      expect((await runRow()).bounced_at).toBeNull();
+    });
+
+    it.each([
+      { event: 'bounce', type: 'bounce', count: 6, paused: true, suspended: false },
+      { event: 'spamreport', type: undefined, count: 2, paused: true, suspended: true },
+      { event: 'spamreport', type: undefined, count: 1, paused: false, suspended: false },
+    ])('$count $event events for 100 emails: paused $paused, suspended $suspended', async (c) => {
+      await db
+        .insertInto('newsletter_send_log')
+        .values({ tenant_id: tenantId, source: 'automation', recipient_count: 100 })
+        .execute();
+      const timestamp = Math.floor(Date.now() / 1000);
+      const runs = await addRuns(c.count);
+      const events = runs.map((id, i) =>
+        automationEvent({
+          workflow_run_id: id,
+          event: c.event,
+          type: c.type,
+          email: `person${i}@example.com`,
+          timestamp,
+        }),
+      );
+      expect((await post(events)).statusCode).toBe(200);
+      const tenant = await tenantRow();
+      expect([tenant.sending_paused_at !== null, tenant.suspended_at !== null]).toEqual([c.paused, c.suspended]);
+    });
+  });
+
   it('accepts a signed batch above the server-wide 1 MiB and refuses one above 5 MiB', async () => {
     const MIB = 1024 * 1024;
     const padded = makeEvent({ useragent: 'x'.repeat(2 * MIB) });

@@ -143,4 +143,62 @@ describe('Tasks import: matching the assignee', () => {
     expect(result.assignees).toEqual([null]);
     expect(result.reasons).toEqual([]);
   });
+
+  describe('the totals of an import', () => {
+    const run = (leftOut: number, rows: Record<string, string>[]) =>
+      new TasksController().processImportRows(importId, tenantId, samLee, leftOut, rows);
+    const record = () =>
+      db
+        .selectFrom('data_imports')
+        .select([
+          'inserted_count',
+          'error_count',
+          'skipped_count',
+          'processed_row_offset',
+          'skip_reasons',
+          'error_message',
+        ])
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', importId)
+        .executeTakeFirstOrThrow()
+        .then((row: Record<string, unknown>) => ({
+          inserted: Number(row['inserted_count']),
+          errors: Number(row['error_count']),
+          skipped: Number(row['skipped_count']),
+          offset: Number(row['processed_row_offset']),
+          reasons: row['skip_reasons'] as Reason[],
+          message: row['error_message'],
+        }));
+    const taskNames = async (): Promise<string[]> =>
+      (await db.selectFrom('tasks').select('name').where('tenant_id', '=', tenantId).orderBy('id').execute()).map(
+        (task: { name: string }) => task.name,
+      );
+    /** Postgres cannot store this character, so the batch that holds the row fails. */
+    const UNSTORABLE = 'Broken\u0000name';
+
+    it('count the rows left out before the start once, also when a restarted run goes on', async () => {
+      const first = await run(2, [{ name: 'One' }, { name: ' ' }]);
+      expect(first).toMatchObject({ inserted: 1, skipped: 3 });
+      expect(await record()).toMatchObject({ inserted: 1, skipped: 3, offset: 2 });
+
+      const second = await run(2, [{ name: 'Two' }]);
+      expect(second).toMatchObject({ inserted: 2, skipped: 3 });
+      expect(await record()).toMatchObject({ inserted: 2, skipped: 3, offset: 3, message: null });
+      expect(await taskNames()).toEqual(['One', 'Two']);
+    });
+
+    it('name every row of a batch that could not be stored, and keep doing so after a restart', async () => {
+      const result = await run(0, [{ name: 'Good' }, { name: UNSTORABLE }]);
+      expect(result).toMatchObject({ inserted: 0, errors: 2 });
+      expect(await taskNames()).toEqual([]);
+      const failed = await record();
+      expect(failed).toMatchObject({ inserted: 0, errors: 2, offset: 2 });
+      expect(failed.reasons.map((reason: Reason) => reason.row)).toEqual([1, 2]);
+      expect(failed.message).toBeTruthy();
+
+      await run(0, [{ name: 'Later' }]);
+      expect(await record()).toEqual({ ...failed, inserted: 1, offset: 3 });
+      expect(await taskNames()).toEqual(['Later']);
+    });
+  });
 });

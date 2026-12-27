@@ -1,8 +1,9 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach } from 'vitest';
 import { DEMO_EXCLUDED_FEATURES, GATED_FEATURES, type GatedFeature } from '@common';
 import { BaseRepository } from './base.repo';
 import { ForbiddenError } from '../errors/app-errors';
-import { assertInboxAccess, assertPlanFeature } from './plan-gate';
+import { publicProcedure, router } from '../../trpc';
+import { assertInboxAccess, assertPlanFeature, inboxAccessGate, planFeatureGate } from './plan-gate';
 
 /**
  * The plan gate is the contract behind FEATURE_MATRIX: below-minimum plans cannot mutate
@@ -70,5 +71,52 @@ describe('assertPlanFeature / assertInboxAccess demo-mode gating', () => {
 
     await setTenant({ demo_mode_at: null });
     await expect(assertPlanFeature(BaseRepository.dbInstance, tenantId, 'deliveries')).rejects.toThrow(ForbiddenError);
+  });
+});
+
+/** The two gates as a request meets them. Reading what was made on a paid plan stays possible, except for the inbox. */
+describe('the plan gate on a request', () => {
+  const tenantId = rand();
+  const caller = () => {
+    const forms = publicProcedure.use(planFeatureGate('forms'));
+    const inbox = publicProcedure.use(inboxAccessGate());
+    return router({
+      readForms: forms.query(() => 'read'),
+      saveForm: forms.mutation(() => 'saved'),
+      readInbox: inbox.query(() => 'read'),
+      sendMail: inbox.mutation(() => 'sent'),
+    }).createCaller({ auth: { tenant_id: tenantId } } as never);
+  };
+  const setPlan = (subscription_plan: string) =>
+    BaseRepository.dbInstance.updateTable('tenants').set({ subscription_plan }).where('id', '=', tenantId).execute();
+
+  beforeAll(async () => {
+    await BaseRepository.dbInstance
+      .insertInto('tenants')
+      .values({ id: tenantId, name: 'Plan gate request', subscription_plan: 'free' })
+      .execute();
+  });
+  afterAll(async () => {
+    await BaseRepository.dbInstance.deleteFrom('tenants').where('id', '=', tenantId).execute();
+  });
+
+  it('on Free: refuses changes, leaves reads open, and closes the inbox for both', async () => {
+    await setPlan('free');
+    const free = caller();
+    await expect(free.saveForm()).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(await free.readForms()).toBe('read');
+    await expect(free.readInbox()).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(free.sendMail()).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
+
+  it('on the plan that includes them: lets everything through', async () => {
+    await setPlan('grassroots');
+    const paid = caller();
+    expect([await paid.saveForm(), await paid.readForms(), await paid.readInbox(), await paid.sendMail()]).toEqual([
+      'saved',
+      'read',
+      'read',
+      'sent',
+    ]);
   });
 });

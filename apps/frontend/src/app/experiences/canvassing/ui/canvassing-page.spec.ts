@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
@@ -12,6 +13,7 @@ import { DeliveriesRequestsService } from '../../deliveries/services/deliveries-
 import { CanvassingService, type Coverage, type FieldReport, type TurfListItem } from '../services/canvassing-service';
 import { DateFormatService } from '../../../shared/services/date-format.service';
 import { CanvassingPage } from './canvassing-page';
+import { TURF_NAME_MAX_LENGTH } from './turf-vocabulary';
 
 /** The whole coverage picture, as the request that names no rectangle answers it. */
 function fullCoverage(overrides: Partial<Extract<Coverage, { doors_only: false }>> = {}) {
@@ -64,6 +66,7 @@ function report(overrides: Partial<FieldReport> = {}): FieldReport {
       non_supporter: 1,
       not_voting: 0,
       already_voted: 0,
+      reminded: 0,
       no_answer: 7,
     },
     deliveries: 0,
@@ -71,7 +74,7 @@ function report(overrides: Partial<FieldReport> = {}): FieldReport {
     byHour: [{ hour: 13, conversations: 5, attempts: 12 }],
     byTeam: [],
     topCanvassers: [{ name: 'Dana', doors: 12 }],
-    byMode: [{ mode: 'canvass', doors: 12, conversations: 5, supporter: 3, already_voted: 0 }],
+    byMode: [{ mode: 'canvass', doors: 12, conversations: 5, supporter: 3, already_voted: 0, reminded: 0 }],
     ...overrides,
   };
 }
@@ -97,7 +100,15 @@ const SUMMARY = { turfCount: 1, inFieldCount: 0, doorsAttempted: 1, doorsTotal: 
 const TODAY = {
   doorsKnocked: 1,
   conversations: 1,
-  responseMix: { supporter: 1, undecided: 0, non_supporter: 0, not_voting: 0, already_voted: 0, no_answer: 0 },
+  responseMix: {
+    supporter: 1,
+    undecided: 0,
+    non_supporter: 0,
+    not_voting: 0,
+    already_voted: 0,
+    reminded: 0,
+    no_answer: 0,
+  },
 };
 /** Longer than the wait after a pan, shorter than the time between two automatic refreshes. */
 const SETTLED_MS = 5_000;
@@ -273,7 +284,7 @@ describe('CanvassingPage', () => {
       );
       await openReport();
       fixture.detectChanges();
-      expect(text()).toContain('No answer 7');
+      expect(text()).toContain('Nobody home 7');
       expect(text()).toContain('Deliveries 8');
       expect(component['maxPerDay']()).toBe(20);
       const segment = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('[data-mix="no_answer"]');
@@ -290,7 +301,7 @@ describe('CanvassingPage', () => {
     it('says nothing about deliveries when there were none', async () => {
       await openReport();
       fixture.detectChanges();
-      expect(text()).toContain('No answer 7');
+      expect(text()).toContain('Nobody home 7');
       expect(text()).not.toContain('Deliveries');
     });
   });
@@ -350,8 +361,8 @@ describe('CanvassingPage', () => {
       svc.getFieldReport.mockResolvedValue(
         report({
           byMode: [
-            { mode: 'canvass', doors: 10, conversations: 4, supporter: 2, already_voted: 0 },
-            { mode: 'gotv', doors: 2, conversations: 1, supporter: 1, already_voted: 1 },
+            { mode: 'canvass', doors: 10, conversations: 4, supporter: 2, already_voted: 0, reminded: 0 },
+            { mode: 'gotv', doors: 2, conversations: 1, supporter: 0, already_voted: 1, reminded: 1 },
           ],
         }),
       );
@@ -672,5 +683,88 @@ describe('CanvassingPage', () => {
     // 1:30 AM UTC on 11 June is 9:30 PM the evening before in Toronto, the zone used when none is set.
     const dates = TestBed.inject(DateFormatService);
     expect(dates.formatDateTime('2025-06-11T01:30:00Z', 'short')).toBe('Jun 10, 9:30 PM');
+  });
+
+  describe('changing a turf from its menu', () => {
+    const TURF = {
+      id: 't-7',
+      name: 'North',
+      status: 'assigned',
+      mode: 'canvass',
+      list_name: 'Ward 12',
+    } as TurfListItem;
+    const actions = { refreshFromList: vi.fn(), retire: vi.fn(), updateTurf: vi.fn() };
+
+    beforeEach(() => {
+      actions.refreshFromList.mockReset().mockResolvedValue({ added: 0, removed: 0 });
+      actions.retire.mockReset().mockResolvedValue({});
+      actions.updateTurf.mockReset().mockResolvedValue({});
+      Object.assign(svc, actions);
+      component = TestBed.createComponent(CanvassingPage).componentInstance;
+    });
+
+    it('changes nothing when the user cancels', async () => {
+      const dialog = TestBed.inject(ConfirmDialogService);
+      vi.mocked(dialog.confirm).mockResolvedValue(false);
+      vi.mocked(dialog.prompt).mockResolvedValue(null);
+      await component['retire'](TURF);
+      await component['refresh'](TURF);
+      await component['rename'](TURF);
+      expect(dialog.confirm).toHaveBeenCalledTimes(2);
+      for (const action of Object.values(actions)) expect(action).not.toHaveBeenCalled();
+      expect(alerts.showSuccess).not.toHaveBeenCalled();
+    });
+
+    it('changes this turf once the user has confirmed, and reads the turfs again', async () => {
+      const dialog = TestBed.inject(ConfirmDialogService);
+      vi.mocked(dialog.confirm).mockResolvedValue(true);
+      vi.mocked(dialog.prompt).mockResolvedValue('  North end ');
+      await component['retire'](TURF);
+      await component['refresh'](TURF);
+      await component['rename'](TURF);
+      expect(actions.retire.mock.calls).toEqual([['t-7']]);
+      expect(actions.refreshFromList.mock.calls).toEqual([['t-7']]);
+      expect(actions.updateTurf.mock.calls).toEqual([['t-7', { name: 'North end' }]]);
+      expect(svc.getTurfs).toHaveBeenCalledTimes(3);
+      expect(alerts.showError).not.toHaveBeenCalled();
+    });
+
+    it('refuses a name that is too long, and an empty one', async () => {
+      const { prompt } = vi.mocked(TestBed.inject(ConfirmDialogService));
+      prompt.mockResolvedValue('n'.repeat(TURF_NAME_MAX_LENGTH + 1));
+      await component['rename'](TURF);
+      expect(alerts.showError).toHaveBeenCalledTimes(1);
+      prompt.mockResolvedValue('   ');
+      await component['rename'](TURF);
+      expect(actions.updateTurf).not.toHaveBeenCalled();
+      prompt.mockResolvedValue('n'.repeat(TURF_NAME_MAX_LENGTH));
+      await component['rename'](TURF);
+      expect(actions.updateTurf).toHaveBeenCalledTimes(1);
+    });
+
+    it('says why the server refused, and never that it was done', async () => {
+      const dialog = TestBed.inject(ConfirmDialogService);
+      vi.mocked(dialog.confirm).mockResolvedValue(true);
+      vi.mocked(dialog.prompt).mockResolvedValue('North end');
+      for (const action of Object.values(actions)) action.mockRejectedValue(new Error('The campaign is archived.'));
+      await component['retire'](TURF);
+      await component['refresh'](TURF);
+      await component['rename'](TURF);
+      expect(alerts.showError.mock.calls).toEqual(Array(3).fill(['The campaign is archived.']));
+      expect(alerts.showSuccess).not.toHaveBeenCalled();
+    });
+  });
+
+  // Where volunteers are now is for admins and owners only.
+  it.each([
+    ['editor', 'turfs'],
+    ['admin', 'live'],
+    ['owner', 'live'],
+  ])('an address that names the Live tab opens, for an %s, the %s tab', (role, tab) => {
+    vi.spyOn(TestBed.inject(AuthService), 'getUserSignal').mockReturnValue(signal({ role }) as never);
+    component = TestBed.createComponent(CanvassingPage).componentInstance;
+    component['tabInAddress'].open('live');
+    expect(component['tab']()).toBe(tab);
+    expect(component['pageTabs']().some(({ id }) => id === 'live')).toBe(tab === 'live');
   });
 });

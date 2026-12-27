@@ -115,6 +115,12 @@ describe('requests about one turf at the same moment', () => {
       expect(await state()).toEqual({ status: 'active', links: 1 });
     });
 
+    it('control: claiming a turf makes it active and gives one link', async () => {
+      expect(await state()).toEqual({ status: 'draft', links: 0 });
+      await controller.claimTurf(session, turfId);
+      expect(await state()).toEqual({ status: 'active', links: 1 });
+    });
+
     it('stays retired when staff assign it', async () => {
       retireAfterNextRead();
       await expect(assign()).rejects.toThrow('A retired turf cannot be assigned');

@@ -39,7 +39,10 @@ describe('donations Connect webhook route (real Stripe signature verification)',
   let accountId: string;
   const createdEventIds: string[] = [];
 
-  const makeEvent = (account: string | undefined): { id: string; payload: string } => {
+  const makeEvent = (
+    account: string | undefined,
+    metadata: Record<string, string> = {},
+  ): { id: string; payload: string } => {
     const id = `evt_http_connect_${rand()}`;
     createdEventIds.push(id);
     const payload = JSON.stringify({
@@ -49,7 +52,7 @@ describe('donations Connect webhook route (real Stripe signature verification)',
       created: Math.floor(Date.now() / 1000),
       type: 'checkout.session.completed',
       ...(account ? { account } : {}),
-      data: { object: { id: `cs_${rand()}`, object: 'checkout.session', metadata: {} } },
+      data: { object: { id: `cs_${rand()}`, object: 'checkout.session', metadata } },
     });
     return { id, payload };
   };
@@ -139,6 +142,20 @@ describe('donations Connect webhook route (real Stripe signature verification)',
     expect(String(rows[0].tenant_id)).toBe(tenantId);
     expect(rows[0].status).toBe('pending');
     expect(rows[0].max_attempts).toBe(8); // PAY-11: the column default (3) is too few
+  });
+
+  // The owner of a connected account writes the metadata of its payments.
+  it('stores the event for the workspace of the account, whatever workspace its text names', async () => {
+    const otherId = rand();
+    await db.insertInto('tenants').values({ id: otherId, name: 'Named In The Metadata' }).execute();
+    try {
+      const { id, payload } = makeEvent(accountId, { tenantId: otherId });
+      expect((await post(payload, sign(payload))).statusCode).toBe(200);
+      expect((await rowsFor(id)).map((row) => String(row.tenant_id))).toEqual([tenantId]);
+    } finally {
+      await db.deleteFrom('webhook_events').where('tenant_id', '=', otherId).execute();
+      await db.deleteFrom('tenants').where('id', '=', otherId).execute();
+    }
   });
 
   // A refund or chargeback can arrive after the workspace disconnected Stripe. It must still be

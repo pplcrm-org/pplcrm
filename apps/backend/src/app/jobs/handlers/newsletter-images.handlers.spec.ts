@@ -3,7 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BaseRepository } from '../../lib/base.repo';
 import { StorageService } from '../../lib/storage.service';
 import { markNewsletterImagesSent } from '../../lib/newsletter-images';
-import { sweepNewsletterImagesForTenant } from './newsletter-images.handlers';
+import { NewsletterImagesRepo } from '../../modules/newsletters/repositories/newsletter-images.repo';
+import { handleSweepNewsletterImages, sweepNewsletterImagesForTenant } from './newsletter-images.handlers';
+
+// The nightly run queues its own next run; that row would outlive this file.
+vi.mock('../../lib/jobs/reschedule', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  scheduleNextRun: vi.fn(() => Promise.resolve()),
+}));
 
 /**
  * The nightly newsletter image sweep removes an image only when it was never sent, is older than
@@ -106,6 +113,24 @@ describe('sweepNewsletterImagesForTenant', () => {
     expect(await imageExists(img.publicId)).toBe(false);
     expect(await fileExists(img.fileId)).toBe(false);
     expect(deleteBlob).toHaveBeenCalledTimes(1);
+  });
+
+  it('the nightly run goes on with the next workspace when one fails', async () => {
+    const img = await addImage({ ageDays: 31 });
+    const brokenTenant = rand();
+    vi.spyOn(NewsletterImagesRepo.prototype, 'tenantsWithSweepCandidates').mockResolvedValue([brokenTenant, tenantId]);
+    const candidates = NewsletterImagesRepo.prototype.sweepCandidates;
+    vi.spyOn(NewsletterImagesRepo.prototype, 'sweepCandidates').mockImplementation(function (
+      this: NewsletterImagesRepo,
+      input,
+    ) {
+      if (input.tenant_id === brokenTenant) return Promise.reject(new Error('This workspace cannot be read'));
+      return candidates.call(this, input);
+    });
+
+    await handleSweepNewsletterImages(db);
+
+    expect(await imageExists(img.publicId)).toBe(false);
   });
 
   it('keeps an image that was in a sent email, however old', async () => {

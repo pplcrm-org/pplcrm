@@ -196,7 +196,7 @@
         </div>
         } @else if (row.status === 'paused') {
         <div class="flex items-center justify-end gap-1">
-          <a class="btn btn-outline btn-primary btn-xs" [routerLink]="[row.id]">View report</a>
+          <a class="btn btn-outline btn-primary btn-xs whitespace-nowrap" [routerLink]="[row.id]">View report</a>
           <button
             *pcCanWrite
             type="button"
@@ -212,7 +212,7 @@
           {{ reason }}
         </p>
         } } @else {
-        <a class="btn btn-outline btn-primary btn-xs" [routerLink]="[row.id]">View report</a>
+        <a class="btn btn-outline btn-primary btn-xs whitespace-nowrap" [routerLink]="[row.id]">View report</a>
         }
       </td>
     </tr>

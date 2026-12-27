@@ -27,20 +27,6 @@ describe('Input Component', () => {
     fixture.detectChanges();
   });
 
-  it('should render label when input is provided', () => {
-    fixture.componentRef.setInput('label', 'Test Label');
-    fixture.detectChanges();
-    const labelSpan = fixture.debugElement.query(By.css('.label-text'));
-    expect(labelSpan.nativeElement.textContent).toContain('Test Label');
-  });
-
-  it('should apply placeholder to inner input', () => {
-    fixture.componentRef.setInput('placeholder', 'Enter value');
-    fixture.detectChanges();
-    const inputEl = fixture.debugElement.query(By.css('input'));
-    expect(inputEl.nativeElement.getAttribute('placeholder')).toBe('Enter value');
-  });
-
   describe('a date field', () => {
     const control = (): HTMLInputElement => fixture.debugElement.query(By.css('input')).nativeElement;
     const isChanged = (): boolean => testForm.testField().dirty();

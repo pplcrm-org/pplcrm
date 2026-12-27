@@ -52,16 +52,22 @@ function sqlStorage(): { exec: (query: string, ...values: SQLInputValue[]) => { 
   };
 }
 
+const WEB = 'https://www.example.com/';
+
 let healthy: boolean;
+/** What the next probes meet, first one first; when it is empty, `healthy` decides. */
+let next: ('up' | 'down' | 'moved' | 'unreachable')[];
 let smsWorks: boolean;
 let emailWorks: boolean;
 let sms: string[];
 let emails: string[];
+let recipients: string[];
+let twilioThrows: boolean;
 let probes: number;
 let monitor: UptimeMonitor;
 
-function newMonitor(): UptimeMonitor {
-  return Reflect.construct(UptimeMonitor, [{ storage: { sql: sqlStorage() } }, settings]);
+function newMonitor(extra: Partial<typeof settings> = {}): UptimeMonitor {
+  return Reflect.construct(UptimeMonitor, [{ storage: { sql: sqlStorage() } }, { ...settings, ...extra }]);
 }
 
 /** One run of the two-minute schedule, including the wait before the second try. */
@@ -80,22 +86,36 @@ beforeEach(() => {
   emailWorks = true;
   sms = [];
   emails = [];
+  recipients = [];
+  next = [];
+  twilioThrows = false;
   probes = 0;
   monitor = newMonitor();
   vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
     if (url.startsWith(TWILIO)) {
+      if (twilioThrows) return Promise.reject(new Error('connect ECONNREFUSED'));
       if (!smsWorks) return Promise.resolve(new Response('refused', { status: 500 }));
-      sms.push(new URLSearchParams(String(init.body)).get('Body') ?? '');
+      const text = new URLSearchParams(String(init.body));
+      sms.push(text.get('Body') ?? '');
+      recipients.push(text.get('To') ?? '');
       return Promise.resolve(new Response('{}'));
     }
     if (url.startsWith(POSTMARK)) {
       if (!emailWorks) return Promise.resolve(new Response('refused', { status: 422 }));
-      emails.push(String(JSON.parse(String(init.body)).Subject));
+      const mail = JSON.parse(String(init.body));
+      emails.push(String(mail.Subject));
+      recipients.push(String(mail.To));
       return Promise.resolve(new Response('{}'));
     }
+    if (url === WEB) return Promise.resolve(new Response(''));
     expect(url).toBe(API);
     probes += 1;
-    return Promise.resolve(new Response('', { status: healthy ? 200 : 503 }));
+    const answer = next.shift() ?? (healthy ? 'up' : 'down');
+    if (answer === 'unreachable') return Promise.reject(new TypeError('fetch failed'));
+    // What a browser would do: follow the redirect to a page that works, unless told not to.
+    if (answer === 'moved')
+      return Promise.resolve(new Response('', { status: init.redirect === 'manual' ? 302 : 200 }));
+    return Promise.resolve(new Response('', { status: answer === 'up' ? 200 : 503 }));
   });
 });
 
@@ -159,6 +179,94 @@ describe('an outage', () => {
     expect(emails).toEqual(['[pplCRM] DOWN: api unreachable']);
   });
 
+  it('a target that answers at the second try of a run is up', async () => {
+    for (let i = 0; i < 3; i++) {
+      next = ['down', 'up'];
+      await run();
+    }
+    expect([sms, emails, probes]).toEqual([[], [], 6]);
+    expect((await monitor.status()).targets[0]).toMatchObject({ lastOk: true, failures: 0, downSince: null });
+  });
+
+  it.each(['unreachable', 'moved'] as const)('a target that is %s is down', async (answer) => {
+    next = [answer, answer, answer, answer];
+    await run();
+    await run();
+    expect(emails).toEqual(['[pplCRM] DOWN: api unreachable']);
+  });
+
+  it('gives up on a target that does not answer, after 15 seconds', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    const answers = vi.fn((_url: string, _init: RequestInit) => Promise.resolve(new Response('')));
+    vi.stubGlobal('fetch', answers);
+    await run();
+    expect(timeout).toHaveBeenCalledWith(15_000);
+    expect(answers.mock.calls[0]?.[1].signal).toBe(timeout.mock.results[0]?.value);
+  });
+
+  it('reaches the operator by the full telephone number and the operations address', async () => {
+    healthy = false;
+    await run();
+    await run();
+    expect([...recipients].sort()).toEqual(['+15555550199', 'ops@example.com']);
+  });
+
+  it('still sends the email when there is no connection to the text message service', async () => {
+    healthy = false;
+    twilioThrows = true;
+    for (let i = 0; i < 3; i++) await run();
+    expect(emails).toEqual(['[pplCRM] DOWN: api unreachable']);
+  });
+
+  it('sends the recovery notice again at the next run when neither message could be sent', async () => {
+    healthy = false;
+    await run();
+    await run();
+    healthy = true;
+    smsWorks = false;
+    emailWorks = false;
+    await run();
+    expect(emails).toHaveLength(1);
+    emailWorks = true;
+    await run();
+    await run();
+    expect(emails.slice(1)).toEqual(['[pplCRM] RECOVERED: api is back']);
+  });
+
+  it('dates an outage from its own first failure, not from an earlier short one', async () => {
+    healthy = false;
+    await run();
+    healthy = true;
+    await run();
+    healthy = false;
+    await run();
+    await run();
+    expect(sms[0]).toContain('First failure 2026-06-01T12:04:00.000Z');
+  });
+
+  it('counts each target by itself', async () => {
+    const targets = [
+      { key: 'api', url: API, expect: 200 },
+      { key: 'web', url: WEB, expect: 200 },
+    ];
+    monitor = newMonitor({ TARGETS: JSON.stringify(targets) });
+    healthy = false;
+    for (let i = 0; i < 3; i++) await run();
+    expect(emails).toEqual(['[pplCRM] DOWN: api unreachable']);
+    expect((await monitor.status()).targets.map((t) => [t.key, t.lastOk, t.alerted])).toEqual([
+      ['api', false, true],
+      ['web', true, false],
+    ]);
+  });
+
+  it('shows on the status page when it last ran and what it found', async () => {
+    await run();
+    expect(await monitor.status()).toMatchObject({
+      lastRunAt: '2026-06-01T12:00:00.000Z',
+      targets: [{ key: 'api', lastOk: true, lastCheckedAt: '2026-06-01T12:00:00.000Z' }],
+    });
+  });
+
   it('counts the alert as sent when only the text arrives', async () => {
     healthy = false;
     emailWorks = false;
@@ -178,6 +286,47 @@ describe('checks sent by the MacBook', () => {
     await report(true);
     expect(emails[1]).toBe('[pplCRM] Working again from the MacBook: website');
     expect(sms).toEqual([]);
+  });
+
+  it('does not repeat an outage that the own checks already see', async () => {
+    healthy = false;
+    await run();
+    await run();
+    const report = () => monitor.recordHomeReport([{ key: 'api', ok: false, detail: 'HTTP 503' }]);
+    for (let i = 0; i < 3; i++) await report();
+    expect(emails).toEqual(['[pplCRM] DOWN: api unreachable']);
+  });
+
+  it('sends a notice again at the next report when it was refused', async () => {
+    const report = (ok: boolean) => monitor.recordHomeReport([{ key: 'website', ok, detail: 'HTTP 500' }]);
+    emailWorks = false;
+    await report(false);
+    await report(false);
+    emailWorks = true;
+    await report(false);
+    await report(false);
+    expect(emails).toEqual(['[pplCRM] Failing from the MacBook: website']);
+    emailWorks = false;
+    await report(true);
+    emailWorks = true;
+    await report(true);
+    await report(true);
+    expect(emails.slice(1)).toEqual(['[pplCRM] Working again from the MacBook: website']);
+  });
+
+  it('sends the notice of silence again when it was refused, and one notice when the reports return', async () => {
+    const report = () => monitor.recordHomeReport([{ key: 'website', ok: true, detail: 'ok' }]);
+    await report();
+    await vi.advanceTimersByTimeAsync(180 * 60_000);
+    emailWorks = false;
+    await run();
+    emailWorks = true;
+    await run();
+    await run();
+    expect(emails).toEqual(['[pplCRM] The MacBook at home stopped reporting']);
+    await report();
+    await report();
+    expect(emails.slice(1)).toEqual(['[pplCRM] The MacBook at home is reporting again']);
   });
 
   it('emails once when the reports stop for 180 minutes', async () => {
@@ -209,6 +358,19 @@ describe('the web address of the Worker', () => {
   const good = JSON.stringify([{ key: 'website', ok: true, detail: 'HTTP 200' }]);
 
   beforeEach(() => vi.clearAllMocks());
+
+  it('starts the checks on the schedule, and Cloudflare is told to wait for them', async () => {
+    const run = Promise.resolve();
+    calls.runChecks.mockReturnValueOnce(run);
+    const waitUntil = vi.fn();
+    await worker.scheduled(
+      null,
+      { ...settings, MONITOR: { idFromName: (n: string) => n, get: () => calls } },
+      { waitUntil },
+    );
+    expect(calls.runChecks).toHaveBeenCalledTimes(1);
+    expect(waitUntil.mock.calls[0]?.[0]).toBe(run);
+  });
 
   it.each([
     ['/test-alert', undefined],

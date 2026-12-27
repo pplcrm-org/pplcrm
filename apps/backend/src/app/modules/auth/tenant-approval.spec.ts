@@ -5,7 +5,9 @@ import { BaseRepository } from '../../lib/base.repo';
 import { ForbiddenError } from '../../errors/app-errors';
 import { TENANT_PENDING_APPROVAL_REASON } from '../../../../../../libs/common/src';
 import { hashPassword } from '../../lib/password-hash';
+import { deleteWorkspace } from '../../lib/test-utils/campaign-workspace';
 import { hashToken } from '../../lib/token-hash';
+import { env } from '../../../env';
 import {
   assertTenantApprovedForSignIn,
   findTenantByApprovalToken,
@@ -139,13 +141,54 @@ describe('tenant approval (closed-beta gate)', () => {
     await expect(assertTenantApprovedForSignIn(rand())).rejects.toThrow(ForbiddenError);
   });
 
+  it('holds a new workspace: no session, and one request to decide on it', async () => {
+    const autoApprove = env.autoApproveTenants;
+    let signedUpTenant: string | undefined;
+    const mails: unknown[] = [];
+    vi.spyOn((controller as any).mailService, 'enqueueMail').mockImplementation((mail: unknown): void => {
+      mails.push(mail);
+    });
+    try {
+      (env as { autoApproveTenants: boolean }).autoApproveTenants = false;
+      const result = await controller.signUp({
+        organization: `Held Org ${tenantId}`,
+        email,
+        password: PASSWORD,
+        first_name: 'Casey',
+        organization_address: ' 1 Main Street, Testville ',
+      });
+      const user = await db.selectFrom('authusers').selectAll().where('email', '=', email).executeTakeFirstOrThrow();
+      signedUpTenant = String(user.tenant_id);
+
+      expect(result).toMatchObject({ approval_pending: true, auth_token: '', refresh_token: '' });
+      expect(await db.selectFrom('sessions').select('id').where('user_id', '=', user.id).execute()).toEqual([]);
+
+      // The link in the request is the only way in, so it has to match what the workspace stores.
+      const links = JSON.stringify(mails).match(/tenant-approval\/[\w-]+/g) ?? [];
+      const tokens = new Set(links.map((link) => link.split('/')[1]));
+      expect(tokens.size).toBe(1);
+      expect(await findTenantByApprovalToken([...tokens][0] ?? '')).toMatchObject({ status: 'pending' });
+
+      const addresses = await db
+        .selectFrom('settings')
+        .select(['key', 'value'])
+        .where('tenant_id', '=', signedUpTenant)
+        .where('key', 'in', ['organization.address', 'receipts.org_address'])
+        .orderBy('key')
+        .execute();
+      expect(addresses.map((row: { value: unknown }) => row.value)).toEqual(Array(2).fill('1 Main Street, Testville'));
+    } finally {
+      (env as { autoApproveTenants: boolean }).autoApproveTenants = autoApprove;
+      if (signedUpTenant) await deleteWorkspace(signedUpTenant);
+    }
+  }, 60_000);
+
   /**
    * The mail pplCRM ops reads before letting a workspace in.
    *
    * Called directly rather than through `signUp`, because the mail is only enqueued when the
-   * workspace is held — and the test run sets AUTO_APPROVE_TENANTS, so no signup in this suite
-   * is ever held. The method takes its transaction only to hand to the outbox, so a null
-   * stands in for one.
+   * workspace is held, and the test run sets AUTO_APPROVE_TENANTS. The method takes its
+   * transaction only to hand to the outbox, so a null stands in for one.
    */
   async function approvalMailFor(dataRegion: string): Promise<{ subject: string; text: string; html: string }> {
     const enqueued: any[] = [];

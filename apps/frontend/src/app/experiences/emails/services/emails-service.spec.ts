@@ -361,6 +361,45 @@ describe('EmailsService.sendEmail', () => {
     expect(sent?.get('replyAll')).toBe('true');
   });
 
+  it('posts an accepted email once, with everybody in the field they were typed in and every file', async () => {
+    (service as any).renewAuthToken = vi.fn().mockResolvedValue('newer token');
+    const files = ['plan.pdf', 'map.png'].map((name) => new File(['x'], name));
+    await service.sendEmail({
+      ...base,
+      cc: ['bo@example.org'],
+      bcc: ['cy@example.org', 'di@example.org'],
+      attachments: files,
+      draftId: '12',
+      forwardOfEmailId: '40',
+    });
+
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    const sentText = (name: string) => JSON.parse(String(sent?.get(name)));
+    expect({ to: sentText('to'), cc: sentText('cc'), bcc: sentText('bcc') }).toEqual({
+      to: ['ada@example.org'],
+      cc: ['bo@example.org'],
+      bcc: ['cy@example.org', 'di@example.org'],
+    });
+    expect(sent?.get('campaignId')).toBe('camp-1');
+    expect(sent?.get('draftId')).toBe('12');
+    expect(sent?.get('forwardOfEmailId')).toBe('40');
+    expect(sent?.getAll('attachments').map((file) => (file as File).name)).toEqual(['plan.pdf', 'map.png']);
+  });
+
+  it('is sent once more after a renewed sign-in, but not when the sign-in cannot be renewed', async () => {
+    const refused = () => Promise.resolve(Response.json({ error: 'Unauthorized' }, { status: 401 }));
+    const renew = vi.fn().mockResolvedValue(null);
+    (service as any).renewAuthToken = renew;
+    vi.mocked(globalThis.fetch).mockImplementationOnce(refused);
+    await expect(service.sendEmail(base)).rejects.toThrow('Unauthorized');
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+
+    renew.mockResolvedValue('newer token');
+    vi.mocked(globalThis.fetch).mockImplementationOnce(refused);
+    await expect(service.sendEmail(base)).resolves.toMatchObject({ id: '7' });
+    expect(globalThis.fetch).toHaveBeenCalledTimes(3);
+  });
+
   it('leaves both out of a new email', async () => {
     await service.sendEmail(base);
     expect(sent?.has('inReplyToEmailId')).toBe(false);

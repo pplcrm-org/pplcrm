@@ -63,6 +63,94 @@ describe('the audience of a newsletter', () => {
     return rows.map((row) => row.name);
   };
 
+  // Each rule on its own, with ben as the person nothing is wrong with. The organization-wide unsubscribe
+  // is in campaigns/organization-unsubscribe.spec.ts.
+  describe('leaves out', () => {
+    let id: string;
+    beforeEach(async () => {
+      await addLabel(w, 'everyone', [anna, ben]);
+      id = await addNewsletter(w, { include: ['everyone'] });
+      expect(await recipientsOf(w, id)).toEqual(['anna', 'ben']);
+    });
+    const changePerson = (values: object): Promise<unknown> =>
+      db.updateTable('persons').set(values).where('id', '=', anna).execute();
+    const changeSubscription = (values: object): Promise<unknown> =>
+      db.updateTable('campaign_subscriptions').set(values).where('person_id', '=', anna).execute();
+    const suppress = (tenant_id: string, reason: string): Promise<unknown> =>
+      db.insertInto('email_suppressions').values({ tenant_id, email: 'anna@example.com', reason }).execute();
+
+    it.each([
+      ['for everything', null],
+      ['for email', ['phone', 'email']],
+    ])('a person who may not be contacted %s', async (_what, do_not_contact_channels) => {
+      await changePerson({ do_not_contact: true, do_not_contact_channels });
+      expect(await recipientsOf(w, id)).toEqual(['ben']);
+    });
+
+    it('control: but not a person who may not be phoned', async () => {
+      await changePerson({ do_not_contact: true, do_not_contact_channels: ['phone'] });
+      expect(await recipientsOf(w, id)).toEqual(['anna', 'ben']);
+    });
+
+    it.each(['hard_bounce', 'spam_complaint', 'invalid'])('an address that is suppressed (%s)', async (reason) => {
+      await suppress(w.tenantId, reason);
+      expect(await recipientsOf(w, id)).toEqual(['ben']);
+    });
+
+    it('control: but not an address that is suppressed in another workspace', async () => {
+      const other = await seedNewsletterWorkspace();
+      try {
+        await suppress(other.tenantId, 'hard_bounce');
+        expect(await recipientsOf(w, id)).toEqual(['anna', 'ben']);
+      } finally {
+        await removeNewsletterWorkspace(other);
+      }
+    });
+
+    it.each(['unsubscribed', 'pending'])('a person whose subscription is %s', async (status) => {
+      await changeSubscription({ status });
+      expect(await recipientsOf(w, id)).toEqual(['ben']);
+    });
+
+    it('a person who subscribed to another campaign only', async () => {
+      await changeSubscription({ campaign_id: w.otherCampaignId });
+      expect(await recipientsOf(w, id)).toEqual(['ben']);
+    });
+
+    it('everybody, when no list and no tag was chosen', async () => {
+      expect(await recipientsOf(w, await addNewsletter(w, {}))).toEqual([]);
+      expect(await recipientsOf(w, await addNewsletter(w, { exclude: ['nobody'] }))).toEqual([]);
+    });
+  });
+
+  // Two tabs, or "Send now" at the moment the schedule fires. Both read the draft before either claims it.
+  it('two sends at the same moment queue one job, so nobody is mailed twice', async () => {
+    await addLabel(w, 'everyone', [anna, ben]);
+    const id = await addNewsletter(w, { include: ['everyone'] });
+    let waiting = 0;
+    let release = (): void => undefined;
+    const bothHaveRead = new Promise<void>((resolve) => (release = resolve));
+    vi.mocked(NewsletterPreflightService.prototype.assertNewsletterContentSendable).mockImplementation(async () => {
+      waiting += 1;
+      if (waiting === 2) release();
+      await bothHaveRead;
+    });
+
+    const results = await Promise.allSettled([
+      newsletters.sendNewsletter(w.tenantId, id, w.userId),
+      newsletters.sendNewsletter(w.tenantId, id, w.userId),
+    ]);
+
+    expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected']);
+    const queued: { payload: { type: string } }[] = await db
+      .selectFrom('background_jobs')
+      .select('payload')
+      .where('tenant_id', '=', w.tenantId)
+      .execute();
+    const jobs = queued.filter((job) => job.payload.type === 'send-newsletter');
+    expect(jobs).toHaveLength(1);
+  });
+
   // D5:1, C4:MAIL-3: only tags were renamed inside newsletters, although issues can be chosen too.
   describe('after an issue or a tag is renamed or merged', () => {
     it('an excluded issue keeps excluding its people after it is renamed', async () => {

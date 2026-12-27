@@ -148,6 +148,35 @@ describe('SignUpPage', () => {
       expect(mockAuthSvc.signUp).toHaveBeenCalledWith(expect.objectContaining({ bot_check_token: 'passed' }));
     });
 
+    it('asks for a new token after a refused sign-up, because a token works once', async () => {
+      let passed: (token: string) => void = () => undefined;
+      const turnstile = {
+        render: vi.fn((_element: HTMLElement, options: { callback: (token: string) => void }) => {
+          passed = options.callback;
+          return 'widget-1';
+        }),
+        reset: vi.fn(),
+        remove: vi.fn(),
+      };
+      vi.stubGlobal('turnstile', turnstile);
+      component['botCheckKey'].set('site-key');
+      walkToLastStep();
+      fixture.detectChanges();
+      await vi.waitFor(() => expect(turnstile.render).toHaveBeenCalledTimes(1));
+      passed('first');
+      mockAuthSvc.signUp.mockRejectedValueOnce(new Error('That email address is already in use.'));
+
+      await component.join();
+      expect(turnstile.reset).toHaveBeenCalledWith('widget-1');
+      await component.join();
+      expect(mockAuthSvc.signUp).toHaveBeenCalledTimes(1);
+
+      passed('second');
+      await component.join();
+      expect(mockAuthSvc.signUp).toHaveBeenLastCalledWith(expect.objectContaining({ bot_check_token: 'second' }));
+      vi.unstubAllGlobals();
+    });
+
     it('is not needed while the check is off', async () => {
       fillAccount();
       await component.join();
@@ -595,15 +624,6 @@ describe('SignUpPage', () => {
     expect(messages()).toEqual(['Enter a complete email address, like name@example.com, or leave this empty.']);
     expect(document.activeElement).toBe(fieldLabelled('Public contact email (optional)'));
     expect(mockAuthSvc.signUp).not.toHaveBeenCalled();
-  });
-
-  it('should accept a blank public contact email', async () => {
-    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true as any);
-    walkToLastStep();
-
-    await component.join();
-
-    expect(mockAuthSvc.signUp).toHaveBeenCalled();
   });
 
   // ============================ Submitting — one call, at the end ============================

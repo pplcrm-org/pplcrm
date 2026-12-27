@@ -29,7 +29,7 @@ import { ExportsService } from '../../exports/services/exports-service';
 import { ImportWatchService } from '../services/import-watch.service';
 import { ImportsService } from '../services/imports-service';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
-import { CanWriteDirective } from '@uxcommon/write-access';
+import { CAN_WRITE, CanWriteDirective } from '@uxcommon/write-access';
 import { DateFormatService } from '../../../shared/services/date-format.service';
 import { getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
 import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
@@ -71,6 +71,7 @@ const GEOCODE_NOTE_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
   templateUrl: './imports-page.html',
 })
 export class ImportsPage {
+  protected readonly canWrite = inject(CAN_WRITE);
   private readonly dates = inject(DateFormatService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly alerts = inject(AlertService);

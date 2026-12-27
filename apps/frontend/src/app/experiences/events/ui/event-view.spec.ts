@@ -454,6 +454,17 @@ describe('EventViewComponent', () => {
     expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Registration removed');
   });
 
+  it('keeps the registration when the user says no', async () => {
+    await fixture.whenStable();
+    mockDialogSvc.confirm.mockResolvedValue(false);
+
+    await component['deleteRegistration']({ id: 'r1', first_name: 'Jane', last_name: 'Doe' });
+
+    expect(mockDialogSvc.confirm).toHaveBeenCalledTimes(1);
+    expect(mockEventsSvc.deleteRegistration).not.toHaveBeenCalled();
+    expect(mockAlertSvc.showSuccess).not.toHaveBeenCalled();
+  });
+
   it('names a person whose record has no first name by the last name', async () => {
     await fixture.whenStable();
     const person = { id: 'p9', first_name: null, last_name: 'Smith' };

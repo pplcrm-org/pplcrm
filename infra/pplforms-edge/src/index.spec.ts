@@ -14,8 +14,12 @@ const ORG = 'https://maple.pplforms.com';
 const backend = vi.fn<(target: string, init: RequestInit) => Promise<Response>>();
 const assets = vi.fn<(request: Request) => Promise<Response>>();
 
-const visit = (url: string, init?: RequestInit): Promise<Response> =>
-  worker.fetch(new Request(url, init), { ASSETS: { fetch: assets }, BACKEND_ORIGIN: BACKEND });
+const visit = (url: string, init?: RequestInit, secret?: string): Promise<Response> =>
+  worker.fetch(new Request(url, init), {
+    ASSETS: { fetch: assets },
+    BACKEND_ORIGIN: BACKEND,
+    EDGE_PROXY_SECRET: secret,
+  });
 
 function call(): { url: URL; init: RequestInit; headers: Headers } {
   expect(backend).toHaveBeenCalledTimes(1);
@@ -28,7 +32,10 @@ beforeEach(() => {
   assets.mockReset().mockImplementation(() => Promise.resolve(new Response('page file')));
   vi.stubGlobal('fetch', backend);
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe('which organization a request belongs to', () => {
   it.each([
@@ -126,5 +133,46 @@ describe('what the visitor gets back', () => {
     const body = await res.text();
     expect(body).toContain('temporarily unreachable');
     expect(body).not.toContain('10.0.0.4');
+  });
+
+  it('gives up on a backend that never answers, after 30 seconds', async () => {
+    const limit = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(limit.signal);
+    backend.mockImplementation(
+      (_target, init) =>
+        new Promise((_answer, fail) => init.signal?.addEventListener('abort', () => fail(new Error('too slow')))),
+    );
+    const answer = visit(`${ORG}/api/forms/spring`);
+    expect(timeout).toHaveBeenCalledWith(30_000);
+    limit.abort();
+    expect((await answer).status).toBe(503);
+  });
+});
+
+describe('the address the visitor came from', () => {
+  const claimed = {
+    'cf-connecting-ip': '203.0.113.7',
+    'x-pplcrm-visitor-ip': '198.51.100.1',
+    'x-pplcrm-edge-secret': 'guess',
+  };
+  const sent = async (headers: Record<string, string>, secret?: string): Promise<(string | null)[]> => {
+    await visit(`${ORG}/d/spring`, { headers }, secret);
+    const got = new Headers(backend.mock.calls[0]?.[1].headers);
+    return [got.get('x-pplcrm-visitor-ip'), got.get('x-pplcrm-edge-secret')];
+  };
+
+  it('is the one Cloudflare saw, whatever the visitor claims, and carries the shared secret', async () => {
+    expect(await sent(claimed, 'shared')).toEqual(['203.0.113.7', 'shared']);
+  });
+
+  it('is not sent without the shared secret, and what the visitor claims is removed', async () => {
+    expect(await sent(claimed)).toEqual([null, null]);
+  });
+
+  it('is not sent when Cloudflare gives none, and what the visitor claims is removed', async () => {
+    expect(await sent({ 'x-pplcrm-visitor-ip': '198.51.100.1', 'x-pplcrm-edge-secret': 'guess' }, 'shared')).toEqual([
+      null,
+      null,
+    ]);
   });
 });

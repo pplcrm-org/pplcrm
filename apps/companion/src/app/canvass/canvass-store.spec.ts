@@ -5,6 +5,8 @@ import type { CompanionHousehold, CompanionOpAck, CompanionPerson, CompanionTurf
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 
 import { CompanionSessionService } from '../gate/companion-api';
+import { householdStance } from './canvass-derive';
+import { performQuickAction } from './canvass-quick-actions';
 import { CanvassStore, type SurveyDraft } from './canvass-store';
 
 /** A resident with every payload field defaulted, so a test states only what it is about. */
@@ -202,7 +204,8 @@ describe('CanvassStore', () => {
       await store.bootstrapFromSession(TURF_ID);
       expect(fetchMock).toHaveBeenCalledWith(`/api/canvass/turf/${TURF_ID}`, expect.anything());
       expect(store.payload()?.turf_id).toBe(TURF_ID);
-      expect(store.view().kind).toBe('list');
+      // The first screen says what is shared before the phone asks for the location.
+      expect(store.view().kind).toBe('landing');
       // The choices list was never needed — the link already answered "which turf".
       expect(fetchMock.mock.calls.some((c) => String(c[0]).includes('/my-turfs'))).toBe(false);
     });
@@ -291,6 +294,18 @@ describe('CanvassStore', () => {
       const [op] = postedOps(fetchMock, 0);
       expect(op.type).toBe('yard_sign');
       expect(op.payload['delivered']).toBe(true);
+    });
+
+    it('a survey reports a sign handover only together with the request for the sign', async () => {
+      store.commitSurveyDraft(
+        store.saveSurveyDraft('10', '1', surveyDraft({ wants_yard_sign: false, yard_sign_delivered: true })),
+      );
+      store.commitSurveyDraft(
+        store.saveSurveyDraft('10', '1', surveyDraft({ wants_yard_sign: true, yard_sign_delivered: true })),
+      );
+      await flushMicrotasks();
+      const sent = [...postedOps(fetchMock, 0), ...postedOps(fetchMock, 1)];
+      expect(sent.map((op) => op.payload['yard_sign_delivered'])).toEqual([false, true]);
     });
 
     it('yardSign records nothing on a door with no sign request, or one already delivered', () => {
@@ -1320,7 +1335,7 @@ describe('CanvassStore', () => {
     it('quickSurvey posts one released survey op carrying only the stance', async () => {
       await store.load(TOKEN);
       store.quickSurvey('10', '1', 'already_voted');
-      await flushMicrotasks();
+      await store.flush(true);
 
       const ops = postedOps(fetchMock, 0);
       expect(ops).toHaveLength(1);
@@ -1336,10 +1351,49 @@ describe('CanvassStore', () => {
       });
     });
 
+    it('a reminder is its own answer and is not shown as support', async () => {
+      servePayload({ ...turfPayload(), mode: 'gotv' });
+      await store.load(TOKEN);
+      const door = store.householdById('10');
+      if (!door) throw new Error('expected the seeded door');
+      performQuickAction(store, door, 'reminded');
+      await store.flush(true);
+
+      expect(postedOps(fetchMock, 0)[0]?.payload).toMatchObject({ person_id: '1', support: 'reminded' });
+      expect(store.stats().reminded).toBe(1);
+      expect(householdStance(store.householdById('10') ?? door)).toBeNull();
+    });
+
+    it('takes back a delivery that was already sent', async () => {
+      const payload: CompanionTurfPayload = { ...turfPayload(), mode: 'delivery' };
+      for (const household of payload.households) household.delivery_status = 'pending';
+      servePayload(payload);
+      await store.load(TOKEN);
+      store.deliverDoor('10', true);
+      await flushMicrotasks();
+      expect(store.queue()).toHaveLength(0);
+      expect(store.householdById('10')?.delivery_status).toBe('delivered');
+
+      expect(store.undo()).toBe(true);
+      await flushMicrotasks();
+
+      expect(postedOps(fetchMock, 1)[0]).toMatchObject({ type: 'yard_sign', payload: { delivered: false } });
+      expect(store.householdById('10')?.delivery_status).toBe('pending');
+    });
+
+    it('starts the count of my doors again on another turf', async () => {
+      await store.load(TOKEN);
+      store.doorOutcome('10', 'no_answer');
+      expect(store.myDoorCount()).toBe(1);
+      servePayload({ ...turfPayload(), turf_id: '9' });
+      await store.switchTurf('9');
+      expect(store.myDoorCount()).toBe(0);
+    });
+
     it('quickSurvey with no person records the household-level survey', async () => {
       await store.load(TOKEN);
       store.quickSurvey('11', null, 'supporter');
-      await flushMicrotasks();
+      await store.flush(true);
 
       const ops = postedOps(fetchMock, 0);
       expect(ops[0]?.payload).toMatchObject({ household_id: '11', person_id: null, support: 'supporter' });
@@ -1355,7 +1409,7 @@ describe('CanvassStore', () => {
       await store.load(TOKEN);
 
       store.quickSurvey('10', '1', 'supporter');
-      await flushMicrotasks();
+      await store.flush(true);
 
       expect(postedOps(fetchMock, 0)[0]?.payload).toMatchObject({ person_id: '1', support: 'supporter' });
       expect(postedOps(fetchMock, 0)[0]?.payload).not.toHaveProperty('senior');

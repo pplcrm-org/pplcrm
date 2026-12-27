@@ -925,10 +925,14 @@ describe('NewslettersController Asynchronous Sending', () => {
     expect(spy.mock.calls[1][0].replyTo).toBe('reply@test-tenant.org');
   });
 
-  it('pauses mid-send (storing the resume point) when the tenant is blocked while in flight', async () => {
+  it.each([
+    ['paused', { sending_paused_at: new Date('2026-01-01T00:00:00Z') }],
+    ['suspended', { suspended_at: new Date('2026-01-01T00:00:00Z') }],
+    ['unpaid', { subscription_status: 'past_due' }],
+  ])('pauses mid-send (storing the resume point) when the workspace is %s while in flight', async (_state, values) => {
     const { id, jobId, payload } = await seedQueuedNewsletter();
-    // Tripwire fires (via the SendGrid webhook) after the job was queued but before this batch.
-    await db.updateTable('tenants').set({ sending_paused_at: new Date() }).where('id', '=', tenantId).execute();
+    // A tripwire fires or a payment fails after the job was queued but before this batch.
+    await db.updateTable('tenants').set(values).where('id', '=', tenantId).execute();
     const spy = vi.spyOn(NewsletterEmailService.prototype, 'sendNewsletter').mockResolvedValue(1);
 
     await executeJob(payload, db, jobId);
@@ -937,6 +941,104 @@ describe('NewslettersController Asynchronous Sending', () => {
     const newsletter = await db.selectFrom('newsletters').selectAll().where('id', '=', id).executeTakeFirst();
     expect(newsletter.status).toBe('paused');
     expect(Number(newsletter.send_offset)).toBe(0);
+  });
+
+  const sentLog = (): Promise<{ recipient_count: number; source: string }[]> =>
+    db
+      .selectFrom('newsletter_send_log')
+      .select(['recipient_count', 'source'])
+      .where('tenant_id', '=', tenantId)
+      .orderBy('id')
+      .execute();
+
+  // Required by law in every commercial email. A newsletter mostly has no other place that names the sender.
+  it('ends both parts of the message with the postal address of the workspace', async () => {
+    await db
+      .updateTable('settings')
+      .set({ value: JSON.stringify('1 King & Queen St\nToronto ON') })
+      .where('tenant_id', '=', tenantId)
+      .where('key', '=', 'organization.address')
+      .execute();
+    const { jobId, payload } = await seedQueuedNewsletter();
+    const spy = vi.spyOn(NewsletterEmailService.prototype, 'sendNewsletter').mockResolvedValue(1);
+
+    await executeJob(payload, db, jobId);
+
+    expect(spy).toHaveBeenCalledTimes(1);
+    const message = spy.mock.calls[0]?.[0];
+    expect(message?.html).toContain('1 King &amp; Queen St<br>Toronto ON');
+    expect(message?.text).toContain('1 King & Queen St\nToronto ON');
+  });
+
+  it('counts what SendGrid accepted, which is what every sending limit reads', async () => {
+    const { jobId, payload } = await seedQueuedNewsletter();
+    vi.spyOn(NewsletterEmailService.prototype, 'sendNewsletter').mockResolvedValue(1);
+
+    await executeJob(payload, db, jobId);
+
+    expect(await sentLog()).toEqual([{ recipient_count: 1, source: 'newsletter' }]);
+  });
+
+  it('sends no more than the hourly limit has left, and queues the rest for later', async () => {
+    const bobId = rand();
+    const audit = { tenant_id: tenantId, createdby_id: userId, updatedby_id: userId };
+    await db
+      .insertInto('persons')
+      .values({ ...audit, id: bobId, campaign_id: campaignId, household_id: householdId, email: 'bob@example.com' })
+      .execute();
+    await subscribe(db, tenantId, campaignId, bobId, 'bob@example.com', userId);
+    await db
+      .insertInto('map_peoples_tags')
+      .values({ ...audit, person_id: bobId, tag_id: tagId })
+      .execute();
+    const { id, jobId, payload } = await seedQueuedNewsletter({ total_recipients: 2 });
+    // The plan without a monthly limit, so only the hourly one counts: 50,000, of which one is left.
+    await db.updateTable('tenants').set({ subscription_plan: 'enterprise' }).where('id', '=', tenantId).execute();
+    await db
+      .insertInto('newsletter_send_log')
+      .values({ tenant_id: tenantId, newsletter_id: id, recipient_count: 49_999 })
+      .execute();
+    const spy = vi.spyOn(NewsletterEmailService.prototype, 'sendNewsletter').mockResolvedValue(1);
+
+    await executeJob(payload, db, jobId);
+
+    expect(spy.mock.calls.map(([options]) => options.recipients.map((r) => r.email))).toEqual([['alice@example.com']]);
+    const [rest] = await db
+      .selectFrom('background_jobs')
+      .select('payload')
+      .where('tenant_id', '=', tenantId)
+      .where('status', '=', 'pending')
+      .execute();
+    expect(rest.payload).toMatchObject({ newsletterId: id, offset: 1, cursor: 'alice@example.com' });
+  });
+
+  it.each([
+    ['is used while its domain is verified', 'chair@test-tenant.org', 'chair@test-tenant.org'],
+    ['is replaced by that of the workspace once its domain is not', 'chair@removed.example', 'news@test-tenant.org'],
+  ])('the From address chosen for the newsletter %s', async (_what, from_email, expected) => {
+    const { jobId, payload } = await seedQueuedNewsletter({ from_email });
+    const spy = vi.spyOn(NewsletterEmailService.prototype, 'sendNewsletter').mockResolvedValue(1);
+
+    await executeJob(payload, db, jobId);
+
+    expect(spy.mock.calls.map(([options]) => options.fromEmail)).toEqual([expected]);
+  });
+
+  it('keeps the newsletters of Free workspaces apart from those of paying ones at SendGrid', async () => {
+    const saved = env.sendgridFreeTierSubuser;
+    env.sendgridFreeTierSubuser = 'free-pool';
+    try {
+      const spy = vi.spyOn(NewsletterEmailService.prototype, 'sendNewsletter').mockResolvedValue(1);
+      const paid = await seedQueuedNewsletter();
+      await executeJob(paid.payload, db, paid.jobId);
+      await db.updateTable('tenants').set({ subscription_plan: 'free' }).where('id', '=', tenantId).execute();
+      const free = await seedQueuedNewsletter();
+      await executeJob(free.payload, db, free.jobId);
+
+      expect(spy.mock.calls.map(([options]) => options.subuserUsername)).toEqual([undefined, 'free-pool']);
+    } finally {
+      env.sendgridFreeTierSubuser = saved;
+    }
   });
 
   it('defers the remainder to a continuation job when the hourly send cap is exhausted', async () => {

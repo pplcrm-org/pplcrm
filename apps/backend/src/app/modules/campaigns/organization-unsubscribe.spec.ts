@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import { BaseRepository } from '../../lib/base.repo';
 import * as domainEvents from '../../lib/domain-events';
+import { EmailOptOutsRepo } from '../../lib/email-opt-outs.repo';
 import { trackRequestScope } from '../../lib/request-scope';
 import {
   addLabel,
@@ -428,6 +429,56 @@ describe('unsubscribe from an organization', () => {
       await open('POST');
       expect(await recipientsIn(w.campaignId)).toEqual(['bob']);
       expect(await recipientsIn(w.otherCampaignId)).toEqual([]);
+    });
+  });
+
+  describe('ends when the person subscribes again', () => {
+    const subscribeAgain = (person_id: string, email: string): Promise<unknown> =>
+      db
+        .transaction()
+        .execute((trx: Parameters<EmailOptOutsRepo['end']>[1]) =>
+          new EmailOptOutsRepo().end({ tenant_id: w.tenantId, person_id, email }, trx),
+        );
+
+    it('also from a new address, and the old address stays unsubscribed', async () => {
+      await open('POST');
+      const email = 'ann.new@example.com';
+      await db.updateTable('persons').set({ email }).where('id', '=', ann).execute();
+      await db
+        .updateTable('campaign_subscriptions')
+        .set({ email, status: 'subscribed' })
+        .where('person_id', '=', ann)
+        .execute();
+      expect(await recipientsIn(w.campaignId)).toEqual(['bob']);
+
+      await subscribeAgain(ann, email);
+
+      expect(await recipientsIn(w.campaignId)).toEqual(['ann', 'bob']);
+      expect(await optOuts()).toEqual([expect.objectContaining({ email: ANN, resubscribed_at: null })]);
+    });
+
+    it('for this organization only', async () => {
+      const other = await seedNewsletterWorkspace();
+      try {
+        await open('POST');
+        await db
+          .insertInto('email_opt_outs')
+          .values({ tenant_id: other.tenantId, email: ANN, opted_out_at: new Date('2026-01-01T00:00:00Z') })
+          .execute();
+
+        await subscribeAgain(ann, ANN);
+
+        const { resubscribed_at } = await db
+          .selectFrom('email_opt_outs')
+          .select('resubscribed_at')
+          .where('tenant_id', '=', other.tenantId)
+          .executeTakeFirstOrThrow();
+        expect(resubscribed_at).toBeNull();
+        expect(await optOuts()).toEqual([expect.objectContaining({ resubscribed_at: expect.any(Date) })]);
+      } finally {
+        await db.deleteFrom('email_opt_outs').where('tenant_id', '=', other.tenantId).execute();
+        await removeNewsletterWorkspace(other);
+      }
     });
   });
 

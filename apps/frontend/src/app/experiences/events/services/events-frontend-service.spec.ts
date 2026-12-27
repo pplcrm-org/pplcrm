@@ -27,10 +27,6 @@ describe('EventsFrontendService', () => {
   });
 
   describe('CRUD operations', () => {
-    it('should resolve addMany with an empty array (not implemented server-side)', async () => {
-      await expect(service.addMany([{ name: 'Town Hall' } as any])).resolves.toEqual([]);
-    });
-
     it('should get archived events by including includeArchived in the query', async () => {
       const mockResult = { rows: [], count: 0 };
       mockApi.events.getAll.query.mockResolvedValue(mockResult);
@@ -62,14 +58,6 @@ describe('EventsFrontendService', () => {
       await expect(service.count()).resolves.toBe(7);
       expect(mockApi.events.getAll.query).toHaveBeenCalledWith({ startRow: 0, endRow: 1 });
     });
-
-    it('should resolve getTags with an empty array', async () => {
-      await expect(service.getTags('1')).resolves.toEqual([]);
-    });
-
-    it('should reject exportCsv since event export is not available', async () => {
-      await expect(service.exportCsv({} as any)).rejects.toThrow('Event export is not available');
-    });
   });
 
   describe('Shared refresh signal', () => {
@@ -77,14 +65,6 @@ describe('EventsFrontendService', () => {
       expect(service.refreshCount()).toBe(0);
       service.triggerRefresh();
       expect(service.refreshCount()).toBe(1);
-    });
-  });
-
-  describe('Error handling', () => {
-    it('should propagate errors from getById', async () => {
-      mockApi.events.getById.query.mockRejectedValue(new Error('Not found'));
-
-      await expect(service.getById('missing')).rejects.toThrow('Not found');
     });
   });
 

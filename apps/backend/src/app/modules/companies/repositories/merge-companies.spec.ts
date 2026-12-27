@@ -68,6 +68,28 @@ describe('merging two companies', () => {
     });
   });
 
+  it('moves the people of the removed company, and leaves everybody else at their own company', async () => {
+    const target = await addRecord(w, 'companies');
+    const source = await addRecord(w, 'companies');
+    const other = await addRecord(w, 'companies');
+    const moved = await addRecord(w, 'persons', { company_id: source });
+    const stays = await addRecord(w, 'persons', { company_id: other });
+    const without = await addRecord(w, 'persons');
+
+    await new CompaniesController().mergeCompanies(target, source, w.auth);
+
+    const people = await db
+      .selectFrom('persons')
+      .select(['id', 'company_id'])
+      .where('tenant_id', '=', w.tenantId)
+      .execute();
+    expect(Object.fromEntries(people.map((p: { id: unknown; company_id: unknown }) => [p.id, p.company_id]))).toEqual({
+      [moved]: target,
+      [stays]: other,
+      [without]: null,
+    });
+  });
+
   // D5:7, S5:RECORDS-2
   it('moves the removed company’s activity history to the kept company, and nothing else', async () => {
     const target = await addRecord(w, 'companies');
