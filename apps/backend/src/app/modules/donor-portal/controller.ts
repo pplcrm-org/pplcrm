@@ -571,6 +571,18 @@ export class DonorPortalController {
       ) {
         return 'superseded';
       }
+      // Stripe gives the time in whole seconds. Two pages of the same second cannot be put in order,
+      // so the one confirmed first stays and this one is refused with a reason the donor can act on.
+      if (
+        sessionCreatedAt &&
+        last.last_card_session_created_at &&
+        sessionCreatedAt.getTime() === last.last_card_session_created_at.getTime()
+      ) {
+        throw new PreconditionFailedError(
+          'Two card updates for this gift were started at the same moment, so this one was not applied. ' +
+            'Choose Update card and add the card again.',
+        );
+      }
       await stripe.subscriptions.update(
         subscriptionId,
         { default_payment_method: paymentMethod },
