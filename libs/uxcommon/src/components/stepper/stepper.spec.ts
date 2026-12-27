@@ -12,6 +12,7 @@ import { Stepper, type StepperStep } from './stepper';
       [steps]="steps()"
       [currentId]="currentId()"
       [orientation]="orientation()"
+      [oneLine]="oneLine()"
       (stepSelected)="selected.set($event)"
     ></pc-stepper>
   `,
@@ -20,6 +21,7 @@ class Host {
   public readonly steps = signal<StepperStep[]>([]);
   public readonly currentId = signal('a');
   public readonly orientation = signal<'horizontal' | 'vertical'>('vertical');
+  public readonly oneLine = signal(false);
   public readonly selected = signal<string | null>(null);
 }
 
@@ -118,4 +120,15 @@ describe('Stepper', () => {
   });
 
   // Item 325 of the browser test: a sending address has no space to wrap at and ran out of the step list.
+
+  it('wraps a horizontal flow, unless it is asked to stay on one line', () => {
+    host.orientation.set('horizontal');
+    fixture.detectChanges();
+    const list = (): HTMLElement | null => fixture.nativeElement.querySelector('ol');
+    expect(list()?.classList.contains('flex-wrap')).toBe(true);
+    host.oneLine.set(true);
+    fixture.detectChanges();
+    expect(list()?.classList.contains('flex-wrap')).toBe(false);
+    expect(buttons().length).toBe(host.steps().length);
+  });
 });

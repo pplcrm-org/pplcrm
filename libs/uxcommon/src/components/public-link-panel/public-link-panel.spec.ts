@@ -58,7 +58,9 @@ describe('PublicLinkPanel', () => {
     expect(page().textContent).toContain(FRAME.code);
     expect(page().textContent).toContain('Changes with the form.');
 
-    await press('Plain form');
+    const plain = [...page().querySelectorAll('label')].find((option) => option.textContent?.trim() === 'Plain form');
+    plain?.click();
+    fixture.detectChanges();
     await press('Copy code');
     expect(writeText).toHaveBeenLastCalledWith(PLAIN.code);
   });

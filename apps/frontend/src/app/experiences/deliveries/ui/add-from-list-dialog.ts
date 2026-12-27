@@ -5,6 +5,7 @@ import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 import { countOf, formatNumber } from '@uxcommon/number-text';
 import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { createRequestGuard } from '@uxcommon/request-guard';
+import { SegmentedChoice, type SegmentedOption } from '@uxcommon/components/segmented-choice/segmented-choice';
 
 import type { DeliveryPurpose } from '../../../../../../../libs/common/src';
 import { DELIVERY_PURPOSE_LABELS, MAX_PAGE_SIZE } from '../../../../../../../libs/common/src';
@@ -28,7 +29,7 @@ interface ListOption {
  */
 @Component({
   selector: 'pc-add-from-list-dialog',
-  imports: [ModalShell, PcNumberPipe],
+  imports: [ModalShell, PcNumberPipe, SegmentedChoice],
   template: `
     <pc-modal-shell
       [open]="true"
@@ -58,21 +59,9 @@ interface ListOption {
         </select>
       </label>
 
-      <div class="mt-4" role="group" aria-label="What are they owed?">
-        <span class="text-xs font-medium">What are they owed?</span>
-        <div class="mt-1.5 flex gap-2">
-          @for (p of purposes; track p) {
-            <button
-              type="button"
-              class="btn btn-sm btn-primary"
-              [class.btn-outline]="purpose() !== p"
-              [attr.aria-pressed]="purpose() === p"
-              (click)="purpose.set(p)"
-            >
-              {{ purposeLabels[p] }}
-            </button>
-          }
-        </div>
+      <div class="mt-4 flex flex-col items-start gap-1.5">
+        <span class="text-xs font-medium" aria-hidden="true">What are they owed?</span>
+        <pc-segmented-choice label="What are they owed?" [options]="purposes" [(value)]="purpose" />
       </div>
 
       <div pc-modal-footer class="flex gap-2">
@@ -99,8 +88,11 @@ export class AddFromListDialog implements OnInit {
 
   protected readonly lists = signal<ListOption[]>([]);
   protected readonly selectedListId = signal<string>('');
-  protected readonly purposes: readonly DeliveryPurpose[] = ['yard_sign', 'flyer'];
   protected readonly purposeLabels = DELIVERY_PURPOSE_LABELS;
+  protected readonly purposes: SegmentedOption<DeliveryPurpose>[] = [
+    { id: 'yard_sign', label: DELIVERY_PURPOSE_LABELS.yard_sign },
+    { id: 'flyer', label: DELIVERY_PURPOSE_LABELS.flyer },
+  ];
   protected readonly purpose = signal<DeliveryPurpose>('flyer');
   protected readonly saving = signal(false);
   /** Closed while the requests were being created: the page still has to hear how that ended. */

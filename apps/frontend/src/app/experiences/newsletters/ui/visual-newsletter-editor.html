@@ -7,30 +7,7 @@
     <div class="flex items-center justify-between px-4 py-3 bg-base-100 border-b border-base-300">
       <div class="flex items-center gap-2">
         <span class="pc-eyebrow">Preview</span>
-        <div class="join">
-          <button
-            type="button"
-            class="btn btn-xs join-item"
-            [class.btn-primary]="previewMode() === 'desktop'"
-            [class.btn-ghost]="previewMode() !== 'desktop'"
-            (click)="previewMode.set('desktop')"
-            title="Desktop view"
-          >
-            <pc-icon name="view-column" [size]="4"></pc-icon>
-            Desktop
-          </button>
-          <button
-            type="button"
-            class="btn btn-xs join-item"
-            [class.btn-primary]="previewMode() === 'mobile'"
-            [class.btn-ghost]="previewMode() !== 'mobile'"
-            (click)="previewMode.set('mobile')"
-            title="Mobile view"
-          >
-            <pc-icon name="collapse-content" [size]="4"></pc-icon>
-            Mobile
-          </button>
-        </div>
+        <pc-segmented-choice label="Preview" [options]="previewModes" [(value)]="previewMode" />
       </div>
 
       <!-- Undo / Redo for the blocks. The wrappers carry the tooltip because a disabled button gets no

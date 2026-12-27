@@ -526,6 +526,19 @@ describe('SignUpPage', () => {
     expect(component['contactData']().organization_phone).toBe('613-555-0100');
   });
 
+  it('shows the steps in the house stepper: a passed one opens again, a later one is locked', () => {
+    fillAccount();
+    component['next']();
+    fixture.detectChanges();
+    const steps = [...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('pc-stepper button')];
+    expect(steps.map((s) => s.disabled)).toEqual([false, false, true]);
+    expect(steps[1]?.getAttribute('aria-current')).toBe('step');
+    expect(steps[2]?.title).toBe('Finish the current step first');
+
+    steps[0]?.click();
+    expect(component['step']()).toBe(1);
+  });
+
   it('should allow reopening a step already passed, but not one still ahead', () => {
     fillAccount();
     component['next']();
