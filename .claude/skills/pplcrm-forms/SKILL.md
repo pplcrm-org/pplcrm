@@ -119,7 +119,12 @@ grid + form-editor model is gone; `forms-grid.ts` and `form-editor.ts` were dele
   entries).
 - **Donations are separate, on purpose.** `form_type ∈ donation|recurring_donation` keeps the legacy
   `add`/`update` path, the Stripe checkout in `submitFormPublic`, and the `/donation-pages`
-  (fundraising) UI. `listForms` **now includes donation types** (the old `form_type not in (...)`
+  (fundraising) UI. **Since 2026-12-27 donation pages are NOT in the Forms list or pane**: they are the
+  **Donation pages** tab of Donations (`/donations/pages`, `donations/ui/donation-pages-page.ts`), whose rows
+  open `/donation-pages/:id` (`form-view.ts`) and `/donation-pages/:id/edit`. `forms-page.ts` drops them from
+  the list answer, sends an old `/forms/<donation id>` on to `/donation-pages/<id>` and the old
+  `/forms?show=donation-pages` on to `/donations/pages`. The rest of this bullet describes the Forms pane as
+  it was before that, kept for the mechanics of the donation model. `listForms` **now includes donation types** (the old `form_type not in (...)`
   filter was removed) so every form shows in one list. Selecting a donation form previews it
   **inline in the same pane** as every other form — a read-only card rendered by `pc-donation-render`
   (`donation-render.ts`, also the preview of the fundraising editor), which mirrors the fixed `/d/:slug` shape (amount + contact + address) rather
@@ -247,8 +252,12 @@ reasons, so the next agent doesn't have to re-derive them:
 **What shipped instead:** the "New donation page" action (on the Donations page and the donation-pages-only
 empty state of Forms, not the New-form picker) links to the existing
 `/donation-pages/add` (fundraising) creation flow — the one true "create a donation page" path
-today. The "Donation pages" button on Donations opens `/forms?show=donation-pages`, the Forms list
+today. (Until 2026-12-27 a "Donation pages" button on Donations opened `/forms?show=donation-pages`; that
+list is now the Donation pages tab of Donations.) It was the Forms list
 narrowed to donation pages. No dead end, no new UI invented.
+
+**Reversed 2026-12-27 (owner found one list for two kinds of page confusing):** donation pages left the
+Forms list for the Donation pages tab of Donations. What follows is history.
 
 **Partially shipped (light surfacing, 2026-07-15; inline preview added 2026-07-20):** donation forms
 _appear_ in the Forms list (`listForms` no longer filters them; no response count) and now **preview inline** in the same pane as every other form via

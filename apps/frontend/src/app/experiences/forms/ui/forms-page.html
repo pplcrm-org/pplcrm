@@ -39,7 +39,6 @@
 <!-- Public link, state, tabs and content of the selected form (browse + edit) -->
 <ng-template #previewPanel>
   @if (selected(); as form) {
-  <!-- The code for a donation page is in its own editor, which knows its amount and address fields. -->
   <pc-public-link-panel
     class="shrink-0 border-b border-line pb-3"
     [compact]="true"
@@ -53,9 +52,7 @@
   </pc-notice>
   }
 
-  <!-- Surface switch (Form / Responses) — the same underline tab row the People grid uses;
-         donation forms have no responses, so they get no row. -->
-  @if (!isDonationForm(form)) {
+  <!-- Surface switch (Form / Responses) — the same underline tab row the People grid uses. -->
   <div class="shrink-0 pt-3">
     <pc-tab-bar
       [tabs]="previewTabs()"
@@ -65,13 +62,10 @@
       label="Form and responses"
     />
   </div>
-  }
 
   <!-- Tab content. In the editor this part scrolls by itself, below the link and the tabs. -->
   <div class="min-h-0 flex-1 overflow-y-auto py-6">
-    @if (isDonationForm(form)) {
-    <pc-donation-render [form]="form" [orgName]="orgName()" [closed]="form.status === 'archived'"></pc-donation-render>
-    } @else if (tab() === 'form') {
+    @if (tab() === 'form') {
     <pc-form-render [form]="form" [orgName]="orgName()" [closed]="form.status === 'archived'"></pc-form-render>
     } @else { @if (!submissionsLoaded() || submissionsLoading()) {
     <!-- Skeleton until the first load completes: pc-table's built-in loading rows preview
@@ -135,7 +129,6 @@
 <ng-template #allForms>
   <a
     routerLink="/forms"
-    [queryParams]="donationPagesOnly() ? { show: show() } : null"
     class="mb-2 flex items-center gap-1 self-start py-1 text-xs text-base-content/60 hover:text-base-content"
   >
     <pc-icon name="arrow-left" [size]="3"></pc-icon>
@@ -153,7 +146,7 @@
   <!-- Header: the one list-page header idiom (pc-grid-header, design §4) -->
   <pc-grid-header
     title="Forms"
-    description="Public pages that collect signups, RSVPs and donations straight into the CRM."
+    description="Public pages that collect signups, RSVPs, pledges and survey answers straight into the CRM."
     helpArticle="forms"
     [totalSentence]="countSentence()"
   >
@@ -168,14 +161,6 @@
       <pc-icon name="add-form" [size]="4"></pc-icon>
       New form
     </button>
-  </pc-empty-state>
-  } @else { @if (donationPagesOnly()) {
-  <p class="text-xs text-base-content/70">
-    Only donation pages are shown. <a routerLink="/forms" class="link link-primary">Show all forms</a>
-  </p>
-  } @if (loaded() && listedForms().length === 0) {
-  <pc-empty-state icon="document-currency-dollar" title="No donation pages yet">
-    <a *pcCanWrite routerLink="/donation-pages/add" class="btn btn-primary btn-sm">New donation page</a>
   </pc-empty-state>
   } @else {
   <div class="grid flex-1 grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)]">
@@ -196,8 +181,7 @@
               <ng-container [ngTemplateOutlet]="statusBadge" [ngTemplateOutletContext]="{ $implicit: form }" />
             </span>
             <span class="text-xs text-base-content/60 tabular-nums">
-              {{ typeChip(form) }} · @if (!isDonationForm(form)) { {{ responsesText(form) }} · } Updated {{
-              form.updated_at | pcDate: 'short' }}
+              {{ typeChip(form) }} · {{ responsesText(form) }} · Updated {{ form.updated_at | pcDate: 'short' }}
             </span>
           </span>
           @if (!sideBySide()) {
@@ -248,26 +232,18 @@
           <ng-container [ngTemplateOutlet]="formBadges" [ngTemplateOutletContext]="{ $implicit: form }" />
         </div>
         <div class="flex items-center gap-3">
-          @if (isDonationForm(form)) {
-          <!-- Donation pages have their own editor, which also publishes them. -->
-          <button *pcCanWrite class="btn btn-outline btn-primary btn-sm" (click)="openDonationEditor()" type="button">
-            <pc-icon name="pencil-square" [size]="4"></pc-icon>
-            Edit donation page
-          </button>
-          } @else {
           <button *pcCanWrite class="btn btn-outline btn-primary btn-sm" (click)="enterEdit()" type="button">
             <pc-icon name="pencil-square" [size]="4"></pc-icon>
             Edit form
           </button>
           <ng-container [ngTemplateOutlet]="statusButton" [ngTemplateOutletContext]="{ $implicit: form }" />
-          }
         </div>
       </div>
       <ng-container [ngTemplateOutlet]="previewPanel"></ng-container>
     </div>
     } }
   </div>
-  } }
+  }
 </div>
 } @else if (mode() === 'create') {
 <!-- ── Create mode — pick a template card, then name it (stepper) ───────── -->

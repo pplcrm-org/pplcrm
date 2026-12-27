@@ -280,7 +280,7 @@ describe('FundraisingFormComponent', () => {
     expect(mockFormsSvc.deleteDraft).toHaveBeenCalledWith('page-123');
     expect(mockFormsSvc.triggerRefresh).toHaveBeenCalled();
     expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Donation page deleted');
-    expect(mockRouter.navigate).toHaveBeenCalledWith(['/donations']);
+    expect(mockRouter.navigate).toHaveBeenCalledWith(['/donations', 'pages']);
   });
 
   it('should not delete when the confirmation dialog is rejected', async () => {

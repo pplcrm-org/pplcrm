@@ -95,27 +95,30 @@ describe('FormsPageComponent — field reorder', () => {
     c.selectedId.set('form-1');
   }
 
-  it('lists only the donation pages when the address asks for them, and keeps doing so', async () => {
+  it('leaves donation pages out, and sends their old addresses on to Donations', async () => {
     const signup = formDetail([]);
     const donation = { ...formDetail([]), id: 'form-2', name: 'Spring appeal', form_type: 'donation' } as FormDetail;
     mockFormsSvc.listForms.mockResolvedValue([signup, donation]);
     const navigate = TestBed.inject(Router).navigate as ReturnType<typeof vi.fn>;
-    fixture.componentRef.setInput('show', 'donation-pages');
     fixture.detectChanges();
     await vi.waitFor(() => expect(navigate).toHaveBeenCalled());
     fixture.detectChanges();
 
-    expect(navigate).toHaveBeenCalledWith(['/forms', 'form-2'], {
-      replaceUrl: true,
-      queryParams: { show: 'donation-pages' },
-    });
+    // Donation pages are listed in Donations, so the first form is the signup.
+    expect(navigate).toHaveBeenCalledWith(['/forms', 'form-1'], { replaceUrl: true });
     const text = String((fixture.nativeElement as HTMLElement).textContent);
-    expect(text).toContain('1 donation page');
-    expect(text).not.toContain('June signup');
+    expect(text).toContain('1 form');
+    expect(text).toContain('June signup');
+    expect(text).not.toContain('Spring appeal');
 
-    fixture.componentRef.setInput('show', undefined);
+    // The old addresses go on to where the donation pages are now.
+    navigate.mockClear();
+    fixture.componentRef.setInput('formId', 'form-2');
+    await (component as any).reconcileUrlWithLoadedForms((component as any).forms());
+    expect(navigate).toHaveBeenCalledWith(['/donation-pages', 'form-2'], { replaceUrl: true });
+    fixture.componentRef.setInput('show', 'donation-pages');
     fixture.detectChanges();
-    expect(String((fixture.nativeElement as HTMLElement).textContent)).toContain('June signup');
+    expect(navigate).toHaveBeenCalledWith(['/donations', 'pages'], { replaceUrl: true });
   });
 
   it('shows every answer under its question, and says when there are none', () => {
@@ -779,9 +782,6 @@ describe('FormsPageComponent — field reorder', () => {
     c.forms.update((forms: FormDetail[]) => forms.map((f) => ({ ...f, status: 'published' })));
     expect(c.linkUnavailable()).toBe('');
     expect(c.embedCodes()).toHaveLength(2);
-    // A donation page needs the amount and the address, which only its own editor knows.
-    c.forms.update((forms: FormDetail[]) => forms.map((f) => ({ ...f, form_type: 'donation' })));
-    expect(c.embedCodes()).toEqual([]);
   });
 
   // Item 311 of the browser test: the page shows the selected campaign only, and said "No forms yet".
