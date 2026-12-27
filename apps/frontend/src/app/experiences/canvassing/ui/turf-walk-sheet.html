@@ -98,20 +98,18 @@
       </svg>
     </div>
     @if (m.imageUrl && !basemapFailed()) {
-    <p class="text-xs text-base-content/60">Map imagery © Google. Door positions are approximate.</p>
+    <p class="text-xs text-muted">Map imagery © Google. Door positions are approximate.</p>
     } @else {
-    <p class="text-xs text-base-content/60">Schematic map. Door positions are approximate and roads are not drawn.</p>
+    <p class="text-xs text-muted">Schematic map. Door positions are approximate and roads are not drawn.</p>
     } @if (ungeocoded() > 0) {
-    <p class="text-xs text-base-content/60">
+    <p class="text-xs text-muted">
       {{ countOf(ungeocoded(), 'door has', 'doors have') }} no map position yet. {{ ungeocoded() === 1 ? 'It is' : 'They
       are' }} only in the list.
     </p>
     }
   </section>
   } @else {
-  <p class="text-sm text-base-content/60">
-    None of this turf’s doors have a map position yet, so there is no map to draw.
-  </p>
+  <p class="text-sm text-muted">None of this turf’s doors have a map position yet, so there is no map to draw.</p>
   }
 
   <!-- The walk list, on the shared table contract (.pc-table gives the micro-caps header,

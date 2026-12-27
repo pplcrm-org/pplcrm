@@ -6,7 +6,7 @@ import { Component, input } from '@angular/core';
   host: { class: 'contents' },
   template: `
     <label class="label py-0 pl-1" [attr.for]="for()">
-      <span class="label-text text-xs font-semibold text-base-content/70"
+      <span class="text-xs font-semibold text-base-content/70"
         >{{ text() }}
         @if (required()) {
           <!-- The control itself says it is required, so the mark is not read out. -->
@@ -28,7 +28,7 @@ export class FieldLabel {
   host: { class: 'contents' },
   template: `
     @if (hint()) {
-      <p class="pl-1 text-xs text-base-content/60" [id]="hintId()">{{ hint() }}</p>
+      <p class="pl-1 text-xs text-muted" [id]="hintId()">{{ hint() }}</p>
     }
     @if (messages().length) {
       <div [id]="errorId()">

@@ -55,7 +55,7 @@
       <tr>
         <td>
           <div class="font-mono text-xs text-base-content">{{ item.fileName }}</div>
-          <div class="text-xs text-base-content/60">{{ fileMetaLabel(item) }}</div>
+          <div class="text-xs text-muted">{{ fileMetaLabel(item) }}</div>
         </td>
         <td>
           <pc-status-badge type="ghost">{{ sourceLabel(item.source) }}</pc-status-badge>
@@ -67,10 +67,10 @@
           @if (item.createdBy) {
           <div class="flex flex-col">
             <span class="font-medium text-base-content text-xs">{{ item.createdBy.name || 'Unknown' }}</span>
-            <span class="text-xs text-base-content/60">{{ item.createdBy.email }}</span>
+            <span class="text-xs text-muted">{{ item.createdBy.email }}</span>
           </div>
           } @else {
-          <span class="text-xs text-base-content/40">—</span>
+          <span class="text-xs text-faint">—</span>
           }
         </td>
         <td>
@@ -96,9 +96,9 @@
           <div class="text-xs text-base-content">
             <div>{{ item.insertedCount | pcNumber }} imported</div>
             @if (item.mergedCount > 0) {
-            <div class="text-xs text-base-content/60">{{ item.mergedCount | pcNumber }} merged</div>
+            <div class="text-xs text-muted">{{ item.mergedCount | pcNumber }} merged</div>
             } @if (item.skippedCount > 0) {
-            <div class="text-xs text-base-content/60">{{ item.skippedCount | pcNumber }} skipped</div>
+            <div class="text-xs text-muted">{{ item.skippedCount | pcNumber }} skipped</div>
             } @if (item.errorCount > 0) {
             <div class="text-xs text-error">{{ countLabel(item.errorCount, 'error') }}</div>
             }
@@ -124,7 +124,7 @@
             }
           </div>
           } @else {
-          <span class="text-xs text-base-content/40">—</span>
+          <span class="text-xs text-faint">—</span>
           }
         </td>
         <td class="text-right">
@@ -139,7 +139,7 @@
               <pc-icon name="arrow-down-tray" [size]="4"></pc-icon>
             </button>
             } @if (item.ownedByOther) {
-            <span class="text-xs text-base-content/50" [title]="importOwnerOnlyHint(item)">Owner only</span>
+            <span class="text-xs text-faint" [title]="importOwnerOnlyHint(item)">Owner only</span>
             } @else {
             <button
               *pcCanWrite
@@ -176,12 +176,12 @@
       } }
     </pc-table>
     } @if (showGeocodePacingNote()) {
-    <p class="text-xs text-base-content/50 mt-4">
+    <p class="text-xs text-faint mt-4">
       Imported addresses are located gradually in the background over the coming days, within your workspace’s daily
       lookup budget. Results appear on household pages as they complete.
     </p>
     }
-    <p class="text-xs text-base-content/50 mt-4">
+    <p class="text-xs text-faint mt-4">
       Every import keeps its source file for 90 days, and skipped rows stay downloadable with the reason each was
       skipped.
     </p>
@@ -228,10 +228,10 @@
           @if (job.createdBy) {
           <div class="flex flex-col">
             <span class="font-medium text-base-content text-xs">{{ job.createdBy.name || 'Unknown' }}</span>
-            <span class="text-xs text-base-content/60">{{ job.createdBy.email }}</span>
+            <span class="text-xs text-muted">{{ job.createdBy.email }}</span>
           </div>
           } @else {
-          <span class="text-xs text-base-content/40">—</span>
+          <span class="text-xs text-faint">—</span>
           }
         </td>
         <td>
@@ -251,11 +251,11 @@
                buttons the server answers with a permission error, say who it belongs to: the By
                column on this row already names them. -->
           @if (job.ownedByOther) {
-          <span class="text-xs text-base-content/50" [title]="ownerOnlyHint(job)">Owner only</span>
+          <span class="text-xs text-faint" [title]="ownerOnlyHint(job)">Owner only</span>
           } @else {
           <div class="flex justify-end gap-1">
             @if (job.status === 'completed') { @if (isExpired(job)) {
-            <span class="text-xs text-base-content/40 mr-2">Expired (30d)</span>
+            <span class="text-xs text-faint mr-2">Expired (30d)</span>
             } @else if (job.downloadable) {
             <button
               type="button"
@@ -266,10 +266,7 @@
               <pc-icon name="arrow-down-tray" [size]="4"></pc-icon>
             </button>
             } @else {
-            <span
-              class="text-xs text-base-content/40 mr-2"
-              title="Downloaded directly to your device, not stored on the server"
-            >
+            <span class="text-xs text-faint mr-2" title="Downloaded directly to your device, not stored on the server">
               Downloaded
             </span>
             } }

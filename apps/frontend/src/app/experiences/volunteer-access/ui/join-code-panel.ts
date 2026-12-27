@@ -33,7 +33,7 @@ import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
       <header class="min-w-0">
         <p class="pc-eyebrow">Join by QR</p>
         <h2 class="text-base font-semibold">{{ heading() }}</h2>
-        <p class="mt-1 max-w-prose text-xs text-base-content/60">{{ subtitle() }}</p>
+        <p class="mt-1 max-w-prose text-xs text-muted">{{ subtitle() }}</p>
       </header>
 
       @if (links().length > 0) {
@@ -54,7 +54,7 @@ import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
             <button type="button" class="btn btn-outline btn-primary btn-sm" [disabled]="busy()" (click)="create()">
               {{ busy() ? 'Creating…' : 'Create another link' }}
             </button>
-            <p class="text-xs text-base-content/60">Use a separate link for each event or table. All of them work.</p>
+            <p class="text-xs text-muted">Use a separate link for each event or table. All of them work.</p>
           </div>
         }
       } @else if (gate.failed()) {

@@ -13,17 +13,17 @@ import { FormDetail } from '../services/forms-service';
   selector: 'pc-form-render',
   imports: [PublicOrgHeader],
   template: `
-    <div class="mx-auto w-full max-w-[480px]" [class.opacity-70]="closed()">
+    <div class="mx-auto w-full max-w-120" [class.opacity-70]="closed()">
       <pc-public-org-header class="mb-5 block" [name]="orgName()" />
 
       <div class="pc-panel p-6">
         @if (closed()) {
           <h2 class="mb-2 text-xl font-bold text-base-content">This form is closed</h2>
-          <p class="text-sm text-base-content/60">{{ orgName() }} isn’t taking new responses here right now.</p>
+          <p class="text-sm text-muted">{{ orgName() }} isn’t taking new responses here right now.</p>
         } @else {
           <h2 class="mb-1 text-xl font-bold text-base-content">{{ form().name }}</h2>
           @if (form().description) {
-            <p class="mb-6 text-sm leading-relaxed text-base-content/60">{{ form().description }}</p>
+            <p class="mb-6 text-sm leading-relaxed text-muted">{{ form().description }}</p>
           } @else {
             <div class="mb-6"></div>
           }
@@ -43,14 +43,14 @@ import { FormDetail } from '../services/forms-service';
                   @case ('area') {
                     <textarea
                       [attr.aria-label]="field.label"
-                      class="textarea textarea-bordered min-h-[76px] w-full resize-none text-sm"
+                      class="textarea min-h-19 w-full resize-none text-sm"
                       [placeholder]="field.placeholder ?? ''"
                       readonly
                       tabindex="-1"
                     ></textarea>
                   }
                   @case ('select') {
-                    <select [attr.aria-label]="field.label" class="select select-bordered w-full text-sm" tabindex="-1">
+                    <select [attr.aria-label]="field.label" class="select w-full text-sm" tabindex="-1">
                       <option>Choose…</option>
                       @for (opt of field.options ?? []; track opt) {
                         <option>{{ opt }}</option>
@@ -76,7 +76,7 @@ import { FormDetail } from '../services/forms-service';
                   @default {
                     <input
                       [attr.aria-label]="field.label"
-                      class="input input-bordered w-full text-sm"
+                      class="input w-full text-sm"
                       [placeholder]="field.placeholder ?? ''"
                       readonly
                       tabindex="-1"
@@ -85,7 +85,7 @@ import { FormDetail } from '../services/forms-service';
                 }
 
                 @if (field.help) {
-                  <span class="text-xs text-base-content/60">{{ field.help }}</span>
+                  <span class="text-xs text-muted">{{ field.help }}</span>
                 }
               </div>
             }
@@ -97,7 +97,7 @@ import { FormDetail } from '../services/forms-service';
         }
       </div>
 
-      <p class="mt-6 text-center text-xs text-base-content/60">Powered by pplCRM</p>
+      <p class="mt-6 text-center text-xs text-muted">Powered by pplCRM</p>
     </div>
   `,
 })

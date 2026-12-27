@@ -16,7 +16,7 @@ import { FieldLabel, FieldNotes } from '../field/field-parts';
       <select
         [id]="controlId"
         [formField]="formField()"
-        class="select select-bordered w-full"
+        class="select w-full"
         [class.select-error]="isInvalid()"
         [attr.aria-describedby]="describedBy()"
         [attr.aria-invalid]="isInvalid() || null"

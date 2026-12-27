@@ -129,10 +129,10 @@
           {{ row.person_name || 'Unnamed person' }}
         </a>
         } @else {
-        <span class="text-base-content/60">{{ row.person_name || '—' }}</span>
+        <span class="text-muted">{{ row.person_name || '—' }}</span>
         }
       </td>
-      <td class="max-w-[240px] truncate">
+      <td class="max-w-60 truncate">
         @if (row.household_id) {
         <a class="hover:text-primary" [routerLink]="['/households', row.household_id]">{{ row.address || '—' }}</a>
         } @else { {{ row.address || '—' }} }
@@ -176,12 +176,12 @@
         </a>
         } @else if (row.turf_id) {
         <!-- Delivered: the kept pointer is provenance (which outing delivered it), not live work. -->
-        <span class="text-base-content/50">{{ row.turf_name || 'Outing' }}</span>
+        <span class="text-faint">{{ row.turf_name || 'Outing' }}</span>
         } @else {
-        <span class="text-base-content/40">—</span>
+        <span class="text-faint">—</span>
         }
       </td>
-      <td class="whitespace-nowrap tabular-nums text-base-content/60">
+      <td class="whitespace-nowrap tabular-nums text-muted">
         {{ row.created_at ? (row.created_at | pcDate: 'compact') : '' }}
       </td>
     </tr>

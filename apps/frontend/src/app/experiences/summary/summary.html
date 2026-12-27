@@ -322,15 +322,15 @@
     <div class="min-w-0 lg:col-span-2">
       <div class="mb-4 flex items-center justify-between">
         <h2 class="text-sm font-semibold text-base-content">New contacts</h2>
-        <span class="text-xs text-base-content/50"
+        <span class="text-xs text-faint"
           >Last 30 days@if (!isInitialLoading()) { · +{{ activeContactsCount() | pcNumber }}}</span
         >
       </div>
 
       @if (isInitialLoading()) {
-      <div class="skeleton h-[200px] w-full rounded-lg"></div>
+      <div class="skeleton h-50 w-full rounded-lg"></div>
       } @else if (linePoints().length > 0) {
-      <div class="relative h-[200px] w-full">
+      <div class="relative h-50 w-full">
         <svg viewBox="0 0 600 200" class="h-full w-full overflow-visible">
           <defs>
             <linearGradient id="contactsArea" x1="0" y1="0" x2="0" y2="1">
@@ -353,7 +353,7 @@
             [attr.x]="12"
             [attr.y]="label.y + 3"
             text-anchor="end"
-            class="fill-current text-2xs tabular-nums text-base-content/40"
+            class="fill-current text-2xs tabular-nums text-faint"
           >
             {{ label.value }}
           </text>
@@ -382,12 +382,7 @@
             (mouseleave)="hoveredPoint.set(null)"
           ></circle>
           } @for (label of xAxisLabels(); track label.x) {
-          <text
-            [attr.x]="label.x"
-            [attr.y]="195"
-            text-anchor="middle"
-            class="fill-current text-2xs text-base-content/40"
-          >
+          <text [attr.x]="label.x" [attr.y]="195" text-anchor="middle" class="fill-current text-2xs text-faint">
             {{ formatChartDay(label.date) }}
           </text>
           }
@@ -401,7 +396,7 @@
         >
           <div class="pc-eyebrow">{{ formatDate(p.date) }}</div>
           <div class="mt-0.5 flex items-center gap-1.5 whitespace-nowrap text-sm font-bold text-base-content">
-            <span class="h-2 w-2 rounded-full bg-primary"></span>
+            <span class="status status-primary"></span>
             +{{ countOf(p.count, "contact") }}
           </div>
         </div>
@@ -438,7 +433,7 @@
             </span>
             <span class="min-w-0">
               <span class="block truncate text-sm font-medium text-base-content">{{ ev.name }}</span>
-              <span class="block text-xs text-base-content/55">
+              <span class="block text-xs text-muted">
                 {{ formatEventTime(ev.start_time) }}@if (ev.capacity != null) { · {{ countOf(ev.capacity, "spot") }} }
               </span>
             </span>
@@ -477,11 +472,7 @@
     @if (isInitialLoading()) {
     <div class="skeleton h-40 w-full rounded-lg"></div>
     } @else {
-    <div
-      class="mb-5 flex items-center gap-2 text-xs"
-      [class.text-warning]="isStale()"
-      [class.text-base-content/50]="!isStale()"
-    >
+    <div class="mb-5 flex items-center gap-2 text-xs" [class.text-warning]="isStale()" [class.text-faint]="!isStale()">
       @if (snapshotRefreshPending()) {
       <span class="loading loading-spinner loading-xs"></span>
       <span>Refreshing…</span>

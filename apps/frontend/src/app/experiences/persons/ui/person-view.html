@@ -140,7 +140,7 @@
             } @else if (tags().length > 0) {
             <pc-tags [tags]="tags()" type="tag" [readonly]="true" [canDelete]="false" [compact]="true"></pc-tags>
             } @else if (tagsLoaded()) {
-            <span class="text-xs text-base-content/60">No tags yet</span>
+            <span class="text-xs text-muted">No tags yet</span>
             }
           </div>
           <div>
@@ -165,7 +165,7 @@
             } @else if (issues().length > 0) {
             <pc-tags [tags]="issues()" type="issue" [readonly]="true" [canDelete]="false" [compact]="true"></pc-tags>
             } @else if (issuesLoaded()) {
-            <span class="text-xs text-base-content/60">No issues yet</span>
+            <span class="text-xs text-muted">No issues yet</span>
             }
           </div>
           @if (p.notes) {
@@ -245,11 +245,11 @@
               class="p-4 rounded-xl border border-line hover:border-primary/40 transition-colors flex flex-col gap-2 no-underline text-current group cursor-pointer"
             >
               <div class="flex items-center justify-between flex-wrap gap-2 text-xs">
-                <span class="font-mono text-base-content/60">
+                <span class="font-mono text-muted">
                   From: <strong class="text-base-content">{{ mail.from_email }}</strong> &rarr; To:
                   <strong>{{ mail.to_email }}</strong>
                 </span>
-                <span class="text-base-content/40">{{ mail.created_at | pcDateTime: 'compact' }}</span>
+                <span class="text-faint">{{ mail.created_at | pcDateTime: 'compact' }}</span>
               </div>
               <div class="flex items-center justify-between gap-2">
                 <h4 class="font-semibold text-sm text-base-content group-hover:text-primary transition-colors">
@@ -263,7 +263,7 @@
               </div>
               @if (mail.preview) {
               <p
-                class="text-xs text-base-content/60 line-clamp-2 leading-relaxed bg-base-200/20 p-2.5 rounded-lg border border-line"
+                class="text-xs text-muted line-clamp-2 leading-relaxed bg-base-200/20 p-2.5 rounded-lg border border-line"
               >
                 {{ mail.preview }}
               </p>
@@ -289,7 +289,7 @@
               <div class="flex items-center gap-3 overflow-hidden">
                 <!-- Icon mappings for event types -->
                 <div
-                  class="p-2 rounded-lg flex-shrink-0"
+                  class="p-2 rounded-lg shrink-0"
                   [class.bg-info/10]="ev.event_type === 'processed' || ev.event_type === 'delivered'"
                   [class.text-info]="ev.event_type === 'processed' || ev.event_type === 'delivered'"
                   [class.bg-success/10]="ev.event_type === 'open'"
@@ -321,11 +321,11 @@
                 </div>
               </div>
 
-              <div class="flex items-center gap-3 flex-shrink-0">
+              <div class="flex items-center gap-3 shrink-0">
                 <pc-status-badge [type]="getEmailEventType(ev.event_type)">
                   {{ ev.event_type | sentenceLabel }}
                 </pc-status-badge>
-                <span class="text-base-content/40 text-2xs">{{ ev.timestamp | pcDateTime: 'compact' }}</span>
+                <span class="text-faint text-2xs">{{ ev.timestamp | pcDateTime: 'compact' }}</span>
               </div>
             </div>
             }
@@ -459,12 +459,12 @@
                 [limit]="true"
               />
               @if (donationStats()!.scheduledAmount > 0) {
-              <p class="text-xs text-base-content/50">
+              <p class="text-xs text-faint">
                 Still to come on monthly gifts:
                 <strong>{{ money.formatUnits(donationStats()!.scheduledAmount) }}</strong>
               </p>
               }
-              <p class="text-xs text-base-content/50">
+              <p class="text-xs text-faint">
                 Remaining allowable donation this calendar year:
                 <strong>{{ money.formatUnits(donationStats()!.remainingAmount) }}</strong>
               </p>
@@ -534,7 +534,7 @@
                   <td class="font-medium text-base-content tabular-nums">
                     {{ money.format( donation.refunded_amount > 0 ? donation.kept_amount : donation.amount,
                     donation.currency ) }} @if (donation.refunded_amount > 0) {
-                    <span class="block text-xs font-normal text-base-content/60">
+                    <span class="block text-xs font-normal text-muted">
                       {{ money.format(donation.refunded_amount, donation.currency) }} refunded
                     </span>
                     }
@@ -669,7 +669,7 @@
     boxClass="max-w-md"
   >
     <div class="space-y-4">
-      <p class="text-xs text-base-content/60">We check residency and giving limits, then open the card payment page.</p>
+      <p class="text-xs text-muted">We check residency and giving limits, then open the card payment page.</p>
 
       <!-- Donor Residency Profile -->
       <div class="bg-base-50 p-3 rounded-lg border border-line text-xs space-y-1">
@@ -691,12 +691,11 @@
             type="number"
             min="1"
             placeholder="250"
-            class="input input-bordered focus:input-primary w-full pl-16 font-semibold text-base-content text-sm bg-base-200/20"
+            class="input focus:input-primary w-full pl-16 font-semibold text-base-content text-sm bg-base-200/20"
             [value]="donationAmount() ?? ''"
             (input)="onDonationAmountInput($event)"
           />
-          <span
-            class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-base-content/50 font-bold"
+          <span class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-faint font-bold"
             >{{ money.currency() }}</span
           >
         </div>
@@ -719,7 +718,7 @@
       </button>
       <button
         type="button"
-        class="btn btn-primary min-w-[140px] text-sm font-semibold"
+        class="btn btn-primary min-w-35 text-sm"
         (click)="submitDonation()"
         [disabled]="isCheckingEligibility() || !donationAmount() || donationAmount()! <= 0"
       >

@@ -1,6 +1,6 @@
 <div class="flex items-center gap-2">
   <button type="button" class="btn btn-outline btn-accent btn-sm" (click)="showList()">All maps</button>
-  <span class="text-xs text-base-content/60">Upload a GeoJSON file published by whoever draws the boundaries.</span>
+  <span class="text-xs text-muted">Upload a GeoJSON file published by whoever draws the boundaries.</span>
 </div>
 
 <pc-card title="Choose the file" subtitle="GeoJSON only. Most open data websites offer it.">
@@ -15,7 +15,7 @@
     (removed)="removeFile()"
   />
 
-  <p class="text-xs leading-relaxed text-base-content/60">
+  <p class="text-xs leading-relaxed text-muted">
     Limits for one map: {{ maxUploadLabel }} per file, {{ maxAreasPerSet }} areas, and {{ maxPointsPerArea }} points in
     any one area. This workspace may hold {{ maxSetsPerWorkspace }} maps in total. If a file is past a limit, most
     publishers also offer a simplified version of the same map. The original file is kept in your workspace storage so a
@@ -86,7 +86,7 @@
         <option [value]="option.id">{{ option.label }}</option>
         }
       </pc-select>
-      <p class="mt-1 pl-1 text-xs text-base-content/60">{{ setSpec().description }}</p>
+      <p class="mt-1 pl-1 text-xs text-muted">{{ setSpec().description }}</p>
     </div>
     <pc-select label="What these areas are" [formField]="form().role">
       @for (option of roleOptions; track option.role) {

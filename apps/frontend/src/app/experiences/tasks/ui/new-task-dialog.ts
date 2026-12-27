@@ -29,7 +29,7 @@ import { TaskFields } from './task-fields';
         [hasUnsavedWork]="draft.changed() && !draft.saving()"
       >
         @if (options.note) {
-          <p class="-mt-3 mb-4 text-xs text-base-content/60">{{ options.note }}</p>
+          <p class="-mt-3 mb-4 text-xs text-muted">{{ options.note }}</p>
         }
         <form id="new-task-form" novalidate (submit)="$event.preventDefault(); save()">
           <pc-task-fields [richDetails]="options.richDetails" />

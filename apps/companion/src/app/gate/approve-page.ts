@@ -43,18 +43,18 @@ import { LinkUnreachable } from './link-unreachable';
 
             <div class="flex flex-col gap-2 pc-panel p-4 text-sm">
               <div class="flex justify-between gap-3">
-                <span class="text-base-content/60">Verified</span>
+                <span class="text-muted">Verified</span>
                 <span class="font-medium">{{ p.volunteerContact || 'Not given' }}</span>
               </div>
               @if (p.joiningLabel) {
                 <div class="flex justify-between gap-3">
-                  <span class="text-base-content/60">Joining</span>
+                  <span class="text-muted">Joining</span>
                   <span class="font-medium">{{ p.joiningLabel }}</span>
                 </div>
               }
               @if (p.requestedAt) {
                 <div class="flex justify-between gap-3">
-                  <span class="text-base-content/60">Asked</span>
+                  <span class="text-muted">Asked</span>
                   <span class="font-medium">{{ when(p.requestedAt) }}</span>
                 </div>
               }
@@ -77,9 +77,7 @@ import { LinkUnreachable } from './link-unreachable';
             <button type="button" class="btn btn-ghost min-h-11 w-full" [disabled]="busy()" (click)="decide('decline')">
               Not this person
             </button>
-            <p class="text-center text-xs text-base-content/50">
-              You can change this any time on the Approvals page in pplCRM.
-            </p>
+            <p class="text-center text-xs text-faint">You can change this any time on the Approvals page in pplCRM.</p>
           }
           @case ('decided') {
             <pc-gate-screen

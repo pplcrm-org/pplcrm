@@ -51,7 +51,7 @@
       <div class="flex items-start justify-between gap-3">
         <div class="min-w-0">
           <h4 class="truncate text-sm font-semibold text-base-content group-hover:text-primary">{{ campaign.name }}</h4>
-          <p class="mt-0.5 text-xs text-base-content/55">
+          <p class="mt-0.5 text-xs text-muted">
             <span class="font-medium">{{ kindLabel(campaign.kind) }}</span>
             @if (campaign.startdate || campaign.enddate) {
             <span>
@@ -64,7 +64,7 @@
           @if (officeLine(campaign); as office) {
           <p class="mt-1 truncate text-xs text-base-content/70">{{ office }}</p>
           } @else {
-          <p class="mt-1 text-xs text-base-content/45" i18n>No office recorded</p>
+          <p class="mt-1 text-xs text-faint" i18n>No office recorded</p>
           }
         </div>
         @if (campaign.kind === 'office') {
@@ -103,7 +103,7 @@
           <h4 class="truncate text-sm font-semibold text-base-content/80 group-hover:text-primary">
             {{ campaign.name }}
           </h4>
-          <p class="mt-0.5 text-xs text-base-content/55">
+          <p class="mt-0.5 text-xs text-muted">
             <span class="font-medium">{{ kindLabel(campaign.kind) }}</span>
             @if (campaign.startdate || campaign.enddate) {
             <span>
@@ -113,7 +113,7 @@
             }
           </p>
           @if (officeLine(campaign); as office) {
-          <p class="mt-1 truncate text-xs text-base-content/60">{{ office }}</p>
+          <p class="mt-1 truncate text-xs text-muted">{{ office }}</p>
           }
         </div>
         <pc-status-badge class="shrink-0" i18n>Read-only</pc-status-badge>

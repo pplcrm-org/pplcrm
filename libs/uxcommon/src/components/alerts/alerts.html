@@ -23,7 +23,7 @@
   @for (alert of alerts(); track alert.id) { @if (alert.visible()) {
   <div
     #card
-    class="pc-overlay pointer-events-auto relative flex max-w-[520px] max-sm:w-full items-start gap-3 overflow-hidden rounded-[12px] py-3 pl-4 pr-2.5"
+    class="pc-overlay pointer-events-auto relative flex max-w-130 max-sm:w-full items-start gap-3 overflow-hidden rounded-xl py-3 pl-4 pr-2.5"
     role="alert"
     [animate.enter]="getEnterAnim()"
     [animate.leave]="getExitAnim()"
@@ -36,7 +36,7 @@
     <span aria-hidden="true" class="absolute inset-y-0 left-0 w-[5px] {{ barToneClass(alert.type) }}"></span>
     <span
       aria-hidden="true"
-      class="mt-px flex shrink-0 items-center justify-center rounded-[8px] p-1.5 {{ chipToneClass(alert.type) }}"
+      class="mt-px flex shrink-0 items-center justify-center rounded-lg p-1.5 {{ chipToneClass(alert.type) }}"
     >
       <pc-icon [name]="icon(alert.type)" [size]="4" class="{{ toneClass(alert.type) }}"></pc-icon>
     </span>
@@ -65,7 +65,7 @@
       }
       <button
         type="button"
-        class="btn btn-ghost btn-xs btn-circle text-base-content/60"
+        class="btn btn-ghost btn-xs btn-circle text-muted"
         aria-label="Close message"
         title="Close"
         (click)="dismiss(alert.id)"

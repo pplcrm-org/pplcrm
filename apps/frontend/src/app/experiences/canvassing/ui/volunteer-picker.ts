@@ -36,7 +36,7 @@ interface PickerRow {
     <div class="flex flex-col gap-3 border-b border-base-300 p-4">
       <div>
         <h2 class="text-sm font-semibold">Add people to {{ turfName() }}</h2>
-        <p class="text-xs text-base-content/60">
+        <p class="text-xs text-muted">
           @if (everyone()) {
             Showing everyone in People.
             <button type="button" class="link link-primary" (click)="searchEveryone(false)">Volunteers only</button>
@@ -50,7 +50,7 @@ interface PickerRow {
         <input
           #searchBox
           type="search"
-          class="input input-bordered input-sm w-full font-normal"
+          class="input input-sm w-full font-normal"
           placeholder="Type a name"
           autocomplete="off"
           [value]="query()"
@@ -85,14 +85,14 @@ interface PickerRow {
               />
               <span class="min-w-0 text-xs">
                 <span class="block truncate font-medium">{{ row.volunteer.name }}</span>
-                <span class="block" [class]="row.warn ? 'text-warning' : 'text-base-content/60'">{{ row.note }}</span>
+                <span class="block" [class]="row.warn ? 'text-warning' : 'text-muted'">{{ row.note }}</span>
               </span>
             </label>
           </li>
         }
       </ul>
       @if (hidden() > 0) {
-        <p class="border-t border-base-300 px-4 py-2 text-xs text-base-content/60">
+        <p class="border-t border-base-300 px-4 py-2 text-xs text-muted">
           Showing {{ rows().length | pcNumber }} of {{ total() | pcNumber }}. Type a name to find the others.
         </p>
       }

@@ -32,7 +32,8 @@ Defined **globally** in `apps/frontend/src/styles.css` — a `:root` custom-prop
   applied via `.pc-table tbody`. DaisyUI's `.table` would otherwise leave bodies at `text-sm`.
   **Never add `text-sm` to a data cell** — that re-introduces the pre-contract drift. Prose
   inside a body (a guided empty state) may still opt up with a per-instance `text-sm` utility.
-- `--pc-table-cell-py` (0.375rem) → row density. Applied via `.pc-table :where(th, td)`.
+- `--pc-table-header-py` (0.375rem) and `--pc-table-row-py` (0.56rem) → the padding above and below a
+  column heading and a body cell, in every table, the datagrid included.
 - `--pc-table-radius` (0.75rem) + `--color-panel-line` + `bg-base-100` → the `.pc-table-shell`.
 - `.pc-table tbody tr:hover` → a pale `base-200` row hover (80 ms).
 
@@ -49,7 +50,7 @@ lets one contract cover both.
 `datagrid.html`'s `<table>` carries `class="table pc-table …"` and its `<th>` no longer sets
 `text-xs uppercase font-medium` (the `.pc-table thead th` rule provides the header style);
 its `<tbody>` likewise no longer sets `text-xs` (the `.pc-table tbody` body-size rule provides it);
-`datagrid.css` reads `padding-block: var(--pc-table-cell-py)`; the scroller has
+`datagrid.css` reads `--pc-table-header-py` and `--pc-table-row-py`; the scroller has
 the same line round it. **No table has stripes**, the datagrid included: rows are separated by lines and
 share one hover fill.
 
@@ -83,7 +84,7 @@ wrong).
   } }
 
   <!-- optional: caption/pagination hint inside the shell, below the table -->
-  <div pcTableFooter class="px-4 py-3 text-xs text-base-content/50 border-t border-base-200">
+  <div pcTableFooter class="px-4 py-3 text-xs text-faint border-t border-base-200">
     Showing the latest {{ shown() }} of {{ total() }}
   </div>
 </pc-table>

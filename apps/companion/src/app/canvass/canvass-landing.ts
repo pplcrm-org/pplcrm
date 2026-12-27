@@ -50,7 +50,7 @@ import { Icon } from '@icons/icon';
           {{ store.words().start }}
         </button>
 
-        <p class="text-center text-xs text-base-content/60">
+        <p class="text-center text-xs text-muted">
           Not {{ firstName() }}? Ask your organizer to send you your own link.
         </p>
       </div>

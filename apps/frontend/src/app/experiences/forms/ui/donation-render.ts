@@ -17,14 +17,14 @@ export type DonationPagePreview = Pick<FormDetail, 'name' | 'description' | 'for
 @Component({
   selector: 'pc-donation-render',
   template: `
-    <div class="mx-auto w-full max-w-[440px] pc-panel p-8" [class.opacity-70]="closed()">
+    <div class="mx-auto w-full max-w-110 pc-panel p-8" [class.opacity-70]="closed()">
       @if (closed()) {
         <h2 class="mb-2 text-xl font-bold text-base-content">This form is closed</h2>
-        <p class="text-sm text-base-content/60">{{ orgName() }} isn’t taking donations here right now.</p>
+        <p class="text-sm text-muted">{{ orgName() }} isn’t taking donations here right now.</p>
       } @else {
         <h2 class="mb-1 text-center text-xl font-bold text-base-content">{{ form().name }}</h2>
         @if (form().description) {
-          <p class="mb-6 text-center text-sm leading-relaxed text-base-content/60">{{ form().description }}</p>
+          <p class="mb-6 text-center text-sm leading-relaxed text-muted">{{ form().description }}</p>
         } @else {
           <div class="mb-6"></div>
         }
@@ -37,13 +37,13 @@ export type DonationPagePreview = Pick<FormDetail, 'name' | 'description' | 'for
               <span class="text-error" aria-hidden="true">*</span>
               <span class="sr-only">(required)</span>
             </label>
-            <label class="input input-bordered flex w-full items-center gap-2 text-sm">
-              <span class="text-base-content/50">{{ money.currency() }}</span>
+            <label class="input flex w-full items-center gap-2 text-sm">
+              <span class="text-faint">{{ money.currency() }}</span>
               <input aria-label="Amount" class="grow" placeholder="50" readonly tabindex="-1" />
             </label>
-            <span class="text-xs text-base-content/60">Give {{ limitsLabel() }}.</span>
+            <span class="text-xs text-muted">Give {{ limitsLabel() }}.</span>
             @if (recurring()) {
-              <span class="text-xs text-base-content/60">Billed to the donor every month until they cancel.</span>
+              <span class="text-xs text-muted">Billed to the donor every month until they cancel.</span>
             }
           </div>
 
@@ -57,7 +57,7 @@ export type DonationPagePreview = Pick<FormDetail, 'name' | 'description' | 'for
                 }
               </label>
               @if (f.key === 'country') {
-                <select [attr.aria-label]="f.label" class="select select-bordered w-full text-sm" tabindex="-1">
+                <select [attr.aria-label]="f.label" class="select w-full text-sm" tabindex="-1">
                   @for (country of countries; track country.code) {
                     <option>{{ country.name }}</option>
                   }
@@ -65,7 +65,7 @@ export type DonationPagePreview = Pick<FormDetail, 'name' | 'description' | 'for
               } @else {
                 <input
                   [attr.aria-label]="f.label"
-                  class="input input-bordered w-full text-sm"
+                  class="input w-full text-sm"
                   [placeholder]="f.placeholder"
                   readonly
                   tabindex="-1"
@@ -78,7 +78,7 @@ export type DonationPagePreview = Pick<FormDetail, 'name' | 'description' | 'for
         </div>
       }
 
-      <p class="mt-6 text-center text-xs text-base-content/60">Powered by pplCRM</p>
+      <p class="mt-6 text-center text-xs text-muted">Powered by pplCRM</p>
     </div>
   `,
 })

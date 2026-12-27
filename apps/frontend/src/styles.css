@@ -23,18 +23,24 @@
   --text-xs: 0.8125rem;
   --text-xs--line-height: calc(1.125 / 0.8125);
 }
-.btn-xs,
-.badge-sm,
-.badge-xs {
-  font-size: 0.75rem;
-}
-.btn-sm,
-.menu,
-:is(.input-sm, .select-sm, .textarea-sm, .file-input-sm) {
-  font-size: 0.8125rem;
-}
-.btn {
-  font-weight: 550;
+/* Inside DaisyUI's own layer, at its strongest level: these win over DaisyUI's sizes, and a text or
+   font utility on the element itself still wins over these. */
+@layer utilities {
+  @layer daisyui.l1 {
+    .btn-xs,
+    .badge-sm,
+    .badge-xs {
+      font-size: 0.75rem;
+    }
+    .btn-sm,
+    .menu,
+    :is(.input-sm, .select-sm, .textarea-sm, .file-input-sm) {
+      font-size: 0.8125rem;
+    }
+    .btn {
+      font-weight: 550;
+    }
+  }
 }
 
 @layer base {
@@ -98,31 +104,6 @@ body {
   line-height: var(--text-xs--line-height);
 }
 
-/* Custom scrollbar styles for email components */
-.email-scrollbar {
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-base-300) var(--color-base-200);
-}
-
-.email-scrollbar::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-.email-scrollbar::-webkit-scrollbar-track {
-  background: var(--color-base-200);
-  border-radius: 4px;
-}
-
-.email-scrollbar::-webkit-scrollbar-thumb {
-  background: var(--color-base-300);
-  border-radius: 4px;
-}
-
-.email-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in srgb, var(--color-base-content) 30%, transparent);
-}
-
 /* The signed-out pages: the marketing home page's blue and teal wash with its fine dot grid
    (.hero-canvas in apps/website/src/styles.css), so a visitor moving from pplcrm.com to
    sign-up sees one brand. Always used inside data-theme="light" (auth-layout.ts). */
@@ -155,20 +136,18 @@ body {
     0 24px 60px -24px rgb(15 42 72 / 0.28);
 }
 
-/* AG Grid legacy themes removed */
-
-@layer utilities {
-  /* Ensure mentions inside chat bubbles are inline */
-  .chat-bubble [data-mention] {
-    display: inline;
-  }
-
-  /* In composer mirrors, keep mention width identical to textarea text
-     to avoid caret drift. Use underline instead of bold in the mirror. */
-  .composer-mirror [data-mention] {
-    font-weight: inherit !important;
-    text-decoration: underline;
-  }
+/* The app's animations. Tailwind makes the `animate-*` utilities from these, with their variants. */
+@theme {
+  --animate-up: up 200ms cubic-bezier(0.2, 0, 0, 1) both;
+  --animate-down: down 200ms cubic-bezier(0.2, 0, 0, 1) both;
+  --animate-left: left 200ms cubic-bezier(0.2, 0, 0, 1) both;
+  --animate-right: right 200ms cubic-bezier(0.2, 0, 0, 1) both;
+  --animate-drop: drop 200ms cubic-bezier(0.2, 0, 0, 1) both;
+  --animate-exit-up: exitUp 120ms ease-in forwards;
+  --animate-exit-down: exitDown 120ms ease-in forwards;
+  --animate-exit-left: exitLeft 120ms ease-in forwards;
+  --animate-exit-right: exitRight 120ms ease-in forwards;
+  --animate-saved-flash: savedFlash 1.2s ease-out 1;
 
   @keyframes up {
     0% {
@@ -275,37 +254,6 @@ body {
       opacity: 0;
     }
   }
-
-  .animate-up {
-    animation: up 200ms cubic-bezier(0.2, 0, 0, 1) both;
-  }
-  .animate-down {
-    animation: down 200ms cubic-bezier(0.2, 0, 0, 1) both;
-  }
-  .animate-right {
-    animation: right 200ms cubic-bezier(0.2, 0, 0, 1) both;
-  }
-  .animate-left {
-    animation: left 200ms cubic-bezier(0.2, 0, 0, 1) both;
-  }
-  .animate-drop {
-    animation: drop 200ms cubic-bezier(0.2, 0, 0, 1) both;
-  }
-  .animate-exit-up {
-    animation: exitUp 120ms ease-in forwards;
-  }
-  .animate-exit-down {
-    animation: exitDown 120ms ease-in forwards;
-  }
-  .animate-exit-left {
-    animation: exitLeft 120ms ease-in forwards;
-  }
-  .animate-exit-right {
-    animation: exitRight 120ms ease-in forwards;
-  }
-  .animate-saved-flash {
-    animation: savedFlash 1.2s ease-out 1;
-  }
 }
 
 /* ── Shared drag-and-drop visual contract (Angular CDK) ────────────────────
@@ -364,7 +312,8 @@ body {
 :root {
   --pc-table-header-size: var(--text-2xs);
   --pc-table-body-size: var(--text-xs); /* text-xs — the default for ALL table body cells */
-  --pc-table-cell-py: 0.375rem; /* row density — matches the datagrid's compact rows */
+  --pc-table-header-py: 0.375rem; /* padding above and below a column heading */
+  --pc-table-row-py: 0.56rem; /* and a body cell: room to read and to tap, the same in every table */
   --pc-table-radius: 0.75rem; /* rounded-xl */
 }
 
@@ -388,18 +337,14 @@ body {
     background-color: var(--color-base-100);
   }
 
-  /* Applied alongside DaisyUI `.table`. Overrides land in the same @layer as
-     DaisyUI's `.table` rules but at higher specificity, so they win — while
-     Tailwind *utilities* (a later layer) still override per-instance when a
-     page needs to. */
+  /* Applied alongside DaisyUI `.table`. DaisyUI 5 puts its rules in the later `utilities`
+     layer, so a property it sets on the same element wins over this one: these rules set
+     only what it leaves to inheritance. The cell padding is below, in DaisyUI's own layer. */
   .pc-table thead th {
     font-size: var(--pc-table-header-size);
     font-weight: 500;
     background-color: var(--color-base-50);
     color: color-mix(in srgb, var(--color-base-content) 68%, transparent);
-  }
-  .pc-table :where(th, td) {
-    padding-block: var(--pc-table-cell-py);
   }
   /* Body cells are text-xs by default — DaisyUI's `.table` would otherwise
      leave them at text-sm. Don't re-add `text-sm` on data cells; prose empty
@@ -413,6 +358,18 @@ body {
   }
   .pc-table tbody tr {
     transition: background-color 80ms ease;
+  }
+}
+
+/* Row density. In DaisyUI's layer at its strongest level: over DaisyUI's padding, under a `py-*` utility. */
+@layer utilities {
+  @layer daisyui.l1 {
+    .pc-table :where(th, td) {
+      padding-block: var(--pc-table-row-py);
+    }
+    .pc-table thead :where(th, td) {
+      padding-block: var(--pc-table-header-py);
+    }
   }
 }
 
@@ -584,6 +541,16 @@ body {
   min-width: 2.75rem;
 }
 
+/* The name of one field, for the places that `pc-field-label` (uxcommon) does not fit: a group of
+   controls, a legend, a label that wraps its field. */
+@utility pc-field-caption {
+  padding-left: 0.25rem;
+  font-size: var(--text-xs);
+  line-height: var(--text-xs--line-height);
+  font-weight: 600;
+  color: color-mix(in oklab, var(--color-base-content) 70%, transparent);
+}
+
 /* The one small label above a group of values or fields: 12px, medium weight, muted, written like
    a sentence and never in capitals. Pair with a margin utility only (`class="pc-eyebrow mb-2"`). */
 @utility pc-eyebrow {
@@ -717,13 +684,6 @@ body {
   visibility: hidden !important;
   pointer-events: none !important;
   opacity: 0 !important;
-}
-
-/* Allow dropdown-hover to work if ever used in the future */
-.dropdown.dropdown-hover:hover .dropdown-content {
-  visibility: visible !important;
-  pointer-events: auto !important;
-  opacity: 1 !important;
 }
 
 /* One tooltip look: the DaisyUI one (`data-tip`) and the one that replaces the browser's `title`
@@ -925,7 +885,7 @@ body {
    navigation, an action, or a transient overlay is dropped; the content
    region stops being a scroll box and is allowed to flow across pages.
 
-   Add `pc-no-print` to hide something in print, `pc-print-only` to reveal
+   Add `pc-no-print` to hide something in print, `hidden print:block` to show
    something only in print. */
 @media print {
   /* Ink and contrast: the app's surfaces are tinted, printers are not. */
@@ -957,10 +917,6 @@ body {
   [role='status'],
   [role='alert'] {
     display: none !important;
-  }
-
-  .pc-print-only {
-    display: revert !important;
   }
 
   /* The shell pins everything inside a full-height scroll box, which on paper

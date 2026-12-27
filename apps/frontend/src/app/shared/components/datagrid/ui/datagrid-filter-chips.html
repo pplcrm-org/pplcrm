@@ -59,7 +59,7 @@
     </summary>
     <div class="dropdown-content z-[60] mt-1 flex w-64 flex-col gap-2 rounded-box pc-overlay p-3">
       <select
-        class="select select-bordered select-xs w-full"
+        class="select select-xs w-full"
         aria-label="Field"
         i18n-aria-label="@@datagrid.pills.addFilter.fieldAria"
         (change)="grid.selectAddFilterField($any($event.target).value)"
@@ -77,7 +77,7 @@
         }
       </select>
       <select
-        class="select select-bordered select-xs w-full"
+        class="select select-xs w-full"
         aria-label="Condition"
         i18n-aria-label="@@datagrid.pills.addFilter.opAria"
         (change)="grid.addFilterOp.set($any($event.target).value)"
@@ -88,7 +88,7 @@
       </select>
       @if (grid.addFilterNeedsValue()) { @if (grid.addFilterChoices(); as choices) {
       <select
-        class="select select-bordered select-xs w-full"
+        class="select select-xs w-full"
         aria-label="Value"
         i18n-aria-label="Datagrid|Add-filter value select@@datagrid.pills.addFilter.valueChoice"
         (change)="grid.addFilterValue.set($any($event.target).value)"
@@ -110,7 +110,7 @@
         [type]="grid.filterInputTypeFor(grid.addFilterField())"
         min="0"
         step="1"
-        class="input input-bordered input-xs w-full"
+        class="input input-xs w-full"
         placeholder="Value"
         aria-label="Value"
         i18n-aria-label="@@datagrid.pills.addFilter.valueAria"
@@ -170,7 +170,7 @@
         (optionToggle)="grid.toggleTagFilter($event.value, $event.checked)"
       />
       <p
-        class="mt-1 border-t border-line px-1 pt-1.5 text-xs leading-snug text-base-content/50"
+        class="mt-1 border-t border-line px-1 pt-1.5 text-xs leading-snug text-faint"
         i18n="Datagrid|Explainer that a row with any of the checked tags is shown@@datagrid.tags.orFooter"
       >
         Shows everything that has at least one of the checked tags.
@@ -206,7 +206,7 @@
         (optionToggle)="grid.toggleIssueFilter($event.value, $event.checked)"
       />
       <p
-        class="mt-1 border-t border-line px-1 pt-1.5 text-xs leading-snug text-base-content/50"
+        class="mt-1 border-t border-line px-1 pt-1.5 text-xs leading-snug text-faint"
         i18n="Datagrid|Explainer that a row with any of the checked issues is shown@@datagrid.issues.orFooter"
       >
         Shows everything that has at least one of the checked issues.
@@ -233,7 +233,7 @@
         [selected]="grid.selectedListId()"
         radioName="selectedListPill"
         [maxHeight]="14"
-        (select)="grid.selectListFilter($event)"
+        (picked)="grid.selectListFilter($event)"
       />
     </pc-dg-filter-dropdown>
   </details>

@@ -61,7 +61,7 @@ function escapeHtml(value: string): string {
       ></pc-datagrid>
 
       <!-- Footer explainer (verbatim §8): narrates what each list type does. -->
-      <p class="mt-3 text-xs leading-relaxed text-base-content/60">
+      <p class="mt-3 text-xs leading-relaxed text-muted">
         Smart lists update automatically as people and households change. Static lists keep the original matches. Open a
         list to see its members, newsletters and history.
       </p>

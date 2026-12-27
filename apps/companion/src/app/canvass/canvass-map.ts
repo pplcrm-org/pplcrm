@@ -150,14 +150,14 @@ interface LegendItem {
       </div>
 
       @if (unmappedCount() > 0) {
-        <p class="text-xs text-base-content/60">{{ unmappedMessage() }}</p>
+        <p class="text-xs text-muted">{{ unmappedMessage() }}</p>
       }
 
       <div class="grid grid-cols-2 gap-x-4 gap-y-2 pc-panel p-3">
         @for (item of legend(); track item.label) {
           <div class="flex items-center gap-2 text-xs text-base-content/80">
             <span
-              class="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full text-2xs font-bold leading-none text-base-100"
+              class="flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full text-2xs font-bold leading-none text-base-100"
               [class]="item.dotClass"
               [class.ring-4]="item.ringed"
               [class.ring-primary/25]="item.ringed"
@@ -175,7 +175,7 @@ interface LegendItem {
             <button type="button" class="btn btn-outline btn-primary" (click)="geo.request()">
               Find me on the map
             </button>
-            <span class="text-xs text-base-content/60">Your campaign sees it too, until you end your shift.</span>
+            <span class="text-xs text-muted">Your campaign sees it too, until you end your shift.</span>
           </div>
         }
         @case ('locating') {

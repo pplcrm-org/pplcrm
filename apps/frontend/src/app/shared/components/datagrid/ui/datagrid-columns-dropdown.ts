@@ -37,7 +37,7 @@ import type { Models } from '../../../../../../../../libs/common/src/lib/kysely.
                 [checked]="grid().getColVisibilityMap()[col.field!] !== false"
                 (change)="grid().toggleColPublic(col.field!, $any($event.target).checked)"
               />
-              <span class="label-text">{{ col.headerName || col.field }}</span>
+              <span>{{ col.headerName || col.field }}</span>
             </label>
           </li>
         }

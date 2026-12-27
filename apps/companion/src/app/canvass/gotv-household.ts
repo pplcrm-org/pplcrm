@@ -193,7 +193,7 @@ const CLOCK_TICK_MS = 30_000;
                 </button>
               }
             </div>
-            <p class="text-xs text-base-content/60">“Moved out” means nobody on this list lives here anymore.</p>
+            <p class="text-xs text-muted">“Moved out” means nobody on this list lives here anymore.</p>
           </div>
         }
       </div>

@@ -13,7 +13,7 @@
   </pc-grid-header>
 
   <!-- The editor needs desktop real estate, so phones don't get the create/edit entry points (§2: say so). -->
-  <p class="mb-4 text-base-content/60 sm:hidden">
+  <p class="mb-4 text-muted sm:hidden">
     To create or edit a newsletter, use pplCRM on a desktop. You can view reports and send finished drafts here.
   </p>
 
@@ -89,7 +89,7 @@
             <pc-icon name="plus" [size]="4"></pc-icon>
             New newsletter
           </a>
-          <span class="text-base-content/60 sm:hidden">To create your first newsletter, use pplCRM on a desktop.</span>
+          <span class="text-muted sm:hidden">To create your first newsletter, use pplCRM on a desktop.</span>
         </pc-empty-state>
       </td>
     </tr>
@@ -108,36 +108,34 @@
       <td>
         <pc-status-badge [type]="statusTone(row.status)">{{ statusLabel(row.status) }}</pc-status-badge>
         @if (row.status === 'paused') {
-        <p class="mt-1 text-xs tabular-nums text-base-content/60">{{ pausedSentence(row) }}</p>
+        <p class="mt-1 text-xs tabular-nums text-muted">{{ pausedSentence(row) }}</p>
         }
       </td>
       <td class="tabular-nums text-base-content/70">
         @if (row.total_recipients > 0) { {{ formatNumber(row.total_recipients) }} {{ isUnsent(row) ? 'chosen' :
         'recipients' }} } @else {
-        <span class="text-base-content/40">—</span>
+        <span class="text-faint">—</span>
         }
       </td>
       <td class="tabular-nums text-base-content/70">
         @if (hasRates(row)) { {{ formatPercent(row.open_rate) }} } @else {
-        <span class="text-base-content/40">—</span>
+        <span class="text-faint">—</span>
         }
       </td>
       <td class="tabular-nums text-base-content/70">
         @if (hasRates(row)) { {{ formatPercent(row.click_rate) }} } @else {
-        <span class="text-base-content/40">—</span>
+        <span class="text-faint">—</span>
         }
       </td>
-      <td class="whitespace-nowrap tabular-nums text-base-content/60">
+      <td class="whitespace-nowrap tabular-nums text-muted">
         @if (row.status === 'draft' && row.send_date) {
-        <span class="text-base-content/60"
-          >Planned {{ dates.formatDateTime(row.send_date, 'short') }}, not scheduled</span
-        >
+        <span class="text-muted">Planned {{ dates.formatDateTime(row.send_date, 'short') }}, not scheduled</span>
         } @else if (row.status === 'scheduled' && row.send_date) {
         <span>{{ dates.formatDateTime(row.send_date, 'short') }}</span>
         } @else if (row.send_date) {
         <span>{{ dates.format(row.send_date, 'compact') }}</span>
         } @else {
-        <span class="text-base-content/40">Not scheduled</span>
+        <span class="text-faint">Not scheduled</span>
         }
       </td>
       <td class="text-right">
@@ -184,9 +182,7 @@
           </ul>
         </div>
         @if (sendBlocker(row); as reason) {
-        <p *pcCanWrite class="ml-auto mt-1 max-w-56 whitespace-normal text-right text-xs text-base-content/60">
-          {{ reason }}
-        </p>
+        <p *pcCanWrite class="ml-auto mt-1 max-w-56 whitespace-normal text-right text-xs text-muted">{{ reason }}</p>
         } } @else if (row.status === 'scheduled') {
         <div class="flex items-center justify-end gap-1">
           <a class="btn btn-outline btn-primary btn-xs" [routerLink]="[row.id]">View</a>
@@ -208,9 +204,7 @@
           </button>
         </div>
         @if (workspaceSendBlocker(); as reason) {
-        <p *pcCanWrite class="ml-auto mt-1 max-w-56 whitespace-normal text-right text-xs text-base-content/60">
-          {{ reason }}
-        </p>
+        <p *pcCanWrite class="ml-auto mt-1 max-w-56 whitespace-normal text-right text-xs text-muted">{{ reason }}</p>
         } } @else {
         <a class="btn btn-outline btn-primary btn-xs whitespace-nowrap" [routerLink]="[row.id]">View report</a>
         }

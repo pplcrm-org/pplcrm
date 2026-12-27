@@ -14,8 +14,8 @@ import { Alerts } from '@uxcommon/components/alerts/alerts';
   imports: [Alerts],
   template: `
     <div class="pc-auth-canvas flex min-h-screen text-base-content" data-theme="light">
-      <main class="pc-auth-card m-auto w-[26rem] max-w-[calc(100vw-2rem)] px-6 pb-7 pt-8 sm:px-9">
-        <img class="mx-auto mb-6 w-[168px]" src="assets/logo.png" alt="pplCRM" />
+      <main class="pc-auth-card m-auto w-104 max-w-[calc(100vw-2rem)] px-6 pb-7 pt-8 sm:px-9">
+        <img class="mx-auto mb-6 w-42" src="assets/logo.png" alt="pplCRM" />
         <pc-alerts />
         @if (heading()) {
           <div class="mb-5 text-center">

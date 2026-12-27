@@ -36,7 +36,7 @@ export interface PhoneVerificationStatus {
     @if (showHeader()) {
       <div class="space-y-1">
         <h3 class="text-xs font-semibold text-base-content/90">Sending phone verification</h3>
-        <p class="text-xs text-base-content/50">{{ blurb() }}</p>
+        <p class="text-xs text-faint">{{ blurb() }}</p>
       </div>
     }
 
@@ -95,7 +95,7 @@ export interface PhoneVerificationStatus {
             }
           </button>
         </div>
-        <p class="mt-2 text-xs text-base-content/50">
+        <p class="mt-2 text-xs text-faint">
           We texted a code to <strong>{{ codeSentTo() }}</strong>. It expires in 10 minutes.
         </p>
       }

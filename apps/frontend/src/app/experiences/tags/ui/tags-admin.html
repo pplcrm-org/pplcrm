@@ -77,7 +77,7 @@
           {{ row.use_count_people | pcNumber }}
         </a>
         @if (row.use_count_households > 0) {
-        <span class="text-xs text-base-content/50">
+        <span class="text-xs text-faint">
           · {{ row.use_count_households | pcNumber }} {{ row.use_count_households === 1 ? 'household' : 'households' }}
         </span>
         }
@@ -108,7 +108,7 @@
     } }
   </pc-table>
 
-  <p class="text-xs text-base-content/50 px-1">
+  <p class="text-xs text-faint px-1">
     Renames and merges apply everywhere a tag is referenced (people, lists, automations and forms) in one pass.
   </p>
 </div>

@@ -1,6 +1,6 @@
 <div class="fixed inset-0 z-40">
   <div class="absolute inset-0 bg-black/30" (click)="closePanel.emit()"></div>
-  <aside class="absolute right-0 top-0 h-full w-[360px] max-w-[90vw] bg-base-100 shadow-xl p-4 flex flex-col">
+  <aside class="absolute right-0 top-0 h-full w-90 max-w-[90vw] bg-base-100 shadow-xl p-4 flex flex-col">
     <!-- Pinned Header Area -->
     <div class="shrink-0">
       <div class="flex items-center justify-between mb-2">
@@ -41,11 +41,11 @@
     <!-- Scrollable Fields Area -->
     <div class="flex-1 overflow-y-auto space-y-3 pr-1">
       @for (field of panelFields(); track field) {
-      <div class="form-control">
-        <div class="label py-0"><span class="label-text font-medium">{{ labelFor()(field) }}</span></div>
+      <div>
+        <div class="label py-0"><span class="font-medium">{{ labelFor()(field) }}</span></div>
         <div class="flex gap-2 mt-1">
           <select
-            class="select select-bordered select-xs w-28"
+            class="select select-xs w-28"
             [attr.aria-label]="labelFor()(field) + ' condition'"
             (change)="changeOp.emit({ field, op: $any($event.target).value })"
           >
@@ -61,7 +61,7 @@
           @let filterOp = $any(panelFilters())[field]?.op; @if (filterOp !== 'isEmpty' && filterOp !== 'isNotEmpty') {
           @if (optionsFor()(field)?.length) {
           <select
-            class="select select-bordered select-xs flex-1"
+            class="select select-xs flex-1"
             [attr.aria-label]="labelFor()(field) + ' value'"
             (change)="changeValue.emit({ field, value: $any($event.target).value })"
           >
@@ -72,7 +72,7 @@
           </select>
           } @else {
           <input
-            class="input input-bordered input-xs flex-1"
+            class="input input-xs flex-1"
             [type]="inputTypeFor()(field)"
             min="0"
             step="1"

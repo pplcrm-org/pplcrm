@@ -60,7 +60,7 @@ function loadScript(): Promise<void> {
   selector: 'pc-bot-check',
   template: `
     <div #holder class="min-h-[65px]"></div>
-    <p class="label-text-alt whitespace-normal text-warning" role="status">{{ status() }}</p>
+    <p class="whitespace-normal text-warning" role="status">{{ status() }}</p>
   `,
 })
 export class BotCheck {

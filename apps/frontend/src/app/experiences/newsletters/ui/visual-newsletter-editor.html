@@ -1,5 +1,5 @@
 <div
-  class="flex flex-col lg:flex-row gap-6 h-[calc(100vh-270px)] min-h-[600px] border border-base-300 rounded-lg overflow-hidden bg-base-100 shadow-inner"
+  class="flex flex-col lg:flex-row gap-6 h-[calc(100vh-270px)] min-h-150 border border-base-300 rounded-lg overflow-hidden bg-base-100 shadow-inner"
 >
   <!-- LEFT: VISUAL CANVAS PREVIEW -->
   <div class="flex-1 flex flex-col bg-base-200 h-full overflow-hidden">
@@ -88,13 +88,12 @@
       @if (editorMode() === 'visual') {
       <!-- EMAIL CANVAS WRAPPER -->
       <div
-        class="bg-white text-black shadow-md rounded-lg overflow-hidden transition-all relative border border-slate-200"
+        class="min-h-125 bg-white text-black shadow-md rounded-lg overflow-hidden transition-all relative border border-slate-200"
         [style.width]="previewMode() === 'mobile' ? '375px' : '100%'"
         [style.max-width]="previewMode() === 'mobile' ? '375px' : '600px'"
-        style="min-height: 500px"
       >
         <!-- CANVAS CONTAINER -->
-        <div class="w-full bg-slate-100 py-6 px-4" style="min-height: 500px">
+        <div class="min-h-125 w-full bg-slate-100 py-6 px-4">
           <!-- Inner email content: the canvas drop list -->
           <div
             cdkDropList
@@ -161,16 +160,17 @@
                 </ul>
                 }
               </div>
-              <!-- Block controls (visible on hover or while selected) -->
+              <!-- Block controls (visible on hover or while selected). As high as the "+" seam, which would else
+                   lie over them and take their clicks. -->
               <div
-                class="absolute -top-3 right-2 z-10 group-hover/block:flex items-center gap-1 bg-primary text-primary-content rounded px-1 shadow-md"
+                class="absolute -top-3 right-2 z-20 group-hover/block:flex items-center gap-1 bg-primary text-primary-content rounded px-1 shadow-md"
                 [class.hidden]="selectedBlockId() !== block.id"
                 [class.flex]="selectedBlockId() === block.id"
               >
                 <button
                   type="button"
                   cdkDragHandle
-                  class="p-1 hover:bg-primary-focus rounded cursor-grab active:cursor-grabbing"
+                  class="p-1 rounded hover:bg-primary-content/20 cursor-grab active:cursor-grabbing"
                   (click)="$event.stopPropagation()"
                   title="Drag to reorder"
                 >
@@ -178,7 +178,7 @@
                 </button>
                 <button
                   type="button"
-                  class="p-1 hover:bg-primary-focus rounded"
+                  class="p-1 rounded enabled:hover:bg-primary-content/20"
                   (click)="moveBlockUp(idx, $event)"
                   [disabled]="idx === 0"
                   title="Move up"
@@ -187,7 +187,7 @@
                 </button>
                 <button
                   type="button"
-                  class="p-1 hover:bg-primary-focus rounded"
+                  class="p-1 rounded enabled:hover:bg-primary-content/20"
                   (click)="moveBlockDown(idx, $event)"
                   [disabled]="idx === blocks().length - 1"
                   title="Move down"
@@ -196,7 +196,7 @@
                 </button>
                 <button
                   type="button"
-                  class="p-1 hover:bg-primary-focus rounded"
+                  class="p-1 rounded hover:bg-primary-content/20"
                   (click)="duplicateBlock(block, $event)"
                   title="Duplicate block"
                 >
@@ -308,7 +308,7 @@
                                             "
                       [alt]="block.imageAlt || 'Newsletter image'"
                       [style.max-width]="block.imageWidth || '100%'"
-                      class="w-full height-auto border-0 block rounded"
+                      class="w-full border-0 block rounded"
                     />
                     }
                   </td>
@@ -335,7 +335,7 @@
                           [style.border-radius.px]="block.styles?.borderRadius || 6"
                         >
                           <span
-                            class="inline-block px-6 py-3 font-sans font-bold text-decoration-none"
+                            class="inline-block px-6 py-3 font-sans font-bold"
                             [style.color]="block.styles?.color || '#ffffff'"
                             [style.font-size]="block.styles?.fontSize || '16px'"
                           >
@@ -428,11 +428,7 @@
                                                         : '0%'
                                                     "
                           >
-                            <svg
-                              viewBox="0 0 24 24"
-                              class="w-4 h-4 fill-current"
-                              style="display: block; width: 16px; height: 16px"
-                            >
+                            <svg viewBox="0 0 24 24" class="w-4 h-4 fill-current">
                               <path [attr.d]="socialSvgPaths[social.platform]"></path>
                             </svg>
                           </span>
@@ -487,7 +483,7 @@
         </pc-notice>
         <textarea
           aria-label="Newsletter HTML"
-          class="textarea textarea-bordered font-mono text-xs w-full flex-1"
+          class="textarea font-mono text-xs w-full flex-1"
           [value]="rawHtmlDraft()"
           (input)="onRawHtmlInput($event)"
           placeholder="Paste or edit HTML here..."
@@ -516,7 +512,7 @@
       <div class="space-y-4">
         <div>
           <h3 class="text-sm font-bold text-base-content/75 mb-1">Add elements</h3>
-          <p class="text-xs text-base-content/60">Click to add, or drag a block into your email.</p>
+          <p class="text-xs text-muted">Click to add, or drag a block into your email.</p>
         </div>
 
         <div
@@ -558,14 +554,14 @@
 
         <!-- HEADING AND TEXT EDIT FIELDS -->
         @if (block.type === 'heading' || block.type === 'text') {
-        <div class="form-control">
+        <div>
           <ng-container *ngTemplateOutlet="typeOnEmail; context: { $implicit: block }"></ng-container>
 
           <!-- Quick-Insert Variables -->
           <div class="mt-2 p-2 bg-base-200/50 rounded-md border border-base-300">
             <div class="flex items-center justify-between mb-1.5">
               <span class="pc-eyebrow">Insert variable</span>
-              <span class="text-2xs text-base-content/50">Tip: Use &#123;FirstName|Friend&#125; for fallbacks</span>
+              <span class="text-2xs text-faint">Tip: Use &#123;FirstName|Friend&#125; for fallbacks</span>
             </div>
             <div class="flex flex-wrap gap-1">
               @for (variable of textVariables; track variable.name) {
@@ -585,11 +581,11 @@
 
         <!-- Text Styles -->
         <div class="grid grid-cols-2 gap-2">
-          <div class="form-control">
+          <div>
             <label for="block-font-size" class="label text-xs font-semibold py-1">Font size</label>
             <select
               id="block-font-size"
-              class="select select-bordered select-sm w-full"
+              class="select select-sm w-full"
               [value]="block.styles?.fontSize ?? ''"
               (change)="setBlockStyle(block, 'fontSize', $event)"
             >
@@ -605,11 +601,11 @@
             </select>
           </div>
 
-          <div class="form-control">
+          <div>
             <label for="block-text-align" class="label text-xs font-semibold py-1">Text align</label>
             <select
               id="block-text-align"
-              class="select select-bordered select-sm w-full"
+              class="select select-sm w-full"
               [value]="block.styles?.textAlign ?? ''"
               (change)="setBlockAlign(block, $event)"
             >
@@ -621,22 +617,22 @@
         </div>
 
         <div class="grid grid-cols-2 gap-2">
-          <div class="form-control">
+          <div>
             <label for="block-text-color-2" class="label text-xs font-semibold py-1">Text color</label>
             <input
               id="block-text-color-2"
               type="color"
-              class="input input-bordered p-1 w-full h-8"
+              class="input p-1 w-full h-8"
               [value]="block.styles?.color ?? ''"
               (input)="setBlockStyle(block, 'color', $event)"
             />
           </div>
-          <div class="form-control">
+          <div>
             <label for="block-color-hex" class="label text-xs font-semibold py-1">Color code</label>
             <input
               id="block-color-hex"
               type="text"
-              class="input input-bordered input-sm w-full font-mono text-xs"
+              class="input input-sm w-full font-mono text-xs"
               [value]="block.styles?.color ?? ''"
               (input)="setBlockStyle(block, 'color', $event)"
             />
@@ -646,7 +642,7 @@
 
         <!-- IMAGE EDIT FIELDS -->
         @if (block.type === 'image') {
-        <div class="form-control">
+        <div>
           <label class="label text-xs font-semibold py-1">Image</label>
           <input
             aria-label="Image file"
@@ -669,55 +665,55 @@
             <pc-icon name="arrow-up-tray" [size]="4"></pc-icon>
             Upload image }
           </button>
-          <p class="text-xs text-base-content/60 mt-1">
+          <p class="text-xs text-muted mt-1">
             JPEG, PNG or GIF from your computer. Large photos are made smaller automatically.
           </p>
         </div>
 
-        <div class="form-control">
+        <div>
           <label for="block-or-paste-an-image-address" class="label text-xs font-semibold py-1"
             >Or paste an image address</label
           >
           <input
             id="block-or-paste-an-image-address"
             type="text"
-            class="input input-bordered w-full input-sm"
+            class="input w-full input-sm"
             [value]="block.imageUrl ?? ''"
             (input)="setBlockText(block, 'imageUrl', $event)"
             placeholder="https://..."
           />
         </div>
 
-        <div class="form-control">
+        <div>
           <label for="block-alt-text" class="label text-xs font-semibold py-1">Alt text</label>
           <input
             id="block-alt-text"
             type="text"
-            class="input input-bordered w-full input-sm"
+            class="input w-full input-sm"
             [value]="block.imageAlt ?? ''"
             (input)="setBlockText(block, 'imageAlt', $event)"
           />
         </div>
 
         <div class="grid grid-cols-2 gap-2">
-          <div class="form-control">
+          <div>
             <label for="block-max-width-e-g-100-300px" class="label text-xs font-semibold py-1"
               >Maximum width, such as 100% or 300px</label
             >
             <input
               id="block-max-width-e-g-100-300px"
               type="text"
-              class="input input-bordered w-full input-sm"
+              class="input w-full input-sm"
               [value]="block.imageWidth ?? ''"
               (input)="setBlockText(block, 'imageWidth', $event)"
             />
           </div>
 
-          <div class="form-control">
+          <div>
             <label for="block-alignment-3" class="label text-xs font-semibold py-1">Alignment</label>
             <select
               id="block-alignment-3"
-              class="select select-bordered select-sm w-full"
+              class="select select-sm w-full"
               [value]="block.styles?.textAlign ?? ''"
               (change)="setBlockAlign(block, $event)"
             >
@@ -728,12 +724,12 @@
           </div>
         </div>
 
-        <div class="form-control">
+        <div>
           <label for="block-link-url-optional" class="label text-xs font-semibold py-1">Link address (optional)</label>
           <input
             id="block-link-url-optional"
             type="text"
-            class="input input-bordered w-full input-sm"
+            class="input w-full input-sm"
             [value]="block.linkUrl ?? ''"
             (input)="setBlockText(block, 'linkUrl', $event)"
             placeholder="https://..."
@@ -743,14 +739,14 @@
 
         <!-- BUTTON EDIT FIELDS -->
         @if (block.type === 'button') {
-        <div class="form-control">
+        <div>
           <ng-container *ngTemplateOutlet="typeOnEmail; context: { $implicit: block }"></ng-container>
 
           <!-- Quick-Insert Variables -->
           <div class="mt-2 p-2 bg-base-200/50 rounded-md border border-base-300">
             <div class="flex items-center justify-between mb-1.5">
               <span class="pc-eyebrow">Insert variable</span>
-              <span class="text-2xs text-base-content/50">Tip: Use &#123;FirstName|Friend&#125; for fallbacks</span>
+              <span class="text-2xs text-faint">Tip: Use &#123;FirstName|Friend&#125; for fallbacks</span>
             </div>
             <div class="flex flex-wrap gap-1">
               @for (variable of buttonVariables; track variable.name) {
@@ -768,12 +764,12 @@
           </div>
         </div>
 
-        <div class="form-control">
+        <div>
           <label for="block-link-url" class="label text-xs font-semibold py-1">Link address</label>
           <input
             id="block-link-url"
             type="text"
-            class="input input-bordered w-full input-sm"
+            class="input w-full input-sm"
             [value]="block.linkUrl ?? ''"
             (input)="setBlockText(block, 'linkUrl', $event)"
             placeholder="https://..."
@@ -781,22 +777,22 @@
         </div>
 
         <div class="grid grid-cols-2 gap-2">
-          <div class="form-control">
+          <div>
             <label for="block-bg-color" class="label text-xs font-semibold py-1">Background color</label>
             <input
               id="block-bg-color"
               type="color"
-              class="input input-bordered p-1 w-full h-8"
+              class="input p-1 w-full h-8"
               [value]="block.styles?.backgroundColor ?? ''"
               (input)="setBlockStyle(block, 'backgroundColor', $event)"
             />
           </div>
-          <div class="form-control">
+          <div>
             <label for="block-text-color" class="label text-xs font-semibold py-1">Text color</label>
             <input
               id="block-text-color"
               type="color"
-              class="input input-bordered p-1 w-full h-8"
+              class="input p-1 w-full h-8"
               [value]="block.styles?.color ?? ''"
               (input)="setBlockStyle(block, 'color', $event)"
             />
@@ -804,12 +800,12 @@
         </div>
 
         <div class="grid grid-cols-2 gap-2">
-          <div class="form-control">
+          <div>
             <label for="block-border-radius-px" class="label text-xs font-semibold py-1">Rounded corners (px)</label>
             <input
               id="block-border-radius-px"
               type="number"
-              class="input input-bordered w-full input-sm"
+              class="input w-full input-sm"
               [value]="block.styles?.borderRadius ?? ''"
               (input)="setBlockStyle(block, 'borderRadius', $event)"
               min="0"
@@ -817,11 +813,11 @@
             />
           </div>
 
-          <div class="form-control">
+          <div>
             <label for="block-alignment-2" class="label text-xs font-semibold py-1">Alignment</label>
             <select
               id="block-alignment-2"
-              class="select select-bordered select-sm w-full"
+              class="select select-sm w-full"
               [value]="block.styles?.textAlign ?? ''"
               (change)="setBlockAlign(block, $event)"
             >
@@ -836,23 +832,23 @@
         <!-- DIVIDER EDIT FIELDS -->
         @if (block.type === 'divider') {
         <div class="grid grid-cols-2 gap-2">
-          <div class="form-control">
+          <div>
             <label for="block-divider-color" class="label text-xs font-semibold py-1">Divider color</label>
             <input
               id="block-divider-color"
               type="color"
-              class="input input-bordered p-1 w-full h-8"
+              class="input p-1 w-full h-8"
               [value]="block.styles?.borderColor ?? ''"
               (input)="setBlockStyle(block, 'borderColor', $event)"
             />
           </div>
 
-          <div class="form-control">
+          <div>
             <label for="block-line-thickness-px" class="label text-xs font-semibold py-1">Line thickness (px)</label>
             <input
               id="block-line-thickness-px"
               type="number"
-              class="input input-bordered w-full input-sm"
+              class="input w-full input-sm"
               [value]="block.styles?.borderWidth ?? ''"
               (input)="setBlockStyle(block, 'borderWidth', $event)"
               min="1"
@@ -864,12 +860,12 @@
 
         <!-- SPACER EDIT FIELDS -->
         @if (block.type === 'spacer') {
-        <div class="form-control">
+        <div>
           <label for="block-spacer-height-px" class="label text-xs font-semibold py-1">Height (px)</label>
           <input
             id="block-spacer-height-px"
             type="number"
-            class="input input-bordered w-full input-sm"
+            class="input w-full input-sm"
             [value]="block.styles?.height ?? ''"
             (input)="setBlockStyle(block, 'height', $event)"
             min="5"
@@ -882,11 +878,11 @@
         <!-- SOCIAL LINKS EDIT FIELDS -->
         @if (block.type === 'social') {
         <div class="space-y-2">
-          <div class="form-control">
+          <div>
             <label for="block-icon-style-colors" class="label text-xs font-semibold py-1">Icon style and colors</label>
             <select
               id="block-icon-style-colors"
-              class="select select-bordered select-sm w-full"
+              class="select select-sm w-full"
               [value]="block.socialIconStyle ?? 'circular-solid'"
               (change)="setSocialIconStyle(block, $event)"
             >
@@ -900,11 +896,11 @@
           <label class="label text-xs font-semibold py-1">Social networks</label>
           @for (social of block.socials; track social.platform) {
           <div class="flex flex-col gap-1 border border-line rounded p-2 bg-base-50">
-            <span class="text-2xs font-bold text-base-content/60">{{ social.platform }} URL</span>
+            <span class="text-2xs font-bold text-muted">{{ social.platform }} URL</span>
             <input
               [attr.aria-label]="social.platform + ' address'"
               type="text"
-              class="input input-bordered input-xs w-full font-mono"
+              class="input input-xs w-full font-mono"
               [value]="social.url"
               (input)="setSocialUrl(block, social, $event)"
               placeholder="https://..."
@@ -912,11 +908,11 @@
           </div>
           }
 
-          <div class="form-control mt-2">
+          <div class="mt-2">
             <label for="block-alignment" class="label text-xs font-semibold py-1">Alignment</label>
             <select
               id="block-alignment"
-              class="select select-bordered select-sm w-full"
+              class="select select-sm w-full"
               [value]="block.styles?.textAlign ?? ''"
               (change)="setBlockAlign(block, $event)"
             >
@@ -930,14 +926,14 @@
 
         <!-- COMMON BLOCK PADDING SETTINGS -->
         <div class="border-t border-line pt-3 mt-3">
-          <h4 class="text-xs font-bold text-base-content/60 mb-2">Block margins</h4>
+          <h4 class="text-xs font-bold text-muted mb-2">Block margins</h4>
           <div class="grid grid-cols-2 gap-2">
-            <div class="form-control">
+            <div>
               <label for="block-padding-top-px" class="label text-2xs font-bold py-0">Space above (px)</label>
               <input
                 id="block-padding-top-px"
                 type="number"
-                class="input input-bordered w-full input-sm"
+                class="input w-full input-sm"
                 [value]="block.styles?.paddingTop ?? ''"
                 (input)="setBlockStyle(block, 'paddingTop', $event)"
                 min="0"
@@ -945,12 +941,12 @@
               />
             </div>
 
-            <div class="form-control">
+            <div>
               <label for="block-padding-bottom-px" class="label text-2xs font-bold py-0">Space below (px)</label>
               <input
                 id="block-padding-bottom-px"
                 type="number"
-                class="input input-bordered w-full input-sm"
+                class="input w-full input-sm"
                 [value]="block.styles?.paddingBottom ?? ''"
                 (input)="setBlockStyle(block, 'paddingBottom', $event)"
                 min="0"
@@ -961,7 +957,7 @@
         </div>
       </div>
       } @else {
-      <div class="h-48 flex flex-col justify-center items-center text-center text-base-content/40 p-4">
+      <div class="h-48 flex flex-col justify-center items-center text-center text-faint p-4">
         <pc-icon name="pencil-square" [size]="8" class="text-base-content/30 mb-2"></pc-icon>
         <p class="text-sm font-semibold">No block selected</p>
         <p class="text-xs mt-1">Click on any block inside the preview area to edit its content and styling.</p>

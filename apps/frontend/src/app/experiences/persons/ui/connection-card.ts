@@ -37,10 +37,10 @@ type ConnectionRow = {
           {{ otherName() }}
         </a>
         <div class="flex items-center gap-2 mt-0.5 flex-wrap">
-          <span class="text-xs text-base-content/50">{{ directionLabel() }}</span>
+          <span class="text-xs text-faint">{{ directionLabel() }}</span>
           <pc-status-badge type="neutral">{{ relationLabel() }}</pc-status-badge>
           @if (connection().notes) {
-            <span class="min-w-0 text-xs text-base-content/60 truncate">{{ connection().notes }}</span>
+            <span class="min-w-0 text-xs text-muted truncate">{{ connection().notes }}</span>
           }
         </div>
       </div>

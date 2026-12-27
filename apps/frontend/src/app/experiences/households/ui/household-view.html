@@ -86,13 +86,11 @@
           } @else {
           <!-- No verified pin yet — degrade honestly, never fake a pin (§13 maps ruling) -->
           <div
-            class="flex h-full flex-col items-center justify-center gap-2 bg-base-200 p-6 text-center text-base-content/40 select-none"
+            class="flex h-full flex-col items-center justify-center gap-2 bg-base-200 p-6 text-center text-faint select-none"
           >
             <pc-icon name="map-pin" [size]="8" class="mb-1 text-base-content/20"></pc-icon>
-            <h4 class="text-sm font-semibold text-base-content/60">No pin yet</h4>
-            <p class="max-w-[220px] text-xs leading-snug">
-              The pin appears once the address has been found on the map.
-            </p>
+            <h4 class="text-sm font-semibold text-muted">No pin yet</h4>
+            <p class="max-w-55 text-xs leading-snug">The pin appears once the address has been found on the map.</p>
           </div>
           }
         </div>
@@ -109,7 +107,7 @@
           </span>
         </div>
         @if (waitingForDailyLimit()) {
-        <p class="mt-2 text-xs text-base-content/60">
+        <p class="mt-2 text-xs text-muted">
           Today’s address lookups are used up. This address is looked up automatically on a later day.
         </p>
         }

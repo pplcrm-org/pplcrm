@@ -1,5 +1,8 @@
 <div class="flex flex-col flex-1 h-full rounded-lg bg-base-100 text-base-content">
-  <div id="activities-panel" class="flex-1 min-h-0 overflow-auto email-scrollbar">
+  <div
+    id="activities-panel"
+    class="flex-1 min-h-0 overflow-auto scrollbar-thin scrollbar-thumb-base-300 scrollbar-track-base-200"
+  >
     @if (activities().length === 0 && isLoading()) {
     <pc-loading-block shape="rows" label="Loading the activity" [count]="3" />
     } @else if (activities().length === 0 && loadFailed()) {
@@ -28,7 +31,7 @@
           @if (act.door_survey; as survey) { @if (survey.note) {
           <p class="mt-1 whitespace-pre-line break-words text-xs text-base-content/80">“{{ survey.note }}”</p>
           } @if (survey.issues.length > 0) {
-          <p class="mt-0.5 text-xs text-base-content/60">Issues: {{ survey.issues.join(', ') }}</p>
+          <p class="mt-0.5 text-xs text-muted">Issues: {{ survey.issues.join(', ') }}</p>
           } }
           <time class="text-2xs mt-0.5 block text-base-content/65" [title]="act.created_at | pcDateTime: 'compact'"
             >{{ act.created_at | pcDateTime: 'compact' }}</time

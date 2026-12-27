@@ -2,7 +2,7 @@
   <h3 class="mb-1 block text-sm font-semibold" i18n>Campaign standing</h3>
 
   @if (activeCampaign(); as campaign) {
-  <p class="mb-3 text-xs text-base-content/50">
+  <p class="mb-3 text-xs text-faint">
     <ng-container i18n>In</ng-container>&nbsp;<span class="font-medium text-base-content/70">{{ campaign.name }}</span>
     @if (readonlyContext()) {
     <pc-status-badge class="ml-1" i18n>Archived · read-only</pc-status-badge>
@@ -11,9 +11,9 @@
 
   <div class="grid gap-3 sm:grid-cols-2">
     <label class="flex flex-col gap-1">
-      <span class="pl-1 text-xs font-semibold text-base-content/70" i18n>Support level</span>
+      <span class="pc-field-caption" i18n>Support level</span>
       <select
-        class="select select-bordered select-sm w-full"
+        class="select select-sm w-full"
         [value]="supportLevel()"
         [disabled]="readonlyContext()"
         (change)="onSupportChange($event)"
@@ -26,9 +26,9 @@
     </label>
 
     <label class="flex flex-col gap-1">
-      <span class="pl-1 text-xs font-semibold text-base-content/70" i18n>Voting status</span>
+      <span class="pc-field-caption" i18n>Voting status</span>
       <select
-        class="select select-bordered select-sm w-full"
+        class="select select-sm w-full"
         [value]="votingStatus()"
         [disabled]="readonlyContext()"
         (change)="onVotingChange($event)"
@@ -55,11 +55,11 @@
       />
       <span class="leading-snug">
         <span class="font-medium text-base-content/80" i18n>Subscribe to campaign emails</span>
-        <span class="block text-xs text-base-content/60" i18n>Records express consent for this campaign.</span>
+        <span class="block text-xs text-muted" i18n>Records express consent for this campaign.</span>
       </span>
     </label>
     } @else {
-    <p class="text-xs text-base-content/60" i18n>Add an email address to enable subscription.</p>
+    <p class="text-xs text-muted" i18n>Add an email address to enable subscription.</p>
     }
   </div>
 
@@ -75,9 +75,7 @@
       />
       <span class="leading-snug">
         <span class="font-medium text-base-content/80" i18n>Do not contact</span>
-        <span class="block text-xs text-base-content/60" i18n>
-          No campaign writes to them, calls them or visits them.
-        </span>
+        <span class="block text-xs text-muted" i18n> No campaign writes to them, calls them or visits them. </span>
       </span>
     </label>
   </div>
@@ -88,12 +86,8 @@
     <span class="mb-2 block text-xs font-semibold" i18n>Volunteer and staff</span>
     <div class="grid gap-3 sm:grid-cols-2">
       <label class="flex flex-col gap-1">
-        <span class="pl-1 text-xs font-semibold text-base-content/70" i18n>Volunteer status</span>
-        <select
-          class="select select-bordered select-sm w-full"
-          [value]="volunteerStatus()"
-          (change)="onVolunteerChange($event)"
-        >
+        <span class="pc-field-caption" i18n>Volunteer status</span>
+        <select class="select select-sm w-full" [value]="volunteerStatus()" (change)="onVolunteerChange($event)">
           <option value="" i18n>Not a volunteer</option>
           @for (status of volunteerStatuses; track status) {
           <option [value]="status">{{ volunteerLabels[status] }}</option>
@@ -102,12 +96,8 @@
       </label>
 
       <label class="flex flex-col gap-1">
-        <span class="pl-1 text-xs font-semibold text-base-content/70" i18n>Staff status</span>
-        <select
-          class="select select-bordered select-sm w-full"
-          [value]="staffStatus()"
-          (change)="onStaffChange($event)"
-        >
+        <span class="pc-field-caption" i18n>Staff status</span>
+        <select class="select select-sm w-full" [value]="staffStatus()" (change)="onStaffChange($event)">
           <option value="" i18n>Not staff</option>
           @for (status of staffStatuses; track status) {
           <option [value]="status">{{ staffLabels[status] }}</option>

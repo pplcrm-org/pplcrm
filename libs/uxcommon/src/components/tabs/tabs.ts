@@ -37,7 +37,7 @@ const PILL_BASE =
 const PILL_ACTIVE = 'bg-primary/10 text-primary';
 const PILL_INACTIVE = 'text-base-content/70';
 const PILL_BADGE_ACTIVE = 'text-2xs font-medium tabular-nums';
-const PILL_BADGE_INACTIVE = 'text-2xs font-medium tabular-nums text-base-content/60';
+const PILL_BADGE_INACTIVE = 'text-2xs font-medium tabular-nums text-muted';
 
 const UNDERLINE_ROW = `flex flex-wrap items-center gap-x-5 border-b border-line ${PHONE_ROW}`;
 // The base carries no border/text color: those come from the state classes below, because two
@@ -46,7 +46,7 @@ const UNDERLINE_BASE =
   '-mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 max-sm:mb-0 bg-transparent px-0.5 py-2 text-xs transition-colors';
 const UNDERLINE_ACTIVE = 'border-primary font-semibold text-base-content';
 const UNDERLINE_INACTIVE = 'border-transparent font-medium text-base-content/70 hover:text-base-content';
-const UNDERLINE_BADGE = 'text-2xs font-medium tabular-nums text-base-content/60';
+const UNDERLINE_BADGE = 'text-2xs font-medium tabular-nums text-muted';
 
 /**
  * The house tab bar (design §4) in its two looks, with count badges ("numbers before
@@ -94,7 +94,7 @@ const UNDERLINE_BADGE = 'text-2xs font-medium tabular-nums text-base-content/60'
             (click)="!tab.disabled && selectTab(tab.id)"
           >
             @if (tab.live && tab.badge !== undefined && tab.badge !== null) {
-              <span class="inline-block h-[7px] w-[7px] animate-pulse rounded-full bg-live" aria-hidden="true"></span>
+              <span class="status size-[7px] animate-pulse bg-live" aria-hidden="true"></span>
             }
             <span>{{ tab.label }}</span>
             @if (tab.badge !== undefined && tab.badge !== null) {
@@ -169,7 +169,7 @@ export class TabBar {
 @Component({
   selector: 'pc-tabs',
   imports: [TabBar],
-  host: { class: 'flex flex-grow flex-col gap-5' },
+  host: { class: 'flex grow flex-col gap-5' },
   template: `
     <pc-tab-bar [tabs]="tabs()" [(activeTab)]="activeTab" [variant]="variant()" />
     <div>

@@ -140,7 +140,7 @@ type QuickCode = 'not_home' | 'moved' | 'refused';
         <label class="flex min-h-11 items-center justify-between gap-3">
           <span>
             Wants a yard sign
-            <span class="block text-xs text-base-content/60">Adds them to the sign delivery list</span>
+            <span class="block text-xs text-muted">Adds them to the sign delivery list</span>
           </span>
           <input
             type="checkbox"
@@ -156,7 +156,7 @@ type QuickCode = 'not_home' | 'moved' | 'refused';
           <label class="flex min-h-11 items-center justify-between gap-3 pl-4">
             <span>
               I gave them one just now
-              <span class="block text-xs text-base-content/60">Marks the sign delivered. No driver is needed.</span>
+              <span class="block text-xs text-muted">Marks the sign delivered. No driver is needed.</span>
             </span>
             <input
               type="checkbox"
@@ -170,7 +170,7 @@ type QuickCode = 'not_home' | 'moved' | 'refused';
           <label class="flex min-h-11 items-center justify-between gap-3">
             <span>
               65 or older
-              <span class="block text-xs text-base-content/60">Only set this if they said so</span>
+              <span class="block text-xs text-muted">Only set this if they said so</span>
             </span>
             <input
               type="checkbox"
@@ -183,7 +183,7 @@ type QuickCode = 'not_home' | 'moved' | 'refused';
         <label class="flex min-h-11 items-center justify-between gap-3 text-error">
           <span>
             Do not contact
-            <span class="block text-xs text-base-content/60">Stops every letter, email and call</span>
+            <span class="block text-xs text-muted">Stops every letter, email and call</span>
           </span>
           <input type="checkbox" class="toggle toggle-error" [checked]="setDnc()" (change)="onToggle('dnc', $event)" />
         </label>
@@ -194,7 +194,7 @@ type QuickCode = 'not_home' | 'moved' | 'refused';
           <p class="pc-eyebrow">Contact info</p>
           <input
             type="tel"
-            class="input input-bordered min-h-11 w-full"
+            class="input min-h-11 w-full"
             placeholder="Phone"
             aria-label="Phone"
             [attr.maxlength]="phoneMax"
@@ -203,7 +203,7 @@ type QuickCode = 'not_home' | 'moved' | 'refused';
           />
           <input
             type="email"
-            class="input input-bordered min-h-11 w-full"
+            class="input min-h-11 w-full"
             placeholder="Email"
             aria-label="Email"
             [value]="email()"
@@ -216,7 +216,7 @@ type QuickCode = 'not_home' | 'moved' | 'refused';
             <span>
               Subscribe to updates
               @if (!canSubscribe()) {
-                <span class="block text-xs text-base-content/60">Add an email to subscribe</span>
+                <span class="block text-xs text-muted">Add an email to subscribe</span>
               }
             </span>
             <input
@@ -231,7 +231,7 @@ type QuickCode = 'not_home' | 'moved' | 'refused';
       }
 
       <textarea
-        class="textarea textarea-bordered min-h-24 w-full"
+        class="textarea min-h-24 w-full"
         placeholder="Anything the organizer should know?"
         aria-label="Notes for the organizer"
         [attr.maxlength]="notesMax"
@@ -241,7 +241,7 @@ type QuickCode = 'not_home' | 'moved' | 'refused';
 
       <div class="flex flex-col gap-2">
         <button type="button" class="btn btn-primary w-full" (click)="back()">Done</button>
-        <p class="text-center text-xs text-base-content/60" aria-live="polite">
+        <p class="text-center text-xs text-muted" aria-live="polite">
           {{ dirty() ? 'Saved on this phone.' : 'Answers save automatically as you tap.' }}
         </p>
       </div>
@@ -275,7 +275,7 @@ type QuickCode = 'not_home' | 'moved' | 'refused';
           } @else {
             <p class="text-sm">What’s wrong? An organizer will look at the record and fix it.</p>
             <textarea
-              class="textarea textarea-bordered min-h-20 w-full"
+              class="textarea min-h-20 w-full"
               placeholder="Wrong name, wrong unit, nobody by this name here…"
               aria-label="What is wrong with this record"
               [value]="errorNote()"

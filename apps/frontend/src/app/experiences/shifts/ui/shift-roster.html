@@ -48,7 +48,7 @@
         <a [routerLink]="['/people', row.person_id]" class="link link-hover block truncate font-semibold text-primary">
           {{ nameOf(row) }}
         </a>
-        <span class="block truncate text-base-content/60">{{ row.email || 'No email' }}</span>
+        <span class="block truncate text-muted">{{ row.email || 'No email' }}</span>
       </div>
 
       @if (canWrite()) {
@@ -63,7 +63,7 @@
       </button>
 
       <select
-        class="select select-bordered select-sm w-full text-xs"
+        class="select select-sm w-full text-xs"
         [attr.aria-label]="'Status of ' + nameOf(row)"
         (change)="changeStatus(row, $event)"
         [class.select-success]="row.status === 'attended'"
@@ -76,7 +76,7 @@
       </select>
 
       <div [title]="row.status === 'attended' ? '' : 'Choose Attended to record hours'">
-        <div class="input input-bordered input-sm w-full text-xs" [class.input-error]="hoursInvalid(row)">
+        <div class="input input-sm w-full text-xs" [class.input-error]="hoursInvalid(row)">
           <input
             type="text"
             inputmode="decimal"
@@ -91,7 +91,7 @@
             (blur)="saveField(row.id, 'hours')"
             (keydown.enter)="saveField(row.id, 'hours')"
           />
-          <span class="text-base-content/60" aria-hidden="true">hours</span>
+          <span class="text-muted" aria-hidden="true">hours</span>
         </div>
         @if (hoursInvalid(row)) {
         <p [id]="'shift-roster-hours-error-' + row.id" role="alert" class="mt-1 text-error">
@@ -103,7 +103,7 @@
       <input
         type="text"
         autocomplete="off"
-        class="input input-bordered input-sm w-full text-xs max-sm:col-span-2"
+        class="input input-sm w-full text-xs max-sm:col-span-2"
         placeholder="Notes"
         [attr.aria-label]="'Notes on ' + nameOf(row)"
         [value]="notesText(row)"

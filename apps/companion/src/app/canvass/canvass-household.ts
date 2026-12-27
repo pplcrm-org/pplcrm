@@ -213,7 +213,7 @@ const CLOCK_TICK_MS = 30_000;
           } @else {
             <form class="flex gap-2" (submit)="addPerson($event)">
               <input
-                class="input input-bordered min-h-11 flex-1"
+                class="input min-h-11 flex-1"
                 type="text"
                 placeholder="Their name"
                 aria-label="Name of the person at this door"
@@ -245,7 +245,7 @@ const CLOCK_TICK_MS = 30_000;
                 </button>
               }
             </div>
-            <p class="text-xs text-base-content/60">“Moved out” means nobody on this list lives here anymore.</p>
+            <p class="text-xs text-muted">“Moved out” means nobody on this list lives here anymore.</p>
           </div>
         }
       </div>

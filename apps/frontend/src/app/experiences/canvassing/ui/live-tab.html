@@ -17,37 +17,35 @@
       <!-- The board stays: the next automatic refresh tries again. -->
       <span class="text-xs text-warning" role="status"> We couldn’t refresh. This is from {{ timeOf(l.as_of) }}. </span>
       }
-      <span class="text-xs text-base-content/50">
+      <span class="text-xs text-faint">
         Positions arrive every minute @if (newestPing(); as newest) { · last {{ agoOf(newest) }} }
       </span>
     </div>
     <div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
       <div class="flex flex-col gap-2">
         <pc-map
-          class="block h-[420px] w-full rounded-lg"
+          class="block h-105 w-full rounded-lg"
           [markers]="overviewMarkers()"
           fitKey="crew"
           ariaLabel="Live crew map"
         >
         </pc-map>
-        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-base-content/60">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
           <div class="flex flex-wrap items-center gap-3">
             <span class="inline-flex items-center gap-1.5">
-              <span class="inline-block h-2.5 w-2.5 rounded-full bg-live" aria-hidden="true"></span> Canvasser now
+              <span class="status size-2.5 bg-live" aria-hidden="true"></span> Canvasser now
             </span>
             <span class="inline-flex items-center gap-1.5">
-              <span class="inline-block h-2.5 w-2.5 rounded-full bg-primary" aria-hidden="true"></span> Turf in progress
+              <span class="status status-primary size-2.5" aria-hidden="true"></span> Turf in progress
             </span>
             <span class="inline-flex items-center gap-1.5">
-              <span class="inline-block h-2.5 w-2.5 rounded-full bg-info" aria-hidden="true"></span> Not started today
+              <span class="status status-info size-2.5" aria-hidden="true"></span> Not started today
             </span>
             <span class="inline-flex items-center gap-1.5">
-              <span class="inline-block h-2.5 w-2.5 rounded-full bg-success" aria-hidden="true"></span> Every door
-              knocked
+              <span class="status status-success size-2.5" aria-hidden="true"></span> Every door knocked
             </span>
             <span class="inline-flex items-center gap-1.5">
-              <span class="inline-block h-2.5 w-2.5 rounded-full bg-warning" aria-hidden="true"></span> Waiting for a
-              canvasser
+              <span class="status status-warning size-2.5" aria-hidden="true"></span> Waiting for a canvasser
             </span>
           </div>
           <span>One pin per turf, coloured by status. Selecting a row below rings that canvasser here.</span>
@@ -76,7 +74,7 @@
           <div class="text-base-content/80">{{ turfNames(finishedTurfs()) }}</div>
         </div>
         } @if (walkingTurfs().length === 0 && pausedTurfs().length === 0 && finishedTurfs().length === 0) {
-        <div class="text-base-content/60">No canvassing activity today.</div>
+        <div class="text-muted">No canvassing activity today.</div>
         }
 
         <!-- Pinned to the bottom: the reassignment answer, as information. The organizer
@@ -109,7 +107,7 @@
     <div>
       <div class="flex items-center justify-between pb-2">
         <h2 class="text-sm font-semibold">Shift board</h2>
-        <span class="text-xs text-base-content/50">Knocks: 5-minute slots since {{ timeOf(l.tape_start) }}</span>
+        <span class="text-xs text-faint">Knocks: 5-minute slots since {{ timeOf(l.tape_start) }}</span>
       </div>
       @if (canvassers().length === 0 && wrapped().length === 0) {
       <pc-empty-state
@@ -127,7 +125,7 @@
               <th class="min-w-56">Turf</th>
               <th>Last seen</th>
               <th class="text-right">Doors</th>
-              <th class="w-[200px]">Knocks</th>
+              <th class="w-50">Knocks</th>
             </tr>
           </thead>
           <tbody>
@@ -144,11 +142,7 @@
                   class="inline-flex cursor-pointer items-center gap-2 text-left"
                   [attr.aria-expanded]="c.person_id === selectedId()"
                 >
-                  <span
-                    class="inline-block h-2 w-2 rounded-full"
-                    [class]="isStale(c) ? 'bg-live/40' : 'bg-live'"
-                    aria-hidden="true"
-                  ></span>
+                  <span class="status" [class]="isStale(c) ? 'bg-live/40' : 'bg-live'" aria-hidden="true"></span>
                   {{ c.name }}
                 </button>
               </td>
@@ -191,7 +185,7 @@
               <td colspan="5" class="pc-eyebrow pt-4">Wrapped up today</td>
             </tr>
             @for (w of wrapped(); track w.shift_id) {
-            <tr class="text-base-content/50">
+            <tr class="text-faint">
               <td>
                 <a class="hover:text-primary" [routerLink]="['/people', w.person_id]">{{ w.name }}</a>
               </td>
@@ -222,14 +216,10 @@
       @if (selected(); as sel) {
       <div class="flex flex-wrap items-baseline justify-between gap-2 pb-2">
         <h2 class="text-sm font-semibold">{{ sel.name }} · {{ sel.turf_name }}</h2>
-        <span class="text-xs text-base-content/50"
-          >{{ countOf(sel.doors, 'door') }} · since {{ timeOf(sel.started_at) }}</span
-        >
+        <span class="text-xs text-faint">{{ countOf(sel.doors, 'door') }} · since {{ timeOf(sel.started_at) }}</span>
       </div>
       @if (sel.precision === 'turf') {
-      <p class="pb-2 text-xs text-base-content/60">
-        This campaign shows which turf a volunteer is on, but no position or path.
-      </p>
+      <p class="pb-2 text-xs text-muted">This campaign shows which turf a volunteer is on, but no position or path.</p>
       }
       <div>
         <pc-map
@@ -240,7 +230,7 @@
           [ariaLabel]="sel.name + ' street map'"
         >
         </pc-map>
-        <p class="mt-2 text-xs text-base-content/50">
+        <p class="mt-2 text-xs text-faint">
           Path is today only and clears at midnight. Pick any row to follow that canvasser.
         </p>
       </div>

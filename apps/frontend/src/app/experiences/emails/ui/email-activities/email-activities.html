@@ -35,7 +35,7 @@
       </span>
       }
     </span>
-    <span class="cursor-pointer ml-2 text-xs text-base-content/50">
+    <span class="cursor-pointer ml-2 text-xs text-faint">
       @if (expanded()) {
       <ng-container i18n="Email activity panel|Label to collapse the activity panel@@emailActivities.toggle.hide"
         >Hide</ng-container
@@ -48,11 +48,14 @@
     </span>
   </button>
   } @if (expanded() || headerless()) {
-  <div id="activities-panel" class="overflow-auto email-scrollbar max-h-72">
+  <div
+    id="activities-panel"
+    class="overflow-auto scrollbar-thin scrollbar-thumb-base-300 scrollbar-track-base-200 max-h-72"
+  >
     @if (isLoading()) {
     <div class="flex items-center justify-center py-6">
       <span
-        class="loading loading-spinner loading-sm text-base-content/40"
+        class="loading loading-spinner loading-sm text-faint"
         i18n-aria-label="@@emailActivities.loading.ariaLabel"
         aria-label="Loading activities"
       ></span>
@@ -64,7 +67,7 @@
       (retry)="loadActivities()"
     />
     } @else if (activities().length === 0) {
-    <div class="flex flex-col items-center justify-center py-6 gap-1 text-base-content/40">
+    <div class="flex flex-col items-center justify-center py-6 gap-1 text-faint">
       <pc-icon name="information-circle" [size]="5"></pc-icon>
       <span
         class="text-xs"
@@ -96,7 +99,7 @@
             <span class="font-semibold">{{ act.first_name }} {{ act.last_name }}</span>
             {{ getActivityLabel(act) }}
           </p>
-          <time class="text-2xs text-base-content/40 mt-0.5 block" [title]="act.created_at | pcDateTime: 'compact'"
+          <time class="text-2xs text-faint mt-0.5 block" [title]="act.created_at | pcDateTime: 'compact'"
             >{{ act.created_at | pcDateTime: 'compact' }}</time
           >
         </div>

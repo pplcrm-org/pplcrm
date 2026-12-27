@@ -65,7 +65,7 @@
       title="What office is this campaign for?"
       subtitle="This decides the words the app uses for your areas, and which maps your households are matched against. You can change it later."
     >
-      <p class="text-xs leading-relaxed text-base-content/60">
+      <p class="text-xs leading-relaxed text-muted">
         <ng-container i18n>
           Answer as much as you know. Every screen then says riding, ward, constituency or congressional district on its
           own, without anyone setting wording anywhere.
@@ -83,12 +83,12 @@
           <option [value]="option.id">{{ option.label }}: {{ option.description }}</option>
           }
         </pc-select>
-        <p class="pl-1 text-xs leading-snug text-base-content/60">{{ spec().description }}</p>
+        <p class="pl-1 text-xs leading-snug text-muted">{{ spec().description }}</p>
       </div>
 
       <!-- Guide, don't error: 'Something else' is a legitimate answer, so this is an offer, not a warning. -->
       @if (jurisdiction() === 'other') {
-      <p class="text-xs leading-relaxed text-base-content/60" i18n>
+      <p class="text-xs leading-relaxed text-muted" i18n>
         This campaign has no office recorded, which is fine. Choose a country and level above to use your area's own
         words and its boundary maps. You can still name a district and a title below without it.
       </p>
@@ -108,7 +108,7 @@
           }
         </pc-select>
         @if (isSingleDistrictState()) {
-        <p class="pl-1 text-xs leading-snug text-base-content/60" i18n>
+        <p class="pl-1 text-xs leading-snug text-muted" i18n>
           This state elects its single member of the House of Representatives statewide. Choose the at-large seat type
           below; there is no district number to enter.
         </p>
@@ -125,9 +125,7 @@
           [formField]="form.office_locality"
           placeholder="Toronto"
         ></pc-input>
-        <p class="pl-1 text-xs leading-snug text-base-content/60" i18n>
-          The municipality this council or mayoralty governs.
-        </p>
+        <p class="pl-1 text-xs leading-snug text-muted" i18n>The municipality this council or mayoralty governs.</p>
       </div>
       }
 
@@ -139,7 +137,7 @@
           <option value="district"><ng-container i18n>Yes, a specific</ng-container> {{ seatWordLower() }}</option>
           <option value="at_large" i18n>No, it is elected at large</option>
         </pc-select>
-        <p class="pl-1 text-xs leading-snug text-base-content/60">
+        <p class="pl-1 text-xs leading-snug text-muted">
           <ng-container i18n>
             An at-large seat is elected by everyone in the whole area at once, with no district of its own. US senators,
             governors and many council seats work this way.
@@ -167,7 +165,7 @@
           <option [value]="option">{{ chamberLabels[option] }}</option>
           }
         </pc-select>
-        <p class="pl-1 text-xs leading-snug text-base-content/60" i18n>
+        <p class="pl-1 text-xs leading-snug text-muted" i18n>
           The two chambers are drawn on different maps that cover the same ground with different lines. Neither can be
           worked out from the other, so we have to ask which one this seat is in. Nebraska's legislature has one
           chamber; choose the upper one there.
@@ -184,7 +182,7 @@
           [formField]="form.seat_name"
           [placeholder]="'Name the ' + seatWordLower() + ' this campaign is contesting'"
         ></pc-input>
-        <p class="text-xs text-base-content/60">
+        <p class="text-xs text-muted">
           The district printed on donation receipts. A municipal candidate running in one ward is still a candidate of
           the whole municipality, so this is usually the municipality rather than the ward.
         </p>
@@ -194,7 +192,7 @@
       <div class="grid gap-2">
         <div>
           <span class="text-xs font-semibold">{{ areaSectionLabel() }}</span>
-          <p class="text-xs text-base-content/60">
+          <p class="text-xs text-muted">
             Used to tell whether an address is in your territory. Most campaigns represent one. Add every one if your
             seat is elected by several: a regional councillor elected by two wards represents both.
           </p>
@@ -227,7 +225,7 @@
             <span class="text-sm">{{ area.name }}</span>
             <button
               type="button"
-              class="text-base-content/60 hover:text-error"
+              class="text-muted hover:text-error"
               [attr.aria-label]="'Remove ' + area.name"
               (click)="removeArea(area.name)"
             >
@@ -269,14 +267,14 @@
           }
           <!-- Not an error. Most municipalities publish no ward map, so typing is the normal path. -->
           @if (!loadingAreaSuggestions() && areaSuggestions().length === 0) {
-          <span class="text-xs text-base-content/60">
+          <span class="text-xs text-muted">
             No map covers this office yet, so type the name. You can add a map later under
             <a routerLink="/workspace/boundaries" class="link text-primary">Boundaries</a>.
           </span>
           }
         </div>
         } @else {
-        <p class="text-xs text-base-content/60">That is as many areas as one seat can list.</p>
+        <p class="text-xs text-muted">That is as many areas as one seat can list.</p>
         } }
       </div>
       }
@@ -290,7 +288,7 @@
           [formField]="form.seat_position"
           placeholder="Position 2"
         ></pc-input>
-        <p class="pl-1 text-xs leading-snug text-base-content/60">
+        <p class="pl-1 text-xs leading-snug text-muted">
           <ng-container i18n>Only where one</ng-container> {{ seatWordLower() }}
           <ng-container i18n>
             elects more than one person and the seats are numbered or lettered. Leave it empty otherwise.
@@ -308,7 +306,7 @@
           [placeholder]="officeTitlePlaceholder()"
         ></pc-input>
         <div class="flex flex-wrap items-center gap-1.5 pl-1">
-          <span class="text-2xs text-base-content/60" i18n>Common here:</span>
+          <span class="text-2xs text-muted" i18n>Common here:</span>
           @for (title of officeTitles(); track title) {
           <button
             type="button"
@@ -320,7 +318,7 @@
           </button>
           }
         </div>
-        <p class="pl-1 text-xs leading-snug text-base-content/60" i18n>
+        <p class="pl-1 text-xs leading-snug text-muted" i18n>
           Pick one or type your own. It appears wherever the app names the office.
         </p>
       </div>
@@ -333,7 +331,7 @@
           [formField]="form.seat_label_override"
           [placeholder]="seatWord()"
         ></pc-input>
-        <p class="pl-1 text-xs leading-snug text-base-content/60">
+        <p class="pl-1 text-xs leading-snug text-muted">
           <ng-container i18n>
             Leave this empty and the app picks the word your area actually uses. Alberta gets Constituency, Quebec gets
             Circonscription, Ohio gets Congressional district. Fill it in only to override that everywhere for this

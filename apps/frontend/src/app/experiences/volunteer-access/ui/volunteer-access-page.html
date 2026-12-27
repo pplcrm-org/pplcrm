@@ -22,7 +22,7 @@
     </button>
   </pc-grid-header>
 
-  <p class="max-w-prose text-xs text-base-content/60">
+  <p class="max-w-prose text-xs text-muted">
     Companion links are personal. A volunteer opening their link first verifies a code sent to their email or phone on
     file, then needs your approval (once, for all their assignments). Revoke anytime.
   </p>
@@ -80,7 +80,7 @@
       <td class="font-medium">
         <a class="hover:text-primary" [routerLink]="['/people', row.person_id]">{{ displayName(row) }}</a>
       </td>
-      <td class="max-w-[240px] truncate text-base-content/70">{{ contactLine(row) }}</td>
+      <td class="max-w-60 truncate text-base-content/70">{{ contactLine(row) }}</td>
       <td>
         <pc-status-badge [type]="statusType(row.status)">{{ statusLabel(row.status) }}</pc-status-badge>
       </td>
@@ -93,7 +93,7 @@
              not the absence of one. Only meaningful once they can actually get in. -->
         @if (row.status === 'approved') {
         <select
-          class="select select-bordered select-xs w-40 cursor-pointer"
+          class="select select-xs w-40 cursor-pointer"
           [attr.aria-label]="'Turf access for ' + displayName(row)"
           [disabled]="busyId() === row.id"
           (change)="onRoamChange(row, $event)"
@@ -106,7 +106,7 @@
           }
         </select>
         } @else {
-        <span class="text-xs text-base-content/40">—</span>
+        <span class="text-xs text-faint">—</span>
         }
       </td>
       <td class="text-right">
@@ -140,7 +140,7 @@
           Approve again
         </button>
         } @case ('invited') {
-        <span class="text-xs text-base-content/40">Hasn’t verified yet</span>
+        <span class="text-xs text-faint">Hasn’t verified yet</span>
         } @default never; }
       </td>
     </tr>

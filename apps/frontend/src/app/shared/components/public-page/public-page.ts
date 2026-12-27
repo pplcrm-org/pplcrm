@@ -20,7 +20,7 @@ import { PublicOrgHeader } from '../public-org-header/public-org-header';
   `,
   template: `
     <div class="flex min-h-screen flex-col items-center bg-base-200 px-4 py-8 text-base-content">
-      <main class="w-full" [class]="wide() ? 'max-w-[760px]' : 'max-w-[480px]'">
+      <main class="w-full" [class]="wide() ? 'max-w-190' : 'max-w-120'">
         @if (loading()) {
           <div class="flex justify-center py-20" role="status">
             <span class="loading loading-spinner loading-lg text-primary" aria-hidden="true"></span>
