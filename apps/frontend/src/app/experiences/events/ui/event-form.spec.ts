@@ -88,6 +88,16 @@ describe('EventFormComponent', () => {
     fixture.detectChanges();
   }
 
+  it('shows the typed name in the preview of the public page', async () => {
+    await createComponent();
+    await fixture.whenStable();
+
+    component['payload'].update((p) => ({ ...p, name: 'Spring picnic' }));
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('pc-event-render')?.textContent).toContain('Spring picnic');
+  });
+
   it('should initialize an empty form in new mode without loading an event', async () => {
     await createComponent();
     await fixture.whenStable();

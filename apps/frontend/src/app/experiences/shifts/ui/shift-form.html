@@ -1,4 +1,4 @@
-<div class="pc-page max-w-7xl space-y-6">
+<div class="pc-page space-y-6">
   <!-- Loading State -->
   @if (error() && !detail() && !isNew()) {
   <pc-load-failed [message]="error()!" (retry)="retryLoad()" />
@@ -9,7 +9,7 @@
     <!-- Header -->
     <pc-detail-header
       [title]="isNew() ? 'New shift' : detail()?.name || 'Shift'"
-      [eyebrow]="isNew() ? '' : 'Edit shift'"
+      eyebrow="Shift"
       [crumbs]="crumbs()"
       [subtitle]="isNew() ? 'Schedule a time and place for volunteers.' : 'Update the shift details.'"
       [form]="form"
@@ -34,15 +34,12 @@
     }
 
     <!-- Shift details form -->
-    <form
-      (submit)="save($event)"
-      [attr.inert]="saving() ? '' : null"
-      class="grid grid-cols-1 md:grid-cols-3 gap-6"
-      novalidate
-    >
-      <!-- Left 2 cols: Main details -->
-      <div class="md:col-span-2 space-y-6">
-        <pc-card title="Shift details">
+    <!-- The same columns as the event editor, so the two read alike. -->
+    <div class="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_420px]">
+      <form (submit)="save($event)" [attr.inert]="saving() ? '' : null" class="flex min-w-0 flex-col gap-6" novalidate>
+        <!-- Settings, in the style of the donation page editor -->
+        <section class="flex flex-col gap-3">
+          <h2 class="pc-eyebrow">Shift details</h2>
           <pc-input
             id="event-name"
             label="Shift name"
@@ -86,19 +83,21 @@
             [formField]="form.location_address"
             placeholder="e.g. Central Park Pavilion, or street coordinates"
           ></pc-input>
+        </section>
 
-          <div class="divider mt-4"></div>
+        <section class="flex flex-col gap-3">
+          <h2 class="pc-eyebrow">Collected fields</h2>
+          <p class="text-xs text-base-content/60">Choose which fields appear on the public signup form.</p>
           <div>
-            <h3 class="text-sm font-semibold text-base-content">Collected fields</h3>
-            <p class="mb-3 text-xs text-base-content/70">Choose which fields appear on the public signup form.</p>
             <pc-fields-selector
               [selectedFields]="selectedFields()"
               (fieldsChange)="selectedFields.set($event)"
             ></pc-fields-selector>
           </div>
-          <div class="divider"></div>
+        </section>
 
-          <h3 class="text-sm font-semibold text-base-content">Organizer contact</h3>
+        <section class="flex flex-col gap-3">
+          <h2 class="pc-eyebrow">Organizer contact</h2>
           <p class="text-xs text-base-content/60">For people who have questions about this shift.</p>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -116,30 +115,10 @@
               placeholder="e.g. 555-0199"
             ></pc-input>
           </div>
-        </pc-card>
-      </div>
+        </section>
 
-      <!-- Right 1 col: Timing, Capacity, Actions -->
-      <div class="space-y-6">
-        @if (!isNew() && publicUrl()) {
-        <pc-public-link-panel
-          [url]="publicUrl()"
-          label="Public signup link"
-          subtitle="Share this link so volunteers can sign up for the shift."
-        >
-          @if (detail()?.is_private) {
-          <p class="mt-2 text-xs text-base-content/70">This shift is private. Only people with this link can see it.</p>
-          } @else {
-          <p class="mt-2 text-xs text-base-content/70">
-            It is also on
-            <a [href]="volunteerListUrl()" target="_blank" rel="noopener" class="link link-primary"
-              >the page with all your public shifts</a
-            >.
-          </p>
-          }
-        </pc-public-link-panel>
-        }
-        <pc-card title="Scheduling">
+        <section class="flex flex-col gap-3">
+          <h2 class="pc-eyebrow">Scheduling</h2>
           @if (times.zone(); as zone) {
           <pc-input
             id="start-time"
@@ -173,9 +152,10 @@
             [formField]="form.capacity"
             placeholder="Unlimited"
           ></pc-input>
+        </section>
 
-          <div class="divider"></div>
-
+        <section class="flex flex-col gap-3">
+          <h2 class="pc-eyebrow">Publishing and emails</h2>
           <pc-toggle
             label="Send shift reminder"
             hint="Email everyone who signed up 24 hours before the shift starts."
@@ -199,9 +179,39 @@
             hint="Leave this shift off your public page. Only people with the link can sign up."
             [formField]="form.is_private"
           ></pc-toggle>
-        </pc-card>
+        </section>
+      </form>
+
+      <!-- Preview. It stays in view while the settings scroll; 13rem is what the bars around the page take. -->
+      <div
+        class="flex min-w-0 flex-col xl:sticky xl:top-0 xl:max-h-[calc(100dvh-13rem)] xl:self-start xl:border-l xl:border-line xl:pl-6"
+      >
+        <pc-public-link-panel
+          class="shrink-0 border-b border-line pb-4"
+          [compact]="true"
+          [url]="isNew() ? '' : publicUrl()"
+          [unavailable]="isNew() ? 'Create the shift to get its link.' : ''"
+          label="Public signup link"
+          subtitle="Share this link so volunteers can sign up for the shift."
+        >
+          @if (isNew()) {
+          <!-- No link yet, so nothing to say about who can see it. -->
+          } @else if (detail()?.is_private) {
+          <p class="mt-2 text-xs text-base-content/70">This shift is private. Only people with this link can see it.</p>
+          } @else {
+          <p class="mt-2 text-xs text-base-content/70">
+            It is also on
+            <a [href]="volunteerListUrl()" target="_blank" rel="noopener" class="link link-primary"
+              >the page with all your public shifts</a
+            >.
+          </p>
+          }
+        </pc-public-link-panel>
+        <div class="min-h-0 flex-1 overflow-y-auto py-6">
+          <pc-event-render kind="volunteer" [orgName]="orgName()" [preview]="preview()"></pc-event-render>
+        </div>
       </div>
-    </form>
+    </div>
   </div>
 
   }
