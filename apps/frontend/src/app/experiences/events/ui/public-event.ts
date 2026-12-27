@@ -1,30 +1,16 @@
 import { Component, ElementRef, Injector, OnInit, afterNextRender, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import {
-  ADDRESS_COUNTRIES,
-  DEFAULT_CURRENCY,
-  formatMoney,
-  toWorkspaceCurrency,
-  workspaceTimeZone,
-  type WorkspaceCurrency,
-} from '@common';
+import { DEFAULT_CURRENCY, formatMoney, toWorkspaceCurrency, workspaceTimeZone, type WorkspaceCurrency } from '@common';
 import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 
-import { PublicField, type PublicQuestion } from '../../../shared/components/public-page/public-field';
+import { PublicField } from '../../../shared/components/public-page/public-field';
 import { PublicMessage } from '../../../shared/components/public-page/public-message';
 import { PublicPage } from '../../../shared/components/public-page/public-page';
 import { formatStart, formatStartAndEnd } from '../../../shared/format-in-zone';
 import { answerErrors, focusFirstError } from '../../../shared/public-answers';
 import { apiBase, submitRefusalMessage, tenantQuery } from '../../../shared/public-pages';
 import { PublicPageMeta } from '../../../shared/public-page-meta';
-
-/**
- * Which public surface this page instance serves. Event RSVPs (/e/:slug, events table) and
- * volunteer signups (/v/:slug, volunteer_events table) share one page — same layout, same states —
- * differing only in API paths, copy, and the tickets section. The route provides the kind via
- * `data.kind`.
- */
-type PublicEventKind = 'event' | 'volunteer';
+import { type PublicEventKind, publicSignupQuestions } from './public-event-fields';
 
 interface PublicEventInfo {
   name: string;
@@ -48,23 +34,12 @@ interface PublicTicket {
 
 type PageState = 'loading' | 'open' | 'closed' | 'notfound' | 'error' | 'thanks';
 
-const FIELD_LABELS: Record<string, string> = {
-  first_name: 'First name',
-  last_name: 'Last name',
-  mobile: 'Phone number',
-  street1: 'Street address',
-  city: 'City',
-  state: 'State / province',
-  zip: 'Zip / postal code',
-  country: 'Country',
-  notes: 'Message',
-};
-
-const COUNTRY_OPTIONS = ADDRESS_COUNTRIES.map(({ code, name }) => ({ value: code, label: name }));
-
 /**
  * Unauthenticated public event page served at /e/:slug (event RSVP) and /v/:slug (volunteer
  * signup), outside the app shell — the event/volunteer sibling of the /f/:slug public form page.
+ * Event RSVPs (events table) and volunteer signups (volunteer_events table) share it — same layout,
+ * same states — differing only in API paths, copy, and the tickets section. The route provides the
+ * kind via `data.kind`. `pc-event-render` draws the open state in the editors; change both together.
  * The tenant comes from the page's own subdomain and is passed to the API as `?t=`.
  */
 @Component({
@@ -276,36 +251,8 @@ export class PublicEventComponent implements OnInit {
 
   private readonly values = new Map<string, string>();
 
-  /**
-   * The signup form's fields, from the event's legacy string[] config ("mobile:required").
-   * Email is always present and required — it is the identity key server-side.
-   */
-  protected readonly formFields = computed<PublicQuestion[]>(() => {
-    const raw = this.event()?.fields ?? [];
-    const enabled = new Map<string, boolean>();
-    for (const entry of raw) {
-      if (typeof entry !== 'string') continue;
-      const required = entry.endsWith(':required');
-      const key = required ? entry.slice(0, -':required'.length) : entry;
-      if (key && key !== 'email') enabled.set(key, required);
-    }
-
-    const fields: PublicQuestion[] = [];
-    const push = (key: string): void => {
-      if (!enabled.has(key)) return;
-      const type = key === 'notes' ? 'area' : key === 'country' ? 'select' : 'text';
-      const options = key === 'country' ? COUNTRY_OPTIONS : undefined;
-      fields.push({ key, label: FIELD_LABELS[key] ?? key, required: enabled.get(key) === true, type, options });
-    };
-
-    push('first_name');
-    push('last_name');
-    fields.push({ key: 'email', label: 'Email address', required: true, type: 'text' });
-    for (const key of ['mobile', 'street1', 'city', 'state', 'zip', 'country', 'notes']) {
-      push(key);
-    }
-    return fields;
-  });
+  /** The signup form's fields. */
+  protected readonly formFields = computed(() => publicSignupQuestions(this.event()?.fields ?? []));
 
   public ngOnInit(): void {
     void this.load();

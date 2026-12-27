@@ -257,6 +257,26 @@ loads nothing.
 Rule of thumb: **irreversible or lossy → confirm dialog first, toast after. Reversible → just do it,
 toast if there's a result worth reporting.**
 
+## Editors of public pages
+
+The editors of the donation page (`fundraising-form`), the event (`event-form`) and the shift
+(`shift-form`) share one arrangement. They do not use `pc-card`.
+
+- Settings on the left, in sections headed by `<h2 class="pc-eyebrow">`.
+- On the right, a sticky column: `pc-public-link-panel`, then a live preview of the public page fed
+  by the unsaved form values. The panel is `[compact]`, and on a new record it has no address and
+  says "Create the … to get its link." through `unavailable`.
+- Below the breakpoint it stacks, settings first. The donation editor splits at `lg`
+  (340px settings, the preview flexes); the event and shift editors split at `xl` (the settings flex,
+  420px preview), because the ticket table needs about 540px.
+- The preview says only what the editor knows. `pc-event-render` shows "N of N left" on a new
+  record and "N in total" on a saved one, because the editors do not load how many people are coming.
+- The header eyebrow is the kind of record ("Donation page", "Event", "Shift"), on new and on edit.
+
+The preview components are `pc-form-render` (`/f/:slug`), `pc-donation-render` (`/d/:slug`) and
+`pc-event-render` (`/e/:slug` and `/v/:slug`). Each looks like its public page, takes no clicks or
+focus and has nothing `disabled`; change it together with the page it draws.
+
 ## Review checklist (run before shipping a page change)
 
 The owner's bar: a first-time user should think the page is beautiful, because sloppy UI reads as broken.

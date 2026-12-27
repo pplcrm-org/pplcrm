@@ -242,10 +242,12 @@ apps/
               event-checkin-link.ts
               event-form.html
               event-form.ts
+              event-render.ts
               event-view.html
               event-view.ts
               events-grid.ts
               places-taken.ts
+              public-event-fields.ts
               public-event.ts
               ticket-price.ts
               typed-times.ts

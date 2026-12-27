@@ -314,6 +314,10 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'p',
         text: 'Use [Events](/events) for pages where guests register, and [Shifts](/shifts), under **Volunteers** in the sidebar, to schedule volunteers. Each list shows the next one first, and the **See past events** or **See past shifts** button shows the ones that have ended.',
       },
+      {
+        kind: 'p',
+        text: 'The edit page of an event or a shift shows a preview of its public page beside the settings (below them on a narrow screen). The preview updates as you type, before you save.',
+      },
       { kind: 'h2', id: 'events', text: 'Events' },
       {
         kind: 'steps',
