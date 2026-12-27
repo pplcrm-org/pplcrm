@@ -350,9 +350,9 @@ export class WorkflowFormComponent implements OnInit {
   // ONLY ENROLL IF — reuses the shared query-builder (person scalar fields the backend evaluates).
   protected readonly conditions = signal<QueryBuilderGroupNode>(emptyConditions());
   protected readonly conditionFields: QueryBuilderField[] = [
-    { name: 'first_name', label: 'First name', inputType: 'text', operators: CONDITION_OPS },
-    { name: 'last_name', label: 'Last name', inputType: 'text', operators: CONDITION_OPS },
-    { name: 'email', label: 'Email', inputType: 'text', operators: CONDITION_OPS },
+    textConditionField('first_name', 'First name'),
+    textConditionField('last_name', 'Last name'),
+    textConditionField('email', 'Email'),
   ];
 
   protected readonly payload = signal<{
@@ -1427,9 +1427,21 @@ export class WorkflowFormComponent implements OnInit {
 const CONDITION_OPS = [
   { value: 'is', label: 'is' },
   { value: 'is_not', label: 'is not' },
-  { value: 'at_least', label: 'is at least' },
   { value: 'contains', label: 'contains' },
 ];
+
+/**
+ * "Is at least" compares numbers, and a name or an email is none, so such a condition is met by nobody.
+ * The editor offered it once. A stored condition that uses it still opens with it, and can be changed.
+ */
+const RETIRED_TEXT_CONDITION_OPS = [
+  { value: 'at_least', label: 'is at least' },
+  { value: 'gte', label: 'is at least' },
+];
+
+function textConditionField(name: string, label: string): QueryBuilderField {
+  return { name, label, inputType: 'text', operators: CONDITION_OPS, retiredOperators: RETIRED_TEXT_CONDITION_OPS };
+}
 
 const SHIFT_STATUS_OPTIONS: OptionRow[] = [
   { id: 'attended', name: 'Attended' },

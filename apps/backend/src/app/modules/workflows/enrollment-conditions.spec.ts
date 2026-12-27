@@ -65,11 +65,39 @@ describe('the conditions of an automation', () => {
       expect(await starts({ rules: [rule('last_name', 'is', 'Price')] })).toBe(false);
     });
 
-    // KNOWN DEFECT TR-A3-1: evaluateRule compares "at least" as numbers and counts it as met when either side is
-    // not a number. The editor offers "is at least" for first name, last name and email only, so it leaves nobody
-    // out. If the comparison is removed from the editor instead, change this test together with it.
-    it.fails('does not start for "is at least Price"', async () => {
+    it('does not start for "is at least Price"', async () => {
       expect(await starts({ rules: [rule('last_name', 'at_least', 'Price')] })).toBe(false);
+    });
+  });
+
+  /** "Is at least" compares numbers. Without a number on both sides it has no answer, and that is "not met". */
+  describe('"is at least"', () => {
+    const lastNameIs = async (value: string | null): Promise<void> => {
+      await db.updateTable('persons').set({ last_name: value }).where('id', '=', dana).execute();
+    };
+
+    it.each([
+      { what: 'a larger number than asked', stored: '42', op: 'at_least', asked: '40', expected: true },
+      { what: 'the same number as asked', stored: '42', op: 'at_least', asked: 42, expected: true },
+      { what: 'a smaller number than asked', stored: '42', op: 'at_least', asked: '50', expected: false },
+      { what: 'a larger number, stored rule with "gte"', stored: '42', op: 'gte', asked: '40', expected: true },
+      { what: 'a name, asked for a name', stored: 'Okafor', op: 'at_least', asked: 'Adams', expected: false },
+      { what: 'a name, asked for a number', stored: 'Okafor', op: 'at_least', asked: '0', expected: false },
+      { what: 'a name, stored rule with "gte"', stored: 'Okafor', op: 'gte', asked: 'Adams', expected: false },
+      { what: 'a number, asked for a name', stored: '42', op: 'at_least', asked: 'Price', expected: false },
+      { what: 'nothing stored, asked for zero', stored: null, op: 'at_least', asked: '0', expected: false },
+      { what: 'a blank stored, asked for zero', stored: ' ', op: 'at_least', asked: '0', expected: false },
+      { what: 'a number, asked for nothing', stored: '42', op: 'at_least', asked: '', expected: false },
+      { what: 'a number, asked for no value at all', stored: '42', op: 'at_least', asked: undefined, expected: false },
+      { what: 'a number, asked for "yes"', stored: '42', op: 'at_least', asked: true, expected: false },
+    ])('$what: starts $expected', async ({ stored, op, asked, expected }) => {
+      await lastNameIs(stored);
+      expect(await starts({ rules: [rule('last_name', op, asked)] })).toBe(expected);
+    });
+
+    it('does not start for anybody when the email is compared with it', async () => {
+      expect(await starts({ rules: [rule('email', 'at_least', 'a')] })).toBe(false);
+      expect(await starts({ rules: [rule('first_name', 'at_least', 'Dana')] })).toBe(false);
     });
   });
 });

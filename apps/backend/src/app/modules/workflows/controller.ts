@@ -999,7 +999,7 @@ interface WorkflowListRow {
 // Spec §16 "ONLY ENROLL IF" — best-effort evaluation of a QueryBuilder group against a person
 // row. We resolve scalar person columns only; a rule that names a field we can't read is skipped
 // (permissive) rather than silently blocking enrollment. Supported ops: is / is_not / contains /
-// at_least (>=, numeric). TODO(§16): richer field sources (tags, lists, donation totals) once the
+// at_least (>=, numeric; not met unless both sides are numbers). TODO(§16): richer field sources (tags, lists, donation totals) once the
 // enrollment context carries them — evaluating those needs joins this person-row check doesn't do.
 function passesConditions(conditions: unknown, person: Record<string, unknown>): boolean {
   if (conditions == null || typeof conditions !== 'object') return true;
@@ -1015,6 +1015,13 @@ function passesConditions(conditions: unknown, person: Record<string, unknown>):
 
   const conjunction = group.conjunction === 'OR' ? 'OR' : 'AND';
   return conjunction === 'OR' ? results.some(Boolean) : results.every(Boolean);
+}
+
+/** The number that a value holds, or null when it is missing, blank or not a number. */
+function toNumber(value: unknown): number | null {
+  if (typeof value !== 'number' && (typeof value !== 'string' || value.trim() === '')) return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
 function evaluateRule(node: unknown, person: Record<string, unknown>): boolean {
@@ -1038,9 +1045,11 @@ function evaluateRule(node: unknown, person: Record<string, unknown>): boolean {
       return actualStr.includes(expected);
     case 'at_least':
     case 'gte': {
-      const a = Number(actual);
-      const b = Number(rule.value);
-      return Number.isFinite(a) && Number.isFinite(b) ? a >= b : true;
+      // Not met when either side is missing or not a number: "last name is at least Price" has no
+      // answer, and counting it as met would start the automation for everybody.
+      const a = toNumber(actual);
+      const b = toNumber(rule.value);
+      return a !== null && b !== null && a >= b;
     }
     default:
       return true; // unknown op — don't block.

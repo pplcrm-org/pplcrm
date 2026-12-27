@@ -104,7 +104,7 @@
         [value]="item.op"
         (change)="setOp(i, $any($event.target).value)"
       >
-        @for (op of fieldDef?.operators; track op.value) {
+        @for (op of operatorsFor(item); track op.value) {
         <option [value]="op.value" [selected]="item.op === op.value">{{ op.label }}</option>
         }
       </select>
