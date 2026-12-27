@@ -282,7 +282,7 @@ const REFUSED_MUTATIONS: readonly string[] = [
 ];
 
 /**
- * Not compared: storage used, table totals, the pending refresh, upload links with a random part, and the number of lists
+ * Not compared: storage used, the pending refresh, upload links with a random part, and the number of lists
  * that other campaigns have on a team (campaign-restriction.spec.ts).
  */
 const NOT_COMPARED: readonly string[] = [
@@ -290,8 +290,6 @@ const NOT_COMPARED: readonly string[] = [
   'files.getUploadUrl',
   'files.getUsageSummary',
   'imports.getUploadUrl',
-  'lists.count',
-  'newsletters.count',
   'teams.getById',
 ];
 

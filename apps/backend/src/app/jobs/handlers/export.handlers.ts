@@ -35,6 +35,7 @@ import {
 } from '../../modules/exports/export-tables';
 import { exportFilterProblem } from '../../modules/exports/export-filters';
 import { resolveCampaignPin } from '../../lib/campaign-pin';
+import { runWithTenant } from '../../lib/tenant-context';
 import { FULL_SCAN_BATCH_SIZE } from '../../lib/paging';
 import { PERSON_ADDRESS_SQL, PERSON_NAME_SQL } from '../../modules/persons/repositories/persons-grid-query.repo';
 import { PersonsRepo } from '../../modules/persons/repositories/persons.repo';
@@ -162,17 +163,26 @@ async function* matchingIdBatches(
   entity: string | null | undefined,
   tenantId: string,
   opts: ExportJobOptions,
+  userId: string | null | undefined,
 ): AsyncGenerator<string[]> {
   if (table === 'persons' || table === 'households') {
     const { tags, ...queryParams } = opts;
+    // The page's query reads the campaign of its caller, and a job has none. So it runs with the
+    // campaign of the person who asked for the file: a list filter then follows it, as on the page.
+    const pin = await resolveExportCampaignPin(db, tenantId, userId);
     let afterId: string | null = null;
     for (;;) {
       const fullScan = { afterId };
       const options = queryParams as never;
-      const batch = await withStatementTimeout(db, LONG_STATEMENT_TIMEOUT_MS, (trx) =>
-        table === 'persons'
-          ? personsRepo.getAllWithAddress({ tenant_id: tenantId, options, tags, fullScan }, trx)
-          : householdsRepo.getAllWithPeopleCount({ tenant_id: tenantId, options, tags, fullScan }, trx),
+      const batch = await runWithTenant(
+        tenantId,
+        () =>
+          withStatementTimeout(db, LONG_STATEMENT_TIMEOUT_MS, (trx) =>
+            table === 'persons'
+              ? personsRepo.getAllWithAddress({ tenant_id: tenantId, options, tags, fullScan }, trx)
+              : householdsRepo.getAllWithPeopleCount({ tenant_id: tenantId, options, tags, fullScan }, trx),
+          ),
+        pin,
       );
       // `ids` is annotated to break a type-inference cycle: the narrowed type of `afterId` at the
       // repo call would otherwise depend on lastId → ids → batch → afterId (TS7022).
@@ -563,7 +573,7 @@ export async function handleExportCsv(payload: JobPayloadOf<'export_csv'>, db: K
               query,
               selectedIds
                 ? selectedIdBatches(selectedIds)
-                : matchingIdBatches(source, table, payload.entity, tenantId, opts),
+                : matchingIdBatches(source, table, payload.entity, tenantId, opts, payload.user_id),
             ),
           )
         : Readable.from(query.stream());

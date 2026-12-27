@@ -415,6 +415,7 @@ export class ListsController extends BaseController<'lists', ListsRepo> {
 
   public async updateList(id: string, row: UpdateListType, auth: IAuthKeyPayload) {
     await this.getRepo().assertWithinPin({ tenant_id: auth.tenant_id, ids: [id] });
+    await this.getRepo().assertRuleListWithinPin(auth.tenant_id, row.definition);
     // Built-ins (§8) own their name and their rules — those are what make them
     // recognisable and re-creatable. The description stays editable.
     const existing = await this.getRepo().findNameAndSystemKey(auth.tenant_id, id);
