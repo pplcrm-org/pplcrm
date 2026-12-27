@@ -220,21 +220,9 @@ body {
       opacity: 1;
     }
   }
-  @keyframes flash {
-    0% {
-      opacity: 1;
-    }
-    50% {
-      opacity: 0.5;
-    }
-    100% {
-      opacity: 1;
-    }
-  }
 
   /* Save-landed feedback for grids and forms — success tint fading to nothing.
-     Semantic token so it survives theme switch (design §5). Mirrors the
-     datagrid's :host-scoped row-saved-flash so form fields can reuse it. */
+     Semantic token so it survives theme switch (design §5). */
   @keyframes savedFlash {
     0% {
       background-color: color-mix(in srgb, var(--color-success) 22%, transparent);
@@ -303,9 +291,6 @@ body {
   .animate-drop {
     animation: drop 200ms cubic-bezier(0.2, 0, 0, 1) both;
   }
-  .animate-flash {
-    animation: flash 1s ease-in-out;
-  }
   .animate-exit-up {
     animation: exitUp 120ms ease-in forwards;
   }
@@ -317,9 +302,6 @@ body {
   }
   .animate-exit-right {
     animation: exitRight 120ms ease-in forwards;
-  }
-  .animate-flash {
-    animation: flash 1s ease-in-out 1;
   }
   .animate-saved-flash {
     animation: savedFlash 1.2s ease-out 1;

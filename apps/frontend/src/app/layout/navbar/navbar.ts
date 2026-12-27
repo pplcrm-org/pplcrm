@@ -13,7 +13,6 @@ import { Icon } from '@icons/icon';
 import { Breadcrumbs } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { BreadcrumbsService } from '@uxcommon/components/breadcrumbs/breadcrumbs.service';
 import { UserAvatarComponent } from '@uxcommon/components/user-avatar/user-avatar';
-import { AnimateIfDirective } from '@uxcommon/directives/animate-if.directive';
 import { Menu, MenuTrigger } from '@uxcommon/directives/menu.directive';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -60,7 +59,6 @@ type NotificationItem = {
     Icon,
     Menu,
     MenuTrigger,
-    AnimateIfDirective,
     RouterLink,
     FavouriteToggle,
     Breadcrumbs,

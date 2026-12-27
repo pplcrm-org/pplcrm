@@ -1,14 +1,13 @@
 import { Component, ElementRef, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 import { Icon } from '@icons/icon';
 import type { PcIconNameType } from '@icons/icons.index';
-import { AnimateIfDirective } from '@uxcommon/directives/animate-if.directive';
 
 import { ALERTTYPE, AlertService } from './alert-service';
 import { REFERENCE_AT_END } from './held-errors';
 
 @Component({
   selector: 'pc-alerts',
-  imports: [Icon, AnimateIfDirective],
+  imports: [Icon],
   templateUrl: './alerts.html',
 })
 export class Alerts {

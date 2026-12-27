@@ -263,7 +263,6 @@ libs/
         confirm-dialog-host.ts
         confirm-dialog.service.ts
       directives/
-        animate-if.directive.ts
         menu.directive.ts
         spin-on-click.directive.ts
       mentions/
