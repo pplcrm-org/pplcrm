@@ -1,4 +1,4 @@
-import { Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterModule } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
@@ -21,10 +21,12 @@ import { DateFormatService } from '../../../shared/services/date-format.service'
 import { EventsFrontendService } from '../services/events-frontend-service';
 import { EventsService } from '../../../services/api/events-service';
 import type { RouterOutputs } from '../../../services/api/trpc-types';
-import { PersonsService } from '../../persons/services/persons-service';
+import { PersonPicker, type PickedPerson } from '../../../shared/components/person-picker/person-picker';
 import { NewPersonInline, type AddedPerson } from '../../persons/ui/new-person-inline';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { Notice } from '@uxcommon/components/notice/notice';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { StatusBadge, type PcStatusType } from '@uxcommon/components/status-badge/status-badge';
 import { CAN_WRITE, CanWriteDirective } from '@uxcommon/write-access';
@@ -56,25 +58,6 @@ function isRegistrationStatus(value: string): value is RegistrationStatus {
   return REGISTRATION_STATUSES.includes(value);
 }
 
-/** A person the search found. */
-interface FoundPerson {
-  id: string;
-  first_name: string | null;
-  last_name: string | null;
-  email: string | null;
-}
-
-/** A row of `persons.getAllWithAddress` as the search shows it. */
-function toFoundPerson(row: Record<string, unknown>): FoundPerson {
-  const text = (value: unknown): string | null => (typeof value === 'string' ? value : null);
-  return {
-    id: String(row['id']),
-    first_name: text(row['first_name']),
-    last_name: text(row['last_name']),
-    email: text(row['email']),
-  };
-}
-
 /** The page shows its own message, and only while the record is still wanted. */
 const QUIET = { skipErrorHandler: true };
 const LOAD_FAILED_TEXT = 'We couldn’t load this event.';
@@ -98,6 +81,9 @@ function personName(person: { first_name?: string | null; last_name?: string | n
   selector: 'pc-event-view',
   imports: [
     EventCheckinLinkPanel,
+    Notice,
+    PcNumberPipe,
+    PersonPicker,
     PublicLinkPanel,
     DetailItem,
     Section,
@@ -132,8 +118,6 @@ export class EventViewComponent {
   private readonly eventsSvc = inject(EventsService);
   private readonly money = inject(WorkspaceCurrencyService);
   private readonly dates = inject(DateFormatService);
-  private readonly personsSvc = inject(PersonsService);
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly router = inject(Router);
   private readonly dialogs = inject(ConfirmDialogService);
 
@@ -141,8 +125,6 @@ export class EventViewComponent {
   private readonly _requestGuard = createRequestGuard(inject(DestroyRef));
   /** The guest list is read by the page load and again after every change; only the newest read is shown. */
   private readonly registrationsGuard = createRequestGuard(inject(DestroyRef));
-  /** Separate from the page load, so that a search does not cancel it. */
-  private readonly personSearchGuard = createRequestGuard();
 
   protected readonly event = signal<EventDetail | null>(null);
 
@@ -164,18 +146,16 @@ export class EventViewComponent {
     { label: this.event()?.name || 'Event' },
   ]);
 
-  // Person search for adding registrations
-  protected readonly personSearch = signal('');
-  protected readonly personSearchResults = signal<FoundPerson[]>([]);
-  protected readonly selectedPersonId = signal<string | null>(null);
+  // Adding a registration
+  protected readonly selectedPerson = signal<PickedPerson | null>(null);
   protected readonly selectedTicketTypeId = signal<string | null>(null);
   protected readonly addingRegistration = signal(false);
-  /** The text whose search has finished: only then is it known whether anybody matches. */
-  private readonly searchedFor = signal<string | null>(null);
-  protected readonly canAddPerson = computed(() => {
-    const typed = this.personSearch().trim();
-    return typed !== '' && typed === this.searchedFor() && !this.selectedPersonId() && !this.addingPerson();
-  });
+  /** The text whose search has finished; '' while somebody is typing, so nobody is offered as new too early. */
+  protected readonly typedPerson = signal('');
+  protected readonly canAddPerson = computed(
+    () => this.typedPerson() !== '' && !this.selectedPerson() && !this.addingPerson(),
+  );
+  private readonly picker = viewChild(PersonPicker);
   /** True while the form for somebody who is not in the workspace yet is open. */
   protected readonly addingPerson = signal(false);
   protected readonly publishing = signal(false);
@@ -313,12 +293,6 @@ export class EventViewComponent {
     }
   }
 
-  // Person search
-  protected onPersonSearchInput(event: Event): void {
-    const input = event.target as HTMLInputElement | null;
-    void this.onPersonSearch(input?.value ?? '');
-  }
-
   protected onAttendeeFilter(event: Event): void {
     const input = event.target as HTMLInputElement | null;
     this.attendeeFilter.set(input?.value ?? '');
@@ -329,8 +303,7 @@ export class EventViewComponent {
     const typed = this.attendeeFilter().trim();
     this.attendeeFilter.set('');
     this.addingPerson.set(false);
-    void this.onPersonSearch(typed);
-    this.host.nativeElement.querySelector<HTMLInputElement>('#event-view-search-people')?.focus();
+    this.picker()?.searchFor(typed);
   }
 
   protected onTicketTypeChange(event: Event): void {
@@ -348,45 +321,19 @@ export class EventViewComponent {
     });
   }
 
-  protected async onPersonSearch(query: string) {
-    const isCurrent = this.personSearchGuard.begin();
-    this.personSearch.set(query);
-    this.selectedPersonId.set(null);
-    this.searchedFor.set(null);
-    if (!query.trim()) {
-      this.personSearchResults.set([]);
-      return;
-    }
-    try {
-      const res = await this.personsSvc.getAll({ searchStr: query.toLowerCase().trim(), startRow: 0, endRow: 10 });
-      if (!isCurrent()) return;
-      this.personSearchResults.set(res.rows.map(toFoundPerson));
-      this.searchedFor.set(query.trim());
-    } catch {
-      if (isCurrent()) this.personSearchResults.set([]);
-    }
-  }
-
-  protected selectPerson(person: FoundPerson | AddedPerson) {
-    this.personSearchGuard.begin(); // A search still running must not open the list again.
-    this.selectedPersonId.set(String(person.id));
-    this.personSearch.set(personName(person) || person.email || 'No name');
-    this.personSearchResults.set([]);
-  }
-
   /** Registers the person who was just stored, and checks them in when they are at the door. */
   protected async registerNewPerson(person: AddedPerson): Promise<void> {
     this.addingPerson.set(false);
     // Chosen from here on, so that trying again after a refusal does not store them a second time.
-    this.selectPerson(person);
+    this.selectedPerson.set({ id: String(person.id), name: personName(person) || person.email || 'No name' });
     await this.addRegistration({ checkIn: this.doorsOpen() });
   }
 
   protected async addRegistration(options: { checkIn?: boolean } = {}): Promise<void> {
     const eventId = this.recordId();
     if (!eventId) return;
-    const personId = this.selectedPersonId();
-    if (!personId) {
+    const person = this.selectedPerson();
+    if (!person) {
       this.alertSvc.showError('Choose a person to register.');
       return;
     }
@@ -394,12 +341,12 @@ export class EventViewComponent {
     try {
       const added = await this.eventsSvc.addRegistration({
         event_id: eventId,
-        person_id: personId,
+        person_id: person.id,
         ticket_type_id: this.selectedTicketTypeId() || null,
       });
       if (options.checkIn) {
         // Registered already, whatever happens next, so a failure here is about the check-in only.
-        await this.saveCheckIn({ id: added.id, first_name: this.personSearch(), status: 'registered' });
+        await this.saveCheckIn({ id: added.id, first_name: person.name, status: 'registered' });
       } else {
         this.alertSvc.showSuccess('Registration added');
       }
@@ -416,13 +363,11 @@ export class EventViewComponent {
   }
 
   private clearRegistrationForm(): void {
-    this.personSearchGuard.begin(); // A search still running must not open the list again.
-    this.personSearch.set('');
-    this.searchedFor.set(null);
+    this.picker()?.clearSearch();
+    this.typedPerson.set('');
     this.addingPerson.set(false);
-    this.selectedPersonId.set(null);
+    this.selectedPerson.set(null);
     this.selectedTicketTypeId.set(null);
-    this.personSearchResults.set([]);
   }
 
   /**
@@ -564,7 +509,7 @@ export class EventViewComponent {
       r.ticket_type_name ?? '',
       this.formatPrice(r.ticket_price_cents),
       STATUS_LABELS[r.status] ?? r.status ?? '',
-      this.dates.formatDateTime(r.checked_in_at),
+      this.dates.formatDateTimeForRecord(r.checked_in_at),
     ]);
 
     downloadCsv(`${this.event()?.slug || 'event'}-attendees.csv`, [headers, ...rows]);

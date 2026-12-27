@@ -20,7 +20,7 @@ const CLOCK_TICK_MS = 30_000;
   template: `
     <div class="flex flex-col gap-4 p-4">
       <header class="flex flex-col gap-0.5">
-        <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">
+        <p class="pc-eyebrow">
           {{ store.payload()?.campaign_name }}
         </p>
         <h1 class="text-xl font-bold">{{ store.payload()?.canvasser_name }}</h1>
@@ -39,14 +39,14 @@ const CLOCK_TICK_MS = 30_000;
       </div>
 
       <div class="pc-panel p-4">
-        <p class="text-xs text-base-content/60">Doors you logged this shift</p>
+        <p class="text-xs text-base-content/60">
+          {{ store.words().doors === 'stops' ? 'Stops' : 'Doors' }} you logged this shift
+        </p>
         <p class="text-2xl font-bold tabular-nums">{{ store.myDoorCount() }}</p>
         <p class="mt-1 text-xs text-base-content/60">{{ shiftFootnote() }}</p>
       </div>
 
-      <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">
-        This {{ store.words().area }}, everyone together
-      </p>
+      <p class="pc-eyebrow">This {{ store.words().area }}, everyone together</p>
 
       <div class="grid grid-cols-2 gap-2">
         @for (card of statCards(); track card.label) {
@@ -59,9 +59,7 @@ const CLOCK_TICK_MS = 30_000;
 
       @if (store.mode() !== 'delivery') {
         <div class="pc-panel p-4">
-          <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">
-            Top issues heard on this {{ store.words().area }}
-          </p>
+          <p class="pc-eyebrow">Top issues heard on this {{ store.words().area }}</p>
           @if (stats().top_issues.length > 0) {
             <ul class="mt-2 flex flex-col gap-1.5">
               @for (item of topIssues(); track item.issue) {
@@ -81,7 +79,7 @@ const CLOCK_TICK_MS = 30_000;
 
       <div class="flex flex-col gap-3 pc-panel p-4">
         <div class="flex items-center justify-between">
-          <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">Sync</p>
+          <p class="pc-eyebrow">Sync</p>
           <span [class]="syncChip().cls">{{ syncChip().label }}</span>
         </div>
         <p class="text-xs text-base-content/70">{{ lastSyncedLabel() }}</p>
@@ -144,8 +142,7 @@ export class CanvassMe {
 
   /**
    * The four turf-wide numbers, in the mode's own words. A GOTV shift is measured in
-   * reminders given and ballots already found cast, not in supporter IDs — the storage is
-   * the same survey rows either way; only the words change.
+   * reminders given and ballots already found cast, not in supporter IDs.
    */
   protected readonly statCards = computed<{ label: string; value: string }[]>(() => {
     const s = this.stats();
@@ -157,7 +154,7 @@ export class CanvassMe {
       const delivered = doors.filter((h) => h.delivery_status === 'delivered').length;
       const failed = doors.filter((h) => h.delivery_status === 'undeliverable').length;
       return [
-        { label: 'Doors on this outing', value: String(doors.length) },
+        { label: 'Stops on this outing', value: String(doors.length) },
         { label: 'Delivered', value: String(delivered) },
         { label: 'Couldn’t deliver', value: String(failed) },
         { label: 'Still waiting', value: String(Math.max(0, doors.length - delivered - failed)) },
@@ -166,7 +163,7 @@ export class CanvassMe {
     if (this.store.mode() === 'gotv') {
       return [
         { label: 'Doors attempted', value: attempted },
-        { label: 'Reminded to vote', value: String(s.supporters) },
+        { label: 'Reminded to vote', value: String(s.reminded) },
         { label: 'Already voted', value: String(s.already_voted) },
         { label: 'Contact rate', value: `${s.contact_rate}%` },
       ];
@@ -194,7 +191,7 @@ export class CanvassMe {
     const turf = this.stats().doors_attempted;
     if (mine === 0) return 'Nothing logged from this phone yet.';
     if (turf > mine)
-      return `${turf} doors attempted on this ${this.store.words().area} in total, including other volunteers.`;
+      return `${turf} ${this.store.words().doors} ${this.store.words().done} on this ${this.store.words().area} in total, including other volunteers.`;
     return 'Counted from this phone, so results logged elsewhere are not included.';
   });
 
@@ -203,7 +200,7 @@ export class CanvassMe {
 
   protected readonly lastSyncedLabel = computed(() => {
     const at = this.store.lastSyncedAt();
-    if (at == null) return 'Not synced yet this visit';
+    if (at == null) return this.store.unsyncedCount() > 0 ? 'Not synced yet' : 'Nothing is waiting to be sent';
     const minutes = Math.floor((this.now() - at.getTime()) / 60_000);
     if (minutes < 1) return 'Last synced just now';
     if (minutes < 60) return `Last synced ${minutes} min ago`;

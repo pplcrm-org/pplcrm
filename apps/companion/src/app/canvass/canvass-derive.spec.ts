@@ -129,7 +129,7 @@ describe('doorStatus', () => {
 describe('doorStatusLabel', () => {
   it('labels every status in sentence case', () => {
     expect(doorStatusLabel('dnc')).toBe('Do not contact');
-    expect(doorStatusLabel('outcome:no_answer')).toBe('No answer');
+    expect(doorStatusLabel('outcome:no_answer')).toBe('Nobody home');
     expect(doorStatusLabel('outcome:inaccessible')).toBe('Inaccessible');
     expect(doorStatusLabel('outcome:refused')).toBe('Refused');
     expect(doorStatusLabel('canvassed')).toBe('Canvassed');
@@ -404,7 +404,7 @@ describe('applyLocalOps', () => {
     expect(applyLocalOps(base(), [{ op: set }, { op: clear }])[0].door_outcome).toBeNull();
   });
 
-  // field2-9: a survey used to leave the earlier "No answer" on the door.
+  // field2-9: a survey used to leave the earlier "Nobody home" on the door.
   it.each([
     ['the household', null],
     ['a named resident', '1'],

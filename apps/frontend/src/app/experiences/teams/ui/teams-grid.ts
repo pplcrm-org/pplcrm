@@ -9,6 +9,9 @@ import { TeamsService } from '../services/teams-service';
 import { getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { Notice } from '@uxcommon/components/notice/notice';
+import { UserAvatarComponent } from '@uxcommon/components/user-avatar/user-avatar';
+import { countOf } from '@uxcommon/number-text';
 import { CanWriteDirective } from '@uxcommon/write-access';
 
 // View-model for a team card (§15, Fig 17). Derived from the loosely-typed getAll rows.
@@ -28,10 +31,21 @@ const QUIET = { skipErrorHandler: true };
 
 @Component({
   selector: 'pc-teams-grid',
-  imports: [CanWriteDirective, EmptyState, LoadFailed, RouterLink, Icon, GridHeaderComponent],
+  imports: [
+    CanWriteDirective,
+    EmptyState,
+    LoadFailed,
+    Notice,
+    RouterLink,
+    Icon,
+    GridHeaderComponent,
+    UserAvatarComponent,
+  ],
   templateUrl: './teams-grid.html',
 })
 export class TeamsGridComponent implements OnInit {
+  protected readonly countOf = countOf;
+
   private readonly teamsSvc = inject(TeamsService);
   private readonly alerts = inject(AlertService);
 
@@ -64,17 +78,6 @@ export class TeamsGridComponent implements OnInit {
 
   protected load(): Promise<void> {
     return this.loader.load();
-  }
-
-  protected initialsOf(name: string): string {
-    const parts = name
-      .trim()
-      .split(/\s+/)
-      .filter((p) => p.length > 0);
-    if (parts.length === 0) return '?';
-    const first = parts[0]?.charAt(0) ?? '';
-    const last = parts.length > 1 ? (parts.at(-1)?.charAt(0) ?? '') : '';
-    return (first + last).toUpperCase() || '?';
   }
 
   private toCard(row: Record<string, unknown>): TeamCard {

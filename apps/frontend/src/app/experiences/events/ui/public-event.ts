@@ -8,8 +8,8 @@ import {
   workspaceTimeZone,
   type WorkspaceCurrency,
 } from '@common';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 
-import { PublicOrgHeader } from '../../../shared/components/public-org-header/public-org-header';
 import { PublicField, type PublicQuestion } from '../../../shared/components/public-page/public-field';
 import { PublicMessage } from '../../../shared/components/public-page/public-message';
 import { PublicPage } from '../../../shared/components/public-page/public-page';
@@ -69,9 +69,9 @@ const COUNTRY_OPTIONS = ADDRESS_COUNTRIES.map(({ code, name }) => ({ value: code
  */
 @Component({
   selector: 'pc-public-event',
-  imports: [PublicField, PublicMessage, PublicOrgHeader, PublicPage, RouterLink],
+  imports: [PcNumberPipe, PublicField, PublicMessage, PublicPage, RouterLink],
   template: `
-    <pc-public-page [wide]="state() === 'open'" [loading]="state() === 'loading'">
+    <pc-public-page [orgName]="orgName()" [wide]="state() === 'open'" [loading]="state() === 'loading'">
       @let currentState = state();
       @switch (currentState) {
         @case ('loading') {}
@@ -85,9 +85,7 @@ const COUNTRY_OPTIONS = ADDRESS_COUNTRIES.map(({ code, name }) => ({ value: code
             </a>
           }
 
-          <div class="pc-panel p-8">
-            <pc-public-org-header class="mb-4 block" [name]="orgName()" />
-
+          <div class="pc-panel p-6">
             <p class="pc-eyebrow mb-1">
               {{ kind === 'volunteer' ? 'Volunteer shift' : 'Event' }}
             </p>
@@ -110,7 +108,9 @@ const COUNTRY_OPTIONS = ADDRESS_COUNTRIES.map(({ code, name }) => ({ value: code
               @if (event()!.capacity !== null) {
                 <div class="flex items-baseline gap-2">
                   <span class="pc-eyebrow w-24 shrink-0">Spots</span>
-                  <span class="tabular-nums">{{ remaining() }} of {{ event()!.capacity }} left</span>
+                  <span class="tabular-nums"
+                    >{{ remaining() | pcNumber }} of {{ event()!.capacity | pcNumber }} left</span
+                  >
                 </div>
               }
               @if (event()!.contact_email || event()!.contact_phone) {
@@ -194,7 +194,6 @@ const COUNTRY_OPTIONS = ADDRESS_COUNTRIES.map(({ code, name }) => ({ value: code
           <pc-public-message
             outcome="done"
             [heading]="kind === 'volunteer' ? 'You’re signed up!' : 'You’re registered!'"
-            [orgName]="orgName()"
           >
             @if (event(); as details) {
               <p class="font-medium text-base-content">{{ details.name }}</p>
@@ -219,10 +218,7 @@ const COUNTRY_OPTIONS = ADDRESS_COUNTRIES.map(({ code, name }) => ({ value: code
           />
         }
         @case ('closed') {
-          <pc-public-message
-            [heading]="kind === 'volunteer' ? 'Sign-up is closed' : 'Registration is closed'"
-            [orgName]="orgName()"
-          >
+          <pc-public-message [heading]="kind === 'volunteer' ? 'Sign-up is closed' : 'Registration is closed'">
             <p>
               {{ orgName() || 'The organization' }} isn’t taking
               {{ kind === 'volunteer' ? 'sign-ups' : 'registrations' }} for {{ closedName() }}.

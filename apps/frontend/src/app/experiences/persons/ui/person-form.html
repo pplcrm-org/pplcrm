@@ -97,7 +97,7 @@
 
             <!-- Company & Preferred contact -->
             <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <pc-select label="Company" placeholder="Optional" [formField]="form.company_id">
+              <pc-select label="Company" placeholder="No company" [formField]="form.company_id">
                 @for (c of companies(); track c.id) {
                 <option [value]="c.id">{{ c.name }}</option>
                 }
@@ -113,46 +113,39 @@
             <div class="flex flex-col gap-1.5">
               <label class="pl-1 text-xs font-semibold text-base-content/70">Address</label>
               @if (householdId() && !isPlaceholderHousehold()) {
-              <div class="flex items-center gap-3 rounded-lg border border-base-300 bg-base-200 p-3 text-sm">
-                <pc-icon name="map-pin" [size]="4" class="shrink-0 text-base-content/40"></pc-icon>
-                <span class="flex-grow font-medium text-base-content">{{ addressWithArea() }}</span>
-                <button type="button" class="link link-primary shrink-0 text-xs" (click)="navigateToHousehold()">
-                  Edit on household
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-ghost btn-xs btn-circle tooltip shrink-0 text-base-content/50 hover:text-primary"
-                  data-tip="Change household"
-                  (click)="openAssignDrawer()"
-                >
-                  <pc-icon name="chevron-down" [size]="4"></pc-icon>
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-ghost btn-xs btn-circle tooltip shrink-0 text-base-content/50 hover:text-error"
-                  data-tip="Remove address"
-                  (click)="removeAddress()"
-                >
-                  <pc-icon name="trash" [size]="4"></pc-icon>
-                </button>
-              </div>
-              } @else if (pendingAddress(); as address) {
-              <div class="flex items-center gap-3 rounded-lg border border-base-300 bg-base-200 p-3">
-                <pc-icon name="map-pin" [size]="4" class="shrink-0 text-base-content/40"></pc-icon>
-                <div class="grow">
-                  <span class="block text-sm font-medium text-base-content">{{ address.text }}</span>
-                  <span class="block text-xs text-base-content/60"
-                    >New address. It is saved when you create the person.</span
+              <!-- The address keeps a readable width: the buttons go under it when there is no room beside it. -->
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-line p-3">
+                <div class="flex min-w-0 flex-1 basis-64 items-start gap-2">
+                  <pc-icon name="map-pin" [size]="4" class="mt-0.5 shrink-0 text-base-content/40"></pc-icon>
+                  <span class="min-w-0 wrap-anywhere text-sm font-medium text-base-content"
+                    >{{ addressWithArea() }}</span
                   >
                 </div>
-                <button
-                  type="button"
-                  class="btn btn-ghost btn-xs btn-circle tooltip shrink-0 text-base-content/50 hover:text-error"
-                  data-tip="Remove address"
-                  aria-label="Remove address"
-                  (click)="removeAddress()"
-                >
-                  <pc-icon name="trash" [size]="4"></pc-icon>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button type="button" class="btn btn-xs btn-outline btn-primary" (click)="navigateToHousehold()">
+                    Edit on household
+                  </button>
+                  <button type="button" class="btn btn-xs btn-outline btn-primary" (click)="openAssignDrawer()">
+                    Change household
+                  </button>
+                  <button type="button" class="btn btn-xs btn-outline btn-error" (click)="removeAddress()">
+                    Remove address
+                  </button>
+                </div>
+              </div>
+              } @else if (pendingAddress(); as address) {
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-line p-3">
+                <div class="flex min-w-0 flex-1 basis-64 items-start gap-2">
+                  <pc-icon name="map-pin" [size]="4" class="mt-0.5 shrink-0 text-base-content/40"></pc-icon>
+                  <div class="min-w-0">
+                    <span class="block wrap-anywhere text-sm font-medium text-base-content">{{ address.text }}</span>
+                    <span class="block text-xs text-base-content/60"
+                      >New address. It is saved when you create the person.</span
+                    >
+                  </div>
+                </div>
+                <button type="button" class="btn btn-xs btn-outline btn-error" (click)="removeAddress()">
+                  Remove address
                 </button>
               </div>
               } @else if (!addressEntryOpen()) {
@@ -230,7 +223,7 @@
                 [(tags)]="tags"
                 type="tag"
                 [enableAutoComplete]="true"
-                placeholder="Type and press Enter to add"
+                placeholder="Add a tag"
                 (tagAdded)="tagSaver.add('tag', $event)"
                 (tagRemoved)="tagSaver.remove('tag', $event)"
               ></pc-tags>
@@ -257,7 +250,7 @@
                 [(tags)]="issues"
                 type="issue"
                 [enableAutoComplete]="true"
-                placeholder="What does this person care about? Enter to add"
+                placeholder="Add an issue"
                 (tagAdded)="tagSaver.add('issue', $event)"
                 (tagRemoved)="tagSaver.remove('issue', $event)"
               ></pc-tags>
@@ -317,7 +310,7 @@
           </dl>
 
           <p class="border-t border-line pt-3 text-xs leading-snug text-base-content/45">
-            People in home counts everyone sharing this person's address. Edit it from the household record.
+            People in home counts everyone sharing this person’s address. Edit it from the household record.
           </p>
         </pc-card>
 
@@ -359,8 +352,8 @@
       <input
         type="text"
         class="input w-full"
-        placeholder="Search address, city, zip, tag..."
-        aria-label="Search address, city, zip, or tag to assign a household"
+        placeholder="Search by address, city, postal code or tag"
+        aria-label="Search for a household"
         [value]="householdSearch()"
         (input)="onHouseholdSearch($event)"
       />
@@ -369,16 +362,16 @@
         class="divide-y divide-line rounded-box border border-base-300 max-h-[60vh] overflow-y-auto"
         [class.hidden]="householdsLoading() && householdResults().length === 0"
       >
-        @for (h of householdResults(); track h.id) {
+        @for (h of householdResults(); track h['id']) {
         <div class="p-3 hover:bg-base-200 flex items-start justify-between gap-2">
           <div class="text-sm">
             <div class="font-medium text-base-content">{{ formatHouseholdRow(h) }}</div>
-            <div class="text-xs text-base-content/60">People: {{ h.persons_count || 0 }}</div>
+            <div class="text-xs text-base-content/60">{{ peopleCount(h['persons_count']) }}</div>
           </div>
-          <button class="btn btn-primary btn-sm" (click)="assignToHousehold(h.id)">Assign</button>
+          <button class="btn btn-primary btn-sm" (click)="assignToHousehold('' + h['id'])">Assign</button>
         </div>
         } @if (!householdsLoading() && householdResults().length === 0) {
-        <div class="p-4 text-sm text-center text-base-content/60">No households found</div>
+        <pc-empty-state [compact]="true" icon="home" title="No households found." />
         }
       </div>
       <div class="flex flex-wrap items-center justify-between gap-2">

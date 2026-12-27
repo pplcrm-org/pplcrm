@@ -41,7 +41,7 @@ describe('HelpArticlePage', () => {
   it('guides the reader back when the article does not exist', () => {
     const fixture = render('not-a-real-article');
     const text = fixture.nativeElement.textContent as string;
-    expect(text).toContain("This help article doesn't exist");
+    expect(text).toContain('We couldn’t find this help article');
     expect(text).toContain('Browse all help articles');
   });
 });

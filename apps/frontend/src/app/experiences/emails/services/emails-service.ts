@@ -1,3 +1,4 @@
+import { errorHttpStatus } from '../../../services/api/user-message';
 import { Service, inject } from '@angular/core';
 import { EmailStatus, jsend } from '../../../../../../../libs/common/src';
 
@@ -9,16 +10,6 @@ import { isTokenExpired } from '../../../services/api/access-token';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { TRPCService } from '../../../services/api/trpc-service';
 import type { ComposePayload, DraftPayload } from '../ui/email-compose/email-compose';
-
-/** The HTTP status a tRPC client error carries in `data.httpStatus`, or null. Codes are the
- *  reliable channel — production replaces most backend error MESSAGES with a generic string. */
-function errorHttpStatus(e: unknown): number | null {
-  if (typeof e !== 'object' || e === null) return null;
-  const data = (e as Record<string, unknown>)['data'];
-  if (typeof data !== 'object' || data === null) return null;
-  const status = (data as Record<string, unknown>)['httpStatus'];
-  return typeof status === 'number' ? status : null;
-}
 
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_PAYLOAD_TOO_LARGE = 413;
@@ -121,7 +112,7 @@ export interface MailboxSyncState {
 }
 
 @Service()
-export class EmailsService extends TRPCService<'emails' | 'email_list'> {
+export class EmailsService extends TRPCService {
   private readonly campaignContext = inject(CampaignContextService);
 
   /**
@@ -366,10 +357,7 @@ export class EmailsService extends TRPCService<'emails' | 'email_list'> {
       const msStatus = await this.api.msSync.getConnectionStatus.query({ campaignId });
       if (msStatus?.connected) {
         msConnected = true;
-        await (this.api.msSync.syncNow.mutate as unknown as (input: any, opts?: any) => Promise<{ inserted: number }>)(
-          { campaignId },
-          { context: { skipErrorHandler: true } },
-        );
+        await this.api.msSync.syncNow.mutate({ campaignId }, { context: { skipErrorHandler: true } });
       }
     } catch (e) {
       console.error('MS sync failed:', e);
@@ -385,9 +373,7 @@ export class EmailsService extends TRPCService<'emails' | 'email_list'> {
       const googleStatus = await this.api.googleSync.getConnectionStatus.query({ campaignId });
       if (googleStatus?.connected) {
         googleConnected = true;
-        await (
-          this.api.googleSync.syncNow.mutate as unknown as (input: any, opts?: any) => Promise<{ inserted: number }>
-        )({ campaignId }, { context: { skipErrorHandler: true } });
+        await this.api.googleSync.syncNow.mutate({ campaignId }, { context: { skipErrorHandler: true } });
       }
     } catch (e) {
       console.error('Google sync failed:', e);

@@ -53,7 +53,10 @@ export class FieldReportService extends CanvassingService {
           ['By mode', TURF_MODE_LABELS[m.mode], m.doors, m.conversations, m.supporter].map(escapeCsvCell).join(','),
         );
         if (m.mode === 'gotv') {
-          lines.push(['By mode', 'GOTV — already voted', m.already_voted, '', ''].map(escapeCsvCell).join(','));
+          lines.push(['By mode', 'Get out the vote: reminded', m.reminded, '', ''].map(escapeCsvCell).join(','));
+          lines.push(
+            ['By mode', 'Get out the vote: already voted', m.already_voted, '', ''].map(escapeCsvCell).join(','),
+          );
         }
       }
     }

@@ -29,16 +29,14 @@
   } @if (campaign()) {
   <!-- Archived: read-only banner (disclosure over suppression, §3) -->
   @if (isArchived()) {
-  <div class="alert border border-warning/30 bg-warning/10">
-    <pc-icon name="archive-box" [size]="5" class="text-warning"></pc-icon>
-    <div>
-      <p class="text-xs font-semibold" i18n>This campaign is archived</p>
-      <p class="text-xs text-base-content/70" i18n>
-        Its history stays viewable, but nothing new can be recorded. Unarchive it to make changes.
-      </p>
-    </div>
-    <button type="button" class="btn btn-outline btn-warning btn-sm" (click)="unarchive()" i18n>Unarchive</button>
-  </div>
+  <pc-notice tone="warning" heading="This campaign is archived" icon="archive-box">
+    <ng-container i18n
+      >Its history stays viewable, but nothing new can be recorded. Unarchive it to make changes.</ng-container
+    >
+    <button pcNoticeAction type="button" class="btn btn-outline btn-warning btn-sm" (click)="unarchive()" i18n>
+      Unarchive
+    </button>
+  </pc-notice>
   }
 
   <pc-record-columns>
@@ -64,38 +62,21 @@
       @if (!isArchived() && carrySources().length) {
       <pc-section title="Start from a previous campaign" i18n-title>
         <p class="mb-3 text-xs text-base-content/70" i18n>
-          Copy support levels as a starting assumption. Voting status never carries over. Email consent copies only
-          behind an explicit confirmation. That judgment is yours.
+          Copied support levels are marked as carried over. Voting status is never copied.
         </p>
         <div class="flex flex-col gap-2">
-          <select
-            aria-label="Campaign to copy from"
-            class="select select-bordered select-sm w-full"
-            (change)="onCarrySourceChange($event)"
-          >
-            <option value="" i18n>Choose a campaign…</option>
+          <pc-select label="Campaign to copy from" [formField]="carrySourceField">
+            <option value="" i18n>Choose a campaign</option>
             @for (source of carrySources(); track source.id) {
             <option [value]="source.id">{{ source.name }}@if (source.status === 'archived') { (archived) }</option>
             }
-          </select>
-          <label class="flex cursor-pointer items-center gap-2 text-xs">
-            <input
-              type="checkbox"
-              class="checkbox checkbox-xs"
-              [checked]="carryCopySupport()"
-              (change)="carryCopySupport.set(!carryCopySupport())"
-            />
-            <span i18n>Copy support levels (as “carried over”)</span>
-          </label>
-          <label class="flex cursor-pointer items-center gap-2 text-xs">
-            <input
-              type="checkbox"
-              class="checkbox checkbox-xs"
-              [checked]="carryCopySubscriptions()"
-              (change)="carryCopySubscriptions.set(!carryCopySubscriptions())"
-            />
-            <span i18n>Copy email subscriptions (requires confirmation)</span>
-          </label>
+          </pc-select>
+          <pc-toggle label="Copy support levels" [formField]="carrySupportField" />
+          <pc-toggle
+            label="Copy email subscriptions"
+            hint="Asks you to confirm first."
+            [formField]="carrySubscriptionsField"
+          />
           <button
             type="button"
             class="btn btn-outline btn-primary btn-sm mt-1"

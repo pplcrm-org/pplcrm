@@ -37,6 +37,7 @@ describe('CanvassBuilding', () => {
       unitsFor: () => units,
       walkEntries: signal([]),
       nextDoorId: signal(null),
+      payload: signal(null),
     };
     TestBed.configureTestingModule({ providers: [{ provide: CanvassStore, useValue: store }] });
     const fixture = TestBed.createComponent(CanvassBuilding);
@@ -44,10 +45,12 @@ describe('CanvassBuilding', () => {
     return fixture.nativeElement;
   }
 
-  /** The status chip on each unit row, in order. */
+  /** The status of each unit in words, in order: a colored chip, or for a screen reader only. */
   async function chips(mode: TurfMode, units: CompanionHousehold[]): Promise<string[]> {
     const root = await render(mode, units);
-    return Array.from(root.querySelectorAll('.badge')).map((el) => (el.textContent ?? '').trim());
+    return Array.from(root.querySelectorAll('pc-canvass-door-summary > span:first-child > span:last-child')).map((el) =>
+      (el.textContent ?? '').trim(),
+    );
   }
 
   // field2-6: delivered units used to read "Not visited".
@@ -71,7 +74,7 @@ describe('CanvassBuilding', () => {
 
   it('shows the knock status of each unit when canvassing', async () => {
     const units = [unit('101', { door_outcome: 'no_answer' }), unit('102', {})];
-    expect(await chips('canvass', units)).toEqual(['No answer', 'Not visited']);
+    expect(await chips('canvass', units)).toEqual(['Nobody home', 'Not visited']);
   });
 
   // UX-61: the mark's meaning appeared only on mouse hover, which a phone does not have.

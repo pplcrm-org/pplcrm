@@ -144,4 +144,33 @@ describe('ReauthDialog', () => {
     await expect(result).resolves.toBeNull();
     expect(action).not.toHaveBeenCalled();
   });
+
+  it('makes the change once when the form is sent twice', async () => {
+    let finish: (value: string) => void = () => undefined;
+    const action = vi.fn(() => new Promise<string>((resolve) => (finish = resolve)));
+    const result = reauth.confirm(PROMPT, action);
+    await settle();
+    await submitPassword('secret');
+    element().querySelector('form')?.dispatchEvent(new Event('submit'));
+    await settle();
+    expect(action).toHaveBeenCalledTimes(1);
+    finish('done');
+    await expect(result).resolves.toBe('done');
+  });
+
+  it('makes no change when the dialog is closed while the browser still asks for the passkey', async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    auth.getPasskeyProof.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const action = vi.fn();
+    const result = reauth.confirm(PROMPT, action);
+    await settle();
+    button('Use a passkey')?.click();
+    await settle();
+    element().querySelector('dialog')?.dispatchEvent(new Event('close'));
+    await settle();
+    answer({ method: 'passkey', response: {} });
+    await settle();
+    await expect(result).resolves.toBeNull();
+    expect(action).not.toHaveBeenCalled();
+  });
 });

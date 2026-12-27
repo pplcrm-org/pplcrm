@@ -69,7 +69,7 @@ describe('answerMarkers', () => {
 it('writes the marker in the date format and time zone of the workspace', () => {
   const dates = workspaceDates('dd/MM/yyyy', 'America/Toronto');
   const [m] = answerMarkers({ replied_at: DEC_21, replied_by_id: '13' }, '13', dates, NOW);
-  expect(m?.line).toBe('You replied on 21 Dec, 10:04 AM EST');
+  expect(m?.line).toBe('You replied on 21 Dec, 10:04 AM');
 });
 
 describe('answerFieldsOf', () => {

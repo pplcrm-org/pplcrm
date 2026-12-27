@@ -28,7 +28,9 @@ import { RecordColumns } from '@uxcommon/components/record-columns/record-column
 import { Section } from '@uxcommon/components/section/section';
 import { DetailItem } from '@uxcommon/components/detail-item/detail-item';
 import { SystemMetadata } from '@uxcommon/components/system-metadata/system-metadata';
-import { PublicLinkPanel } from '@uxcommon/components/public-link-panel/public-link-panel';
+import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { formatNumber } from '@uxcommon/number-text';
+import { type EmbedCode, PublicLinkPanel } from '@uxcommon/components/public-link-panel/public-link-panel';
 
 /** The page shows its own message, and only while the record is still wanted. */
 const QUIET = { skipErrorHandler: true };
@@ -37,6 +39,7 @@ const QUIET = { skipErrorHandler: true };
   selector: 'pc-form-view',
   imports: [
     CanWriteDirective,
+    EmptyState,
     PublicLinkPanel,
     SystemMetadata,
     DetailItem,
@@ -67,7 +70,7 @@ export class FormViewComponent {
   protected readonly recordNav = injectRecordNavigation('form', this.id);
   protected readonly _loading = createLoadingGate();
   private readonly _requestGuard = createRequestGuard(inject(DestroyRef));
-  protected readonly formRecord = signal<any | null>(null);
+  protected readonly formRecord = signal<Awaited<ReturnType<FormsService['getById']>> | null>(null);
 
   /** The form on screen. While the next one loads, `id()` already names that next one. */
   protected readonly recordId = computed<string | null>(() => {
@@ -79,13 +82,15 @@ export class FormViewComponent {
   protected readonly submissionsCount = signal<number | null>(null);
   /** The server deletes only a draft that nobody has answered. Every other page can be archived. */
   protected readonly canDelete = computed(() => this.formRecord()?.status === 'draft' && this.submissionsCount() === 0);
-  protected readonly canArchive = computed(
-    () =>
-      this.formRecord() !== null &&
-      this.formRecord().status !== 'archived' &&
+  protected readonly canArchive = computed(() => {
+    const record = this.formRecord();
+    return (
+      record != null &&
+      record.status !== 'archived' &&
       // Until the number of responses has arrived, it is not known which of the two a draft gets.
-      !(this.formRecord().status === 'draft' && (this._loading.active() || this.submissionsCount() === 0)),
-  );
+      !(record.status === 'draft' && (this._loading.active() || this.submissionsCount() === 0))
+    );
+  });
 
   protected readonly crumbs = computed<PcBreadcrumb[]>(() => [
     { label: 'Forms', route: '/forms' },
@@ -111,7 +116,7 @@ export class FormViewComponent {
     const record = this.formRecord();
     if (!record) return [];
     if (record.fields) {
-      return Array.isArray(record.fields) ? record.fields : JSON.parse(record.fields);
+      return Array.isArray(record.fields) ? record.fields : JSON.parse(String(record.fields));
     }
     return ['first_name', 'last_name', 'email', 'mobile', 'notes'];
   });
@@ -145,7 +150,7 @@ export class FormViewComponent {
     const addressFields = isAnyDonation
       ? `
   <div style="margin-bottom: 12px;">
-    <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">Street Address *</label>
+    <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">Street address *</label>
     <input type="text" name="street1" placeholder="123 Main St" required style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;" />
   </div>
   <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 8px; margin-bottom: 12px;">
@@ -154,13 +159,13 @@ export class FormViewComponent {
       <input type="text" name="city" required style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;" />
     </div>
     <div>
-      <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">Zip / Postal *</label>
+      <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">Zip / postal code *</label>
       <input type="text" name="zip" required style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;" />
     </div>
   </div>
   <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px;">
     <div>
-      <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">State / Province *</label>
+      <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">State / province *</label>
       <input type="text" name="state" required style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;" />
     </div>
     <div>
@@ -173,19 +178,19 @@ export class FormViewComponent {
     const amountField = isDonation
       ? `
   <div style="margin-bottom: 16px;">
-    <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">Donation Amount ($) *</label>
+    <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">Donation amount ($) *</label>
     <input type="number" name="amount" min="${ONLINE_DONATION_MIN_CENTS / 100}" max="${ONLINE_DONATION_MAX_CENTS / 100}" step="0.01" placeholder="50" required style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;" />
   </div>`
       : isRecurring
         ? `
   <div style="margin-bottom: 16px;">
-    <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">Monthly Pledge Amount ($) *</label>
+    <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">Monthly amount ($) *</label>
     <input type="number" name="monthly_amount" min="${ONLINE_DONATION_MIN_CENTS / 100}" max="${ONLINE_DONATION_MAX_CENTS / 100}" step="0.01" placeholder="25" required style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;" />
     <small style="font-size: 12px; color: #666;">You will be billed this amount every month.</small>
   </div>`
         : '';
 
-    const submitLabel = isRecurring ? 'Start Monthly Pledge' : isDonation ? 'Donate Now' : 'Subscribe';
+    const submitLabel = isRecurring ? 'Give monthly' : isDonation ? 'Donate' : 'Subscribe';
 
     return `<!-- pplCRM Embeddable Form -->
 <form action="${apiOrigin}/api/forms/submit/${this.formRecord()?.slug ?? ''}?t=${encodeURIComponent(this.auth.getUser()?.tenant_slug ?? '')}" method="POST" style="max-width: 400px; font-family: sans-serif;">
@@ -193,38 +198,62 @@ export class FormViewComponent {
 ${
   fields.includes('first_name') || isAnyDonation
     ? `  <div style="margin-bottom: 12px;">
-    <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">First Name${isAnyDonation ? ' *' : ''}</label>
-    <input type="text" name="first_name" placeholder="First Name"${isAnyDonation ? ' required' : ''} style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;" />
+    <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">First name${isAnyDonation ? ' *' : ''}</label>
+    <input type="text" name="first_name" placeholder="First name"${isAnyDonation ? ' required' : ''} style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;" />
   </div>`
     : ''
 }${
       fields.includes('last_name') || isAnyDonation
         ? `\n  <div style="margin-bottom: 12px;">
-    <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">Last Name${isAnyDonation ? ' *' : ''}</label>
-    <input type="text" name="last_name" placeholder="Last Name"${isAnyDonation ? ' required' : ''} style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;" />
+    <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">Last name${isAnyDonation ? ' *' : ''}</label>
+    <input type="text" name="last_name" placeholder="Last name"${isAnyDonation ? ' required' : ''} style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;" />
   </div>`
         : ''
     }
   <div style="margin-bottom: 12px;">
-    <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">Email Address *</label>
+    <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">Email address *</label>
     <input type="email" name="email" placeholder="you@example.com" required style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;" />
   </div>${
     !isAnyDonation && fields.includes('mobile')
       ? `\n  <div style="margin-bottom: 12px;">
-    <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">Mobile / Phone</label>
-    <input type="text" name="mobile" placeholder="Phone Number" style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;" />
+    <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">Mobile phone</label>
+    <input type="text" name="mobile" placeholder="Phone number" style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box;" />
   </div>`
       : ''
   }${
     !isAnyDonation && fields.includes('notes')
       ? `\n  <div style="margin-bottom: 16px;">
-    <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">Notes / Message</label>
+    <label style="display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px;">Notes</label>
     <textarea name="notes" placeholder="How can we help?" rows="3" style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; resize: vertical;"></textarea>
   </div>`
       : ''
   }${addressFields}${amountField}
   <button type="submit" style="background-color: #0ea5e9; color: white; padding: 10px 16px; border: none; border-radius: 4px; font-weight: 600; cursor: pointer; width: 100%;">${submitLabel}</button>
 </form>`;
+  });
+
+  protected readonly embedCodes = computed<EmbedCode[]>(() => {
+    const code = this.embedSnippet();
+    if (!code) return [];
+    return [
+      {
+        label: 'Donation form',
+        code,
+        hint: 'Paste this into your own website. A donor may be asked to pass a security check on our site before the payment.',
+      },
+    ];
+  });
+
+  /** Why donors cannot open the page yet; empty when they can. */
+  protected readonly linkUnavailable = computed(() =>
+    this.formRecord()?.status === 'draft'
+      ? 'This page is a draft. Edit it and set its status to Published to open it to donors.'
+      : '',
+  );
+
+  protected readonly responsesText = computed(() => {
+    const count = this.submissionsCount();
+    return count === null ? 'Not known' : formatNumber(count);
   });
 
   protected readonly formUrl = computed(() => {
@@ -280,9 +309,9 @@ ${
       if (!isCurrent()) return;
       const rows = Array.isArray(result?.rows) ? result.rows : [];
       this.availableLists.set(
-        rows.map((row: any) => ({
-          id: String(row.id),
-          name: String(row.name),
+        rows.map((row) => ({
+          id: String(row['id']),
+          name: String(row['name']),
         })),
       );
 
@@ -346,15 +375,6 @@ ${
     } catch (err) {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t archive the donation page. Try again.'));
     }
-  }
-
-  protected copySnippet(): void {
-    const code = this.embedSnippet();
-    if (!code) return;
-    navigator.clipboard.writeText(code).then(
-      () => this.alertSvc.showSuccess('Form HTML snippet copied to clipboard!'),
-      () => this.alertSvc.showError('We couldn’t copy the code. Select it and copy it manually.'),
-    );
   }
 
   protected getCreatedAt(): Date | null {

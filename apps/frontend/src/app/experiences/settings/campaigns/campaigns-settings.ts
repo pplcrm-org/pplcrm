@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
+import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import { JURISDICTIONS, isJurisdictionId, regionsForCountry, seatLabelFor } from '../../../../../../../libs/common/src';
@@ -21,7 +22,7 @@ import { PcDayPipe } from '../../../shared/pipes/pc-day.pipe';
  */
 @Component({
   selector: 'pc-campaigns-settings',
-  imports: [RouterLink, Icon, LoadFailed, PcDayPipe],
+  imports: [Icon, LoadFailed, PcDayPipe, RouterLink, StatusBadge],
   templateUrl: './campaigns-settings.html',
 })
 export class CampaignsSettingsComponent implements OnInit {

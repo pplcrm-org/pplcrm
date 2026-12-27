@@ -19,6 +19,9 @@ import { requestSourceLabelSentence } from './request-source-label';
 
 import { DELIVERY_PURPOSE_LABELS } from '../../../../../../../libs/common/src';
 import { DeliveriesRequestsService, type DeliveryRequestRow } from '../services/deliveries-requests-service';
+import { Notice } from '@uxcommon/components/notice/notice';
+import { countOf } from '@uxcommon/number-text';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { CanWriteDirective } from '@uxcommon/write-access';
 import { injectTabInAddress } from '../../../shared/tab-in-address';
@@ -46,6 +49,8 @@ const STATUS_TONE: Record<string, PcStatusType> = {
 @Component({
   selector: 'pc-deliveries-requests',
   imports: [
+    Notice,
+    PcNumberPipe,
     CanWriteDirective,
     SentenceLabelPipe,
     AddFromListDialog,
@@ -91,6 +96,7 @@ export class DeliveriesRequests implements OnInit {
   }
 
   protected readonly selectedCount = computed(() => this.selected().size);
+  protected readonly countOf = countOf;
   protected readonly sourceLabel = requestSourceLabelSentence;
   protected readonly newInView = computed(() => this.rows().filter((r) => r.status === 'new').length);
 
@@ -186,9 +192,7 @@ export class DeliveriesRequests implements OnInit {
     using _ = this.loading.begin();
     try {
       await this.svc.setStatus(ids, status);
-      this.alerts.showSuccess(
-        `${status === 'approved' ? 'Approved' : 'Declined'} ${ids.length} request${ids.length === 1 ? '' : 's'}`,
-      );
+      this.alerts.showSuccess(`${status === 'approved' ? 'Approved' : 'Declined'} ${countOf(ids.length, 'request')}`);
       this.selected.update((now) => new Set([...now].filter((id) => !ids.includes(id))));
       await this.reload();
     } catch (err) {

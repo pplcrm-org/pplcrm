@@ -1,5 +1,5 @@
 import type { ExpressionBuilder, JoinBuilder, RawBuilder, Transaction } from 'kysely';
-import type { AnyQB } from '../../../lib/base.repo';
+import type { AnyEB, AnyQB } from '../../../lib/base.repo';
 import { sql } from 'kysely';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import type { SortModelType } from '../../../../../../../libs/common/src';
@@ -295,11 +295,10 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
         // The activity-history stats (engagement-stats.ts) — all correlated scalar subqueries,
         // so like hd_areas it returns exactly one row per person and never multiplies the
         // tag/issue array_agg below.
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- dynamic Kysely lateral (pplcrm-any-exceptions)
-        .$if(includeStats, (qb2: any) =>
+        .$if(includeStats, (qb2) =>
           qb2.leftJoinLateral(
-            (eb: any) => personStatsLateral(eb, campaignId),
-            (join: any) => join.onTrue(),
+            (eb) => personStatsLateral(eb, campaignId),
+            (join) => join.onTrue(),
           ),
         )
         .leftJoin('campaign_person_facts as cpf', (join) =>
@@ -321,7 +320,7 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
         .where('households.tenant_id', '=', tenantId)
         .$if(!!volunteerStatus?.length, (q) => q.where('persons.volunteer_status', 'in', volunteerStatus ?? []))
         .$if(!!options.listId, (qb) =>
-          qb.where('persons.id', 'in', (eb: any) =>
+          qb.where('persons.id', 'in', (eb: AnyEB) =>
             eb
               .selectFrom('map_lists_persons')
               .select('person_id')
@@ -644,12 +643,11 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
   ): Promise<Record<string, unknown>[]> {
     if (rows.length === 0) return rows;
     const ids = rows.map((row) => String(row['id']));
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- dynamic Kysely lateral (pplcrm-any-exceptions)
-    const people = this.getSelect(trx) as any;
+    const people: AnyQB = this.getSelect(trx);
     const stats: Record<string, unknown>[] = await people
       .leftJoinLateral(
-        (eb: any) => personStatsLateral(eb, campaignId),
-        (join: any) => join.onTrue(),
+        (eb) => personStatsLateral(eb, campaignId),
+        (join) => join.onTrue(),
       )
       .select(['persons.id', ...PERSON_STATS_REFS])
       .where('persons.tenant_id', '=', tenantId)

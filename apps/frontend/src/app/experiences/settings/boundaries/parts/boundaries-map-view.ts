@@ -15,6 +15,8 @@ import type {
   PcMapPolygonEdit,
   PcMapViewport,
 } from '@uxcommon/components/map/map-types';
+import { Notice } from '@uxcommon/components/notice/notice';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 
 import { getUserErrorMessage } from '../../../../services/api/user-message';
 import { ConfirmDialogService } from '../../../../services/shared-dialog.service';
@@ -61,7 +63,7 @@ const EMPTY_MAP_VIEW_WORLD = { center: { lat: 30, lng: 0 }, zoom: 2 } as const;
  */
 @Component({
   selector: 'pc-boundaries-map-view',
-  imports: [BoundariesFitCardComponent, Icon, Input, LoadFailed, PcMap, RouterLink],
+  imports: [BoundariesFitCardComponent, Icon, Input, LoadFailed, Notice, PcMap, PcNumberPipe, RouterLink],
   templateUrl: './boundaries-map-view.html',
   host: { class: 'block space-y-5' },
 })

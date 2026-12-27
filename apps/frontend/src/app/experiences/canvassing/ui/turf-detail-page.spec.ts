@@ -155,7 +155,7 @@ describe('TurfDetailPage', () => {
   describe('the order the doors are shown in', () => {
     it('lists the doors in the derived walking order, not the stored one', async () => {
       await open();
-      const addresses = bodyRows().map((r) => r.querySelectorAll('td')[1]?.textContent?.trim() ?? '');
+      const addresses = bodyRows().map((r) => r.querySelector('a')?.textContent?.trim() ?? '');
       expect(addresses).toEqual(EXPECTED_ORDER.map((id) => DOORS.find((d) => d.household_id === id)?.address));
     });
 
@@ -244,10 +244,10 @@ describe('TurfDetailPage', () => {
   });
 
   describe('what the statuses are called', () => {
-    it('calls an unknocked door "To walk" and an unanswered one "No answer"', async () => {
+    it('calls an unknocked door "To walk" and an unanswered one "Nobody home"', async () => {
       await open();
       expect(text()).toContain('To walk');
-      expect(text()).toContain('No answer');
+      expect(text()).toContain('Nobody home');
       expect(text()).toContain('Talked');
       expect(text()).not.toContain('Not yet knocked');
     });
@@ -266,21 +266,21 @@ describe('TurfDetailPage', () => {
       };
       expect(status('a218')).toBe('Refused');
       expect(status('a220')).toBe('Couldn’t reach');
-      expect(status('a219')).toBe('No answer');
+      expect(status('a219')).toBe('Nobody home');
       expect(component['markers']().find((m) => m.id === 'a218')?.tooltip).toContain('Refused');
 
       const tabs = component['doorFilterTabs']().map((t) => [t.label, t.badge]);
       expect(tabs).toEqual([
         ['All doors', 7],
         ['Talked', 1],
-        ['No answer', 2],
+        ['Nobody home', 2],
         ['Refused', 1],
         ['Couldn’t reach', 1],
         ['To walk', 2],
       ]);
       component['selectDoorFilter']('refused');
       fixture.detectChanges();
-      expect(bodyRows().map((r) => r.querySelectorAll('td')[1]?.textContent?.trim())).toEqual(['218 Alder St']);
+      expect(bodyRows().map((r) => r.querySelector('a')?.textContent?.trim())).toEqual(['218 Alder St']);
     });
 
     it('goes back to all doors when the last door with the chosen result is gone', async () => {
@@ -557,8 +557,23 @@ describe('TurfDetailPage', () => {
     svc.getTurfDetail.mockResolvedValue(detail({ mode: 'delivery', doors }));
     await open();
     expect(text()).toContain('Delivered');
-    expect(text()).not.toContain('No answer');
+    expect(text()).not.toContain('Nobody home');
     expect(text()).not.toContain('contact rate');
     expect(component['markers']().find((m) => m.id === 'b9')?.tooltip).toContain('Delivered');
+  });
+
+  it('neither retires nor refreshes the turf when the user cancels', async () => {
+    const actions = { refreshFromList: vi.fn(), retire: vi.fn(), updateTurf: vi.fn() };
+    Object.assign(svc, actions);
+    const dialog = TestBed.inject(ConfirmDialogService);
+    vi.mocked(dialog.confirm).mockResolvedValue(false);
+    vi.mocked(dialog.prompt).mockResolvedValue(null);
+    svc.getTurfDetail.mockResolvedValue(detail({ list_name: 'Ward 12' }));
+    await open();
+    await component['retire']();
+    await component['refreshFromList']();
+    await component['rename']();
+    expect(dialog.confirm).toHaveBeenCalledTimes(2);
+    for (const action of Object.values(actions)) expect(action).not.toHaveBeenCalled();
   });
 });

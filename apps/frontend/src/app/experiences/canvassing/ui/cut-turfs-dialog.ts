@@ -7,6 +7,9 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
 import type { PcIconNameType } from '@icons/icons.index';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
+import { Notice } from '@uxcommon/components/notice/notice';
+import { countOf } from '@uxcommon/number-text';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 
 import type {
   CanvassUniversePreset,
@@ -44,12 +47,12 @@ const MODE_CARDS: { mode: TurfMode; label: string; description: string; icon: Pc
   {
     mode: 'canvass',
     label: 'Every door',
-    description: 'Knock every door in the universe — survey, issues, follow-ups.',
+    description: 'Knock every door you choose: survey, issues, follow-ups.',
     icon: 'map',
   },
   {
     mode: 'gotv',
-    label: 'GOTV',
+    label: 'Get out the vote',
     description: 'Remind identified supporters to vote. Quick taps, not a survey.',
     icon: 'megaphone',
   },
@@ -65,7 +68,7 @@ const MODE_CARDS: { mode: TurfMode; label: string; description: string; icon: Pc
 const PURPOSE_DESCRIPTIONS: Record<TurfDeliveryPurpose, string> = {
   yard_sign: 'Only doors with an approved yard-sign request.',
   flyer: 'Only doors with an approved flyer request.',
-  both: 'Every door with any approved request — one trip serves both kinds.',
+  both: 'Every door with any approved request, so one trip serves both kinds.',
 };
 
 // Assumed door-knocking pace for the time estimate helper.
@@ -74,7 +77,7 @@ const MIN_PER_HOUR = 60;
 
 @Component({
   selector: 'pc-cut-turfs-dialog',
-  imports: [Icon, ModalShell, RouterLink],
+  imports: [Icon, ModalShell, Notice, PcNumberPipe, RouterLink],
   templateUrl: './cut-turfs-dialog.html',
 })
 export class CutTurfsDialog implements OnInit {
@@ -107,6 +110,7 @@ export class CutTurfsDialog implements OnInit {
   /** A dialog that is gone cannot tell the page anything: emitting then throws. */
   private readonly cutGuard = createRequestGuard(this.destroyRef);
 
+  protected readonly countOf = countOf;
   protected readonly step = signal<1 | 2 | 3>(1);
   protected readonly modeCards = MODE_CARDS;
   protected readonly mode = signal<TurfMode>('canvass');
@@ -182,10 +186,10 @@ export class CutTurfsDialog implements OnInit {
   /** The sentence naming what step 2 chose, shown at the top of step 3. */
   protected readonly universeSummary = computed<string>(() => {
     if (this.mode() === 'delivery') {
-      return `${this.purposeLabels[this.deliveryPurpose()]} — doors from the approved request pool`;
+      return `${this.purposeLabels[this.deliveryPurpose()]}: doors with an approved request`;
     }
     const choice = this.universeChoice();
-    if (choice === 'everyone') return 'Everyone — every located household in the workspace';
+    if (choice === 'everyone') return 'Everyone: every located household in the workspace';
     const name = this.resolvedListName();
     return name ? `List: ${name}` : '';
   });
@@ -227,7 +231,7 @@ export class CutTurfsDialog implements OnInit {
 
   protected chooseMode(mode: TurfMode): void {
     this.mode.set(mode);
-    // GOTV is by definition a supporters walk — pre-select the matching universe,
+    // Get out the vote is by definition a supporters walk — pre-select the matching universe,
     // still changeable on the next step.
     if (mode === 'gotv' && this.universeChoice() == null) this.universeChoice.set('supporters');
     // Deliveries are usually driven; still changeable on the last step.

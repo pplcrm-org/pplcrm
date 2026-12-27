@@ -3,7 +3,7 @@ import { sql } from 'kysely';
 
 import { personNotOptedOut } from '../../../lib/email-opt-outs.repo';
 
-import type { QueryParams } from '../../../lib/base.repo';
+import type { JoinedQueryParams } from '../../../lib/base.repo';
 import { escapeLike } from '../../../lib/like-escape';
 import { BaseRepository } from '../../../lib/base.repo';
 import { clampPageLimit, clampRowOffset, resolvePageWindow } from '../../../lib/paging';
@@ -106,10 +106,10 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
 
   public async getAllWithCount(
     tenant_id: string,
-    options?: QueryParams<'newsletters'>,
+    options?: JoinedQueryParams,
     trx?: Transaction<Models>,
   ): Promise<{ rows: Record<string, unknown>[]; count: number }> {
-    const opts: QueryParams<'newsletters'> = options ?? {};
+    const opts: JoinedQueryParams = options ?? {};
     const searchStr = this.normalizeSearch(opts.searchStr);
     const filterModel = (opts?.filterModel ?? {}) as GridFilterModel;
     // `offset` is this repo's own alias for `startRow`; either may be used. A request that

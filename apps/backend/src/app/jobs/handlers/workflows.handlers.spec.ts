@@ -399,6 +399,23 @@ describe('detectTaskSlaBreaches', () => {
     expect(triggerWorkflowSpy).not.toHaveBeenCalled();
   });
 
+  it('goes on with the next workspace when one cannot be scanned', async () => {
+    let reads = 0;
+    const { db, updates } = makeFakeDb({
+      tasks: [BREACHED_TASK, { ...BREACHED_TASK, id: 't2', tenant_id: '43', person_id: 'p8' }],
+      get settings(): unknown[] {
+        reads += 1;
+        if (reads === 1) throw new Error('The settings cannot be read');
+        return [];
+      },
+    });
+
+    await detectTaskSlaBreaches(db as any);
+
+    expect(updates.filter((u) => u.table === 'tasks')).toHaveLength(1);
+    expect(triggerWorkflowSpy.mock.calls).toEqual([['43', 'p8', 'task_sla_breach', null]]);
+  });
+
   it('contains a failing enrollment: the scan still completes and the stamp stands', async () => {
     triggerWorkflowSpy.mockRejectedValueOnce(new Error('enrollment blew up'));
     const { db, updates } = makeFakeDb({ tasks: [BREACHED_TASK], settings: [] });

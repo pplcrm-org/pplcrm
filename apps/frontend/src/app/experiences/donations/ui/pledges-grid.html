@@ -1,28 +1,19 @@
 <div class="pc-page">
-  <!-- Header: the one list-page header idiom (pc-grid-header, design §4) -->
-  <pc-grid-header
-    title="Monthly pledges"
-    description="Track monthly gifts from your supporters."
-    helpArticle="donations"
-    [totalSentence]="
-      _loading.loaded() && !loadFailed()
-        ? activePledgeCount() + (activePledgeCount() === 1 ? ' active pledge' : ' active pledges')
-        : null
-    "
-  ></pc-grid-header>
-
-  <pc-tab-bar class="mb-4" [tabs]="donationTabs" variant="underline" label="Donation pages" />
+  <pc-donations-header
+    description="Gifts your supporters have promised to make every month."
+    [sentence]="_loading.loaded() && !loadFailed() ? countOf(activePledgeCount(), 'active pledge') : null"
+  />
 
   <!-- Summary stats. Hidden after a failed load: zeros derived from nothing read are not facts. -->
   @if (!loadFailed() && !_loading.loaded()) {
   <!-- Pledges that have not arrived are not zero pledges: hold the place of the three tiles. -->
-  <div class="pc-stat-strip mb-4 grid-cols-3" aria-hidden="true">
+  <div class="pc-stat-strip mb-4 grid-cols-2 sm:grid-cols-3" aria-hidden="true">
     @for (tile of [1, 2, 3]; track tile) {
     <div class="skeleton mx-3 h-12"></div>
     }
   </div>
   } @else if (!loadFailed()) {
-  <div class="pc-stat-strip mb-4 grid-cols-3">
+  <div class="pc-stat-strip mb-4 grid-cols-2 sm:grid-cols-3">
     <pc-stat-card title="Active pledges" [value]="activePledgeCount()" />
     <pc-stat-card title="Committed each month" [value]="totalMonthlyCommitted()" />
     <pc-stat-card title="Total pledges" [value]="pledges().length" />
@@ -41,7 +32,7 @@
   <pc-empty-state
     icon="arrow-path"
     title="No pledges yet"
-    hint="Monthly pledges will appear here once donors commit through a monthly donation page or direct checkout."
+    hint="A pledge appears here when a donor starts a monthly gift on one of your donation pages."
   />
   } @else { @if (pledges().length > 0) {
   <pc-table-filter class="mb-3 block" noun="pledges" [view]="view" />
@@ -75,9 +66,7 @@
       </td>
       <td class="font-bold text-primary">{{ formatCurrency(pledge.monthly_amount, pledge.currency) }}/mo</td>
       <td>
-        <span class="badge badge-sm font-semibold {{ statusBadgeClass(pledge.status) }}">
-          {{ statusLabel(pledge.status) }}
-        </span>
+        <pc-status-badge size="sm" [type]="statusType(pledge.status)">{{ statusLabel(pledge.status) }}</pc-status-badge>
       </td>
       <td class="text-base-content/70">{{ formatDate(pledge.started_at) }}</td>
       <td class="text-base-content/70">{{ formatDay(pledge.next_billing_date) }}</td>

@@ -15,7 +15,7 @@ import { TRPCService } from './api/trpc-service';
  * workspace-level facts a page reads, not something a grid configures.
  */
 @Service()
-export class AreaColumnsService extends TRPCService<BoundaryAreaColumnType> {
+export class AreaColumnsService extends TRPCService {
   /**
    * Both grids mount and re-mount constantly (a list, a record page's inline grid, back again) and
    * the answer changes only when an admin adds or deletes a map. One in-flight promise per campaign

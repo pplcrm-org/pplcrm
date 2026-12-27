@@ -6,7 +6,7 @@ import type { CompanionHousehold, CompanionTurfPayload } from '@common/companion
 import { AlertService, type AlertMessage } from '@uxcommon/components/alerts/alert-service';
 
 import { CanvassList } from './canvass-list';
-import { CanvassStore } from './canvass-store';
+import { CanvassStore, UNDO_MS } from './canvass-store';
 
 /** What a volunteer can do right after one tap on a row of the walk list, and on a finished street. */
 
@@ -139,13 +139,14 @@ describe('door results on the walk list', () => {
 
     it('takes back a wrong "Nobody home" after it was sent', async () => {
       await quickResult('10 Alder St', 'Nobody home');
-      expect(messages()[0]?.text).toBe('Marked "Nobody home"');
+      expect(messages()[0]?.text).toBe('Marked “Nobody home”');
       expect(store.queue()).toHaveLength(0);
       expect(store.householdById('10')?.door_outcome).toBe('no_answer');
 
       await pressUndo();
 
       expect(sent.map((op) => op.type)).toEqual(['door_outcome', 'clear_outcome']);
+      expect(store.myDoorCount()).toBe(0);
       expect(store.householdById('10')?.door_outcome).toBeNull();
     });
 
@@ -162,25 +163,48 @@ describe('door results on the walk list', () => {
       expect(sent).toEqual([]);
     });
 
-    it('is not offered for a support answer that was sent', async () => {
+    it('takes back a support answer, which is never sent', async () => {
       await quickResult('10 Alder St', 'Supporter');
-      expect(sent.map((op) => op.type)).toEqual(['survey']);
-      expect(messages()).toHaveLength(1);
-      expect(messages()[0]?.action).toBeUndefined();
+      expect(store.householdById('10')?.hh_survey?.support).toBe('supporter');
+
+      await pressUndo();
+
+      expect(store.householdById('10')?.hh_survey).toBeNull();
+      expect(store.myDoorCount()).toBe(0);
+      await store.flush(true);
+      expect(sent).toEqual([]);
     });
 
-    it('is offered for a support answer with no signal, until the answer is sent', async () => {
-      store.online.set(false);
+    it('goes when the support answer is sent', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        await quickResult('10 Alder St', 'Supporter');
+        expect(sent).toEqual([]);
+
+        await vi.advanceTimersByTimeAsync(UNDO_MS);
+        await settle();
+
+        expect(sent.map((op) => op.type)).toEqual(['survey']);
+        expect(messages().filter((m) => m.action)).toEqual([]);
+        expect(store.householdById('10')?.hh_survey).not.toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('sends a support answer at once when the next result is recorded', async () => {
       await quickResult('10 Alder St', 'Supporter');
-      expect(messages()[0]?.action?.label).toBe('Undo');
+      await quickResult('12 Alder St', 'Nobody home');
+      expect(sent.map((op) => op.type)).toEqual(['survey', 'door_outcome']);
+    });
 
-      store.online.set(true);
-      await store.flush();
+    it('sends a support answer when the phone is put away', async () => {
+      await quickResult('10 Alder St', 'Supporter');
+      const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
       await settle();
-
-      expect(messages()).toHaveLength(1);
-      expect(messages()[0]?.action).toBeUndefined();
-      expect(store.householdById('10')?.hh_survey).not.toBeNull();
+      visibility.mockRestore();
+      expect(sent.map((op) => op.type)).toEqual(['survey']);
     });
 
     it('is only offered for the newest result', async () => {

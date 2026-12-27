@@ -32,8 +32,14 @@ function approvedRow(canRoam: boolean | null): CompanionVolunteerRow {
 describe('VolunteerAccessPage — turf access select', () => {
   let fixture: ComponentFixture<VolunteerAccessPage>;
   const setRoam = vi.fn().mockResolvedValue(undefined);
+  const approve = vi.fn();
+  const revoke = vi.fn();
+  const getAll = vi.fn();
+  const confirm = vi.fn();
+  const alerts = { showError: vi.fn(), showSuccess: vi.fn() };
 
   async function render(canRoam: boolean | null, others: CompanionVolunteerRow[] = []): Promise<HTMLSelectElement> {
+    getAll.mockResolvedValue([approvedRow(canRoam), ...others]);
     await TestBed.configureTestingModule({
       imports: [VolunteerAccessPage],
       providers: [
@@ -42,15 +48,15 @@ describe('VolunteerAccessPage — turf access select', () => {
         {
           provide: VolunteerAccessService,
           useValue: {
-            getAll: vi.fn().mockResolvedValue([approvedRow(canRoam), ...others]),
+            getAll,
             setRoam,
-            approve: vi.fn(),
-            revoke: vi.fn(),
+            approve,
+            revoke,
           },
         },
         { provide: JoinCodesService, useValue: { getForCampaign: vi.fn().mockResolvedValue([]) } },
-        { provide: AlertService, useValue: { showError: vi.fn(), showSuccess: vi.fn() } },
-        { provide: ConfirmDialogService, useValue: { confirm: vi.fn() } },
+        { provide: AlertService, useValue: alerts },
+        { provide: ConfirmDialogService, useValue: { confirm } },
       ],
     }).compileComponents();
 
@@ -65,7 +71,7 @@ describe('VolunteerAccessPage — turf access select', () => {
   }
 
   beforeEach(() => {
-    setRoam.mockClear();
+    vi.resetAllMocks();
     TestBed.resetTestingModule();
   });
 
@@ -118,6 +124,76 @@ describe('VolunteerAccessPage — turf access select', () => {
     expect(names()).toEqual(['Ada Byron']);
     type('nobody');
     expect(page.textContent).toContain('No volunteers match “nobody”');
+  });
+
+  it('shows the stored turf access again when a change is refused', async () => {
+    const select = await render(true);
+    setRoam.mockRejectedValue(new Error('offline'));
+    select.value = 'assigned';
+    select.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(alerts.showError).toHaveBeenCalledTimes(1));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(select.value).toBe('roam');
+    expect(alerts.showSuccess).not.toHaveBeenCalled();
+  });
+
+  describe('who may see the turfs', () => {
+    const waiting: CompanionVolunteerRow = { ...approvedRow(null), id: 'v2', first_name: 'Zed', status: 'verified' };
+    const revoked: CompanionVolunteerRow = { ...approvedRow(null), id: 'v3', first_name: 'Al', status: 'revoked' };
+
+    const press = async (name: string, label: string): Promise<void> => {
+      const rows = [...(fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr')];
+      const row = rows.find((r) => r.textContent?.includes(name));
+      const button = [...(row?.querySelectorAll('button') ?? [])].find((b) => b.textContent?.trim() === label);
+      if (!button) throw new Error(`no button "${label}" for ${name}`);
+      button.click();
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+    };
+
+    beforeEach(async () => {
+      await render(null, [waiting, revoked]);
+      getAll.mockClear();
+    });
+
+    it.each([
+      ['Zed', 'Approve', 'v2'],
+      ['Al', 'Approve again', 'v3'],
+    ])('lets %s in with "%s", and reads the list again', async (name, label, id) => {
+      await press(name, label);
+      expect(approve.mock.calls).toEqual([[id]]);
+      expect(revoke).not.toHaveBeenCalled();
+      expect(getAll).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['Zed', 'Decline', 'v2'],
+      ['Ada', 'Revoke', 'v1'],
+    ])('keeps %s out with "%s" after a question that names them', async (name, label, id) => {
+      confirm.mockResolvedValueOnce(false);
+      await press(name, label);
+      expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title: expect.stringContaining(name) }));
+      expect(revoke, 'the question was refused').not.toHaveBeenCalled();
+      confirm.mockResolvedValueOnce(true);
+      await press(name, label);
+      expect(revoke.mock.calls).toEqual([[id]]);
+      expect(approve).not.toHaveBeenCalled();
+      expect(getAll).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['Zed', 'Approve'],
+      ['Zed', 'Decline'],
+      ['Ada', 'Revoke'],
+    ])('claims nothing about %s when "%s" is refused', async (name, label) => {
+      confirm.mockResolvedValue(true);
+      approve.mockRejectedValue(new Error('offline'));
+      revoke.mockRejectedValue(new Error('offline'));
+      await press(name, label);
+      expect(alerts.showSuccess).not.toHaveBeenCalled();
+      expect(alerts.showError).toHaveBeenCalledTimes(1);
+    });
   });
 });
 

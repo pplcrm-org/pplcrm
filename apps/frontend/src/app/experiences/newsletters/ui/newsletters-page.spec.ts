@@ -33,6 +33,7 @@ const sentRow = (overrides: Record<string, unknown> = {}) => ({
 class MockNewslettersService {
   getAll = vi.fn().mockResolvedValue({ rows: [], count: 0 });
   send = vi.fn().mockResolvedValue({});
+  cancelSchedule = vi.fn().mockResolvedValue({});
   deleteDraft = vi.fn().mockResolvedValue(undefined);
   refreshCount = signal(0);
 }
@@ -122,7 +123,7 @@ describe('NewslettersPage', () => {
     svc.getAll.mockResolvedValue({ rows: [sentRow({ status: 'draft', send_date })], count: 1 });
     await create();
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
-    expect(text).toContain('Planned Mar 1, 9:00 AM EST, not scheduled');
+    expect(text).toContain('Planned Mar 1, 9:00 AM, not scheduled');
   });
 
   // G8-4: the number of a newsletter that is not sent yet includes people who are not subscribed.
@@ -134,6 +135,44 @@ describe('NewslettersPage', () => {
     await create();
     const cells = [...(fixture.nativeElement as HTMLElement).querySelectorAll('tbody td:nth-child(3)')];
     expect(cells.map((cell) => cell.textContent?.trim())).toEqual(['2,000 chosen', '2,000 chosen', '2,000 recipients']);
+  });
+
+  describe('cancelling a schedule from the list', () => {
+    const scheduled = (id: string) => sentRow({ id, name: `Newsletter ${id}`, status: 'scheduled' });
+
+    /** Presses "Cancel schedule" on the second of two scheduled newsletters. */
+    async function press(): Promise<void> {
+      svc.getAll.mockResolvedValue({ rows: [scheduled('1'), scheduled('2')], count: 2 });
+      await create();
+      const buttons = [...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('tbody button')];
+      const cancels = buttons.filter((button) =>
+        /cancel/i.test(`${button.textContent} ${button.getAttribute('aria-label')} ${button.title}`),
+      );
+      expect(cancels).toHaveLength(2);
+      cancels[1]?.click();
+    }
+
+    it('takes that one off the calendar after a yes, and reads the list again', async () => {
+      await press();
+      await vi.waitFor(() => expect(alerts.showSuccess).toHaveBeenCalledWith('"Newsletter 2" is back in drafts'));
+      expect(svc.cancelSchedule.mock.calls).toEqual([['2']]);
+      expect(svc.getAll).toHaveBeenCalledTimes(2);
+    });
+
+    it('leaves it scheduled when the user keeps the schedule', async () => {
+      dialogs.confirm.mockResolvedValue(false);
+      await press();
+      await fixture.whenStable();
+      expect(dialogs.confirm).toHaveBeenCalledTimes(1);
+      expect(svc.cancelSchedule).not.toHaveBeenCalled();
+    });
+
+    it('does not say that it is back in drafts when the server refused', async () => {
+      svc.cancelSchedule.mockRejectedValue(new Error('It is already being sent.'));
+      await press();
+      await vi.waitFor(() => expect(alerts.showError).toHaveBeenCalledWith('It is already being sent.'));
+      expect(alerts.showSuccess).not.toHaveBeenCalled();
+    });
   });
 
   it('says before Send that only subscribed people receive the newsletter', async () => {

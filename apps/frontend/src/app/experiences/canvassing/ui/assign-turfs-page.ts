@@ -8,6 +8,7 @@ import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.servic
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { countOf, formatNumber } from '@uxcommon/number-text';
 
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
@@ -35,8 +36,6 @@ interface LinkRow {
 type Step = 'choose' | 'review' | 'sent';
 
 const NO_CONTACT = 'No email or mobile on file, so they are not added. Add one to their record first.';
-
-const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
 const reachable = (v: AssignableVolunteer): boolean => v.can_email || v.can_text;
 
@@ -66,6 +65,7 @@ export class AssignTurfsPage implements OnInit {
   protected readonly gate = createLoadingGate();
   private readonly picker = viewChild(VolunteerPicker);
 
+  protected readonly countOf = countOf;
   protected readonly loading = this.gate.visible;
   protected readonly loaded = this.gate.loaded;
   protected readonly checking = signal(false);
@@ -148,11 +148,11 @@ export class AssignTurfsPage implements OnInit {
   protected readonly heading = computed(() => {
     switch (this.step()) {
       case 'choose':
-        return `Assign ${count(this.listed().length, 'turf', 'turfs')}`;
+        return `Assign ${countOf(this.listed().length, 'turf', 'turfs')}`;
       case 'review':
         return 'Check before sending';
       case 'sent':
-        return `${count(this.outcome().added, 'link', 'links')} queued to send`;
+        return `${countOf(this.outcome().added, 'link', 'links')} queued to send`;
     }
   });
 
@@ -161,13 +161,13 @@ export class AssignTurfsPage implements OnInit {
     switch (this.step()) {
       case 'choose': {
         const all = this.listed().length;
-        return `${all - empty} of ${count(all, 'turf has', 'turfs have')} canvassers. ${
+        return `${formatNumber(all - empty)} of ${countOf(all, 'turf has', 'turfs have')} canvassers. ${
           this.hasChoices() ? 'The links for the people you chose are not sent yet.' : 'Choose people for each turf.'
         }`;
       }
       case 'review':
         return `Nothing is sent until you press the button. ${
-          empty > 0 ? `${count(empty, 'turf has', 'turfs have')} nobody yet.` : 'Every turf has someone.'
+          empty > 0 ? `${countOf(empty, 'turf has', 'turfs have')} nobody yet.` : 'Every turf has someone.'
         }`;
       case 'sent':
         return 'Each volunteer gets a personal link that works only for them.';
@@ -177,7 +177,7 @@ export class AssignTurfsPage implements OnInit {
   protected readonly sendLabel = computed(() => {
     const done = this.sending();
     const all = this.toSend().length;
-    return done === null ? `Send ${count(all, 'link', 'links')}` : `Sending ${done + 1} of ${all}…`;
+    return done === null ? `Send ${countOf(all, 'link', 'links')}` : `Sending ${done + 1} of ${all}…`;
   });
 
   protected readonly links = computed<LinkRow[]>(() => {
@@ -193,7 +193,9 @@ export class AssignTurfsPage implements OnInit {
   protected readonly printIds = computed(() =>
     this.step() === 'sent' ? this.outcome().turfIds : this.listed().map((t) => t.id),
   );
-  protected readonly printLabel = computed(() => `Print ${count(this.printIds().length, 'walk sheet', 'walk sheets')}`);
+  protected readonly printLabel = computed(
+    () => `Print ${countOf(this.printIds().length, 'walk sheet', 'walk sheets')}`,
+  );
 
   constructor() {
     const breadcrumbs = inject(BreadcrumbsService);
@@ -216,7 +218,7 @@ export class AssignTurfsPage implements OnInit {
     const turfs = new Set(this.pairings().map((p) => p.turf.id)).size;
     return confirmDiscard(
       this.dialogs,
-      `You chose ${count(this.choices().size, 'person', 'people')} for ${count(turfs, 'turf', 'turfs')}, and they are not added yet.`,
+      `You chose ${countOf(this.choices().size, 'person', 'people')} for ${countOf(turfs, 'turf', 'turfs')}, and they are not added yet.`,
     );
   }
 

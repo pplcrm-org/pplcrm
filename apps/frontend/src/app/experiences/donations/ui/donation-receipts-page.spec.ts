@@ -12,8 +12,10 @@ describe('DonationReceiptsPageComponent year-end run', () => {
   const confirm = vi.fn();
   const runYearEndStatements = vi.fn();
   const listReceipts = vi.fn();
+  const retryReceiptPdf = vi.fn();
   const listStatementRuns = vi.fn();
   const showError = vi.fn();
+  const getSettingsStatus = vi.fn();
 
   function render(): HTMLElement {
     const fixture = TestBed.createComponent(DonationReceiptsPageComponent);
@@ -42,6 +44,7 @@ describe('DonationReceiptsPageComponent year-end run', () => {
     listReceipts.mockReset().mockResolvedValue([]);
     listStatementRuns.mockReset().mockResolvedValue([]);
     showError.mockReset();
+    getSettingsStatus.mockReset().mockResolvedValue(null);
     confirm.mockReset().mockResolvedValue(false);
     runYearEndStatements.mockReset().mockResolvedValue({ runId: '1' });
     TestBed.configureTestingModule({
@@ -52,8 +55,9 @@ describe('DonationReceiptsPageComponent year-end run', () => {
           useValue: {
             listReceipts,
             listStatementRuns,
-            getSettingsStatus: vi.fn().mockResolvedValue(null),
+            getSettingsStatus,
             runYearEndStatements,
+            retryReceiptPdf,
           },
         },
         { provide: ConfirmDialogService, useValue: { confirm } },
@@ -66,7 +70,9 @@ describe('DonationReceiptsPageComponent year-end run', () => {
   afterEach(() => vi.useRealTimers());
 
   it('offers only years that have ended, so nobody sends documents before 31 December has passed', () => {
-    const years = Array.from(render().querySelectorAll('option')).map((o) => o.value);
+    const years = Array.from(render().querySelectorAll<HTMLOptionElement>('select[aria-label="Year"] option')).map(
+      (o) => o.value,
+    );
     expect(years).toEqual(['2025', '2024', '2023', '2022', '2021']);
   });
 
@@ -83,8 +89,27 @@ describe('DonationReceiptsPageComponent year-end run', () => {
 
   it('starts the run for the chosen year once staff confirm', async () => {
     confirm.mockResolvedValue(true);
-    runButton(render()).click();
-    await vi.waitFor(() => expect(runYearEndStatements).toHaveBeenCalledWith(2025));
+    const page = render();
+    const years = page.querySelector<HTMLSelectElement>('select[aria-label="Year"]');
+    if (!years) throw new Error('no list of years');
+    years.value = '2024';
+    years.dispatchEvent(new Event('change'));
+    runButton(page).click();
+    await vi.waitFor(() => expect(runYearEndStatements.mock.calls).toEqual([[2024]]));
+  });
+
+  it.each([
+    [{ regime: null, missing: ['type of tax receipt'], advisory: [] }, 'does not issue tax receipts'],
+    [{ regime: 'cra_charity', missing: ['Registration number'], advisory: [] }, 'Still missing: Registration number'],
+  ])('says in plain words what is not set up, with a link to the settings', async (status, expected) => {
+    getSettingsStatus.mockResolvedValue({ complete: false, externalIssuance: false, message: 'x', ...status });
+    const fixture = TestBed.createComponent(DonationReceiptsPageComponent);
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(fixture.nativeElement.textContent).toContain(expected);
+    });
+    expect(fixture.nativeElement.textContent).not.toContain('regime');
+    expect(fixture.nativeElement.querySelector('pc-notice a')?.getAttribute('href')).toBe('/workspace/donations');
   });
 
   const RECEIPT = {
@@ -117,7 +142,7 @@ describe('DonationReceiptsPageComponent year-end run', () => {
     expect(listReceipts.mock.calls[0]?.[0].kinds).not.toContain('acknowledgement');
 
     const badge = Array.from(page.querySelectorAll('span')).find((s) => s.textContent?.trim() === 'Email failed');
-    expect(badge?.title).toBe(
+    expect(badge?.closest<HTMLElement>('[title]')?.title).toBe(
       'Not emailed, because sending is paused for this workspace. Check the address, or download the PDF and send it.',
     );
 
@@ -128,6 +153,31 @@ describe('DonationReceiptsPageComponent year-end run', () => {
       needsAttention: true,
       kinds: expect.arrayContaining(['acknowledgement', 'per_gift', 'cumulative', 'statement']),
     });
+  });
+
+  it('lists every acknowledgement when they are asked for, also those without a problem', async () => {
+    const page = render();
+    const box = Array.from(page.querySelectorAll('label')).find((l) => l.textContent?.includes('Show acknowledg'));
+    box?.querySelector('input')?.click();
+    await vi.waitFor(() => expect(listReceipts).toHaveBeenCalledTimes(2));
+    expect(listReceipts.mock.calls[1]?.[0].needsAttention).toBeUndefined();
+    expect(listReceipts.mock.calls[1]?.[0].kinds).toContain('acknowledgement');
+  });
+
+  it('offers a new try for the document that failed only, and reads the list again', async () => {
+    retryReceiptPdf.mockReset().mockResolvedValue(undefined);
+    listReceipts.mockResolvedValue([
+      { ...RECEIPT, file_id: null },
+      { ...RECEIPT, id: 'r2', file_id: null, pdf_failed_at: '2026-01-02T12:00:00Z' },
+      { ...RECEIPT, id: 'r3', file_id: 'f3', pdf_failed_at: '2026-01-02T12:00:00Z' },
+    ]);
+    const page = render();
+    const retries = (): HTMLButtonElement[] =>
+      Array.from(page.querySelectorAll('button')).filter((b) => b.textContent?.includes('Retry PDF'));
+    await vi.waitFor(() => expect(retries()).toHaveLength(1));
+    retries()[0]?.click();
+    await vi.waitFor(() => expect(listReceipts).toHaveBeenCalledTimes(2));
+    expect(retryReceiptPdf.mock.calls).toEqual([[{ receiptId: 'r2' }]]);
   });
 
   it('says that the receipts could not be loaded, and loads them on Try again', async () => {

@@ -16,6 +16,7 @@ import {
 import { CanvassSegmentPicker } from './canvass-segment-picker';
 import { CanvassStore } from './canvass-store';
 import { nextSegmentLabel, scopeLabel } from './canvass-ui';
+import { SegmentedChoice, type SegmentedOption } from './segmented-choice';
 import { GeoPosition } from './geo-position';
 
 /** What one pin says. Colour and sign both say it, so the map also reads without colour. */
@@ -28,7 +29,7 @@ interface PinStyle {
 }
 
 const PINS = {
-  next: { label: 'Next door', variant: 'primary', dotClass: 'bg-primary' },
+  next: { label: 'Next', variant: 'primary', dotClass: 'bg-primary' },
   to_walk: { label: 'To walk', variant: 'warning', dotClass: 'bg-warning' },
   to_deliver: { label: 'To deliver', variant: 'warning', dotClass: 'bg-warning' },
   delivered: { label: 'Delivered', variant: 'success', dotClass: 'bg-success', sign: '✓' },
@@ -73,16 +74,16 @@ interface LegendItem {
  *   reads green in the list can never read grey here.
  *
  * `<pc-map>` degrades to an honest placeholder without a Maps key, so this view
- * is safe everywhere. Location is only ever requested from an explicit tap on
- * "Find me on the map" — never on load.
+ * is safe everywhere. Opening it never
+ * asks for the location: that takes the start button, or "Find me on the map".
  */
 @Component({
   selector: 'pc-canvass-map',
-  imports: [PcMap, CanvassSegmentPicker],
+  imports: [PcMap, CanvassSegmentPicker, SegmentedChoice],
   template: `
     <div class="flex flex-col gap-4 p-4">
       <header class="flex flex-col gap-0.5">
-        <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">
+        <p class="pc-eyebrow">
           {{ store.payload()?.campaign_name }}
         </p>
         <h1 class="text-xl font-bold">{{ store.payload()?.turf_name }} on the map</h1>
@@ -90,37 +91,26 @@ interface LegendItem {
              shows fewer pins than the volunteer remembers (§2). -->
         @if (store.activeSegment()) {
           <p class="text-xs text-base-content/70">
-            Showing {{ scopeName() }} · {{ scopeTotal() }} of {{ store.stats().doors_total }} doors in this
+            Showing {{ scopeName() }} · {{ scopeTotal() }} of {{ store.stats().doors_total }}
+            {{ store.words().doors }} in this
             {{ store.words().area }}
           </p>
         }
       </header>
 
-      <div class="flex gap-2" role="group" aria-label="Map view">
-        @for (option of modeOptions(); track option.id) {
-          <button
-            type="button"
-            class="btn flex-1"
-            [class.btn-primary]="store.mapMode() === option.id"
-            [class.btn-outline]="store.mapMode() !== option.id"
-            [class.btn-secondary]="store.mapMode() !== option.id"
-            [attr.aria-pressed]="store.mapMode() === option.id"
-            (click)="store.mapMode.set(option.id)"
-          >
-            {{ option.label }}
-          </button>
-        }
-      </div>
+      <pc-segmented-choice label="Map view" [options]="modeOptions()" [(value)]="store.mapMode" />
 
       @if (store.mapMode() === 'walk') {
         @if (remainingCount() > 0) {
           <p class="text-xs">
-            <span class="font-semibold">{{ remainingCount() }} of {{ scopeTotal() }} doors left</span>
+            <span class="font-semibold"
+              >{{ remainingCount() }} of {{ scopeTotal() }} {{ store.words().doors }} left</span
+            >
             on {{ scopeName() }}.
           </p>
         } @else if (scopeTotal() > 0) {
           <div class="flex flex-col gap-2 pc-panel p-3">
-            <p class="font-medium">Every door on {{ scopeName() }} is done.</p>
+            <p class="font-medium">Every {{ store.words().door }} on {{ scopeName() }} is done.</p>
             @if (store.crossSide(); as other) {
               <button type="button" class="btn btn-primary" (click)="store.sideFilter.set(other)">
                 Switch to the {{ other }} side
@@ -131,7 +121,7 @@ interface LegendItem {
               </button>
               <button
                 type="button"
-                class="btn btn-outline btn-secondary"
+                class="btn btn-outline btn-primary"
                 [attr.aria-expanded]="pickerOpen()"
                 (click)="pickerOpen.set(!pickerOpen())"
               >
@@ -141,7 +131,9 @@ interface LegendItem {
                 <pc-canvass-segment-picker (closed)="pickerOpen.set(false)" />
               }
             } @else if (store.activeSegment()) {
-              <p class="text-base-content/70">No street in this {{ store.words().area }} has doors left.</p>
+              <p class="text-base-content/70">
+                No street in this {{ store.words().area }} has {{ store.words().doors }} left.
+              </p>
             }
           </div>
         }
@@ -183,7 +175,7 @@ interface LegendItem {
             <button type="button" class="btn btn-outline btn-primary" (click)="geo.request()">
               Find me on the map
             </button>
-            <span class="text-xs text-base-content/60">Only asks for location when tapped.</span>
+            <span class="text-xs text-base-content/60">Your campaign sees it too, until you end your shift.</span>
           </div>
         }
         @case ('locating') {
@@ -215,7 +207,7 @@ export class CanvassMap {
 
   protected readonly pickerOpen = signal(false);
   protected readonly nextLabel = nextSegmentLabel;
-  protected readonly modeOptions = computed<{ id: 'walk' | 'results'; label: string }[]>(() => [
+  protected readonly modeOptions = computed<SegmentedOption<'walk' | 'results'>[]>(() => [
     { id: 'walk', label: this.delivery() ? 'To do' : 'Walk' },
     { id: 'results', label: 'Results' },
   ]);
@@ -314,8 +306,8 @@ export class CanvassMap {
   protected unmappedMessage(): string {
     const count = this.unmappedCount();
     return count === 1
-      ? `1 door isn’t on the map yet. Find it in the ${this.store.words().list}.`
-      : `${count} doors aren’t on the map yet. Find them in the ${this.store.words().list}.`;
+      ? `1 ${this.store.words().door} isn’t on the map yet. Find it in the ${this.store.words().list}.`
+      : `${count} ${this.store.words().doors} aren’t on the map yet. Find them in the ${this.store.words().list}.`;
   }
 
   protected goTo(streetKey: string): void {

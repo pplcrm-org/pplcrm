@@ -22,6 +22,7 @@ export interface ResponseMix {
   non_supporter: number;
   not_voting: number;
   already_voted: number;
+  reminded: number;
   no_answer: number;
 }
 
@@ -41,8 +42,8 @@ export interface FieldReport {
   byTeam: { team_id: string | null; team_name: string; doors: number; conversations: number; supportIds: number }[];
   topCanvassers: { name: string; doors: number }[];
   /**
-   * The same knocks split by what their turf was for. On a GOTV turf a 'supporter'
-   * response IS the reminder given and 'already_voted' the ballot found cast, so this is
+   * The same knocks split by what their turf was for. On a GOTV turf 'reminded'
+   * is the reminder given and 'already_voted' the ballot found cast, so this is
    * what lets the report say "voters reminded" instead of folding GOTV work into the
    * persuasion numbers. Only modes with knocks in range appear.
    */
@@ -51,6 +52,7 @@ export interface FieldReport {
     doors: number;
     conversations: number;
     supporter: number;
+    reminded: number;
     already_voted: number;
   }[];
 }
@@ -227,6 +229,7 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
         sql<string>`COUNT(*) FILTER (WHERE response = 'non_supporter')`.as('non_supporter'),
         sql<string>`COUNT(*) FILTER (WHERE response = 'not_voting')`.as('not_voting'),
         sql<string>`COUNT(*) FILTER (WHERE response = 'already_voted')`.as('already_voted'),
+        sql<string>`COUNT(*) FILTER (WHERE response = 'reminded')`.as('reminded'),
         sql<string>`COUNT(*) FILTER (WHERE outcome <> ${CONVERSATION} AND NOT ${isDelivery('outcome')})`.as(
           'no_answer',
         ),
@@ -242,6 +245,7 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
         non_supporter: Number(row?.non_supporter ?? 0),
         not_voting: Number(row?.not_voting ?? 0),
         already_voted: Number(row?.already_voted ?? 0),
+        reminded: Number(row?.reminded ?? 0),
         no_answer: Number(row?.no_answer ?? 0),
       },
     };
@@ -597,6 +601,7 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
         sql<string>`COUNT(*) FILTER (WHERE response = 'non_supporter')`.as('non_supporter'),
         sql<string>`COUNT(*) FILTER (WHERE response = 'not_voting')`.as('not_voting'),
         sql<string>`COUNT(*) FILTER (WHERE response = 'already_voted')`.as('already_voted'),
+        sql<string>`COUNT(*) FILTER (WHERE response = 'reminded')`.as('reminded'),
       ])
       .executeTakeFirst();
 
@@ -707,6 +712,7 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
         sql<string>`COUNT(DISTINCT ${DOOR})`.as('doors'),
         sql<string>`COUNT(*) FILTER (WHERE turf_knocks.outcome = ${CONVERSATION})`.as('conversations'),
         sql<string>`COUNT(*) FILTER (WHERE turf_knocks.response = 'supporter')`.as('supporter'),
+        sql<string>`COUNT(*) FILTER (WHERE turf_knocks.response = 'reminded')`.as('reminded'),
         sql<string>`COUNT(*) FILTER (WHERE turf_knocks.response = 'already_voted')`.as('already_voted'),
       ])
       .execute();
@@ -731,6 +737,7 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
         non_supporter: Number(totals?.non_supporter ?? 0),
         not_voting: Number(totals?.not_voting ?? 0),
         already_voted: Number(totals?.already_voted ?? 0),
+        reminded: Number(totals?.reminded ?? 0),
         no_answer: canvassed - conversations,
       },
       // Already in date order, because the quarter hours were read in time order.
@@ -760,6 +767,7 @@ export class TurfKnocksRepo extends BaseRepository<'turf_knocks'> {
         doors: Number(r.doors ?? 0),
         conversations: Number(r.conversations ?? 0),
         supporter: Number(r.supporter ?? 0),
+        reminded: Number(r.reminded ?? 0),
         already_voted: Number(r.already_voted ?? 0),
       })),
     };

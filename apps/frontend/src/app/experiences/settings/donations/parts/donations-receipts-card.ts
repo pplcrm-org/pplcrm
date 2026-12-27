@@ -1,14 +1,18 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { form } from '@angular/forms/signals';
 import {
   RECEIPT_REGIMES,
   RECEIPT_REGIME_IDS,
   isJurisdictionId,
   receiptRegimeHintForCampaign,
   type CampaignReceiptRegimeHint,
-  type ReceiptRegimeId,
 } from '@common';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { FilePicker } from '@uxcommon/components/file-picker/file-picker';
+import { Input } from '@uxcommon/components/input/input';
+import { Notice } from '@uxcommon/components/notice/notice';
+import { Select } from '@uxcommon/components/select/select';
 
 import { DonationReceiptsService } from '../../../../services/api/donation-receipts-service';
 import { CampaignContextService } from '../../../../services/campaign-context.service';
@@ -31,7 +35,7 @@ import { getUserErrorMessage } from '../../../../services/api/user-message';
  */
 @Component({
   selector: 'pc-donations-receipts-card',
-  imports: [Icon],
+  imports: [FilePicker, Icon, Input, Notice, Select],
   templateUrl: './donations-receipts-card.html',
   host: { class: 'block' },
 })
@@ -46,17 +50,20 @@ export class DonationsReceiptsCardComponent {
   // ── Receipts (CRA charitable / Canadian political regimes) ──────────────────
   protected readonly receiptRegimes = RECEIPT_REGIME_IDS.map((id) => RECEIPT_REGIMES[id]);
   protected readonly receiptRegime = this.state.receiptRegime;
-  protected readonly receiptOrgName = this.state.receiptOrgName;
-  protected readonly receiptOrgAddress = this.state.receiptOrgAddress;
-  protected readonly receiptRegNumber = this.state.receiptRegNumber;
-  protected readonly receiptSignatoryName = this.state.receiptSignatoryName;
-  protected readonly receiptSignatoryTitle = this.state.receiptSignatoryTitle;
   protected readonly receiptSignatureFileId = this.state.receiptSignatureFileId;
-  protected readonly receiptNumberPrefix = this.state.receiptNumberPrefix;
-  protected readonly receiptPlaceOfIssue = this.state.receiptPlaceOfIssue;
-  protected readonly receiptAgentName = this.state.receiptAgentName;
-  protected readonly receiptElectoralDistrict = this.state.receiptElectoralDistrict;
-  protected readonly receiptPollingDay = this.state.receiptPollingDay;
+  protected readonly receiptRegimeForm = form(this.receiptRegime);
+  protected readonly fields = {
+    orgName: form(this.state.receiptOrgName),
+    orgAddress: form(this.state.receiptOrgAddress),
+    regNumber: form(this.state.receiptRegNumber),
+    signatoryName: form(this.state.receiptSignatoryName),
+    signatoryTitle: form(this.state.receiptSignatoryTitle),
+    numberPrefix: form(this.state.receiptNumberPrefix),
+    placeOfIssue: form(this.state.receiptPlaceOfIssue),
+    agentName: form(this.state.receiptAgentName),
+    electoralDistrict: form(this.state.receiptElectoralDistrict),
+    pollingDay: form(this.state.receiptPollingDay),
+  };
   protected readonly uploadingSignature = signal(false);
   protected readonly previewingReceipt = signal(false);
 
@@ -93,21 +100,8 @@ export class DonationsReceiptsCardComponent {
     return hint?.kind === 'suggested' ? RECEIPT_REGIMES[hint.regime].label : null;
   });
 
-  /** Regime select change — narrow the raw DOM string to a known regime id (or none). */
-  protected setReceiptRegime(value: string): void {
-    this.receiptRegime.set(RECEIPT_REGIME_IDS.includes(value as ReceiptRegimeId) ? (value as ReceiptRegimeId) : '');
-  }
-
   /** Upload the signatory's signature image; the file id is stored as a receipts.* setting. */
-  protected async onSignatureSelected(event: Event): Promise<void> {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = '';
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      this.alerts.showError('Choose an image file (PNG or JPEG works best).');
-      return;
-    }
+  protected async uploadSignature(file: File): Promise<void> {
     this.uploadingSignature.set(true);
     try {
       // entityId '0': the signature belongs to workspace settings, not a record — the files
@@ -117,7 +111,7 @@ export class DonationsReceiptsCardComponent {
         entityId: '0',
       });
       this.receiptSignatureFileId.set(String(registered?.id ?? ''));
-      this.alerts.showSuccess('Signature uploaded. Save the configuration to apply it.');
+      this.alerts.showSuccess('Signature uploaded. Save your changes to use it.');
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t upload the signature. Try again.'));
     } finally {

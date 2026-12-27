@@ -384,6 +384,7 @@ export class CompanionTurfService extends CanvassingService {
         centroid_lat: r.centroid_lat,
         centroid_lng: r.centroid_lng,
         campaign_name: campaignNames.get(String(r.campaign_id ?? '')) ?? null,
+        mode: r.mode,
       };
     };
 

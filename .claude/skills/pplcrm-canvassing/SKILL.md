@@ -53,9 +53,13 @@ Kysely models live in `libs/common/src/lib/kysely.models.ts` (Turfs,
 TurfHouseholds, TurfAssignments, TurfKnocks). Zod triad + vocabularies in
 `libs/common/src/lib/schemas/canvassing.schema.ts` (`TURF_STATUSES`,
 `KNOCK_OUTCOMES` — `moved`, `deceased`, `data_error`, plus the append-only
-`cleared` marker — and `KNOCK_RESPONSES`, the spec-§3.5 five: `supporter |
-undecided | non_supporter | not_voting | already_voted`, labels in
-`KNOCK_RESPONSE_LABELS`). The Companion API contract (`CompanionTurfPayload`,
+`cleared` marker — and `KNOCK_RESPONSES`, six answers: the five a survey offers
+(`SURVEY_RESPONSES`: `supporter | undecided | non_supporter | not_voting |
+already_voted`) plus `reminded`, which a GOTV door records. Labels in
+`KNOCK_RESPONSE_LABELS`). `reminded` counts as a conversation and has its own count
+in the field report, but says nothing about support: it has no stance and writes no
+`campaign_person_facts`. Build a survey form from `SURVEY_RESPONSES`, never from
+`KNOCK_RESPONSES`. The Companion API contract (`CompanionTurfPayload`,
 `CompanionOpObj` union, `CompanionOpAck`) lives in the same schema file and is
 shared with `apps/companion`.
 
@@ -407,7 +411,7 @@ Rules that hold:
   never one element per door, and never drawn across streets.
 - `<pc-map>` grew a `userLocation` input (see `pplcrm-maps-geo`); the Companion
   feeds it from `GeoPosition` behind an explicit "Find me on the map" tap.
-- The one deliberate colour drift: the walk list's "No answer" chip is
+- The one deliberate colour drift: the walk list's "Nobody home" chip is
   info-toned (blue) to match the walk map; `inaccessible`/`moved` chips stay
   warning while the walk map shows them as done.
 
@@ -640,6 +644,19 @@ of an archived campaign; they open again if the campaign is unarchived.
   "deceased" also withdraw it (the visit's record is the code), while "error in
   data" deliberately keeps it. The component captures `household_id`/`person_id` at
   construction because back-navigation changes the view **before** destroy fires.
+- **Undo on a one-tap answer.** A stance or a reminder (`quickSurvey`) is queued but held for `UNDO_MS`
+  (8.5 s, the time the message with Undo is on screen), so an undone tap never reaches the server. It is
+  sent early when something else is recorded or the phone is put away. A delivery is sent at once and its
+  Undo sends the opposite op. Undo also takes the door off "logged this shift" (`LastAction.countedDoor`).
+- **The first screen says what is shared, then asks.** The phone asks for the location, and the app sends
+  it, only after the start button (`startShift`). `LOCATION_TOLD_KEY` keeps the time and the device session
+  of that press: a reload or a reopened link within 12 hours continues the shift (`continueShift`), and
+  another volunteer on the same phone sees the first screen again. Reach the list through `openList()`.
+- **Words and shared pieces.** `outing-words.ts` holds every word that depends on the kind of outing
+  ("doors attempted" on foot, "stops done" on a delivery or a drive); never write one in a template. A
+  drive outing has no street scope: the list, the map and the counts use all its stops. The three door
+  screens share `pc-canvass-door-summary`; two or three choices side by side are `pc-segmented-choice`;
+  every full screen before or after the work is `pc-gate-screen` (`gate/gate-screen.ts`).
 - **Offline**: the app queues ops in `localStorage` (`pc-canvass-queue`), replays
   them as an optimistic overlay (`canvass-derive.ts applyLocalOps`), and flushes on
   the `online` event / load — idempotent via `op_id`. These rules keep a queue from

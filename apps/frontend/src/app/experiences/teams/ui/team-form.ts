@@ -1,3 +1,4 @@
+import { toTeamTask, type TeamTask } from './team-task';
 import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
 import { TaskPriorityBadge } from '../../tasks/ui/task-priority-badge';
 import {
@@ -20,6 +21,11 @@ import { DetailHeader as PcDetailHeader } from '@uxcommon/components/detail-head
 import { EntityPicker, PcPickerOption } from '@uxcommon/components/entity-picker/entity-picker';
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { Icon } from '@uxcommon/components/icons/icon';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
+import { Notice } from '@uxcommon/components/notice/notice';
+import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
+import { countOf } from '@uxcommon/number-text';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { Input as PcInput } from '@uxcommon/components/input/input';
 import { Select as PcSelect } from '@uxcommon/components/select/select';
 import { Textarea as PcTextarea } from '@uxcommon/components/textarea/textarea';
@@ -36,6 +42,7 @@ import { ListsService } from '../../lists/services/lists-service';
 import { PersonsService } from '../../persons/services/persons-service';
 import { TasksService } from '../../tasks/services/tasks-service';
 import { TeamDetail, TeamsService } from '../services/teams-service';
+import { taskStatusType } from './task-status-type';
 
 interface PersonOption {
   email: string | null;
@@ -70,7 +77,11 @@ const ADDABLE_VOLUNTEERS = {
 @Component({
   selector: 'pc-team-form',
   imports: [
+    LoadFailed,
     LoadingBlock,
+    Notice,
+    PcNumberPipe,
+    StatusBadge,
     SentenceLabelPipe,
     EmptyState,
     EntityPicker,
@@ -134,6 +145,8 @@ export class TeamFormComponent implements OnInit {
   private readonly _loading = createLoadingGate();
   protected readonly loading = this._loading.visible;
   protected signalPeople = signal<PersonOption[]>([]);
+  protected readonly countOf = countOf;
+  protected readonly taskStatusType = taskStatusType;
   protected readonly volunteerPageSize = VOLUNTEER_PAGE_SIZE;
   /** How many volunteers can be added to a team; null until the first list has arrived. */
   protected readonly volunteerTotal = signal<number | null>(null);
@@ -167,7 +180,7 @@ export class TeamFormComponent implements OnInit {
   });
   protected readonly users = signal<IAuthUser[]>([]);
   protected readonly availableLists = signal<TeamListOption[]>([]);
-  protected readonly teamTasks = signal<any[]>([]);
+  protected readonly teamTasks = signal<TeamTask[]>([]);
   protected readonly saving = signal(false);
 
   // Both pickers read their selection straight out of the form payload, so what
@@ -243,6 +256,12 @@ export class TeamFormComponent implements OnInit {
   public ngOnInit(): void {
     void this.initialize();
   }
+
+  protected retryLoad(): void {
+    this.error.set(null);
+    void this.initialize();
+  }
+
   private async initialize(): Promise<void> {
     using _ = this._loading.begin();
 
@@ -494,12 +513,10 @@ export class TeamFormComponent implements OnInit {
       const team = await this.teams.getById(this.id()!);
       this.detail.set(team);
       this.setForm(team);
-      const res = await this.tasksSvc.getAll({
-        filterModel: { team_id: { value: this.id() } },
-      } as any);
-      this.teamTasks.set(res?.rows ?? []);
+      const res = await this.tasksSvc.getAll({ filterModel: { team_id: { value: this.id() } } });
+      this.teamTasks.set((res?.rows ?? []).map(toTeamTask));
     } catch (err) {
-      const message = getUserErrorMessage(err, 'We couldn’t load the team. Refresh the page to try again.');
+      const message = getUserErrorMessage(err, 'We couldn’t load the team.');
       this.error.set(message);
       this.alerts.showError(message);
     }
@@ -529,29 +546,21 @@ export class TeamFormComponent implements OnInit {
       list_ids: raw.list_ids ?? [],
     };
   }
-
-  protected getStatusClass(status: string | null | undefined): string {
-    const s = String(status || '').toLowerCase();
-    switch (s) {
-      case 'done':
-        return 'badge-success';
-      case 'in_progress':
-        return 'badge-info';
-      case 'waiting':
-        return 'badge-error';
-      case 'archived':
-        return 'badge-neutral';
-      default:
-        return 'badge-ghost';
-    }
-  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-function toPersonOption(person: any): PersonOption {
+/** The name and email the picker shows of a person. */
+interface PersonLike {
+  id?: string | null;
+  first_name?: string | null;
+  last_name?: string | null;
+  email?: string | null;
+}
+
+function toPersonOption(person: PersonLike): PersonOption {
   return {
     id: String(person.id ?? ''),
     label: `${person.first_name ?? ''} ${person.last_name ?? ''}`.trim() || person.email || 'Unknown',

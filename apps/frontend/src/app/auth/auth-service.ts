@@ -41,7 +41,7 @@ export type SignOutResult =
   | { status: 'still-signed-in' };
 
 @Service()
-export class AuthService extends TRPCService<'authusers'> {
+export class AuthService extends TRPCService {
   private readonly dialog = inject(ConfirmDialogService);
   private readonly areaColumns = inject(AreaColumnsService);
   private user = signal<IAuthUser | null>(null);

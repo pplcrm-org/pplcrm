@@ -10,6 +10,8 @@ import { createTableView } from '@uxcommon/components/table/table-view';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { Menu, MenuTrigger } from '@uxcommon/directives/menu.directive';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { countOf } from '@uxcommon/number-text';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { Icon } from '@icons/icon';
 
 import { MAX_PAGE_SIZE } from '../../../../../../../libs/common/src';
@@ -97,6 +99,7 @@ const IN_PROGRESS_STATUSES = new Set(['scheduled', 'queuing', 'sending', 'paused
     LoadFailed,
     Menu,
     MenuTrigger,
+    PcNumberPipe,
     RouterLink,
     Icon,
     GridHeaderComponent,
@@ -199,7 +202,7 @@ export class NewslettersPage {
     if (!this.loaded()) return null;
     const sent = this.stats().sentCount;
     const inProgress = this.rows().filter((r) => IN_PROGRESS_STATUSES.has(r.status)).length;
-    const parts = [`${this.numberFormatter.format(sent)} newsletter${sent === 1 ? '' : 's'} sent`];
+    const parts = [`${countOf(sent, 'newsletter')} sent`];
     if (inProgress > 0) parts.push(`${this.numberFormatter.format(inProgress)} in progress`);
     return parts.join(' · ');
   });

@@ -1,35 +1,15 @@
 <div class="pc-page flex flex-col gap-4">
-  <div class="flex flex-wrap items-center justify-between gap-3">
-    <div>
-      <!-- Visible title lives in the navbar breadcrumb; keep an accessible heading only. -->
-      <h1 class="sr-only">Tasks</h1>
-      @if (countSentence()) {
-      <p class="text-base-content/60 text-xs tabular-nums">{{ countSentence() }}</p>
-      } @if (matchSentence()) {
-      <p class="text-base-content/60 text-xs tabular-nums" aria-live="polite">{{ matchSentence() }}</p>
-      } @if (serverTotal() > tasks().length) {
-      <!-- The load is capped; without this line the list read as complete while tasks were missing. -->
-      <p class="text-warning text-xs tabular-nums">
-        Only the first {{ tasks().length }} of {{ serverTotal() }} tasks are loaded below — the counts above cover all
-        of them.
-      </p>
-      }
-    </div>
-    <div class="flex items-center gap-2">
-      <button *pcCanWrite type="button" class="btn btn-ghost btn-sm gap-1.5" (click)="openImportWizard()">
-        <pc-icon name="arrow-up-tray" [size]="4"></pc-icon>
-        Import
-      </button>
-      <button type="button" class="btn btn-outline btn-primary btn-sm gap-1.5" (click)="openBoard()">
-        <pc-icon name="view-kanban" [size]="4"></pc-icon>
-        Open board
-      </button>
-      <button *pcCanWrite type="button" class="btn btn-primary btn-sm gap-1.5" (click)="newTask()">
-        <pc-icon name="plus" [size]="4"></pc-icon>
-        New task
-      </button>
-    </div>
-  </div>
+  <pc-tasks-header heading="Tasks" [counts]="countSentence()">
+    @if (matchSentence()) {
+    <p class="text-base-content/60 text-xs tabular-nums" aria-live="polite">{{ matchSentence() }}</p>
+    } @if (serverTotal() > tasks().length) {
+    <!-- The load is capped; without this line the list read as complete while tasks were missing. -->
+    <p class="text-warning text-xs tabular-nums">
+      Only the first {{ tasks().length | pcNumber }} of {{ serverTotal() | pcNumber }} tasks are listed below. The
+      counts above cover all of them.
+    </p>
+    }
+  </pc-tasks-header>
 
   <!-- Tabs with counts (the standard pill tab bar) -->
   <pc-tab-bar [tabs]="tabs()" [activeTab]="tab()" (activeTabChange)="setTab($event)" />
@@ -111,7 +91,7 @@
         >
           {{ group.meta.label }}
         </span>
-        <span class="badge badge-xs tabular-nums">{{ group.rows.length }}</span>
+        <span class="badge badge-xs tabular-nums">{{ group.rows.length | pcNumber }}</span>
       </div>
 
       <div class="pc-table-shell divide-y divide-line">

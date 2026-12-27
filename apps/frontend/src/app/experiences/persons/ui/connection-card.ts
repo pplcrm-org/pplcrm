@@ -1,6 +1,8 @@
 import { Component, computed, input, output } from '@angular/core';
 import { RouterModule } from '@angular/router';
 import { Icon } from '@uxcommon/components/icons/icon';
+import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
+import { UserAvatarComponent } from '@uxcommon/components/user-avatar/user-avatar';
 import { CanWriteDirective } from '@uxcommon/write-access';
 import { RELATION_TYPE_LABELS } from '../../../../../../../libs/common/src';
 
@@ -19,30 +21,12 @@ type ConnectionRow = {
   created_at: Date | string;
 };
 
-const BADGE_CLASSES: Record<string, string> = {
-  referred_by: 'badge-secondary',
-  referred_to: 'badge-secondary',
-  close_friend: 'badge-success',
-  family_member: 'badge-primary',
-  spouse: 'badge-primary',
-  colleague: 'badge-neutral',
-  org_affiliation: 'badge-warning',
-  introduced_by: 'badge-info',
-  introduced_to: 'badge-info',
-  custom: 'badge-ghost',
-};
-
 @Component({
   selector: 'pc-connection-card',
-  imports: [CanWriteDirective, RouterModule, Icon],
+  imports: [CanWriteDirective, RouterModule, Icon, StatusBadge, UserAvatarComponent],
   template: `
     <div class="flex items-center gap-3 p-3 rounded-xl border border-line hover:bg-base-50 transition-colors group">
-      <!-- Avatar -->
-      <div class="avatar placeholder shrink-0">
-        <div class="bg-neutral text-neutral-content rounded-full w-10 h-10 flex items-center justify-center">
-          <span class="text-sm font-bold">{{ initials() }}</span>
-        </div>
-      </div>
+      <pc-user-avatar [name]="otherName()" [size]="9" aria-hidden="true" />
 
       <!-- Info -->
       <div class="flex-1 min-w-0">
@@ -50,13 +34,13 @@ const BADGE_CLASSES: Record<string, string> = {
           [routerLink]="['/people', otherPerson().id]"
           class="font-semibold text-sm hover:text-primary transition-colors block truncate"
         >
-          {{ otherPerson().first_name }} {{ otherPerson().last_name }}
+          {{ otherName() }}
         </a>
         <div class="flex items-center gap-2 mt-0.5 flex-wrap">
-          <span class="text-xs font-mono text-base-content/50">{{ directionLabel() }}</span>
-          <span class="badge badge-sm {{ badgeClass() }}">{{ relationLabel() }}</span>
+          <span class="text-xs text-base-content/50">{{ directionLabel() }}</span>
+          <pc-status-badge type="neutral">{{ relationLabel() }}</pc-status-badge>
           @if (connection().notes) {
-            <span class="text-xs text-base-content/40 truncate max-w-[140px]">{{ connection().notes }}</span>
+            <span class="min-w-0 text-xs text-base-content/60 truncate">{{ connection().notes }}</span>
           }
         </div>
       </div>
@@ -97,12 +81,10 @@ export class ConnectionCard {
     return String(c.from_person_id) === String(this.currentPersonId()) ? '→' : '←';
   });
 
-  protected readonly initials = computed(() => {
+  protected readonly otherName = computed(() => {
     const p = this.otherPerson();
-    return `${(p.first_name ?? '').charAt(0)}${(p.last_name ?? '').charAt(0)}`.toUpperCase() || '?';
+    return `${p.first_name ?? ''} ${p.last_name ?? ''}`.trim() || 'No name';
   });
-
-  protected readonly badgeClass = computed(() => BADGE_CLASSES[this.connection().relation_type] ?? 'badge-ghost');
 
   protected readonly relationLabel = computed(() => {
     const c = this.connection();

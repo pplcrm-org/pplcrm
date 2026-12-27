@@ -1,5 +1,8 @@
 import { Component, signal, computed, inject, OnInit, linkedSignal } from '@angular/core';
+import { FormField, disabled, form } from '@angular/forms/signals';
 import { DEFAULT_LINK_SUBDOMAIN, isValidDnsLabel, normalizeDnsLabel } from '@common';
+import { Input } from '@uxcommon/components/input/input';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { SettingsService } from '../services/settings-service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -50,7 +53,7 @@ export interface DnsRecordRow {
 
 @Component({
   selector: 'pc-domains-settings',
-  imports: [EmptyState, Icon, StatusBadge],
+  imports: [EmptyState, FormField, Icon, Input, LoadFailed, StatusBadge],
   templateUrl: './domains-settings.html',
 })
 export class DomainSettingsComponent implements OnInit {
@@ -63,6 +66,7 @@ export class DomainSettingsComponent implements OnInit {
   protected readonly loadFailed = signal(false);
 
   protected readonly newDomain = signal('');
+  protected readonly newDomainField = form(this.newDomain, (p) => disabled(p, () => this.addingDomain()));
   protected readonly addingDomain = signal(false);
 
   /** Click-tracking label for the domain about to be added. Disclosed on demand rather than

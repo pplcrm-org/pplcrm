@@ -13,6 +13,7 @@ import {
   UNKNOWN_SEGMENT_KEY,
   doorStatus,
   doorStatusLabel,
+  onlyReminded,
   type CanvassSegment,
   type DoorStance,
   type DoorStatus,
@@ -58,13 +59,19 @@ export function doorChipClass(h: CompanionHousehold, mode: TurfMode): string {
   return statusBadgeClass(doorStatus(h));
 }
 
+/** Nothing has happened at this door yet. */
+export function doorIsUntouched(h: CompanionHousehold, mode: TurfMode): boolean {
+  if (mode === 'delivery') return !h.dnc && h.delivery_status !== 'delivered' && h.delivery_status !== 'undeliverable';
+  return doorStatus(h) === 'not_visited';
+}
+
 export function doorChipLabel(h: CompanionHousehold, mode: TurfMode): string {
   if (mode === 'delivery') {
     if (h.delivery_status === 'delivered') return 'Delivered';
     if (h.delivery_status === 'undeliverable') return 'Couldn’t deliver';
     return h.dnc ? doorStatusLabel('dnc') : 'Waiting';
   }
-  return doorStatusLabel(doorStatus(h));
+  return onlyReminded(h) ? KNOCK_RESPONSE_LABELS.reminded : doorStatusLabel(doorStatus(h));
 }
 
 /**
@@ -147,7 +154,7 @@ export function timeAgoLabel(elapsedMs: number): string {
  */
 export function lastVisitLabel(
   last: CompanionLastKnock | null,
-  options: { myName: string | null; now: number },
+  options: { myName: string | null; now: number; delivery?: boolean },
 ): string | null {
   if (last == null) return null;
   const at = Date.parse(last.at);
@@ -155,7 +162,7 @@ export function lastVisitLabel(
 
   const mine = isSameCanvasser(last.canvasser_name, options.myName);
   const who = mine ? 'You' : last.canvasser_name?.trim() || 'Someone';
-  const verb = last.conversation ? 'spoke to someone here' : 'tried this door';
+  const verb = last.conversation ? 'spoke to someone here' : options.delivery ? 'came to this door' : 'tried this door';
   return `${who} ${verb} ${timeAgoLabel(Math.max(0, options.now - at))}`;
 }
 
@@ -207,6 +214,48 @@ export function consensusLabel(consensus: KnockResponse | 'mixed' | null): strin
   return consensus === 'mixed' ? 'Mixed support' : KNOCK_RESPONSE_LABELS[consensus];
 }
 
+/** The colour of a recorded result. Only an answer that is good news is green. */
+export function personResultClass(result: CompanionPersonResult, support: KnockResponse | null): string {
+  switch (result) {
+    case 'canvassed':
+      return answerClass(support);
+    case 'refused':
+      return 'badge badge-error';
+    case 'deceased':
+    case 'data_error':
+      return 'badge badge-neutral';
+    case 'not_home':
+      return 'badge badge-info';
+    case 'moved':
+      return 'badge badge-warning';
+    default: {
+      const _exhaustive: never = result;
+      return _exhaustive;
+    }
+  }
+}
+
+function answerClass(support: KnockResponse | null): string {
+  switch (support) {
+    case 'supporter':
+    case 'already_voted':
+    case 'reminded':
+      return 'badge badge-success';
+    case 'undecided':
+      return 'badge badge-warning';
+    case 'non_supporter':
+      return 'badge badge-error';
+    case 'not_voting':
+      return 'badge badge-neutral';
+    case null:
+      return 'badge badge-ghost';
+    default: {
+      const _exhaustive: never = support;
+      return _exhaustive;
+    }
+  }
+}
+
 /**
  * Chip label for a person's recorded result.
  *
@@ -221,7 +270,7 @@ export function personResultLabel(result: CompanionPersonResult, support: KnockR
     case 'not_home':
       return 'Nobody home';
     case 'moved':
-      return 'Moved';
+      return 'Moved out';
     case 'refused':
       return 'Refused';
     case 'deceased':

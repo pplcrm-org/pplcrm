@@ -16,24 +16,21 @@
   <pc-tags-issues-nav class="-mt-2" />
 
   @if (loaded() && unusedRows().length > 0) {
-  <div class="alert bg-base-200 border border-base-300 flex items-center justify-between gap-4 py-3">
-    <div class="flex items-center gap-3">
-      <pc-icon name="exclamation-circle" class="text-warning shrink-0" [size]="5"></pc-icon>
-      <span class="text-xs text-base-content/80">
-        {{ calloutNames() }}{{ unusedRows().length > 2 ? ' and others' : '' }} haven't been applied in 90 days.
-        <ng-container *pcCanWrite
-          >Merge or delete {{ unusedRows().length === 1 ? 'it' : 'them' }} to keep the vocabulary sharp.</ng-container
-        >
-      </span>
-    </div>
+  <pc-notice>
+    {{ calloutNames() }}{{ unusedRows().length > 2 ? ' and others' : '' }} {{ unusedRows().length === 1 ? 'has' : 'have'
+    }} not been used in 90 days.
+    <ng-container *pcCanWrite
+      >Merge or delete {{ unusedRows().length === 1 ? 'it' : 'them' }} to keep the list short.</ng-container
+    >
     <button
+      pcNoticeAction
       type="button"
-      class="btn btn-outline btn-primary btn-sm shrink-0"
+      class="btn btn-outline btn-primary btn-sm"
       (click)="showUnusedOnly.set(!showUnusedOnly())"
     >
-      {{ showUnusedOnly() ? 'Show all tags' : 'Show the ' + unusedRows().length + ' unused' }}
+      {{ showUnusedOnly() ? 'Show all tags' : 'Show the ' + (unusedRows().length | pcNumber) + ' unused' }}
     </button>
-  </div>
+  </pc-notice>
   }
 
   <pc-table [loading]="loading()" [columns]="5">
@@ -49,12 +46,8 @@
 
     @if (visibleRows().length === 0) {
     <tr>
-      <td colspan="5" class="py-12 text-center">
-        <div class="flex flex-col items-center gap-2">
-          <pc-icon name="label" class="text-base-content/30" [size]="8"></pc-icon>
-          <p class="text-xs text-base-content/60">
-            {{ showUnusedOnly() ? 'No unused tags. Nice and tidy.' : 'No tags yet.' }}
-          </p>
+      <td colspan="5">
+        <pc-empty-state [bordered]="false" icon="label" [title]="showUnusedOnly() ? 'No unused tags' : 'No tags yet'">
           @if (showUnusedOnly()) {
           <button type="button" class="btn btn-sm btn-outline btn-primary" (click)="showUnusedOnly.set(false)">
             Show all tags
@@ -62,7 +55,7 @@
           } @else {
           <button *pcCanWrite type="button" class="btn btn-sm btn-primary" (click)="openAddDialog()">New tag</button>
           }
-        </div>
+        </pc-empty-state>
       </td>
     </tr>
     } @else { @for (row of visibleRows(); track row.id) {
@@ -71,7 +64,7 @@
         <div class="flex items-center gap-2">
           <pc-tagitem [name]="row.name" [color]="row.color" [canDelete]="false" [compact]="true" />
           @if (isUnused(row)) {
-          <span class="badge badge-ghost badge-sm text-base-content/50">Unused 90d</span>
+          <pc-status-badge type="ghost">Unused for 90 days</pc-status-badge>
           }
         </div>
       </td>
@@ -81,11 +74,11 @@
           [queryParams]="{ tag: row.name }"
           class="link link-hover text-xs text-base-content underline decoration-base-content/20 underline-offset-[3px] hover:text-primary hover:decoration-primary"
         >
-          {{ row.use_count_people.toLocaleString() }}
+          {{ row.use_count_people | pcNumber }}
         </a>
         @if (row.use_count_households > 0) {
         <span class="text-xs text-base-content/50">
-          · {{ row.use_count_households.toLocaleString() }} household{{ row.use_count_households === 1 ? '' : 's' }}
+          · {{ row.use_count_households | pcNumber }} {{ row.use_count_households === 1 ? 'household' : 'households' }}
         </span>
         }
       </td>

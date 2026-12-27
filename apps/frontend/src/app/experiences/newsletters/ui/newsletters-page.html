@@ -20,7 +20,7 @@
   @if (serverTotal() > rows().length) {
   <!-- Without this line the table would read as complete while newsletters are missing. -->
   <p class="mb-4 text-warning text-xs tabular-nums">
-    Only the first {{ rows().length }} of {{ serverTotal() }} newsletters are listed below.
+    Only the first {{ rows().length | pcNumber }} of {{ serverTotal() | pcNumber }} newsletters are listed below.
   </p>
   } @if (!loaded() && loading.failed()) {
   <pc-load-failed
@@ -31,7 +31,7 @@
   />
   } @else {
   <!-- All-time engagement stat tiles -->
-  <div class="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+  <div class="pc-stat-strip mb-6 grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
     <pc-stat-card
       title="Sent newsletters"
       [value]="formatNumber(stats().sentCount)"
@@ -45,14 +45,14 @@
       [loading]="!loaded()"
     />
     <pc-stat-card
-      title="Avg open rate"
+      title="Average open rate"
       [value]="formatPercent(stats().avgOpenRate)"
       description="Opens per delivery"
       [loading]="!loaded()"
       [valueColorClass]="(stats().avgOpenRate ?? 0) > 0 ? 'text-success' : 'text-base-content'"
     />
     <pc-stat-card
-      title="Avg click rate"
+      title="Average click rate"
       [value]="formatPercent(stats().avgClickRate)"
       description="Clicks per delivery"
       [loading]="!loaded()"
@@ -60,7 +60,7 @@
     <pc-stat-card
       title="Bounces"
       [value]="formatNumber(stats().bounces)"
-      description="Auto-skipped on next send"
+      description="Addresses skipped next time"
       [loading]="!loaded()"
       [valueColorClass]="stats().bounces > 0 ? 'text-warning' : 'text-base-content'"
     />
@@ -196,7 +196,7 @@
         </div>
         } @else if (row.status === 'paused') {
         <div class="flex items-center justify-end gap-1">
-          <a class="btn btn-outline btn-primary btn-xs" [routerLink]="[row.id]">View report</a>
+          <a class="btn btn-outline btn-primary btn-xs whitespace-nowrap" [routerLink]="[row.id]">View report</a>
           <button
             *pcCanWrite
             type="button"
@@ -212,7 +212,7 @@
           {{ reason }}
         </p>
         } } @else {
-        <a class="btn btn-outline btn-primary btn-xs" [routerLink]="[row.id]">View report</a>
+        <a class="btn btn-outline btn-primary btn-xs whitespace-nowrap" [routerLink]="[row.id]">View report</a>
         }
       </td>
     </tr>

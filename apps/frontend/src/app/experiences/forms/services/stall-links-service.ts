@@ -12,7 +12,7 @@ const QUIET = { context: { skipErrorHandler: true } };
  * and the entries from a tablet that wait for a person to decide.
  */
 @Service()
-export class StallLinksService extends TRPCService<'stall_links'> {
+export class StallLinksService extends TRPCService {
   public forForm(formId: string): Promise<StallLinkRow[]> {
     return this.api.stallLinks.forForm.query({ form_id: formId }, QUIET);
   }

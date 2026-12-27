@@ -179,7 +179,7 @@ export class DetailLayout {
   public prevLabel = input<string>('Previous record');
   public nextLabel = input<string>('Next record');
 
-  public readonly save = output<any>();
+  public readonly save = output<() => boolean>();
   public readonly delete = output<void>();
   public readonly retry = output<void>();
   public readonly prevRecord = output<void>();

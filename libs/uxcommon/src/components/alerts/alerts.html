@@ -23,7 +23,7 @@
   @for (alert of alerts(); track alert.id) {
   <div
     #card
-    class="pc-overlay pointer-events-auto relative flex max-w-[520px] items-start gap-3 overflow-hidden rounded-[12px] py-3 pl-4 pr-2.5"
+    class="pc-overlay pointer-events-auto relative flex max-w-[520px] max-sm:w-full items-start gap-3 overflow-hidden rounded-[12px] py-3 pl-4 pr-2.5"
     role="alert"
     *pcAnimateIf="alert.visible; enter: getEnterAnim(); exit: getExitAnim()"
     (mouseenter)="pause(alert.id)"
@@ -41,7 +41,7 @@
     </span>
     <!-- pt centres a single line on the icon beside it -->
     <div
-      class="max-h-[40vh] min-w-0 select-text overflow-y-auto pt-1.5 text-xs leading-[1.45] text-base-content [overflow-wrap:anywhere]"
+      class="max-h-[40vh] min-w-0 max-sm:flex-1 select-text overflow-y-auto pt-1.5 text-xs leading-[1.45] text-base-content [overflow-wrap:anywhere]"
     >
       {{ alert.text }}
     </div>

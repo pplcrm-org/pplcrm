@@ -12,6 +12,8 @@ import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { Input } from '@uxcommon/components/input/input';
+import { formatNumber } from '@uxcommon/number-text';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 
 import { getUserErrorMessage } from '../../../../services/api/user-message';
 import { CampaignContextService } from '../../../../services/campaign-context.service';
@@ -34,7 +36,7 @@ import { BoundariesService } from '../services/boundaries-service';
  */
 @Component({
   selector: 'pc-boundaries-catalog-view',
-  imports: [EmptyState, Icon, Input],
+  imports: [EmptyState, Icon, Input, PcNumberPipe],
   templateUrl: './boundaries-catalog-view.html',
   host: { class: 'block space-y-5' },
 })
@@ -137,7 +139,7 @@ export class BoundariesCatalogViewComponent {
     const confirmed = await this.dialogs.confirm({
       title: `Add ${row.entry.label}?`,
       message:
-        `${row.entry.publisher} — ${row.entry.vintage}. ${row.entry.featureCount.toLocaleString()} areas. ` +
+        `${row.entry.publisher}, ${row.entry.vintage}. ${formatNumber(row.entry.featureCount)} areas. ` +
         'Every household that already has coordinates will be matched into one of them. This is free and calls no paid service.',
       confirmText: 'Add map',
     });

@@ -1,8 +1,10 @@
 import {
   Component,
   DestroyRef,
+  Injector,
   OnDestroy,
   OnInit,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -14,9 +16,9 @@ import {
 import type { PcIconNameType } from '@icons/icons.index';
 import { CdkDrag, CdkDragHandle, CdkDragPlaceholder, CdkDropList } from '@angular/cdk/drag-drop';
 import { NgTemplateOutlet } from '@angular/common';
+import { form, maxLength, validate } from '@angular/forms/signals';
 import { type NavigationExtras, Router, RouterLink } from '@angular/router';
 import {
-  FORM_TEMPLATES,
   FormField,
   FormType,
   MAX_PAGE_SIZE,
@@ -27,10 +29,19 @@ import {
   planAllowsFeature,
 } from '../../../../../../../libs/common/src';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { DetailHeader } from '@uxcommon/components/detail-header/detail-header';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { Input } from '@uxcommon/components/input/input';
+import { LoadMore } from '@uxcommon/components/load-more/load-more';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
+import { Notice } from '@uxcommon/components/notice/notice';
+import { type EmbedCode, PublicLinkPanel } from '@uxcommon/components/public-link-panel/public-link-panel';
 import { Table } from '@uxcommon/components/table/table';
 import { PcTabOption, TabBar } from '@uxcommon/components/tabs/tabs';
+import { Textarea } from '@uxcommon/components/textarea/textarea';
+import { countOf, formatNumber } from '@uxcommon/number-text';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { Icon } from '@icons/icon';
 import { ListsService } from '@experiences/lists/services/lists-service';
 import { createLoadingGate } from '@uxcommon/loading-gate';
@@ -54,6 +65,7 @@ import { donationPageUrl, publicPageUrl } from '../../../shared/public-pages';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { CanWriteDirective } from '@uxcommon/write-access';
+import { deleteTitle } from '../../../shared/delete-title';
 import { injectTabInAddress } from '../../../shared/tab-in-address';
 import { type ItemMove, moveItem } from '../../../shared/components/move-buttons/item-move';
 import { MoveButtons } from '../../../shared/components/move-buttons/move-buttons';
@@ -125,7 +137,7 @@ const BUILDER_CARDS: readonly BuilderCard[] = [
     icon: 'ticket',
     title: 'Event page',
     description: 'An event with its own public page. RSVPs and attendance in one place.',
-    cta: 'New event page',
+    cta: 'New event',
     route: '/events/pages/add',
   },
   {
@@ -191,11 +203,24 @@ interface Answer {
   text: string;
 }
 
+/** The longest texts the server accepts (`UpdateFormObj`). */
+const FORM_NAME_MAX = 100;
+const CONFIRM_SUBJECT_MAX = 200;
+const CONFIRM_BODY_MAX = 5000;
+
 const FORM_NOT_OPENED = 'We couldn’t open that form. Showing your forms instead.';
 
 @Component({
   selector: 'pc-forms-page',
   imports: [
+    DetailHeader,
+    Input,
+    LoadMore,
+    LoadingBlock,
+    Notice,
+    PcNumberPipe,
+    PublicLinkPanel,
+    Textarea,
     Stepper,
     CanWriteDirective,
     StatusBadge,
@@ -285,12 +310,18 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   protected readonly submissionsLoaded = signal(false);
 
   // New-form flow state (mode 'create': step 1 picks a template card, step 2 names it).
-  protected readonly newFormName = signal('');
+  private readonly newFormModel = signal({ name: '' });
+  protected readonly newForm = form(this.newFormModel, (p) => {
+    maxLength(p.name, FORM_NAME_MAX);
+    validate(p.name, ({ value }) =>
+      value().trim()
+        ? undefined
+        : { kind: 'required', message: 'Give your form a name so that you can find it later.' },
+    );
+  });
   protected readonly newFormType = signal<FormType>('signup');
   protected readonly newFormStep = signal<1 | 2>(1);
-  protected readonly newFormError = signal<string | null>(null);
   protected readonly creating = signal(false);
-  private readonly embedDialog = viewChild<ModalShell>('embedDialog');
   private readonly confirmEmailDialog = viewChild<ModalShell>('confirmEmailDialog');
 
   protected readonly templateCards = TEMPLATE_CARDS;
@@ -323,14 +354,11 @@ export class FormsPageComponent implements OnInit, OnDestroy {
 
   protected readonly countSentence = computed(() => {
     const total = this.listedForms().length;
-    const subs = this.totalSubmissions();
     const archived = this.archivedForms().length;
-    if (this.donationPagesOnly()) {
-      const pages = `${total} ${total === 1 ? 'donation page' : 'donation pages'}`;
-      return archived > 0 ? `${pages} · ${archived} archived` : pages;
-    }
-    const parts = [`${total} ${total === 1 ? 'form' : 'forms'}`, `${subs} ${subs === 1 ? 'response' : 'responses'}`];
-    if (archived > 0) parts.push(`${archived} archived`);
+    const parts = this.donationPagesOnly()
+      ? [countOf(total, 'donation page')]
+      : [countOf(total, 'form'), countOf(this.totalSubmissions(), 'response')];
+    if (archived > 0) parts.push(`${formatNumber(archived)} archived`);
     return parts.join(' · ');
   });
 
@@ -377,6 +405,19 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   protected readonly showsList = computed(() => this.sideBySide() || !this.formId());
   protected readonly showsForm = computed(() => this.sideBySide() || !!this.formId());
 
+  /** "Forms › <name> › Edit": the trail says what the address says. */
+  protected readonly crumbs = computed<PcBreadcrumb[]>(() => {
+    const forms: PcBreadcrumb = { label: 'Forms', route: '/forms' };
+    if (this.mode() === 'create') return [forms, { label: 'New form' }];
+    // Read on every screen, so this runs again after /forms is replaced by the first form's address.
+    const address = this.formId();
+    const form = this.sideBySide() || address ? this.selected() : null;
+    if (this.mode() !== 'edit') return form ? [forms, { label: form.name }] : [forms];
+    return form
+      ? [forms, { label: form.name, route: ['/forms', form.id] }, { label: 'Edit' }]
+      : [forms, { label: 'Edit' }];
+  });
+
   constructor() {
     this.followScreenWidth();
 
@@ -404,21 +445,12 @@ export class FormsPageComponent implements OnInit, OnDestroy {
       untracked(() => void this.loadSubmissions());
     });
 
-    // "Forms › <name> › Edit" — the strip mirrors the URL segment for segment.
+    // Also published here, because browsing has no pc-detail-header. The header that goes away clears the trail
+    // while the page is drawn, so this waits until that is done.
+    const injector = inject(Injector);
     effect(() => {
-      const crumbs: PcBreadcrumb[] = [{ label: 'Forms', route: '/forms' }];
-      if (this.mode() === 'create') {
-        crumbs.push({ label: 'New form' });
-      } else {
-        // Read on every screen, so this runs again after /forms is replaced by the first form's address.
-        const address = this.formId();
-        const form = this.sideBySide() || address ? this.selected() : null;
-        if (form) {
-          crumbs.push(this.mode() === 'edit' ? { label: form.name, route: ['/forms', form.id] } : { label: form.name });
-        }
-        if (this.mode() === 'edit') crumbs.push({ label: 'Edit' });
-      }
-      this.breadcrumbs.setCrumbs(crumbs);
+      const crumbs = this.crumbs();
+      afterNextRender(() => this.breadcrumbs.setCrumbs(crumbs), { injector });
     });
   }
 
@@ -444,10 +476,9 @@ export class FormsPageComponent implements OnInit, OnDestroy {
       // Reset the stepper on ENTRY only, so a re-run of this effect (a form list
       // refresh, say) can't wipe a half-filled step 2.
       if (this.mode() !== 'create') {
-        this.newFormName.set('');
+        this.newForm().reset({ name: '' });
         this.newFormType.set('signup');
         this.newFormStep.set(1);
-        this.newFormError.set(null);
         this.mode.set('create');
       }
       return;
@@ -690,7 +721,6 @@ export class FormsPageComponent implements OnInit, OnDestroy {
 
   protected selectTemplate(type: FormType): void {
     this.newFormType.set(type);
-    this.newFormError.set(null);
     this.newFormStep.set(2);
   }
 
@@ -712,12 +742,9 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   }
 
   protected async createForm(): Promise<void> {
-    const name = this.newFormName().trim();
-    if (!name) {
-      this.newFormError.set('Give your form a name so you can find it later.');
-      return;
-    }
-    if (this.creating()) return;
+    this.newForm().markAsTouched();
+    if (this.newForm().invalid() || this.creating()) return;
+    const name = this.newFormModel().name.trim();
     this.creating.set(true);
     const release = this.loader.hold();
     try {
@@ -732,7 +759,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
         `Draft created from the ${this.chosenTemplate().title} template. Adjust its fields, then publish.`,
       );
     } catch (err) {
-      this.newFormError.set(getUserErrorMessage(err, 'We couldn’t create the form. Try again.'));
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t create the form. Try again.'));
     } finally {
       this.creating.set(false);
       release();
@@ -958,7 +985,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
     const form = this.selected();
     if (!form || !this.canDelete(form)) return;
     const ok = await this.confirm.confirm({
-      title: `Delete “${form.name}”?`,
+      title: deleteTitle('form', form.name),
       message: 'This draft has no responses. Deleting it can’t be undone; archiving is the reversible option.',
       variant: 'danger',
     });
@@ -981,46 +1008,32 @@ export class FormsPageComponent implements OnInit, OnDestroy {
 
   // ── Public link ────────────────────────────────────────────────────────
 
-  protected openPublicLink(): void {
-    const url = this.publicUrl();
-    if (url) window.open(url, '_blank', 'noopener');
-  }
+  /** Why nobody can open the address yet; empty when they can. */
+  protected readonly linkUnavailable = computed(() => {
+    const form = this.selected();
+    if (form?.status !== 'draft') return '';
+    return this.isDonationForm(form)
+      ? 'Draft: only your team can see this preview. Edit the donation page to publish it.'
+      : 'Draft: only your team can see this preview. Publish the form to open its link and accept responses.';
+  });
 
-  protected async copyLink(): Promise<void> {
-    const url = this.publicUrl();
-    if (!url) return;
-    try {
-      await navigator.clipboard.writeText(url);
-      this.alerts.showSuccess('Public link copied to your clipboard.');
-    } catch {
-      this.alerts.showError('We couldn’t copy the link. Copy it manually from the address bar.');
-    }
-  }
-
-  // ── Embed dialog ───────────────────────────────────────────────────────
-
-  protected readonly embedMode = signal<'iframe' | 'html'>('iframe');
-  protected readonly embedCode = computed(() =>
-    this.embedMode() === 'iframe' ? this.iframeSnippet() : this.rawHtmlSnippet(),
-  );
-
-  protected openEmbed(): void {
-    this.embedMode.set('iframe');
-    this.embedDialog()?.show();
-  }
-
-  protected closeEmbed(): void {
-    this.embedDialog()?.close();
-  }
-
-  protected async copyEmbed(): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(this.embedCode());
-      this.alerts.showSuccess('Embed code copied to your clipboard.');
-    } catch {
-      this.alerts.showError('We couldn’t copy the code. Select it and copy it manually.');
-    }
-  }
+  /** The codes that put the form on another website. A donation page has its code in its own editor. */
+  protected readonly embedCodes = computed<EmbedCode[]>(() => {
+    const form = this.selected();
+    if (form?.status !== 'published' || this.isDonationForm(form)) return [];
+    return [
+      {
+        label: 'The form as it is',
+        code: this.iframeSnippet(),
+        hint: 'Shows this form inside your page. It changes by itself when you edit the form.',
+      },
+      {
+        label: 'Plain HTML',
+        code: this.rawHtmlSnippet(),
+        hint: 'Your own page draws the form, with the fields that are on now. Copy the code again after you change them.',
+      },
+    ];
+  });
 
   private iframeSnippet(): string {
     const form = this.selected();
@@ -1072,14 +1085,16 @@ export class FormsPageComponent implements OnInit, OnDestroy {
 
   // ── Confirmation-email dialog ──────────────────────────────────────────
 
-  protected readonly confirmSubjectDraft = signal('');
-  protected readonly confirmBodyDraft = signal('');
+  private readonly confirmEmailDraft = signal({ subject: '', body: '' });
+  protected readonly confirmEmail = form(this.confirmEmailDraft, (p) => {
+    maxLength(p.subject, CONFIRM_SUBJECT_MAX);
+    maxLength(p.body, CONFIRM_BODY_MAX);
+  });
 
   protected openConfirmEmail(): void {
     const form = this.selected();
     if (!form) return;
-    this.confirmSubjectDraft.set(form.confirm_subject ?? '');
-    this.confirmBodyDraft.set(form.confirm_body ?? '');
+    this.confirmEmail().reset({ subject: form.confirm_subject ?? '', body: form.confirm_body ?? '' });
     this.confirmEmailDialog()?.show();
   }
 
@@ -1088,7 +1103,9 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   }
 
   protected saveConfirmEmail(): void {
-    this.patch({ confirm_subject: this.confirmSubjectDraft(), confirm_body: this.confirmBodyDraft() });
+    if (this.confirmEmail().invalid()) return;
+    const { subject, body } = this.confirmEmailDraft();
+    this.patch({ confirm_subject: subject, confirm_body: body });
     this.closeConfirmEmail();
     this.alerts.showSuccess('Confirmation email updated.');
   }
@@ -1195,8 +1212,20 @@ export class FormsPageComponent implements OnInit, OnDestroy {
 
   // ── Helpers ────────────────────────────────────────────────────────────
 
-  protected requiredFieldsPresent(form: FormDetail): boolean {
-    return form.fields.some((f) => f.on && f.required);
+  protected responsesText(form: FormDetail): string {
+    return countOf(form.submission_count ?? 0, 'response');
+  }
+
+  protected noResponsesText(form: FormDetail): string {
+    if (form.status === 'archived') return 'No responses yet. Anything collected stayed on people’s records.';
+    return form.status === 'draft'
+      ? 'No responses yet. Publish the form to open its link.'
+      : 'No responses yet. Share the link to collect them. Each one becomes a person.';
+  }
+
+  protected editSubtitle(form: FormDetail): string {
+    const saving = 'The preview updates as you type. Changes save automatically.';
+    return form.status === 'draft' ? `${saving} Publish when you’re ready to share it.` : saving;
   }
 
   private replaceForm(updated: FormDetail): void {
@@ -1212,9 +1241,5 @@ export class FormsPageComponent implements OnInit, OnDestroy {
     if (form.form_type === 'donation') return 'Donation';
     if (!form.type) return 'Form';
     return form.type.charAt(0).toUpperCase() + form.type.slice(1);
-  }
-
-  protected templateSubmitLabel(type: FormType): string {
-    return FORM_TEMPLATES[type].submitLabel;
   }
 }

@@ -1,3 +1,4 @@
+import type { RouterOutputs } from '../../../services/api/trpc-types';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterModule } from '@angular/router';
@@ -21,6 +22,7 @@ import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-f
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 import { changedValues } from '../../../shared/changed-values';
 import { getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 const EMPTY_FORM = {
@@ -35,7 +37,18 @@ const EMPTY_FORM = {
 
 @Component({
   selector: 'pc-company-form',
-  imports: [LoadFailed, LoadingBlock, PcInput, PcTextarea, PcIcon, RouterModule, PcDetailHeader, PcStatusBadge, PcCard],
+  imports: [
+    PcNumberPipe,
+    LoadFailed,
+    LoadingBlock,
+    PcInput,
+    PcTextarea,
+    PcIcon,
+    RouterModule,
+    PcDetailHeader,
+    PcStatusBadge,
+    PcCard,
+  ],
   templateUrl: './company-form.html',
 })
 export class CompanyForm {
@@ -56,7 +69,7 @@ export class CompanyForm {
    *  300ms by design, which would leave a double-click window. */
   protected readonly saving = signal(false);
 
-  protected readonly company = signal<any | null>(null);
+  protected readonly company = signal<RouterOutputs['companies']['getById'] | null>(null);
   /**
    * The stored company this form shows, and the only one it may change. The router keeps the form when
    * the address changes to another company, so the address can already name one that has not loaded.

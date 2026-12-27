@@ -16,7 +16,7 @@ import type { PcMapMarker, PcMapPolyline } from '@uxcommon/components/map/map-ty
 const POLL_MS = 30_000;
 
 function agoLabel(iso: string | null): string {
-  if (!iso) return 'no ping yet';
+  if (!iso) return 'no location yet';
   const min = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60_000));
   if (min < 1) return 'just now';
   if (min < 60) return `${min} min ago`;
@@ -47,7 +47,7 @@ function agoLabel(iso: string | null): string {
               <a class="text-primary hover:underline" [routerLink]="['/canvassing', open.turf_id]">{{
                 open.turf_name
               }}</a>
-              since {{ sinceLabel(open.started_at) }} · last ping {{ lastPingLabel(open.last_ping_at) }}
+              since {{ sinceLabel(open.started_at) }} · last location {{ lastPingLabel(open.last_ping_at) }}
             </span>
           }
         </div>
@@ -114,7 +114,7 @@ export class PersonCanvassLiveCard {
     const open = this.data()?.open;
     if (!open?.position) return [];
     return [
-      { position: open.position, variant: 'live', size: 22, tooltip: `Last ping ${agoLabel(open.last_ping_at)}` },
+      { position: open.position, variant: 'live', size: 22, tooltip: `Last location ${agoLabel(open.last_ping_at)}` },
     ];
   });
 

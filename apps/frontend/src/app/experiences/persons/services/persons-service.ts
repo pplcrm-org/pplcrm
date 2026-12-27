@@ -13,7 +13,7 @@ import {
 
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
 import { CampaignContextService, selectedCampaignId } from '../../../services/campaign-context.service';
-import { RouterInputs, RouterOutputs } from '../../../services/api/trpc-types';
+import type { RouterInputs, RouterOutputs } from '../../../services/api/trpc-types';
 
 @Service()
 export class PersonsService extends AbstractAPIService<DATA_TYPE, UpdatePersonsType> {
@@ -22,7 +22,7 @@ export class PersonsService extends AbstractAPIService<DATA_TYPE, UpdatePersonsT
 
   private readonly campaignContext = inject(CampaignContextService);
 
-  public add(row: UpdatePersonsType, options?: any) {
+  public add(row: UpdatePersonsType, options?: { context?: { skipErrorHandler: boolean } }) {
     return this.api.persons.add.mutate(row, options);
   }
 
@@ -66,15 +66,15 @@ export class PersonsService extends AbstractAPIService<DATA_TYPE, UpdatePersonsT
   public override async delete(id: string, force?: boolean, skipAlert = false): Promise<boolean> {
     const opts = skipAlert ? { context: { skipErrorHandler: true } } : undefined;
     if (force !== undefined) {
-      return (await this.api.persons.delete.mutate({ id, force }, opts as any)) !== null;
+      return (await this.api.persons.delete.mutate({ id, force }, opts)) !== null;
     }
-    return (await this.api.persons.delete.mutate(id, opts as any)) !== null;
+    return (await this.api.persons.delete.mutate(id, opts)) !== null;
   }
 
   public override async deleteMany(ids: string[], force?: boolean, skipAlert = false): Promise<boolean> {
     const opts = skipAlert ? { context: { skipErrorHandler: true } } : undefined;
     const results = await this.sendInChunks(ids, (chunk) =>
-      this.api.persons.deleteMany.mutate(force === undefined ? chunk : { ids: chunk, force }, opts as any),
+      this.api.persons.deleteMany.mutate(force === undefined ? chunk : { ids: chunk, force }, opts),
     );
     return results.every(Boolean);
   }
@@ -130,8 +130,8 @@ export class PersonsService extends AbstractAPIService<DATA_TYPE, UpdatePersonsT
     return people;
   }
 
-  public getByCompanyId(id: string, options?: getAllOptionsType) {
-    return this.api.persons.getByCompanyId.query({ id: id, options });
+  public getByCompanyId(id: string, options?: getAllOptionsType, context?: { skipErrorHandler: boolean }) {
+    return this.api.persons.getByCompanyId.query({ id, options }, { context });
   }
 
   public countByCompanyId(id: string): Promise<number> {
@@ -220,7 +220,7 @@ export class PersonsService extends AbstractAPIService<DATA_TYPE, UpdatePersonsT
     return this.api.persons.removeHousehold.mutate(id);
   }
 
-  public async update(id: string, data: UpdatePersonsType, options?: any) {
+  public async update(id: string, data: UpdatePersonsType, options?: { context?: { skipErrorHandler: boolean } }) {
     return this.api.persons.update.mutate({ id: id, data }, options);
   }
 
@@ -295,7 +295,7 @@ const COMPANION_STATUS_WORDS: Record<CompanionVolunteerStatus, string> = {
 /** Shown when the impact query itself failed, so the dialog neither invents a consequence nor
  *  hides that it could not check. */
 export const COMPANION_MERGE_CHECK_FAILED =
-  'Companion volunteer access could not be checked just now. If both people use the canvassing or delivery app, merging keeps only the surviving record’s access and signs the other person out.';
+  'We couldn’t check whether both people use the volunteer app. If they do, merging keeps the access of the record you keep and signs the other person out.';
 
 /**
  * What this merge does to companion (volunteer app) access, in one sentence, or null when it

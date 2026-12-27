@@ -7,7 +7,8 @@ import { describe, it, expect, vi } from 'vitest';
  * recorded strings — not layout/geometry.
  */
 
-const { FakePdfDocument } = vi.hoisted(() => {
+const { FakePdfDocument, NEW_PAGE } = vi.hoisted(() => {
+  const NEW_PAGE = '--- new page ---';
   /**
    * `pdfkit`'s default export is called with `new`, so the mocked default must be a real
    * constructor. Each instance registers itself in the static list, which is how a test gets at
@@ -15,10 +16,12 @@ const { FakePdfDocument } = vi.hoisted(() => {
    */
   class FakePdfDocument {
     static readonly instances: FakePdfDocument[] = [];
+    /** Where a page is full. Unlimited unless a test sets it. */
+    static pageBottom = Number.MAX_SAFE_INTEGER;
     readonly textCalls: string[] = [];
     x = 54;
     y = 54;
-    page = { margins: { top: 54 }, maxY: (): number => Number.MAX_SAFE_INTEGER };
+    page = { margins: { top: 54 }, maxY: (): number => FakePdfDocument.pageBottom };
     private readonly handlers: Record<string, ((...args: unknown[]) => void)[]> = {};
 
     /** Every letter is printable here; pdf-fonts.spec.ts covers the real fonts. */
@@ -68,6 +71,8 @@ const { FakePdfDocument } = vi.hoisted(() => {
       return this;
     }
     addPage(): this {
+      this.textCalls.push(NEW_PAGE);
+      this.y = 54;
       this.emit('pageAdded');
       return this;
     }
@@ -89,7 +94,7 @@ const { FakePdfDocument } = vi.hoisted(() => {
       return 12;
     }
   }
-  return { FakePdfDocument };
+  return { FakePdfDocument, NEW_PAGE };
 });
 
 vi.mock('pdfkit', () => ({ default: FakePdfDocument }));
@@ -173,5 +178,33 @@ describe('buildStatementPdf', () => {
       baseInput({ gifts: [{ gift_date: '2026-12-31', amount_cents: 100, method: 'card' }] }),
     );
     expect(calls).toContain('December 31, 2026');
+  });
+
+  it('continues a long list on a new page under repeated column names, without splitting a gift', async () => {
+    FakePdfDocument.pageBottom = 738;
+    try {
+      const gifts = Array.from({ length: 60 }, (_, i) => ({
+        gift_date: '2026-02-01',
+        amount_cents: 100 + i,
+        method: 'card',
+      }));
+      const pages: string[][] = [[]];
+      for (const text of await drawnText(baseInput({ gifts }))) {
+        if (text === NEW_PAGE) pages.push([]);
+        else pages.at(-1)?.push(text);
+      }
+
+      expect(pages.length).toBeGreaterThan(1);
+      for (const page of pages.slice(1)) {
+        expect(page.slice(0, 5)).toEqual(['Date', 'Method', 'Amount', 'February 1, 2026', 'Card']);
+      }
+      // Every gift is there once, with its date, method and amount on the same page.
+      const rows = pages.flatMap((page) =>
+        page.flatMap((text, i) => (text === 'February 1, 2026' ? [page.slice(i + 1, i + 3)] : [])),
+      );
+      expect(rows).toEqual(gifts.map((gift) => ['Card', `$${(gift.amount_cents / 100).toFixed(2)}`]));
+    } finally {
+      FakePdfDocument.pageBottom = Number.MAX_SAFE_INTEGER;
+    }
   });
 });

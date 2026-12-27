@@ -187,10 +187,14 @@ apps/
             sms.service.ts
           test-utils/
             automation-workspace.ts
+            campaign-workspace.ts
             db-test-isolation.ts
             exclusive-db-lock.ts
+            lock-waits.ts
             merge-workspace.ts
             newsletter-workspace.ts
+            only-workspaces.ts
+            procedure-inputs.ts
             query-counter.ts
             rows-read.ts
             stripe-invoice-fixtures.ts

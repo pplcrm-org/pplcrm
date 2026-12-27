@@ -5,12 +5,12 @@ import type { CompanionVolunteerRow } from '../../../../../../../libs/common/src
 import { TRPCService } from '../../../services/api/trpc-service';
 
 /**
- * Staff calls for the companion access layer (Volunteer access page + sidebar
+ * Staff calls for the companion access layer (Approvals page + sidebar
  * badge). The volunteer-facing half is REST in apps/companion — this service
  * is only the admin approve/revoke surface.
  */
 @Service()
-export class VolunteerAccessService extends TRPCService<'companion_volunteers'> {
+export class VolunteerAccessService extends TRPCService {
   private readonly pending = signal<number | null>(null);
 
   /**

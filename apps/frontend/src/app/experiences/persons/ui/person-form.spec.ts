@@ -421,6 +421,40 @@ describe('PersonForm', () => {
     expect(mockHouseholdsSvc.triggerRefresh).toHaveBeenCalledTimes(1);
   });
 
+  describe('moving a stored person to another household', () => {
+    const move = async (household: object): Promise<void> => {
+      mockPersonsSvc.getById.mockResolvedValue({ id: 'p1', first_name: 'John', household_id: 'h1' });
+      mockPersonsSvc.moveEntireHousehold = vi.fn().mockResolvedValue(undefined);
+      mockHouseholdsSvc.getById.mockResolvedValue({ street1: 'Main St', ...household });
+      fixture.componentRef.setInput('mode', 'edit');
+      fixture.componentRef.setInput('id', 'p1');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      await component['assignToHousehold']('h2');
+    };
+
+    it.each([
+      ['one', [['p1', { household_id: 'h2' }]], []],
+      ['all', [], [['h1', 'h2']]],
+      [null, [], []],
+    ])('for the answer "%s" moves those people and nobody else', async (answer, onePerson, everyone) => {
+      mockConfirmDlg.choose = vi.fn().mockResolvedValue(answer);
+      await move({ is_placeholder: false });
+      expect(mockConfirmDlg.choose).toHaveBeenCalledTimes(1);
+      expect(mockPersonsSvc.update.mock.calls).toEqual(onePerson);
+      expect(mockPersonsSvc.moveEntireHousehold.mock.calls).toEqual(everyone);
+    });
+
+    // People without an address share one household record, but do not live together.
+    it('does not offer to move everyone when the person had no address', async () => {
+      mockConfirmDlg.choose = vi.fn().mockResolvedValue('all');
+      await move({ is_placeholder: true });
+      expect(mockConfirmDlg.choose).not.toHaveBeenCalled();
+      expect(mockPersonsSvc.moveEntireHousehold).not.toHaveBeenCalled();
+      expect(mockPersonsSvc.update.mock.calls).toEqual([['p1', { household_id: 'h2' }]]);
+    });
+  });
+
   // F5:REC-6: the lists stay in memory and show the address and the number of people.
   it.each([
     ['this person', 'one'],

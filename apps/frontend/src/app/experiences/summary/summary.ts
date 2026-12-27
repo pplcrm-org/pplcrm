@@ -1,9 +1,15 @@
+import type { RouterOutputs } from '../../services/api/trpc-types';
 import { Component, DestroyRef, inject, signal, OnInit, computed, effect, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { DashboardService, DashboardStats, DashboardUserLiveRow } from './services/dashboard.service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
+import { Notice } from '@uxcommon/components/notice/notice';
+import { StatCard } from '@uxcommon/components/stat-card/stat-card';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { countOf, formatNumber } from '@uxcommon/number-text';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { SpinOnClickDirective } from '@uxcommon/directives/spin-on-click.directive';
 import { TabBar, type PcTabOption } from '@uxcommon/components/tabs/tabs';
@@ -89,15 +95,19 @@ function isDashboardStatsWindowKey(value: string): value is DashboardStatsWindow
 @Component({
   imports: [
     CanWriteDirective,
-    EmptyState,
-    Icon,
-    SpinOnClickDirective,
-    TabBar,
-    SlaDetails,
-    GettingStartedCard,
     DemoModeCard,
-    YourTasksCard,
+    EmptyState,
+    GettingStartedCard,
+    Icon,
+    LoadFailed,
+    Notice,
+    PcNumberPipe,
     RouterLink,
+    SlaDetails,
+    SpinOnClickDirective,
+    StatCard,
+    TabBar,
+    YourTasksCard,
   ],
   selector: 'pc-summary',
   templateUrl: './summary.html',
@@ -164,6 +174,12 @@ export class Summary implements OnInit {
   });
 
   /** The same per-currency figures, in the same format, as the tile on the Donations page. */
+  protected readonly doorsCovered = computed(() => {
+    const field = this.fieldStats();
+    return field ? `${formatNumber(field.turfDoorsKnocked)} of ${formatNumber(field.turfDoorsTotal)}` : '—';
+  });
+  protected readonly countOf = countOf;
+
   protected readonly donatedThisMonth = computed(() => {
     const donations = this.donationsMonth();
     return donations ? this.money.formatTotals(donations.thisMonthByCurrency) : '—';
@@ -277,8 +293,8 @@ export class Summary implements OnInit {
     () => this.unassignedTaskSlaBreaches() + this.userLive().reduce((acc, u) => acc + u.taskSlaBreaches, 0),
   );
 
-  protected readonly breachedEmails = signal<unknown[]>([]);
-  protected readonly breachedTasks = signal<unknown[]>([]);
+  protected readonly breachedEmails = signal<RouterOutputs['dashboard']['getBreachedEmails']['items']>([]);
+  protected readonly breachedTasks = signal<RouterOutputs['dashboard']['getBreachedTasks']['items']>([]);
   /** Whether each list's first page is still coming, arrived, or failed. */
   protected readonly emailsState = signal<SlaListState>('loading');
   protected readonly tasksState = signal<SlaListState>('loading');
@@ -593,7 +609,7 @@ export class Summary implements OnInit {
     return hours == null ? '—' : this.formatHours(hours);
   }
 
-  /** "2:45 PM EST" today, "yesterday 2:45 PM EST", or "Jul 12, 2:45 PM EST" further back. */
+  /** "2:45 PM" today, "yesterday 2:45 PM", or "Jul 12, 2:45 PM" further back. */
   private formatAsOf(iso: string): string {
     const date = new Date(iso);
     const now = new Date();

@@ -3,13 +3,14 @@ import { Injectable } from '@angular/core';
 import { TRPCService } from './trpc-service';
 import { ErrorService } from '../error.service';
 import { TokenService } from './token-service';
+import { GENERIC_SIGNIN_ERROR } from '@common';
 import { SERVER_UNREACHABLE_MESSAGE, WRITE_UNCONFIRMED_MESSAGE } from './user-message';
 import { Router } from '@angular/router';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // Concrete subclass since TRPCService takes a generic type T.
 @Injectable()
-class TestTRPCService extends TRPCService<'persons'> {}
+class TestTRPCService extends TRPCService {}
 
 describe('TRPCService', () => {
   let service: TestTRPCService;
@@ -20,10 +21,13 @@ describe('TRPCService', () => {
   beforeEach(() => {
     mockErrorSvc = {
       handle: vi.fn(),
+      redirectToSignIn: vi.fn(),
+      leaveToCaller: vi.fn(),
     };
 
     mockTokenSvc = {
       getAuthToken: vi.fn().mockReturnValue('test-token'),
+      setAuthToken: vi.fn(),
     };
 
     mockRouter = {
@@ -150,6 +154,89 @@ describe('TRPCService', () => {
       answerWith(403, 'FORBIDDEN', 'Only admins or owners can perform this action.');
       const message = await toastedMessage((service['api'] as any).settings.getSnapshot.query());
       expect(message).toBe('Only admins or owners can perform this action.');
+    });
+
+    it('leaves the failure to a page that reports it itself, and still tells the page', async () => {
+      answerWith(403, 'FORBIDDEN', 'Only admins or owners can perform this action.');
+      const request = (service['api'] as any).settings.getSnapshot.query(undefined, {
+        context: { skipErrorHandler: true },
+      });
+      await expect(request).rejects.toThrow('Only admins or owners can perform this action.');
+      expect(mockErrorSvc.leaveToCaller).toHaveBeenCalledTimes(1);
+      expect(mockErrorSvc.handle).not.toHaveBeenCalled();
+      expect(mockErrorSvc.redirectToSignIn).not.toHaveBeenCalled();
+    });
+
+    it('does not say which part of a refused sign-in was wrong, and does not treat it as an ended session', async () => {
+      answerWith(401, 'UNAUTHORIZED', 'No user with this email');
+      expect(await toastedMessage((service['api'] as any).auth.signIn.mutate({}))).toBe(GENERIC_SIGNIN_ERROR);
+      expect(mockErrorSvc.redirectToSignIn).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['of a page that reports failures itself', { context: { skipErrorHandler: true } }],
+      ['of any other page', undefined],
+    ])('signs out when a request %s is refused again after the session was renewed', async (_what, options) => {
+      const token = mockTokenSvc.getAuthToken();
+      answerWith(401, 'UNAUTHORIZED', 'You are not signed in');
+      const refuse = globalThis.fetch;
+      const renewed = { result: { data: { json: { auth_token: token } } } };
+      globalThis.fetch = vi
+        .fn()
+        .mockImplementation((url: string) =>
+          url.includes('renewAuthToken')
+            ? Promise.resolve(
+                new Response(JSON.stringify(renewed), { headers: { 'content-type': 'application/json' } }),
+              )
+            : refuse(url),
+        ) as any;
+
+      await expect((service['api'] as any).settings.getSnapshot.query(undefined, options)).rejects.toThrow();
+
+      expect(mockErrorSvc.redirectToSignIn).toHaveBeenCalledTimes(1);
+      expect(mockErrorSvc.handle).not.toHaveBeenCalled();
+      expect(mockErrorSvc.leaveToCaller).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('a request that is cancelled', () => {
+    const originalFetch = globalThis.fetch;
+    let sent: AbortSignal | undefined;
+
+    beforeEach(() => {
+      const payload = btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 600 }));
+      mockTokenSvc.getAuthToken.mockReturnValue(`header.${payload}.signature`);
+      sent = undefined;
+      globalThis.fetch = vi.fn().mockImplementation(
+        (_url: string, init: { signal: AbortSignal }) =>
+          new Promise((_resolve, reject) => {
+            sent = init.signal;
+            sent.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+          }),
+      ) as any;
+    });
+
+    afterEach(() => {
+      globalThis.fetch = originalFetch;
+    });
+
+    it.each([
+      ['by the service', () => service.abort()],
+      ['by the page', (page: AbortController) => page.abort()],
+    ])('%s stops the request and reports nothing', async (_who, cancel) => {
+      const page = new AbortController();
+      const outcome = (service['api'] as any).settings.getSnapshot.query(undefined, { signal: page.signal }).then(
+        () => 'answered',
+        () => 'cancelled',
+      );
+      await vi.waitFor(() => expect(sent).toBeDefined());
+
+      cancel(page);
+
+      expect(sent?.aborted).toBe(true);
+      expect(await outcome).toBe('cancelled');
+      expect(mockErrorSvc.handle).not.toHaveBeenCalled();
+      expect(mockErrorSvc.redirectToSignIn).not.toHaveBeenCalled();
     });
   });
 });

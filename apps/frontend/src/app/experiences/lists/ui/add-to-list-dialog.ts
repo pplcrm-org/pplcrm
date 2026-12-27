@@ -1,3 +1,4 @@
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { Component, DestroyRef, type OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -26,7 +27,7 @@ interface StaticList {
  */
 @Component({
   selector: 'pc-add-to-list-dialog',
-  imports: [LoadingBlock, ModalShell],
+  imports: [LoadingBlock, ModalShell, PcNumberPipe],
   template: `
     <pc-modal-shell
       [open]="true"
@@ -51,7 +52,7 @@ interface StaticList {
                 <option value="" disabled [selected]="choice() === ''">Choose a list</option>
                 @for (list of lists(); track list.id) {
                   <option [value]="list.id" [selected]="choice() === list.id">
-                    {{ list.name }} ({{ list.size.toLocaleString() }})
+                    {{ list.name }} ({{ list.size | pcNumber }})
                   </option>
                 }
                 <option [value]="newList" [selected]="choice() === newList">New list…</option>

@@ -316,6 +316,25 @@ describe('handleProcessDripWorkflows — an email that scores too low to send', 
     expect(after[1]?.error).toMatch(/Verify a sending domain/);
   });
 
+  it('goes on with the next person when one cannot be handled', async () => {
+    const email = { kind: 'send_email', config: {}, subject: 'Welcome', html_content: FINISHED };
+    const tenantIds = [(await seed(ctx.trx, [email])).tenantId, (await seed(ctx.trx, [email])).tenantId];
+    vi.spyOn(NewsletterPreflightService.prototype, 'automationEmailProblem')
+      .mockRejectedValueOnce(new Error('The check does not answer'))
+      .mockResolvedValue(null);
+
+    await handleProcessDripWorkflows(asHandlerDb(ctx.trx));
+
+    const enrollments = await ctx.trx
+      .selectFrom('workflow_enrollments')
+      .select('status')
+      .where('tenant_id', 'in', tenantIds)
+      .orderBy('status')
+      .execute();
+    // The one that failed is still waiting, so the next run handles it.
+    expect(enrollments.map((row) => row.status)).toEqual(['active', 'completed']);
+  });
+
   it('checks one stored email once, however many times the step runs', async () => {
     const { tenantId } = await seed(ctx.trx, [
       { kind: 'send_email', config: {}, subject: 'Welcome', html_content: UNFINISHED },
@@ -561,23 +580,35 @@ describe('handleProcessDripWorkflows — an email that depends on the previous o
   /** The contact is at step 3, an email with `condition`; `earlier` are the emails they received, oldest first. */
   async function runConditionedEmail(
     condition: string,
-    earlier: { step_number: number; opened: boolean }[],
+    earlier: { step_number: number; opened: boolean; status?: 'failed'; earlierPass?: true }[],
   ): Promise<{ status: string; jobs: number }> {
     const { tenantId, workflowId, enrollmentId } = await seed(ctx.trx, [
       { kind: 'wait', config: {} },
       { kind: 'wait', config: {} },
       { kind: 'send_email', config: { send_condition: condition }, subject: 'Again', html_content: '<p>Hello.</p>' },
     ]);
+    // An earlier time that somebody went through the same automation.
+    const { id: earlierPassId } = await ctx.trx
+      .insertInto('workflow_enrollments')
+      .values((eb) => ({
+        tenant_id: tenantId,
+        workflow_id: workflowId,
+        person_id: eb.selectFrom('workflow_enrollments').select('person_id').where('id', '=', enrollmentId),
+        status: 'completed',
+        current_step_number: 3,
+      }))
+      .returning('id')
+      .executeTakeFirstOrThrow();
     for (const email of earlier) {
       await ctx.trx
         .insertInto('workflow_runs')
         .values({
           tenant_id: tenantId,
           workflow_id: workflowId,
-          enrollment_id: enrollmentId,
+          enrollment_id: email.earlierPass ? String(earlierPassId) : enrollmentId,
           step_number: email.step_number,
           step_kind: 'send_email',
-          status: 'success',
+          status: email.status ?? 'success',
           opened_at: email.opened ? new Date() : null,
         })
         .execute();
@@ -617,5 +648,20 @@ describe('handleProcessDripWorkflows — an email that depends on the previous o
       { step_number: 1, opened: true },
     ];
     expect(await runConditionedEmail('previous_not_opened', earlier)).toEqual({ status: 'skipped', jobs: 0 });
+  });
+
+  it('does not take a later email that never went out for the previous one', async () => {
+    const opened = { step_number: 1, opened: true };
+    const notSent = { step_number: 2, opened: false, status: 'failed' as const };
+    expect(await runConditionedEmail('previous_opened', [opened, notSent])).toEqual({ status: 'pending', jobs: 1 });
+  });
+
+  it('does not look at the emails of an earlier time through the automation', async () => {
+    const own = { step_number: 1, opened: false };
+    const earlierPass = { step_number: 2, opened: true, earlierPass: true as const };
+    expect(await runConditionedEmail('previous_not_opened', [own, earlierPass])).toEqual({
+      status: 'pending',
+      jobs: 1,
+    });
   });
 });

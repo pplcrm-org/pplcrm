@@ -36,7 +36,7 @@
           icon="shield-exclamation"
           [bordered]="false"
           title="No issues yet"
-          hint="Issues flow in from survey forms and profile edits, or start the vocabulary yourself."
+          hint="Issues come in from survey forms and from people’s pages. You can also add one yourself."
         >
           <button *pcCanWrite type="button" class="btn btn-sm btn-primary" (click)="openAddDialog()">New issue</button>
         </pc-empty-state>
@@ -58,7 +58,7 @@
             [queryParams]="{ issue: entry.row.name }"
             class="link link-hover text-base-content underline decoration-base-content/20 underline-offset-[3px] hover:text-primary hover:decoration-primary tabular-nums"
           >
-            {{ entry.row.use_count_people.toLocaleString() }}
+            {{ entry.row.use_count_people | pcNumber }}
           </a>
         </div>
       </td>
@@ -94,8 +94,8 @@
   </pc-table>
 
   <p class="text-xs text-base-content/50 px-1">
-    Issues flow in from survey forms and profile edits; the ranking exists for the policy team. Issues stay a separate
-    field from tags everywhere because issues power issue-based filtering and targeting.
+    Issues come in from survey forms and from people’s pages. They are kept apart from tags, so that you can filter
+    people by what they care about.
   </p>
 </div>
 

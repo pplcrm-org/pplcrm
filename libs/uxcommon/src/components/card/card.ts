@@ -15,7 +15,7 @@ import { Component, input } from '@angular/core';
             <p class="mt-0.5 text-xs text-base-content/70">{{ subtitle() }}</p>
           }
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex max-w-full shrink-0 flex-wrap items-center gap-2">
           <ng-content select="[pc-card-actions]"></ng-content>
         </div>
       </div>

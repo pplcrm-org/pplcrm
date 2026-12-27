@@ -1,5 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { form } from '@angular/forms/signals';
+import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
 
 import {
@@ -20,7 +22,7 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import { getServerErrorCode, getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
-import { CanWriteDirective } from '@uxcommon/write-access';
+import { CAN_WRITE, CanWriteDirective } from '@uxcommon/write-access';
 import { ONLY_SUBSCRIBED_TEXT, parseIdSets } from './newsletter-add.helpers';
 import { DELETE_DRAFT_FAILED, deleteDraftDialog } from '../services/draft-deletion';
 import { injectSendingSettings } from '../services/sending-settings';
@@ -37,6 +39,12 @@ import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { downloadCsv } from '../../../shared/csv-download';
 import { reloadWhile } from '../../../shared/reload-while';
 import { DateFormatService } from '../../../shared/services/date-format.service';
+import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { Input } from '@uxcommon/components/input/input';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
+import { Notice } from '@uxcommon/components/notice/notice';
+import { UserAvatarComponent } from '@uxcommon/components/user-avatar/user-avatar';
+import { countOf, formatNumber } from '@uxcommon/number-text';
 import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
 import { StatCard } from '@uxcommon/components/stat-card/stat-card';
 
@@ -127,20 +135,26 @@ interface CompareRow {
   imports: [
     CanWriteDirective,
     DetailLayout,
+    EmptyState,
     Icon,
+    Input,
     LoadFailed,
+    LoadingBlock,
     ModalShell,
     NgTemplateOutlet,
+    Notice,
     ProgressBar,
     RouterLink,
     StatCard,
     StatusBadge,
+    UserAvatarComponent,
   ],
   templateUrl: './newsletter-detail.html',
 })
 export class NewsletterDetailComponent {
   readonly id = input.required<string>();
 
+  protected readonly canWrite = inject(CAN_WRITE);
   private readonly service = inject(NewslettersService);
   private readonly filesSvc = inject(FilesService);
   private readonly alertSvc = inject(AlertService);
@@ -177,10 +191,16 @@ export class NewsletterDetailComponent {
   /** What is being done to the scheduled newsletter. While one runs, neither can be started. */
   protected readonly scheduleAction = signal<'send' | 'cancel' | null>(null);
   protected readonly emailExpanded = signal(false);
+  private readonly sanitizer = inject(DomSanitizer);
+  /** The email as it was written. Safe only because it is shown in a fully sandboxed frame, where nothing runs. */
+  protected readonly contentPreview = computed<SafeHtml>(() =>
+    this.sanitizer.bypassSecurityTrustHtml(this.email()?.html_content ?? ''),
+  );
 
   // Resend to non-openers: dialog state + the approximate audience it will reach.
   protected readonly resendOpen = signal(false);
   protected readonly resendSubject = signal('');
+  protected readonly resendField = form(this.resendSubject);
   protected readonly isResending = signal(false);
   /** The newsletter this one resends, or null. */
   private readonly resendOfId = computed(
@@ -203,6 +223,7 @@ export class NewsletterDetailComponent {
     return status === 'draft' || status === 'scheduled';
   });
 
+  protected readonly countOf = countOf;
   protected readonly onlySubscribedText = ONLY_SUBSCRIBED_TEXT;
 
   /** A "report" only exists once a send is (or was) underway; before that this page is plain details. */
@@ -284,6 +305,10 @@ export class NewsletterDetailComponent {
     }
     return steps;
   });
+  protected readonly unsentHeading = computed(() => {
+    if (this.email()?.status === 'scheduled') return 'Before it goes out';
+    return this.canWrite() ? 'What to do before you send it' : 'What it needs before it can be sent';
+  });
   protected readonly readyToSend = computed(() => this.sendSteps().every((step) => step.done));
 
   /** Only a finished send can say that every address accepted it. */
@@ -298,6 +323,7 @@ export class NewsletterDetailComponent {
     if (!email || email.status !== 'paused') return null;
     const left = peopleLeftToMail(email);
     const action = left > 0 ? 'continue' : 'check the audience again and finish the send';
+    if (!this.canWrite()) return `Sending is paused. ${remainingAudienceSentence(left)}`;
     return `Sending is paused. ${remainingAudienceSentence(left)} Choose Resume sending to ${action}.`;
   });
 
@@ -349,8 +375,7 @@ export class NewsletterDetailComponent {
     const bounceTotal = report ? report.bounces.total : email.bounce_count;
     const bounceSubParts: string[] = [];
     if (report && report.bounces.total > 0) {
-      bounceSubParts.push(`${report.bounces.hard} hard · ${report.bounces.soft} soft`);
-      if (report.bounces.dropped > 0) bounceSubParts.push(`${report.bounces.dropped} dropped`);
+      bounceSubParts.push(this.bounceKinds(report.bounces));
     }
 
     const noBounces =
@@ -368,7 +393,7 @@ export class NewsletterDetailComponent {
         value: this.formatRate(email.open_rate),
         valueClass: email.open_rate > 0 ? 'text-primary' : 'text-base-content',
         sub:
-          `${this.formatNumber(email.unique_opens)} unique opens` +
+          `${countOf(email.unique_opens, 'unique open')}` +
           (avgOpen != null ? ` · avg ${this.formatPercent(avgOpen)}` : ''),
       },
       {
@@ -376,7 +401,7 @@ export class NewsletterDetailComponent {
         value: this.formatRate(email.click_rate),
         valueClass: email.click_rate > 0 ? 'text-secondary' : 'text-base-content',
         sub:
-          `${this.formatNumber(report?.unique_clickers ?? email.unique_clicks)} unique clickers` +
+          `${countOf(report?.unique_clickers ?? email.unique_clicks, 'unique clicker')}` +
           (avgClick != null ? ` · avg ${this.formatPercent(avgClick)}` : ''),
       },
       {
@@ -456,7 +481,7 @@ export class NewsletterDetailComponent {
       clicks: b.clicks,
       opensPct: (b.opens / max) * 100,
       clicksPct: (b.clicks / max) * 100,
-      tip: `${i * CHART_BUCKET_HOURS}–${(i + 1) * CHART_BUCKET_HOURS}h: ${b.opens} opens · ${b.clicks} clicks`,
+      tip: `${i * CHART_BUCKET_HOURS}–${(i + 1) * CHART_BUCKET_HOURS}h: ${countOf(b.opens, 'open')} · ${countOf(b.clicks, 'click')}`,
     }));
   });
 
@@ -481,8 +506,8 @@ export class NewsletterDetailComponent {
     const report = this.report();
     if (!report) return '';
     return (
-      `${this.formatNumber(report.total_clicks)} clicks from ${this.formatNumber(report.unique_clickers)} ` +
-      `people · ${report.tracked_links} tracked link${report.tracked_links === 1 ? '' : 's'}`
+      `${countOf(report.total_clicks, 'click')} from ${countOf(report.unique_clickers, 'person', 'people')} · ` +
+      countOf(report.tracked_links, 'tracked link')
     );
   });
 
@@ -506,7 +531,7 @@ export class NewsletterDetailComponent {
       return {
         label: m.label,
         current: this.formatPercent(current),
-        delta: previous ? `${delta >= 0 ? '+' : '−'}${Math.abs(delta).toFixed(1)} pts vs "${previous.name}"` : null,
+        delta: previous ? `${delta >= 0 ? '+' : '−'}${Math.abs(delta).toFixed(1)} points vs "${previous.name}"` : null,
         deltaClass: Math.abs(delta) < 0.05 ? 'text-base-content/50' : good ? 'text-success' : 'text-error',
         bars: m.values.map((v, i) => ({
           height: Math.max(8, (v / max) * 100),
@@ -525,12 +550,11 @@ export class NewsletterDetailComponent {
       const displayName = e.person?.name ?? e.email;
       const parts: string[] = [];
       if (e.opens > 0) parts.push(`Opened ${e.opens}×`);
-      if (e.links > 0) parts.push(`clicked ${e.links} link${e.links === 1 ? '' : 's'}`);
+      if (e.links > 0) parts.push(`clicked ${countOf(e.links, 'link')}`);
       else if (e.clicks > 0) parts.push(`clicked ${e.clicks}×`);
       return {
         ...e,
         displayName,
-        initials: this.initials(displayName),
         summary: parts.join(' · '),
       };
     });
@@ -541,10 +565,10 @@ export class NewsletterDetailComponent {
     const report = this.report();
     if (!email || !report) return null;
     const parts: string[] = [];
-    if (report.unsubscribes.total > 0) parts.push(`${report.unsubscribes.total} unsubscribed`);
-    if (report.bounces.total > 0) parts.push(`${report.bounces.total} joined the bounce list`);
+    if (report.unsubscribes.total > 0) parts.push(`${formatNumber(report.unsubscribes.total)} unsubscribed`);
+    if (report.bounces.total > 0) parts.push(`${formatNumber(report.bounces.total)} bounced`);
     if (report.spam_reports.total > 0) {
-      parts.push(`${report.spam_reports.total} spam report${report.spam_reports.total === 1 ? '' : 's'}`);
+      parts.push(countOf(report.spam_reports.total, 'spam report'));
     }
     return parts.length > 0 ? `Since the send: ${parts.join(' · ')}.` : null;
   });
@@ -611,6 +635,13 @@ export class NewsletterDetailComponent {
 
   protected bounceKindLabel(kind: NewsletterReportBounceType['kind']): string {
     return BOUNCE_KIND_LABEL[kind];
+  }
+
+  /** "8 hard · 2 soft", and the dropped ones when there are any. */
+  protected bounceKinds(bounces: NewsletterReportType['bounces']): string {
+    const kinds = [`${formatNumber(bounces.hard)} hard`, `${formatNumber(bounces.soft)} soft`];
+    if (bounces.dropped > 0) kinds.push(`${formatNumber(bounces.dropped)} dropped`);
+    return kinds.join(' · ');
   }
 
   protected bounceKindTone(kind: NewsletterReportBounceType['kind']): PcStatusType {
@@ -905,7 +936,7 @@ export class NewsletterDetailComponent {
 
   protected formatNumber(value: number | null | undefined): string {
     if (value == null) return '—';
-    return new Intl.NumberFormat().format(value);
+    return formatNumber(value);
   }
 
   protected formatPercent(value: number | null | undefined): string {
@@ -925,17 +956,6 @@ export class NewsletterDetailComponent {
 
   private pct(part: number, whole: number): string {
     return whole > 0 ? `${((part / whole) * 100).toFixed(1)}%` : '—';
-  }
-
-  private initials(name: string): string {
-    const words = name
-      .replace(/[^\p{L}\p{N}@ ]/gu, '')
-      .split(/\s+/)
-      .filter(Boolean);
-    if (words.length === 0) return '?';
-    const first = words[0]?.charAt(0) ?? '';
-    const last = words.length > 1 ? (words.at(-1)?.charAt(0) ?? '') : '';
-    return (first + last).toUpperCase() || '?';
   }
 
   private csvFileName(kind: string): string {

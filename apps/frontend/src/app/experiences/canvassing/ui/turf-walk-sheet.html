@@ -2,16 +2,19 @@
 <div class="flex flex-col gap-4">
   <!-- Sheet header -->
   <section class="pc-panel flex flex-col gap-3 p-5">
-    <h1 class="text-3xl font-bold tracking-tight">{{ d.name }}</h1>
+    <h2 class="text-3xl font-bold tracking-tight">{{ d.name }}</h2>
     <div class="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
       <p><span class="font-semibold">Campaign:</span> {{ d.campaign_name || 'No campaign' }}</p>
       <p><span class="font-semibold">Area:</span> {{ areaLine() }}</p>
       <p><span class="font-semibold">Streets:</span> {{ streetsLine() || 'No streets on file' }}</p>
-      <p><span class="font-semibold">Doors:</span> {{ d.doors.length }} doors · {{ toWalkCount() }} to walk</p>
+      <p>
+        <span class="font-semibold">Doors:</span> {{ countOf(d.doors.length, 'door') }} · {{ toWalkCount() | pcNumber }}
+        to walk
+      </p>
       @if (startAddress(); as start) {
       <p><span class="font-semibold">Start at:</span> {{ start }}</p>
       }
-      <p><span class="font-semibold">Printed:</span> {{ printedAt | pcDate: 'compact' }}</p>
+      <p><span class="font-semibold">Printed:</span> {{ printedAt | pcDate }}</p>
     </div>
   </section>
 
@@ -100,13 +103,14 @@
     <p class="text-xs text-base-content/60">Schematic map. Door positions are approximate and roads are not drawn.</p>
     } @if (ungeocoded() > 0) {
     <p class="text-xs text-base-content/60">
-      {{ ungeocoded() }} doors have no map position yet; they appear only in the list.
+      {{ countOf(ungeocoded(), 'door has', 'doors have') }} no map position yet. {{ ungeocoded() === 1 ? 'It is' : 'They
+      are' }} only in the list.
     </p>
     }
   </section>
   } @else {
   <p class="text-sm text-base-content/60">
-    None of this turf's doors have a map position yet, so there is no map to draw.
+    None of this turf’s doors have a map position yet, so there is no map to draw.
   </p>
   }
 
@@ -162,7 +166,9 @@
   }
 </div>
 } @else if (failed()) {
-<p class="text-xs text-error">This turf could not be loaded, so it has no walk sheet here.</p>
+<pc-notice tone="error"
+  >We couldn’t load this turf, so it has no walk sheet here. Refresh the page to try again.</pc-notice
+>
 } @else {
 <pc-loading-block shape="page" label="Loading the walk sheet" />
 }

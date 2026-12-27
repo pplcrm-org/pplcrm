@@ -1,4 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Notice } from '@uxcommon/components/notice/notice';
+import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
@@ -21,10 +23,10 @@ export interface TenantAccountStatus {
 
 @Component({
   selector: 'pc-account-settings',
-  imports: [LoadFailed, LoadingBlock, Icon, PcDatePipe, PcDateTimePipe],
+  imports: [Icon, LoadFailed, LoadingBlock, Notice, PcDatePipe, PcDateTimePipe, StatusBadge],
   templateUrl: './account-settings.html',
 })
-export class AccountSettingsComponent extends TRPCService<any> implements OnInit {
+export class AccountSettingsComponent extends TRPCService implements OnInit {
   private readonly alerts = inject(AlertService);
   private readonly dialog = inject(ConfirmDialogService);
   private readonly auth = inject(AuthService);

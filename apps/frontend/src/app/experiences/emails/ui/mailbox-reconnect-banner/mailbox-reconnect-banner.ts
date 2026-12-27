@@ -1,7 +1,7 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '@frontend/auth/auth-service';
-import { Icon } from '@uxcommon/components/icons/icon';
+import { Notice } from '@uxcommon/components/notice/notice';
 
 import { CampaignContextService } from '../../../../services/campaign-context.service';
 import { EmailsService, type DisconnectedMailbox } from '../../services/emails-service';
@@ -14,7 +14,7 @@ import { EmailsStore } from '../../services/store/emailstore';
  */
 @Component({
   selector: 'pc-mailbox-reconnect-banner',
-  imports: [Icon, RouterLink],
+  imports: [Notice, RouterLink],
   templateUrl: 'mailbox-reconnect-banner.html',
 })
 export class MailboxReconnectBanner {

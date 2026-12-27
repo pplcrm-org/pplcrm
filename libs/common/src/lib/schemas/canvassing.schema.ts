@@ -52,7 +52,7 @@ export type TurfMode = (typeof TURF_MODES)[number];
 
 export const TURF_MODE_LABELS: Record<TurfMode, string> = {
   canvass: 'Every door',
-  gotv: 'GOTV',
+  gotv: 'Get out the vote',
   delivery: 'Signs & flyers',
 };
 
@@ -70,10 +70,17 @@ export const TURF_TRAVEL_LABELS: Record<TurfTravel, string> = {
 
 /**
  * The voter's stance, when a conversation happened — the spec §3.5 five-option
- * support scale. `not_voting`/`already_voted` feed `voting_status` rather than
- * `support_level` on campaign_person_facts.
+ * support scale, as the full survey offers it. `not_voting`/`already_voted` feed
+ * `voting_status` rather than `support_level` on campaign_person_facts.
  */
-export const KNOCK_RESPONSES = ['supporter', 'undecided', 'non_supporter', 'not_voting', 'already_voted'] as const;
+export const SURVEY_RESPONSES = ['supporter', 'undecided', 'non_supporter', 'not_voting', 'already_voted'] as const;
+
+/**
+ * Everything a conversation can be recorded with. `reminded` is the get-out-the-vote reminder: it says
+ * that somebody was spoken to, and nothing about whom they support or whether they voted, so it changes
+ * neither fact. The full survey does not offer it.
+ */
+export const KNOCK_RESPONSES = [...SURVEY_RESPONSES, 'reminded'] as const;
 export type KnockResponse = (typeof KNOCK_RESPONSES)[number];
 
 /**
@@ -83,9 +90,9 @@ export type KnockResponse = (typeof KNOCK_RESPONSES)[number];
  */
 export const KNOCK_OUTCOME_LABELS: Record<KnockOutcome, string> = {
   conversation: 'Talked',
-  no_answer: 'No answer',
+  no_answer: 'Nobody home',
   not_home: 'Not home',
-  moved: 'Moved',
+  moved: 'Moved out',
   refused: 'Refused',
   inaccessible: 'Couldn’t reach',
   deceased: 'Deceased',
@@ -95,19 +102,20 @@ export const KNOCK_OUTCOME_LABELS: Record<KnockOutcome, string> = {
   cleared: 'Result cleared',
 };
 
-/** Survey labels for the five support options (sentence case, spec §3.5). */
+/** Labels for the answers (sentence case, spec §3.5). */
 export const KNOCK_RESPONSE_LABELS: Record<KnockResponse, string> = {
   supporter: 'Supporter',
   undecided: 'Undecided',
   non_supporter: 'Non-supporter',
   not_voting: 'Not voting',
   already_voted: 'Already voted',
+  reminded: 'Reminded',
 };
 
 /**
  * The three-way read a walk list is coloured by.
  *
- * Deliberately coarser than either `SUPPORT_LEVELS` (six) or `KNOCK_RESPONSES` (five): at a
+ * Deliberately coarser than either `SUPPORT_LEVELS` (six) or `KNOCK_RESPONSES` (six): at a
  * doorstep, on a phone, in the sun, the only question the colour answers is "is this a
  * friendly door". Both vocabularies collapse into it here so the map, the list and the
  * household card can never disagree about what "leaning" looks like.
@@ -123,7 +131,7 @@ export const SUPPORT_LEVEL_TO_STANCE: Record<SupportLevel, CanvassStance> = {
   against: 'non_supporter',
 };
 
-/** `not_voting`/`already_voted` are turnout facts, not stances, so they map to nothing. */
+/** `not_voting`/`already_voted` are turnout facts and `reminded` is an action, not stances, so they map to nothing. */
 export const KNOCK_RESPONSE_TO_STANCE: Partial<Record<KnockResponse, CanvassStance>> = {
   supporter: 'supporter',
   undecided: 'undecided',
@@ -680,6 +688,8 @@ export interface CompanionTurfChoice {
   centroid_lng: number | null;
   /** Which campaign it belongs to — shown only when the picker spans more than one. */
   campaign_name: string | null;
+  /** What the volunteer goes there to do. Absent from a server older than this field. */
+  mode?: TurfMode;
 }
 
 export interface CompanionTurfChoices {

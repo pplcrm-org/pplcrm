@@ -4,15 +4,12 @@
 </div>
 
 <!-- Said before anybody draws anything, not after, because it changes what people use it for. -->
-<div class="flex items-start gap-2.5 rounded-lg border border-warning/30 bg-warning/10 px-3.5 py-2.5">
-  <pc-icon name="exclamation-triangle" [size]="5" class="mt-0.5 shrink-0 text-warning"></pc-icon>
-  <p class="text-xs leading-relaxed text-base-content/80">
-    Areas you draw by hand are approximate. Neighbouring shapes will leave small gaps and overlaps unless you trace
-    carefully, so a drawn map is right for organizing canvassing work and wrong for anything legal, such as the
-    electoral district printed on a donation receipt. Use a published map for that.
-    <a routerLink="/help/drawing-boundaries" class="link text-primary">How drawing works</a>
-  </p>
-</div>
+<pc-notice tone="warning">
+  Areas you draw by hand are approximate. Neighbouring shapes will leave small gaps and overlaps unless you trace
+  carefully, so a drawn map is right for organizing canvassing work and wrong for anything legal, such as the electoral
+  district printed on a donation receipt. Use a published map for that.
+  <a routerLink="/help/drawing-boundaries" class="link text-primary">How drawing works</a>
+</pc-notice>
 
 <pc-card title="New drawn map" subtitle="It is created empty. You draw the areas on the next screen.">
   <div class="grid gap-4 md:grid-cols-2">

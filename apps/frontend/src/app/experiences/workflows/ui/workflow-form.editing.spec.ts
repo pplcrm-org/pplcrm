@@ -7,6 +7,7 @@ import { FormsService } from '@experiences/forms/services/forms-service';
 import { ListsService } from '@experiences/lists/services/lists-service';
 import { TagsService } from '@experiences/tags/services/tags-service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { stubDialogMethods } from '@uxcommon/components/modal-shell/modal-dialog.testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { UserService } from '../../../services/user.service';
@@ -43,6 +44,7 @@ describe('WorkflowFormComponent, editing an existing automation', () => {
   let routeId: string | null;
 
   beforeEach(() => {
+    stubDialogMethods();
     routeId = 'wf-1';
     router = { url: '/automations/wf-1', currentNavigation: () => null, navigate: vi.fn().mockResolvedValue(true) };
     alertSvc = { showSuccess: vi.fn(), showError: vi.fn(), showInfo: vi.fn() };
@@ -347,12 +349,12 @@ describe('WorkflowFormComponent, editing an existing automation', () => {
       enrol(5000, 4000);
       await open();
 
-      expect(component['tabs']().find((t) => t.id === 'enrolled')?.badge).toBe(5000);
+      expect(component['tabs']().find((t) => t.id === 'enrolled')?.badge).toBe('5,000');
       expect(component['activeEnrollmentCount']()).toBe(4000);
       const overview = Array.from(page().querySelectorAll('section')).find((s) =>
         s.textContent?.includes('Sequence overview'),
       );
-      expect(overview?.textContent).toContain('5000');
+      expect(overview?.textContent).toContain('5,000');
     });
 
     it('control: show one page without page buttons when they fit on it', async () => {
@@ -536,6 +538,92 @@ describe('WorkflowFormComponent, editing an existing automation', () => {
     expect(component['steps']()[0]?.html_content).toContain('https://example.com/new.png');
   });
 
+  describe('the email designer', () => {
+    const designer = (): HTMLDialogElement | null => page().querySelector('dialog');
+
+    async function openDesigner(): Promise<void> {
+      wfSvc.getSteps.mockResolvedValue([{ ...email('Hello', null), html_content: '<p>Hello there</p>' }]);
+      await open();
+      const opener = buttonNamed('Design email');
+      opener?.focus();
+      opener?.click();
+      await settle();
+    }
+
+    /** What the browser does when Escape is pressed: the key, and the dialog's own event unless the page stops it. */
+    async function pressEscape(): Promise<void> {
+      const key = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      designer()?.dispatchEvent(key);
+      if (!key.defaultPrevented) designer()?.dispatchEvent(new Event('cancel', { cancelable: true }));
+      // The dialog closes one turn after the answer to its question.
+      for (let i = 0; i < 2; i++) await new Promise((resolve) => setTimeout(resolve));
+      await settle();
+    }
+
+    it('is a dialog with a name', async () => {
+      await openDesigner();
+      const title = document.getElementById(designer()?.getAttribute('aria-labelledby') ?? '');
+      expect(designer()?.open).toBe(true);
+      expect(title?.textContent).toContain('Email designer');
+    });
+
+    it('closes with Escape when nothing was changed', async () => {
+      await openDesigner();
+      await pressEscape();
+      expect(dialogs.confirm).not.toHaveBeenCalled();
+      expect(designer()).toBeNull();
+    });
+
+    it('asks before Escape drops a change, and keeps it when the author goes on editing', async () => {
+      await openDesigner();
+      component['onEmailHtmlChange']('<p>Better text</p>');
+      dialogs.confirm.mockResolvedValueOnce(false);
+      await pressEscape();
+      expect(dialogs.confirm).toHaveBeenCalledTimes(1);
+      expect(designer()).not.toBeNull();
+      expect(component['steps']()[0]?.html_content).toBe('<p>Better text</p>');
+    });
+
+    it('puts the email back as it was when the author discards the change', async () => {
+      await openDesigner();
+      component['onEmailHtmlChange']('<p>Better text</p>');
+      await pressEscape();
+      expect(designer()).toBeNull();
+      expect(component['steps']()[0]?.html_content).toBe('<p>Hello there</p>');
+    });
+
+    it('keeps the change when the author presses Done', async () => {
+      await openDesigner();
+      component['onEmailHtmlChange']('<p>Better text</p>');
+      buttonNamed('Done')?.click();
+      await settle();
+      expect(dialogs.confirm).not.toHaveBeenCalled();
+      expect(designer()).toBeNull();
+      expect(component['steps']()[0]?.html_content).toBe('<p>Better text</p>');
+    });
+  });
+
+  describe('choosing what starts a new automation', () => {
+    beforeEach(async () => {
+      routeId = null;
+      await open();
+    });
+
+    it('lists every trigger that can run once', () => {
+      const offered = component['triggerGroups'].flatMap((group) => group.triggers.map((card) => card.type));
+      const runnable = TRIGGER_CARDS.filter((card) => card.type !== 'manual').map((card) => card.type);
+      expect([...offered].sort()).toEqual([...runnable].sort());
+    });
+
+    it('opens the sequence for the trigger that was pressed, with what the author must know about it', async () => {
+      buttonNamed('New unsubscriber')?.click();
+      await settle();
+      expect(component['payload']().trigger_type).toBe('new_unsubscriber');
+      expect(page().textContent).toContain('only once');
+      expect(buttonNamed('Save draft')).toBeDefined();
+    });
+  });
+
   // F6:OUT-10, the same fault on this page: the answer to a save moved a user who had already left.
   it('does not open the new automation when the page was left while it was being created', async () => {
     routeId = null;
@@ -563,6 +651,75 @@ describe('WorkflowFormComponent, editing an existing automation', () => {
     await deletion;
 
     expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  describe('deleting it, or stopping it for one person', () => {
+    beforeEach(() => {
+      wfSvc.delete = vi.fn().mockResolvedValue(true);
+    });
+
+    it('changes nothing when the user says no', async () => {
+      dialogs.confirm.mockResolvedValue(false);
+      await open();
+      await component['deleteWorkflow']();
+      await component['cancelEnrollment']('51');
+      expect(dialogs.confirm).toHaveBeenCalledTimes(2);
+      expect(wfSvc.delete).not.toHaveBeenCalled();
+      expect(wfSvc.cancelEnrollment).not.toHaveBeenCalled();
+    });
+
+    it('does not say that it was done when the server refuses', async () => {
+      wfSvc.delete.mockRejectedValue(new Error('Please wait a moment.'));
+      wfSvc.cancelEnrollment.mockRejectedValue(new Error('offline'));
+      await open();
+      await component['deleteWorkflow']();
+      await component['cancelEnrollment']('51');
+      expect(alertSvc.showError.mock.calls).toEqual([
+        ['Please wait a moment.'],
+        ['We couldn’t stop the automation for this person.'],
+      ]);
+      expect(alertSvc.showSuccess).not.toHaveBeenCalled();
+      expect(router.navigate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('who gets the emails, and when it stops', () => {
+    const conditions = {
+      kind: 'group',
+      id: 'g',
+      conjunction: 'AND',
+      rules: [{ kind: 'rule', id: 'r', field: 'city', op: 'contains', value: 'Ottawa' }],
+    };
+    const settings = () => wfSvc.updateWithSteps.mock.calls.at(-1)?.[1];
+
+    it('stays as stored when something else is changed', async () => {
+      const exit_conditions = ['donated', 'opened_any_email'];
+      wfSvc.getById.mockResolvedValue(stored({ conditions, exit_conditions, message_class: 'relationship' }));
+      await open();
+      component['payload'].update((payload) => ({ ...payload, name: 'Follow-up 2' }));
+      expect(await component['save']()).toBe(true);
+      expect(settings()).toMatchObject({
+        name: 'Follow-up 2',
+        conditions,
+        exit_conditions,
+        message_class: 'relationship',
+      });
+    });
+
+    it('starts so many days before the end of a campaign, for a list, once all three are chosen', async () => {
+      wfSvc.getById.mockResolvedValue(stored({ trigger_type: 'date_arrives', trigger_event_id: null }));
+      await open();
+      component['setDateArrivesDays']('400');
+      component['setDateArrivesCampaign']('3');
+      await component['save']();
+      expect(settings().trigger_event_id).toBeNull();
+      component['setDateArrivesList']('1');
+      await component['save']();
+      expect(JSON.parse(settings().trigger_event_id)).toEqual({ days_before: 365, campaign_id: '3', list_id: '1' });
+      component['setDateArrivesDays']('5');
+      await component['save']();
+      expect(JSON.parse(settings().trigger_event_id)).toEqual({ days_before: 5, campaign_id: '3', list_id: '1' });
+    });
   });
 
   // A05-2: every save sent the status as it was when the page opened.

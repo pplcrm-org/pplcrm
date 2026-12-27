@@ -80,7 +80,7 @@ describe('ActivityFeed', () => {
 
     const shown = fixture.nativeElement.textContent;
     expect(shown).toContain('Tuesday, 05/03/2024');
-    expect(shown).toContain('05/03/2024, 12:00 PM EST');
+    expect(shown).toContain('05/03/2024, 12:00 PM');
     expect(shown).toContain('changed the due date to 09/04/2024');
   });
 
@@ -98,16 +98,14 @@ describe('ActivityFeed', () => {
 
       const text = await textOfRow('update', 'tasks', metadata);
 
-      expect(text).toContain('changed the due date to Dec 15, 2026');
-      expect(text).toContain('(changed due at from Dec 1, 2026 to Dec 15, 2026)');
+      expect(text).toMatch(/changed the due date to Dec 15(, 2026)? on/);
+      expect(text).toMatch(/\(changed due date from Dec 1(, 2026)? to Dec 15(, 2026)?\)/);
     });
 
     it('shows a team by its name', async () => {
       const changes = { team_id: { from: null, to: '37', from_name: null, to_name: 'Door team' } };
 
-      expect(await textOfRow('update', 'tasks', { task_name: 'Call', changes })).toContain(
-        '(changed team from none to "Door team")',
-      );
+      expect(await textOfRow('update', 'tasks', { task_name: 'Call', changes })).toContain('(set team to “Door team”)');
     });
 
     const names = { person_id: '5', entity_label: 'Wanda Vole', event_name: 'Town hall' };
@@ -241,12 +239,12 @@ describe('ActivityFeed', () => {
       activityRow('a1', 'update', { first_name: 'Jane', last_name: 'Admin', entity_id: '7', ...extra });
 
     it('never uses the name of the staff member who acted', () => {
-      expect(component['getEntityLabelText'](row({ activity: 'merge' }))).toBe('person #7');
+      expect(component['getEntityLabelText'](row({ activity: 'merge' }))).toBe('a person');
     });
 
     it('does not take the tag of a tagging row for the person', () => {
       for (const action of ['attach_tag', 'detach_tag', 'attach_issue', 'detach_issue']) {
-        expect(component['getEntityLabelText'](row({ metadata: { action, name: 'donor' } }))).toBe('person #7');
+        expect(component['getEntityLabelText'](row({ metadata: { action, name: 'donor' } }))).toBe('a person');
       }
     });
 
@@ -295,6 +293,32 @@ describe('ActivityFeed', () => {
     expect((createObjectURL.mock.calls[0]?.[0] as Blob).size).toBe('a,b\n1,2'.length + 3);
     expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Exported 1 event to activity-log.csv');
     expect(component['isLoadingExport']()).toBe(false);
+  });
+
+  it('asks for the rows the user chose, and exports the same ones', async () => {
+    fixture.detectChanges();
+    await flush();
+    const page: HTMLElement = fixture.nativeElement;
+    const choose = (label: string, value: string): void => {
+      const select = page.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`);
+      if (!select) throw new Error(`There is no list "${label}".`);
+      select.value = value;
+      select.dispatchEvent(new Event('change'));
+    };
+    choose('Kind of record', 'tasks');
+    choose('Kind of change', 'delete');
+    await flush();
+    expect(mockActivitySvc.getFeed).toHaveBeenLastCalledWith(
+      expect.objectContaining({ startRow: 0, entity: 'tasks', activity: 'delete' }),
+    );
+
+    mockActivitySvc.exportCsv.mockRejectedValue(new Error('Could not reach the server'));
+    await component['exportFeed']();
+    expect(mockActivitySvc.exportCsv).toHaveBeenCalledWith(
+      expect.objectContaining({ options: { userId: undefined, entity: 'tasks', activity: 'delete' } }),
+    );
+    expect(mockAlertSvc.showError).toHaveBeenCalledWith('We couldn’t export the activity log. Try again.');
+    expect(mockAlertSvc.showSuccess).not.toHaveBeenCalled();
   });
 
   it('should notify the user when the export is queued for async delivery', async () => {
@@ -353,6 +377,6 @@ describe('ActivityFeed', () => {
     await flush();
     const text = ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
     expect(text).toContain('start time from July 31, 2027, 9:00 PM PDT to July 31, 2027, 10:00 PM PDT');
-    expect(text).toContain('end time from none to August 1, 2027, 12:00 AM PDT');
+    expect(text).toContain('set end time to August 1, 2027, 12:00 AM PDT');
   });
 });

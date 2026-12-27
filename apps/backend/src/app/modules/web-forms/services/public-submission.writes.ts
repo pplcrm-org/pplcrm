@@ -219,7 +219,9 @@ export async function applyFormTags(
   // Add target custom tags & read-only system tag
   const targetTags: string[] = Array.isArray(form.target_tags)
     ? form.target_tags
-    : JSON.parse((form.target_tags as any) || '[]');
+    : typeof form.target_tags === 'string' && form.target_tags
+      ? JSON.parse(form.target_tags)
+      : [];
   const systemTagName = `source: ${form.name}`;
   // "Donor" is derived from donations data (§15) — no tag on donation forms.
   // Sorted, so that two submissions which both create several tags wait for each other in one order.

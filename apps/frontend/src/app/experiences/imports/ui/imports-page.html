@@ -32,13 +32,14 @@
   <!-- ============ IMPORTS TAB ============ -->
   @if (tab() === 'imports') {
   <div>
-    @if (error()) {
-    <div class="alert alert-error mb-4 gap-2 text-sm">
-      <pc-icon name="exclamation-triangle" [size]="5"></pc-icon>
-      <span>{{ error() }}</span>
-    </div>
-    }
-
+    @if (_loading.failed() && !importsLoaded()) {
+    <pc-load-failed
+      message="We couldn’t load your imports."
+      [reason]="_loading.failedReason()"
+      [busy]="_loading.active()"
+      (retry)="load()"
+    />
+    } @else {
     <pc-table [columns]="7" [loading]="loading() && !importsLoaded()">
       <ng-container pcTableHead>
         <th>File</th>
@@ -57,7 +58,7 @@
           <div class="text-xs text-base-content/60">{{ fileMetaLabel(item) }}</div>
         </td>
         <td>
-          <span class="badge badge-ghost text-xs">{{ sourceLabel(item.source) }}</span>
+          <pc-status-badge type="ghost">{{ sourceLabel(item.source) }}</pc-status-badge>
         </td>
         <td>
           <span class="text-xs text-base-content/70">{{ formatDate(item.processedAt) }}</span>
@@ -79,36 +80,33 @@
           <!-- Live progress: the job updates its counters after every chunk, and this page
                re-reads them every few seconds while the import is active. -->
           <div class="text-xs text-base-content">
-            <span>{{ processedCount(item).toLocaleString() }} of {{ item.rowCount.toLocaleString() }} rows</span>
+            <span>{{ processedCount(item) | pcNumber }} of {{ item.rowCount | pcNumber }} rows</span>
             <pc-progress-bar
               class="mt-1 max-w-32"
               label="Rows imported"
               [value]="processedCount(item)"
               [max]="item.rowCount"
-              [valueText]="processedCount(item) + ' of ' + item.rowCount + ' rows'"
+              [valueText]="(processedCount(item) | pcNumber) + ' of ' + (item.rowCount | pcNumber) + ' rows'"
             />
           </div>
           } @else {
           <!-- The job counts the file's rows before importing any, so there is no total yet. -->
-          <span class="badge badge-info text-xs gap-1">
-            <span class="loading loading-spinner loading-xs"></span>
-            Counting rows
-          </span>
+          <pc-status-badge type="info">Counting rows</pc-status-badge>
           } } @case ('completed') {
           <div class="text-xs text-base-content">
-            <div>{{ item.insertedCount }} imported</div>
+            <div>{{ item.insertedCount | pcNumber }} imported</div>
             @if (item.mergedCount > 0) {
-            <div class="text-xs text-base-content/60">{{ item.mergedCount }} merged</div>
+            <div class="text-xs text-base-content/60">{{ item.mergedCount | pcNumber }} merged</div>
             } @if (item.skippedCount > 0) {
-            <div class="text-xs text-base-content/60">{{ item.skippedCount }} skipped</div>
+            <div class="text-xs text-base-content/60">{{ item.skippedCount | pcNumber }} skipped</div>
             } @if (item.errorCount > 0) {
-            <div class="text-xs text-error">{{ item.errorCount }} errors</div>
+            <div class="text-xs text-error">{{ countLabel(item.errorCount, 'error') }}</div>
             }
             <!-- Follows the stored reasons, not the counts: a task imported without its due date or
             assignee, or a person merged into an earlier row, has a reason but is neither skipped nor an error. -->
             @if (item.canDownloadSkipped) {
             <button type="button" class="link link-primary text-xs" (click)="downloadSkipped(item)">
-              download reasons
+              Download reasons
             </button>
             }
           </div>
@@ -122,7 +120,7 @@
           @if (item.tagsApplied.length > 0) {
           <div class="flex flex-wrap gap-1">
             @for (tag of item.tagsApplied; track tag) {
-            <span class="badge badge-outline text-xs">{{ tag }}</span>
+            <pc-tagitem [name]="tag" [canDelete]="false" [compact]="true" />
             }
           </div>
           } @else {
@@ -162,25 +160,25 @@
       </tr>
       } @empty { @if (importsLoaded()) {
       <tr>
-        <td colspan="7" class="text-center py-12 text-base-content/50">
-          <pc-icon name="document-text" class="mb-2 flex justify-center text-base-content/30" [size]="10"></pc-icon>
-          <h3 class="font-semibold text-base-content/70">No imports yet</h3>
-          <p class="text-xs text-base-content/50 mt-1 mb-3">
-            Bring in people, companies, households or tasks from a spreadsheet to get started.
-          </p>
-          <button *pcCanWrite type="button" class="btn btn-primary btn-sm gap-2" (click)="startNewImport()">
-            <pc-icon name="arrow-up-tray" [size]="4"></pc-icon>
-            Import CSV
-          </button>
+        <td colspan="7">
+          <pc-empty-state
+            [bordered]="false"
+            icon="document-text"
+            title="No imports yet"
+            [hint]="canWrite() ? 'Bring in people, companies, households or tasks from a spreadsheet to get started.' : 'Imports that your team makes appear here.'"
+          >
+            <button *pcCanWrite type="button" class="btn btn-primary btn-sm mt-1" (click)="startNewImport()">
+              Import CSV
+            </button>
+          </pc-empty-state>
         </td>
       </tr>
       } }
     </pc-table>
-
-    @if (showGeocodePacingNote()) {
+    } @if (showGeocodePacingNote()) {
     <p class="text-xs text-base-content/50 mt-4">
-      Imported addresses are located gradually in the background over the coming days, within your workspace's daily
-      lookup budget — results appear on household pages as they complete.
+      Imported addresses are located gradually in the background over the coming days, within your workspace’s daily
+      lookup budget. Results appear on household pages as they complete.
     </p>
     }
     <p class="text-xs text-base-content/50 mt-4">
@@ -194,16 +192,21 @@
   @if (tab() === 'exports') {
   <div>
     @if (showNewExportInfo()) {
-    <div class="alert bg-info/10 text-base-content border border-info/30 mb-4 gap-3">
-      <pc-icon name="information-circle" class="text-info shrink-0" [size]="5"></pc-icon>
-      <span class="text-sm">
-        Exports start where the data is. Filter People, Households or Donations and use Export in the toolbar. Finished
-        files land on this page.
-      </span>
-      <button type="button" class="btn btn-outline btn-primary btn-sm" (click)="goToPeopleGrid()">Go to people</button>
-    </div>
-    }
-
+    <pc-notice class="mb-4">
+      Exports start where the data is. Filter People, Households or Donations and use Export in the toolbar. Finished
+      files land on this page.
+      <button pcNoticeAction type="button" class="btn btn-outline btn-primary btn-xs" (click)="goToPeopleGrid()">
+        Go to people
+      </button>
+    </pc-notice>
+    } @if (exportsLoading.failed() && !exportsLoaded()) {
+    <pc-load-failed
+      message="We couldn’t load your exports."
+      [reason]="exportsLoading.failedReason()"
+      [busy]="exportsLoading.active()"
+      (retry)="loadExports()"
+    />
+    } @else {
     <pc-table [columns]="5" [loading]="exportsLoading.visible() && !exportsLoading.loaded()">
       <ng-container pcTableHead>
         <th>File</th>
@@ -235,12 +238,9 @@
           @switch (job.status) { @case ('pending') {
           <pc-status-badge type="ghost">Queued</pc-status-badge>
           } @case ('processing') {
-          <span class="badge badge-info text-xs gap-1">
-            <span class="loading loading-spinner loading-xs"></span>
-            Processing
-          </span>
+          <pc-status-badge type="info">Being prepared</pc-status-badge>
           } @case ('completed') {
-          <span class="text-xs text-base-content capitalize">{{ job.row_count ?? '—' }} {{ job.entity }}</span>
+          <span class="text-xs text-base-content">{{ exportContents(job) }}</span>
           } @default {
           <pc-status-badge type="error">Failed</pc-status-badge>
           } }
@@ -288,20 +288,18 @@
       </tr>
       } @empty { @if (exportsLoaded()) {
       <tr>
-        <td colspan="5" class="text-center py-12 text-base-content/50">
-          <pc-icon
-            name="information-circle"
-            class="mb-2 flex justify-center text-base-content/30"
-            [size]="10"
-          ></pc-icon>
-          <h3 class="font-semibold text-base-content/70">No exports yet</h3>
-          <p *pcCanWrite class="text-xs text-base-content/50 mt-1">
-            Exports start where the data is. Filter People, Households or Donations and use Export in the toolbar.
-          </p>
+        <td colspan="5">
+          <pc-empty-state
+            [bordered]="false"
+            icon="document-text"
+            title="No exports yet"
+            hint="Exports start where the data is. Filter People, Households or Donations and use Export in the toolbar."
+          />
         </td>
       </tr>
       } }
     </pc-table>
+    }
   </div>
   }
 </div>
@@ -328,15 +326,15 @@
         [checked]="deletePeople()"
         (change)="deletePeople.set($any($event.target).checked)"
       />
-      <span class="text-base-content"> Also delete people ({{ item.contactCount }} found) </span>
+      <span class="text-base-content"> Also delete people ({{ item.contactCount | pcNumber }} found) </span>
     </label>
     @if (peopleDeleteImpact(item); as impact) {
     <p class="text-xs text-warning ml-9 -mt-2">{{ impact }}</p>
     } @if (item.issuedReceiptCount > 0) {
     <p class="text-xs text-error ml-9 -mt-2">
-      {{ item.issuedReceiptCount }} issued donation receipt{{ item.issuedReceiptCount === 1 ? '' : 's' }} belong to
-      these people. Cancel {{ item.issuedReceiptCount === 1 ? 'it' : 'them' }} first — the delete will be refused while
-      {{ item.issuedReceiptCount === 1 ? 'it stands' : 'they stand' }}.
+      {{ countLabel(item.issuedReceiptCount, 'issued donation receipt') }} {{ item.issuedReceiptCount === 1 ? 'belongs'
+      : 'belong' }} to these people. Cancel {{ item.issuedReceiptCount === 1 ? 'it' : 'them' }} first. Until then these
+      people can’t be deleted.
     </p>
     } } @if (item.householdCount > 0) {
     <label class="flex items-center gap-3 text-sm cursor-pointer hover:bg-base-200/50 p-2 rounded transition-colors">
@@ -346,7 +344,7 @@
         [checked]="deleteHouseholds()"
         (change)="deleteHouseholds.set($any($event.target).checked)"
       />
-      <span class="text-base-content"> Also delete households ({{ item.householdCount }} found) </span>
+      <span class="text-base-content"> Also delete households ({{ item.householdCount | pcNumber }} found) </span>
     </label>
     } @if (item.companyCount > 0) {
     <label class="flex items-center gap-3 text-sm cursor-pointer hover:bg-base-200/50 p-2 rounded transition-colors">
@@ -356,7 +354,7 @@
         [checked]="deleteCompanies()"
         (change)="deleteCompanies.set($any($event.target).checked)"
       />
-      <span class="text-base-content"> Also delete companies ({{ item.companyCount }} found) </span>
+      <span class="text-base-content"> Also delete companies ({{ item.companyCount | pcNumber }} found) </span>
     </label>
     } @if (item.taskCount > 0) {
     <label class="flex items-center gap-3 text-sm cursor-pointer hover:bg-base-200/50 p-2 rounded transition-colors">
@@ -366,7 +364,7 @@
         [checked]="deleteTasks()"
         (change)="deleteTasks.set($any($event.target).checked)"
       />
-      <span class="text-base-content"> Also delete tasks ({{ item.taskCount }} found) </span>
+      <span class="text-base-content"> Also delete tasks ({{ item.taskCount | pcNumber }} found) </span>
     </label>
     }
   </div>

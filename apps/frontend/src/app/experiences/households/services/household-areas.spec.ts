@@ -86,8 +86,8 @@ describe('readHouseholdAreas', () => {
 describe('seatStatusShortLabelFor', () => {
   it('gives each of the four statuses a short, grid-sized label', () => {
     expect(seatStatusShortLabelFor('in')).toBe('Yes');
-    expect(seatStatusShortLabelFor('other')).toBe('No — another area');
-    expect(seatStatusShortLabelFor('outside')).toBe('No — outside the map');
+    expect(seatStatusShortLabelFor('other')).toBe('No, another area');
+    expect(seatStatusShortLabelFor('outside')).toBe('No, outside the map');
     expect(seatStatusShortLabelFor('unknown')).toBe('Not placed yet');
   });
 

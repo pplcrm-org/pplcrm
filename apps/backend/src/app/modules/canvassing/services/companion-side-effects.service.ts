@@ -224,19 +224,22 @@ export class CompanionSideEffectsService extends CanvassingService {
     if (personId && survey.support && survey.support !== previous?.response && campaignId) {
       const support = KNOCK_RESPONSE_TO_SUPPORT[survey.support];
       const voting = KNOCK_RESPONSE_TO_VOTING[survey.support];
-      await this.factsRepo.upsertFact(
-        {
-          tenant_id,
-          campaign_id: campaignId,
-          person_id: personId,
-          user_id: actor,
-          ...(support ? { support_level: support } : {}),
-          ...(voting ? { voting_status: voting } : {}),
-          source: 'canvass',
-          recorded_at: input.recorded_at,
-        },
-        trx,
-      );
+      // A reminder says neither, so what is on file stays as it is.
+      if (support || voting) {
+        await this.factsRepo.upsertFact(
+          {
+            tenant_id,
+            campaign_id: campaignId,
+            person_id: personId,
+            user_id: actor,
+            ...(support ? { support_level: support } : {}),
+            ...(voting ? { voting_status: voting } : {}),
+            source: 'canvass',
+            recorded_at: input.recorded_at,
+          },
+          trx,
+        );
+      }
     }
 
     // "Wants a yard sign" → a Deliveries intake request (spec §3.6/§4), unless

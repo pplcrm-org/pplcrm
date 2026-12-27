@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 
@@ -67,19 +68,18 @@ import { RecordColumns } from '@uxcommon/components/record-columns/record-column
 import { Section } from '@uxcommon/components/section/section';
 import { DetailHeader } from '@uxcommon/components/detail-header/detail-header';
 import { StatCard } from '@uxcommon/components/stat-card/stat-card';
+import { Notice } from '@uxcommon/components/notice/notice';
+import { initialsOf } from '@uxcommon/components/user-avatar/user-avatar';
+import { countOf, formatNumber } from '@uxcommon/number-text';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 
 type TurfStatus = TurfDetail['status'];
 type DoorStatus = TurfDoor['status'];
 type DoorFilter = 'all' | DoorResult;
 
-function liveInitialsOf(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  return ((words[0]?.charAt(0) ?? '') + (words.length > 1 ? (words.at(-1)?.charAt(0) ?? '') : '')).toUpperCase();
-}
-
 function liveAgoLabel(iso: string | null): string {
-  if (!iso) return 'no ping yet';
+  if (!iso) return 'no position yet';
   const min = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60_000));
   if (min < 1) return 'just now';
   if (min < 60) return `${min} min ago`;
@@ -121,6 +121,9 @@ const MAX_PIN_LABEL = 99;
   selector: 'pc-turf-detail-page',
   imports: [
     EmptyState,
+    NgTemplateOutlet,
+    Notice,
+    PcNumberPipe,
     StatCard,
     DetailHeader,
     Section,
@@ -181,6 +184,8 @@ export class TurfDetailPage {
   protected readonly copyingJoinLink = signal(false);
 
   protected readonly canWrite = inject(CAN_WRITE);
+  protected readonly countOf = countOf;
+  protected readonly formatNumber = formatNumber;
   protected readonly canRefresh = canRefreshTurf;
   protected readonly everyone = EVERYONE;
   protected readonly statusLabel = TURF_STATUS_LABEL;
@@ -339,8 +344,8 @@ export class TurfDetailPage {
           position: c.position,
           variant: 'live' as const,
           size: 22,
-          label: liveInitialsOf(c.name),
-          tooltip: `${c.name} · last ping ${liveAgoLabel(c.last_ping_at)}`,
+          label: initialsOf(c.name),
+          tooltip: `${c.name} · last position ${liveAgoLabel(c.last_ping_at)}`,
         },
       ];
     }),

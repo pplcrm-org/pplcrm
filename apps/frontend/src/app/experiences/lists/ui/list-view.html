@@ -68,14 +68,11 @@
   } @else {
   <pc-loading-block shape="page" label="Loading the list" />
   } } @else { @if (hasUnfinishedRule()) {
-  <div class="alert border border-warning/30 bg-warning/10 text-xs">
-    <pc-icon name="exclamation-triangle" [size]="5" class="text-warning"></pc-icon>
-    <span>
-      One of the rules of this list has no value. That rule is skipped, so the list can hold more {{ object() }} than
-      you meant. Newsletters cannot be sent to it, and turfs and automations cannot use it. The rules of a saved list
-      cannot be changed, so make a new list with complete rules and use that one.
-    </span>
-  </div>
+  <pc-notice tone="warning">
+    One of the rules of this list has no value. That rule is skipped, so the list can hold more {{ object() }} than you
+    meant. Newsletters cannot be sent to it, and turfs and automations cannot use it. The rules of a saved list cannot
+    be changed, so make a new list with complete rules and use that one.
+  </pc-notice>
   }
   <div class="pc-stat-strip grid-cols-2 lg:grid-cols-4">
     <pc-stat-card
@@ -151,7 +148,7 @@
       />
       } @else {
       <pc-loading-block shape="rows" label="Loading the newsletters" />
-      } } @else if (!stats().newsletters?.length) {
+      } } @else if (!stats()!.newsletters?.length) {
       <pc-empty-state
         icon="megaphone"
         [bordered]="false"
@@ -173,12 +170,14 @@
             </tr>
           </thead>
           <tbody>
-            @for (n of stats().newsletters; track n.id) {
+            @for (n of stats()!.newsletters; track n.id) {
             <tr>
               <td class="font-medium text-base-content">{{ n.name }}</td>
               <td class="text-base-content/80">{{ n.subject }}</td>
               <td class="text-xs text-base-content/70">{{ formatDate(n.send_date) }}</td>
-              <td class="text-right font-medium text-base-content/85">{{ n.total_recipients || 0 }}</td>
+              <td class="text-right font-medium tabular-nums text-base-content/85">
+                {{ n.total_recipients || 0 | pcNumber }}
+              </td>
               <td class="text-right">
                 <div class="flex items-center justify-end gap-1.5">
                   <span class="font-medium tabular-nums">{{ formatRate(n.open_rate, n.delivered_count) }}</span>

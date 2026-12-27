@@ -56,7 +56,7 @@ export class EmailDetails {
     const e = this.email();
     if (!e) return 0;
     const header = this.store.getEmailHeaderById(e.id)();
-    return (header as any)?.comments?.length ?? 0;
+    return header?.comments?.length ?? 0;
   });
   /** A comment typed on this email and not posted yet, so it is not forgotten while the panel is closed. */
   protected readonly hasUnpostedComment = computed(() => this.commentDrafts.hasUnposted(this.email()?.id));

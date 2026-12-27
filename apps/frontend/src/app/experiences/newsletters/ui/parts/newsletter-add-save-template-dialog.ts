@@ -1,6 +1,7 @@
 import { Component, inject, signal } from '@angular/core';
-import { FormField, form, required } from '@angular/forms/signals';
+import { form, required } from '@angular/forms/signals';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { Input } from '@uxcommon/components/input/input';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 
 import { NewslettersService } from '../../services/newsletters-service';
@@ -21,7 +22,7 @@ import { NewsletterComposeState } from '../newsletter-add.state';
  */
 @Component({
   selector: 'pc-newsletter-add-save-template-dialog',
-  imports: [FormField, ModalShell],
+  imports: [Input, ModalShell],
   templateUrl: './newsletter-add-save-template-dialog.html',
   host: { class: 'contents' },
 })
@@ -34,7 +35,7 @@ export class NewsletterAddSaveTemplateDialogComponent {
   protected readonly savingTemplate = signal(false);
   protected readonly templateNamePayload = signal({ name: '' });
   protected readonly templateNameForm = form(this.templateNamePayload, (p) => {
-    required(p.name);
+    required(p.name, { message: 'Give the template a name so that you can find it later.' });
   });
 
   /** Clears the name field and shows the dialog. */
@@ -46,11 +47,6 @@ export class NewsletterAddSaveTemplateDialogComponent {
 
   protected closeSaveTemplate(): void {
     this.saveTemplateOpen.set(false);
-  }
-
-  protected templateNameInvalid(): boolean {
-    const state = this.templateNameForm.name();
-    return state.invalid() && (state.touched() || state.dirty());
   }
 
   /** Saves the wizard's current html/plain content verbatim under the chosen name. */

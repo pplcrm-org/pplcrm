@@ -1,10 +1,11 @@
+import type { RouterInputs } from '../../../services/api/trpc-types';
 import { Service } from '@angular/core';
 import type { InteractionType } from '@common';
 import { TRPCService } from '../../../services/api/trpc-service';
 
 @Service()
-export class ActivityService extends TRPCService<any> {
-  public getFeed(options?: any) {
+export class ActivityService extends TRPCService {
+  public getFeed(options?: RouterInputs['activity']['getFeed']) {
     return this.api.activity.getFeed.query(options);
   }
 
@@ -12,7 +13,7 @@ export class ActivityService extends TRPCService<any> {
     return this.api.activity.getActivities.query({ entity, entityId, ...options });
   }
 
-  public exportCsv(input: any) {
+  public exportCsv(input: RouterInputs['activity']['exportCsv']) {
     return this.api.activity.exportCsv.mutate(input);
   }
 

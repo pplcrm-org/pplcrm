@@ -40,7 +40,7 @@ describe('WorkflowsGridComponent', () => {
   it('should build the summary sentence from the loaded summary', async () => {
     svc.list.mockResolvedValue({ rows: [], summary: { total: 6, active: 4, runs30d: 1847 } });
     await component['load']();
-    expect(component['summarySentence']()).toBe('6 automations · 4 active · 1,847 runs in the last 30 days');
+    expect(component['summarySentence']()).toBe('6 automations · 4 running · 1,847 runs in the last 30 days');
   });
 
   it('says nothing about how many automations there are until they are read', () => {

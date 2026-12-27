@@ -2,16 +2,19 @@ import { Component, computed, inject, signal, type OnDestroy } from '@angular/co
 
 import type { CompanionDoorOutcome, CompanionHousehold, CompanionPerson, CompanionYardSign } from '@common/companion';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { Notice } from '@uxcommon/components/notice/notice';
 import { Icon } from '@icons/icon';
 
-import { doorStatus, doorStatusLabel, householdStance, personHasVoted, personStance } from './canvass-derive';
+import { householdStance, personHasVoted, personStance } from './canvass-derive';
 import { CanvassStore } from './canvass-store';
 import {
   initialsOf,
   lastVisitLabel,
+  personResultClass,
   personResultLabel,
   stanceStyle,
-  statusBadgeClass,
+  doorChipClass,
+  doorChipLabel,
   supportLevelLabel,
   timeAgoLabel,
   type StanceStyle,
@@ -33,7 +36,7 @@ const CLOCK_TICK_MS = 30_000;
  */
 @Component({
   selector: 'pc-canvass-household',
-  imports: [Icon],
+  imports: [Notice, Icon],
   template: `
     @if (household(); as h) {
       <div class="flex flex-1 flex-col gap-4 p-4">
@@ -72,41 +75,45 @@ const CLOCK_TICK_MS = 30_000;
         <!-- The yard sign, and the one thing a canvasser carrying signs can do about it. -->
         @if (h.yard_sign; as sign) {
           @if (sign.status === 'delivered') {
-            <div class="flex items-center gap-2 rounded-lg border border-success/30 bg-success/10 p-3">
-              <pc-icon name="yard-sign" [size]="5" class="text-success"></pc-icon>
-              <p class="flex-1 text-sm font-medium text-success">Sign delivered</p>
+            <pc-notice tone="success" icon="yard-sign">
+              <p class="text-sm font-medium">Sign delivered</p>
               @if (sign.delivered_by_you !== false) {
-                <button type="button" class="btn btn-ghost btn-xs" [disabled]="h.dnc" (click)="undoSign(h)">
+                <button
+                  pcNoticeAction
+                  type="button"
+                  class="btn btn-ghost btn-xs"
+                  [disabled]="h.dnc"
+                  (click)="undoSign(h)"
+                >
                   Undo
                 </button>
               }
-            </div>
+            </pc-notice>
             @if (sign.delivered_by_you === false) {
               <p class="text-xs text-base-content/70">
                 Somebody else recorded this delivery. If it is wrong, tell your organizer.
               </p>
             }
           } @else {
-            <div class="flex flex-col gap-2 rounded-lg border border-info/30 bg-info/10 p-3">
-              <div class="flex items-center gap-2">
-                <pc-icon name="yard-sign" [size]="5" class="text-info"></pc-icon>
-                <p class="text-sm font-medium text-info">{{ signRequestedLabel(sign) }}</p>
-              </div>
-              <button type="button" class="btn btn-info btn-sm min-h-11" [disabled]="h.dnc" (click)="deliverSign(h)">
+            <pc-notice tone="info" icon="yard-sign">
+              <p class="text-sm font-medium">{{ signRequestedLabel(sign) }}</p>
+              <button
+                pcNoticeAction
+                type="button"
+                class="btn btn-outline btn-primary btn-sm min-h-11 w-full"
+                [disabled]="h.dnc"
+                (click)="deliverSign(h)"
+              >
                 I delivered the sign
               </button>
-            </div>
+            </pc-notice>
           }
         }
 
         @if (h.dnc) {
-          <div
-            class="flex items-center gap-3 rounded-lg border border-error/30 bg-error/10 p-3 text-error"
-            role="alert"
-          >
-            <pc-icon name="shield-exclamation" [size]="5"></pc-icon>
+          <pc-notice tone="error" icon="shield-exclamation">
             <p class="text-sm font-medium">Skip this door. It still counts as done.</p>
-          </div>
+          </pc-notice>
         }
 
         <!-- The anonymous household-level conversation. -->
@@ -126,7 +133,7 @@ const CLOCK_TICK_MS = 30_000;
             <span class="mt-1 block text-xs text-base-content/70">No name? Log the conversation for the door.</span>
           } @else {
             <span class="mt-2 flex flex-wrap items-center gap-1.5">
-              <span class="badge badge-success">{{ hhSurveyLabel(h) }}</span>
+              <span [class]="hhSurveyClass(h)">{{ hhSurveyLabel(h) }}</span>
               @for (issue of h.hh_survey.issues; track issue) {
                 <span class="badge badge-ghost">{{ issue }}</span>
               }
@@ -171,7 +178,7 @@ const CLOCK_TICK_MS = 30_000;
                   } @else if (p.dnc) {
                     <span class="badge badge-error">Do not contact</span>
                   } @else if (p.result; as result) {
-                    <span [class]="resultChipClass(result)">{{ resultLabel(p) }}</span>
+                    <span [class]="resultClass(result, p.survey?.support ?? null)">{{ resultLabel(p) }}</span>
                   } @else {
                     <span class="text-xs font-medium text-primary">Tap to survey</span>
                   }
@@ -224,17 +231,13 @@ const CLOCK_TICK_MS = 30_000;
 
           <!-- Door-level outcomes. -->
           <div class="mt-auto flex flex-col gap-2 pt-2">
-            <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">
-              No conversation at this door?
-            </p>
+            <p class="pc-eyebrow">No conversation at this door?</p>
             <div class="grid grid-cols-2 gap-2">
               @for (option of outcomeOptions; track option.outcome) {
                 <button
                   type="button"
-                  class="btn"
-                  [class.btn-warning]="h.door_outcome === option.outcome"
+                  class="btn btn-primary"
                   [class.btn-outline]="h.door_outcome !== option.outcome"
-                  [class.btn-secondary]="h.door_outcome !== option.outcome"
                   [attr.aria-pressed]="h.door_outcome === option.outcome"
                   (click)="mark(option.outcome)"
                 >
@@ -242,7 +245,7 @@ const CLOCK_TICK_MS = 30_000;
                 </button>
               }
             </div>
-            <p class="text-xs text-base-content/60">"Moved out" means nobody on this list lives here anymore.</p>
+            <p class="text-xs text-base-content/60">“Moved out” means nobody on this list lives here anymore.</p>
           </div>
         }
       </div>
@@ -275,10 +278,10 @@ export class CanvassHousehold implements OnDestroy {
    * rather than the visit, which is why it is worth its own button rather than a note.
    */
   protected readonly outcomeOptions: { outcome: CompanionDoorOutcome; label: string; toast: string }[] = [
-    { outcome: 'no_answer', label: 'Nobody home', toast: 'Marked "Nobody home"' },
-    { outcome: 'inaccessible', label: 'Inaccessible', toast: 'Marked "Inaccessible"' },
-    { outcome: 'refused', label: 'Refused', toast: 'Marked "Refused"' },
-    { outcome: 'moved', label: 'Moved out', toast: 'Marked "Moved out"' },
+    { outcome: 'no_answer', label: 'Nobody home', toast: 'Marked “Nobody home”' },
+    { outcome: 'inaccessible', label: 'Inaccessible', toast: 'Marked “Inaccessible”' },
+    { outcome: 'refused', label: 'Refused', toast: 'Marked “Refused”' },
+    { outcome: 'moved', label: 'Moved out', toast: 'Marked “Moved out”' },
   ];
 
   protected readonly household = computed<CompanionHousehold | null>(() => {
@@ -310,15 +313,19 @@ export class CanvassHousehold implements OnDestroy {
   }
 
   protected chipClass(h: CompanionHousehold): string {
-    return statusBadgeClass(doorStatus(h));
+    return doorChipClass(h, 'canvass');
   }
 
   protected chipLabel(h: CompanionHousehold): string {
-    return doorStatusLabel(doorStatus(h));
+    return doorChipLabel(h, 'canvass');
   }
 
   protected doorStance(h: CompanionHousehold): StanceStyle | null {
     return stanceStyle(householdStance(h));
+  }
+
+  protected hhSurveyClass(h: CompanionHousehold): string {
+    return personResultClass('canvassed', h.hh_survey?.support ?? null);
   }
 
   protected hhSurveyLabel(h: CompanionHousehold): string {
@@ -385,12 +392,7 @@ export class CanvassHousehold implements OnDestroy {
     return supportLevelLabel(p.support);
   }
 
-  protected resultChipClass(result: CompanionPerson['result']): string {
-    if (result === 'canvassed') return 'badge badge-success';
-    if (result === 'refused') return 'badge badge-error';
-    if (result === 'data_error') return 'badge badge-neutral';
-    return 'badge badge-warning';
-  }
+  protected readonly resultClass = personResultClass;
 
   protected resultLabel(p: CompanionPerson): string {
     return p.result == null ? '' : personResultLabel(p.result, p.survey?.support ?? null);

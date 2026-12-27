@@ -1,6 +1,6 @@
-export function debounce<F extends (...args: any[]) => void>(fn: F, delay = 300) {
+export function debounce<A extends unknown[]>(fn: (...args: A) => void, delay = 300) {
   let timeout: ReturnType<typeof setTimeout> | null = null;
-  return (...args: Parameters<F>) => {
+  return (...args: A) => {
     if (timeout) clearTimeout(timeout);
     timeout = setTimeout(() => fn(...args), delay);
   };

@@ -1,3 +1,4 @@
+import type { GridRow } from '../../../shared/components/datagrid/types';
 import { Component, inject, input, OnInit, output, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import type { BoundaryAreaColumnType } from '@common';
@@ -77,7 +78,7 @@ export class PersonsGrid implements OnInit {
   private readonly grainTabs = viewChild(GrainTabs);
   private readonly confirmAddressEditDlg = viewChild.required<ModalShell>('confirmAddressEdit');
 
-  public readonly onConfirmDeleteBind = (selected: any[]) => this.confirmDelete(selected);
+  public readonly onConfirmDeleteBind = (selected: GridRow[]) => this.confirmDelete(selected);
 
   /** The grid loads its rows again: read the total sentence and the grain-tab totals again too. */
   protected reloadTotals(): void {
@@ -133,18 +134,21 @@ export class PersonsGrid implements OnInit {
       minWidth: 160,
       onCellClicked: this.onAddressCellClicked.bind(this),
       onCellDoubleClicked: this.confirmOpenEditOnDoubleClick.bind(this),
-      isCellInteractive: (row: any) => !row.household_is_placeholder,
-      valueGetter: (params: any) => {
+      isCellInteractive: (row: GridRow) => !row['household_is_placeholder'],
+      valueGetter: (params: CellParams) => {
         const data = params?.data;
         if (!data) return '';
         const parts: string[] = [];
-        const streetParts = [data.apt ? `Apt ${data.apt}` : null, data.street_num, data.street1, data.street2].filter(
-          Boolean,
-        );
+        const streetParts = [
+          data['apt'] ? `Apt ${data['apt']}` : null,
+          data['street_num'],
+          data['street1'],
+          data['street2'],
+        ].filter(Boolean);
         // Keep the grid cell compact: street + city only. State/zip/country live on the
         // person and household views, not in this at-a-glance column.
         if (streetParts.length) parts.push(streetParts.join(' ').trim());
-        if (data.city) parts.push(String(data.city).trim());
+        if (data['city']) parts.push(String(data['city']).trim());
         // §2: empty address renders as "—" (the grid cell falls back on ''); an
         // unassigned household is surfaced as a guided empty state on the person view, not here.
         return parts.join(', ').trim();
@@ -243,7 +247,7 @@ export class PersonsGrid implements OnInit {
     // Whether this person's household is in the campaign's own territory. Comes from the household,
     // so a person with no address, or one not yet placed on the map, reads as blank rather than
     // "no". Hidden by default: the District column above names the riding outright, and a second
-    // column repeating "Yes / No — another area" only restates it. Still available in the column
+    // column repeating "Yes / No, another area" only restates it. Still available in the column
     // chooser, where it is the fastest way to sort your own doors to the top.
     {
       field: 'seat_status',
@@ -261,7 +265,7 @@ export class PersonsGrid implements OnInit {
     },
     {
       field: 'street_num',
-      headerName: 'Street Number',
+      headerName: 'Street number',
       editable: false,
       hide: true,
       onCellDoubleClicked: this.confirmOpenEditOnDoubleClick.bind(this),
@@ -488,13 +492,14 @@ export class PersonsGrid implements OnInit {
     return 'user-plus';
   }
 
-  protected confirmOpenEditOnDoubleClick(event: any) {
-    this.addressChangeModalId = event?.data?.household_id ?? event?.household_id;
+  protected confirmOpenEditOnDoubleClick(event: CellParams) {
+    const householdId = event.data?.['household_id'];
+    this.addressChangeModalId = typeof householdId === 'string' ? householdId : null;
     this.confirmAddressChange();
   }
 
-  protected onAddressCellClicked(event: any) {
-    const householdId = event?.data?.household_id ?? event?.household_id;
+  protected onAddressCellClicked(event: CellParams) {
+    const householdId = event.data?.['household_id'];
     if (householdId) {
       void this.router.navigate(['households', householdId]);
     }
@@ -527,14 +532,14 @@ export class PersonsGrid implements OnInit {
     this.confirmAddressEditDlg().show();
   }
 
-  protected async confirmDelete(selectedRows?: any[]): Promise<boolean | 'cancelled'> {
+  protected async confirmDelete(selectedRows?: GridRow[]): Promise<boolean | 'cancelled'> {
     const selected = selectedRows || this.grid()?.getSelectedRows() || [];
     if (!selected.length) {
       this.alertSvc.showError('No rows selected.');
       return 'cancelled';
     }
 
-    const ids = selected.map((r: any) => r.id);
+    const ids = selected.map((r) => String(r['id']));
 
     // Show standard delete confirmation
     const ok = await this.dialogs.confirm({

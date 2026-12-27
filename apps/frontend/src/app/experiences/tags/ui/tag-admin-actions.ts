@@ -1,3 +1,4 @@
+import { countOf } from '@uxcommon/number-text';
 import { inject, Service } from '@angular/core';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
@@ -44,7 +45,7 @@ export class TagAdminActions {
    * itself and is expected pre-filtered to the same type by the caller. */
   public async merge(row: TagAdminRow, others: TagAdminRow[], noun: 'tag' | 'issue'): Promise<TagAdminRow | null> {
     if (!row.deletable) {
-      this.alertSvc.showError(`"${row.name}" is a protected ${noun} and can't be merged away.`);
+      this.alertSvc.showError(`"${row.name}" is a protected ${noun} and can’t be merged away.`);
       return null;
     }
     if (others.length === 0) {
@@ -74,7 +75,7 @@ export class TagAdminActions {
     const applications = row.use_count_people + row.use_count_households;
 
     if (!row.deletable) {
-      this.alertSvc.showError(`"${row.name}" is a protected ${noun} and can't be deleted.`);
+      this.alertSvc.showError(`"${row.name}" is a protected ${noun} and can’t be deleted.`);
       return false;
     }
 
@@ -82,8 +83,8 @@ export class TagAdminActions {
       title: `Delete ${noun}`,
       message:
         applications > 0
-          ? `"${row.name}" is applied to ${applications.toLocaleString()} application${applications === 1 ? '' : 's'}. Deleting it removes it from all of them. This can't be undone.`
-          : `"${row.name}" isn't applied to anything. This can't be undone.`,
+          ? `"${row.name}" is on ${countOf(applications, 'record')}. Deleting it removes it from all of them. This can’t be undone.`
+          : `"${row.name}" is not on any record. This can’t be undone.`,
       variant: 'danger',
       confirmText: `Delete ${noun}`,
       emphasizeCancel: true,

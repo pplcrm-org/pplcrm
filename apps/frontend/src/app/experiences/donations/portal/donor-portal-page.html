@@ -1,7 +1,7 @@
 <!-- Public page: outside the app shell, so the toast host is rendered here. -->
 <pc-alerts></pc-alerts>
 
-<pc-public-page [wide]="state() === 'open'" [loading]="loadingVisible()">
+<pc-public-page [orgName]="orgName()" [wide]="state() === 'open'" [loading]="loadingVisible()">
   @switch (state()) { @case ('dead') {
   <pc-public-message heading="This link is no longer active">
     <p>It may have expired or been replaced.</p>
@@ -14,9 +14,6 @@
   </pc-public-message>
   } @case ('open') {
   <div class="flex flex-col gap-4">
-    <!-- Org identity block (same shape as the public form page). -->
-    <pc-public-org-header [name]="orgName()" />
-
     <div>
       <h1 class="text-xl font-bold text-base-content">Your giving</h1>
       @if (summary()!.first_name) {

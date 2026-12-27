@@ -37,7 +37,7 @@ export const SYSTEM_LISTS: readonly SystemListDef[] = [
     key: 'all_subscribers',
     name: 'All Subscribers',
     description:
-      'Everyone who has opted in to email in this context. Built in — refreshes itself and can’t be deleted.',
+      'Everyone who has opted in to email in this context. This built-in list refreshes itself and can’t be deleted.',
     object: 'people',
     rules: {
       kind: 'group',
@@ -50,7 +50,7 @@ export const SYSTEM_LISTS: readonly SystemListDef[] = [
     key: 'all_volunteers',
     name: 'All Volunteers',
     description:
-      'Everyone with a volunteer standing, whatever its stage. Built in — refreshes itself and can’t be deleted.',
+      'Everyone with a volunteer standing, whatever its stage. This built-in list refreshes itself and can’t be deleted.',
     object: 'people',
     rules: {
       kind: 'group',

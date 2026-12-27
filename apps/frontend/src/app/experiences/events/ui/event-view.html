@@ -55,7 +55,7 @@
         @for (ticket of ticketTypes(); track ticket.id) {
         <pc-detail-item
           [label]="ticket.name"
-          [value]="formatPrice(ticket.price_cents) + (ticket.capacity ? ' · ' + ticket.capacity + ' max' : '')"
+          [value]="formatPrice(ticket.price_cents) + (ticket.capacity ? ' · up to ' + (ticket.capacity | pcNumber) : '')"
         ></pc-detail-item>
         }
       </pc-section>
@@ -66,19 +66,19 @@
         subtitle="Share this link so people can RSVP for the event."
       >
         @if (!e.is_published) {
-        <div class="alert mt-3 flex items-center gap-2 border border-warning/30 bg-warning/10 py-2 text-xs">
-          <pc-icon name="exclamation-circle" [size]="4" class="text-warning"></pc-icon>
-          <span class="flex-1">This event is not published yet. Publish it to make the RSVP page live.</span>
+        <pc-notice tone="warning" class="mt-3">
+          This event is not published yet. Publish it to make the RSVP page live.
           <button
             *pcCanWrite
+            pcNoticeAction
             type="button"
-            class="btn btn-primary btn-xs shrink-0"
+            class="btn btn-primary btn-xs"
             [disabled]="publishing()"
             (click)="publish()"
           >
             Publish
           </button>
-        </div>
+        </pc-notice>
         }
       </pc-public-link-panel>
       }
@@ -91,7 +91,7 @@
       <pc-stat-card
         title="Places left"
         [value]="remainingCapacity()"
-        [description]="e.capacity == null ? 'No limit set' : 'of ' + e.capacity"
+        [description]="e.capacity == null ? 'No limit set' : 'of ' + (e.capacity | pcNumber)"
       ></pc-stat-card>
     </div>
 
@@ -102,58 +102,35 @@
           <pc-section *pcCanWrite title="Add registration">
             @if (addingPerson()) {
             <pc-new-person-inline
-              [typed]="personSearch()"
+              [typed]="typedPerson()"
               [saveLabel]="doorsOpen() ? 'Add and check in' : 'Add and register'"
               (added)="registerNewPerson($event)"
               (cancelled)="addingPerson.set(false)"
             ></pc-new-person-inline>
             }
-            <div class="flex flex-col flex-wrap sm:flex-row gap-3 items-stretch sm:items-end" [hidden]="addingPerson()">
-              <div class="relative flex-1 min-w-48 space-y-1">
-                <label for="event-view-search-people" class="label text-xs font-semibold text-base-content/65"
-                  >Search people</label
+            <div
+              class="flex flex-col flex-wrap sm:flex-row gap-3 items-stretch sm:items-start"
+              [hidden]="addingPerson()"
+            >
+              <div class="min-w-48 flex-1">
+                <label for="event-view-search-people" class="mb-1 block text-xs font-semibold text-base-content/70"
+                  >Person</label
                 >
-                <div class="relative">
-                  <input
-                    id="event-view-search-people"
-                    type="text"
-                    class="input input-bordered input-sm w-full pl-9"
-                    placeholder="Search by name or email..."
-                    [value]="personSearch()"
-                    (input)="onPersonSearchInput($event)"
-                  />
-                  <div
-                    class="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-base-content/40"
-                  >
-                    <pc-icon name="magnifying-glass" [size]="4"></pc-icon>
-                  </div>
-                </div>
-                @if (personSearchResults().length > 0) {
-                <div
-                  class="absolute z-10 w-full mt-0.5 bg-base-100 border border-base-300 rounded-md shadow-lg max-h-48 overflow-y-auto divide-y divide-line"
-                >
-                  @for (p of personSearchResults(); track p.id) {
-                  <button
-                    type="button"
-                    (click)="selectPerson(p)"
-                    class="block w-full px-3 py-2 text-left hover:bg-base-200 cursor-pointer focus-visible:-outline-offset-2!"
-                  >
-                    <span class="block font-semibold text-sm">{{ p.first_name }} {{ p.last_name }}</span>
-                    <span class="block text-xs text-base-content/60">{{ p.email || 'No email' }}</span>
-                  </button>
-                  }
-                </div>
-                }
+                <pc-person-picker
+                  inputId="event-view-search-people"
+                  [(person)]="selectedPerson"
+                  (searched)="typedPerson.set($event)"
+                ></pc-person-picker>
               </div>
 
               @if (ticketTypes().length > 0) {
-              <div class="space-y-1 w-40">
-                <label for="event-view-ticket-type" class="label text-xs font-semibold text-base-content/65"
+              <div class="sm:w-40">
+                <label for="event-view-ticket-type" class="mb-1 block text-xs font-semibold text-base-content/70"
                   >Ticket type</label
                 >
                 <select
                   id="event-view-ticket-type"
-                  class="select select-bordered select-sm w-full"
+                  class="select select-bordered w-full"
                   [value]="selectedTicketTypeId() ?? ''"
                   (change)="onTicketTypeChange($event)"
                 >
@@ -167,9 +144,9 @@
 
               <button
                 type="button"
-                class="btn btn-sm shrink-0"
+                class="btn shrink-0 sm:mt-5"
                 [class]="doorsOpen() ? 'btn-outline btn-primary' : 'btn-primary'"
-                [disabled]="!selectedPersonId() || addingRegistration()"
+                [disabled]="!selectedPerson() || addingRegistration()"
                 (click)="addRegistration()"
               >
                 @if (addingRegistration()) {
@@ -181,8 +158,8 @@
               @if (doorsOpen()) {
               <button
                 type="button"
-                class="btn btn-primary btn-sm shrink-0"
-                [disabled]="!selectedPersonId() || addingRegistration()"
+                class="btn btn-primary shrink-0 sm:mt-5"
+                [disabled]="!selectedPerson() || addingRegistration()"
                 (click)="addRegistration({ checkIn: true })"
               >
                 Register and check in
@@ -191,16 +168,13 @@
             </div>
             @if (canAddPerson()) {
             <div class="mt-2 flex flex-wrap items-center gap-2 text-xs">
-              @if (personSearchResults().length === 0) {
-              <span class="text-base-content/70">Nobody in your workspace matches.</span>
-              }
               <button
                 type="button"
                 class="btn btn-outline btn-primary btn-xs h-auto min-w-0 max-w-full py-1"
                 (click)="addingPerson.set(true)"
               >
                 <pc-icon name="plus" [size]="3"></pc-icon>
-                <span class="min-w-0 break-words">Add {{ personSearch().trim() }} as a new person</span>
+                <span class="min-w-0 break-words">Add {{ typedPerson() }} as a new person</span>
               </button>
             </div>
             }
@@ -212,8 +186,8 @@
             @if (registrations().length > 0) {
             <div class="flex flex-1 flex-wrap items-center justify-end gap-2">
               <span class="text-xs text-base-content/70 tabular-nums" role="status">
-                @if (attendeeFilter().trim()) { {{ shownRegistrations().length }} of {{ registrations().length }} shown
-                }
+                @if (attendeeFilter().trim()) { {{ shownRegistrations().length | pcNumber }} of {{
+                registrations().length | pcNumber }} shown }
               </span>
               <label class="input input-bordered input-sm w-full sm:w-64">
                 <pc-icon name="magnifying-glass" [size]="4" class="text-base-content/70"></pc-icon>

@@ -1,72 +1,53 @@
-import { Component, effect, inject, input, signal } from '@angular/core';
-import { RouterModule } from '@angular/router';
-import { PERSONINHOUSEHOLDTYPE } from '../../../../../../../libs/common/src';
+import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import type { PERSONINHOUSEHOLDTYPE } from '@common';
+import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
+import { LoadMore } from '@uxcommon/components/load-more/load-more';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
+import { PeopleList, type PeopleListRow } from '@uxcommon/components/people-list/people-list';
 
 import { PersonsService } from '../services/persons-service';
-import { SectionLoadFailed } from './section-load-failed';
 
 type HouseholdMember = PERSONINHOUSEHOLDTYPE & { email?: string | null };
 
 @Component({
   selector: 'pc-people-in-household',
-  imports: [RouterModule, SectionLoadFailed],
-  template: `<div class="flex flex-col">
-    @if (isLoading() && !peopleInHousehold().length) {
-      @for (row of [0, 1]; track row) {
-        <div class="flex items-center gap-3 px-2 py-2.5">
-          <div class="skeleton h-9 w-9 shrink-0 rounded-full"></div>
-          <div class="flex flex-col gap-1.5">
-            <div class="skeleton h-3 w-32"></div>
-            <div class="skeleton h-2.5 w-44"></div>
-          </div>
-        </div>
-      }
-    }
+  imports: [EmptyState, LoadFailed, LoadMore, LoadingBlock, PeopleList],
+  template: `
+    <pc-people-list [people]="rows()" />
     @if (failedOffset() !== null) {
-      <pc-section-load-failed
-        class="order-last py-2"
-        what="the people at this address"
+      <pc-load-failed
+        message="We couldn’t load the people at this address."
+        [compact]="true"
         [busy]="isLoading()"
         (retry)="retry()"
       />
-    } @else if (!peopleInHousehold().length && !isLoading()) {
-      <p i18n class="py-2 text-sm text-base-content/65">No one else at this address yet.</p>
+    } @else if (!rows().length) {
+      @if (isLoading()) {
+        <pc-loading-block shape="rows" [count]="2" label="Loading the people at this address" />
+      } @else {
+        <pc-empty-state
+          icon="user-group"
+          [compact]="true"
+          [title]="excludePersonId() ? 'No one else at this address yet.' : 'No people at this address yet.'"
+        />
+      }
+    } @else {
+      <pc-load-more [shown]="rows().length" [hasMore]="hasMore()" [busy]="isLoading()" (more)="loadMore()" />
     }
-    @for (person of peopleInHousehold(); track person.id) {
-      <a
-        routerLink="/people/{{ person.id }}"
-        class="flex items-center gap-3 rounded-lg px-2 py-2.5 no-underline transition-colors hover:bg-base-200/60"
-      >
-        <span
-          class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary"
-          aria-hidden="true"
-          >{{ initials(person) }}</span
-        >
-        <span class="flex min-w-0 flex-col">
-          <span class="truncate text-sm font-semibold text-base-content">{{ person.full_name }}</span>
-          @if (person.email) {
-            <span class="truncate text-xs text-base-content/50">{{ person.email }}</span>
-          }
-        </span>
-      </a>
-    }
-    @if (hasMore() && failedOffset() === null) {
-      <button
-        i18n
-        type="button"
-        class="mt-1 self-start text-xs text-primary hover:underline"
-        (click)="loadMore()"
-        [disabled]="isLoading()"
-      >
-        Show more
-      </button>
-    }
-  </div>`,
+  `,
 })
 export class PeopleInHousehold {
   private personsSvc = inject(PersonsService);
 
   protected peopleInHousehold = signal<HouseholdMember[]>([]);
+  protected readonly rows = computed<PeopleListRow[]>(() =>
+    this.peopleInHousehold().map((person) => ({
+      id: person.id,
+      name: person.full_name?.trim() || person.email || 'Unnamed person',
+      detail: person.email,
+    })),
+  );
   protected isLoading = signal(false);
   protected hasMore = signal(false);
   /** Where the page that failed to load starts, or null. */
@@ -101,12 +82,6 @@ export class PeopleInHousehold {
       this.resetState();
       void this.fetchPage({ id, excludeId, offset: 0, replace: true });
     });
-  }
-
-  protected initials(person: HouseholdMember): string {
-    const first = person.first_name?.trim()?.[0] ?? '';
-    const last = person.last_name?.trim()?.[0] ?? '';
-    return (first + last).toUpperCase() || (person.full_name?.trim()?.[0]?.toUpperCase() ?? '?');
   }
 
   protected async loadMore() {

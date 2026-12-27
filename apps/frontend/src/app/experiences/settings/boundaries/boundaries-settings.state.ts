@@ -26,6 +26,7 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import type { PcMap } from '@uxcommon/components/map/map';
 import type { PcLatLng, PcMapPolygonEdit, PcMapViewport } from '@uxcommon/components/map/map-types';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { formatNumber } from '@uxcommon/number-text';
 import { createRequestGuard } from '@uxcommon/request-guard';
 
 import { AuthService } from '../../../auth/auth-service';
@@ -602,7 +603,7 @@ export class BoundariesPageState {
         if (geometryTooLargeToSave(geometry)) {
           // The server refuses request bodies over 1 MiB; refusing here turns what would come back
           // as a bare HTTP 413 (with the edit lost anyway) into a sentence naming the way forward.
-          const points = (countRawGeometryVertices(geometry) ?? 0).toLocaleString();
+          const points = formatNumber(countRawGeometryVertices(geometry) ?? 0);
           this.alerts.showError(
             `${feature.name} has ${points} points, too detailed to reshape here. Replace it by uploading a corrected file.`,
           );

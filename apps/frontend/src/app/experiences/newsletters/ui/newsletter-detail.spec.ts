@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
@@ -7,10 +8,10 @@ import { NewsletterDetailComponent } from './newsletter-detail';
 import { NewslettersService } from '../services/newsletters-service';
 import { FilesService } from '../../files/services/files.service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { CAN_WRITE } from '@uxcommon/write-access';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { SettingsService } from '../../settings/services/settings-service';
 import { TRPCClientError } from '@trpc/client';
-import { signal } from '@angular/core';
 
 const mockEmail = {
   id: '1',
@@ -108,6 +109,7 @@ const mockReport = {
 const QUIET = { skipErrorHandler: true };
 
 describe('NewsletterDetailComponent', () => {
+  const canWrite = signal(true);
   let component: NewsletterDetailComponent;
   let fixture: ComponentFixture<NewsletterDetailComponent>;
   let mockNewslettersSvc: any;
@@ -117,6 +119,7 @@ describe('NewsletterDetailComponent', () => {
   let mockSettings: { snapshotSignal: ReturnType<typeof signal<Record<string, unknown>>>; load: any };
 
   beforeEach(async () => {
+    canWrite.set(true);
     mockSettings = {
       snapshotSignal: signal<Record<string, unknown>>({ 'organization.address': '1 Main St' }),
       load: vi.fn().mockResolvedValue({}),
@@ -144,6 +147,7 @@ describe('NewsletterDetailComponent', () => {
       imports: [NewsletterDetailComponent],
       providers: [
         provideRouter([]),
+        { provide: CAN_WRITE, useValue: canWrite },
         { provide: NewslettersService, useValue: mockNewslettersSvc },
         { provide: FilesService, useValue: mockFilesSvc },
         { provide: ConfirmDialogService, useValue: mockDialogs },
@@ -270,17 +274,27 @@ describe('NewsletterDetailComponent', () => {
     const rows = component['comparison']();
     expect(rows).toHaveLength(4);
     expect(rows[0]?.label).toBe('Open rate');
-    expect(rows[0]?.delta).toBe('+5.7 pts vs "April update"');
+    expect(rows[0]?.delta).toBe('+5.7 points vs "April update"');
     expect(rows[0]?.deltaClass).toBe('text-success');
     // Unsubscribe rate went down — lower is better, so that is good news too.
-    expect(rows[2]?.delta).toBe('−0.2 pts vs "April update"');
+    expect(rows[2]?.delta).toBe('−0.2 points vs "April update"');
     expect(rows[2]?.deltaClass).toBe('text-success');
   });
 
-  it('should summarize the most engaged readers with initials and links', () => {
+  // The headings of the email are not headings of the page: the report has one title.
+  it('shows the email in a frame of its own that cannot run anything', async () => {
+    mockNewslettersSvc.getById.mockResolvedValue({ ...mockEmail, html_content: '<h1>Spring is here!</h1>' });
+    await openNewsletter('77');
+    const page = fixture.nativeElement as HTMLElement;
+    expect(Array.from(page.querySelectorAll('h1'))).toHaveLength(1);
+    const frame = page.querySelector('iframe');
+    expect(frame?.getAttribute('sandbox')).toBe('');
+    expect(frame?.getAttribute('srcdoc')).toContain('Spring is here!');
+  });
+
+  it('should summarize the most engaged readers with their links', () => {
     const engaged = component['mostEngaged']();
     expect(engaged[0]?.displayName).toBe('Cee Dee');
-    expect(engaged[0]?.initials).toBe('CD');
     expect(engaged[0]?.summary).toBe('Opened 3× · clicked 2 links');
   });
 
@@ -377,6 +391,15 @@ describe('NewsletterDetailComponent', () => {
       ]) {
         expect(pageText()).not.toContain(panel);
       }
+    });
+
+    it('tells a Viewer what is missing, and not to do it', async () => {
+      canWrite.set(false);
+      await open();
+      expect(pageText()).toContain('What it needs before it can be sent');
+      expect(pageText()).toContain('Audience');
+      expect(pageText()).not.toContain('Choose the lists or tags it goes to.');
+      expect(pageText()).not.toContain('Open the draft');
     });
 
     it('says that no audience was chosen, and nothing about where one came from', async () => {
@@ -765,7 +788,7 @@ describe('NewsletterDetailComponent', () => {
   });
 
   it('should narrate audience changes since the send', () => {
-    expect(component['audienceSinceSend']()).toBe('Since the send: 2 unsubscribed · 2 joined the bounce list.');
+    expect(component['audienceSinceSend']()).toBe('Since the send: 2 unsubscribed · 2 bounced.');
   });
 
   describe('while the newsletter is being sent', () => {
@@ -831,6 +854,187 @@ describe('NewsletterDetailComponent', () => {
       fixture.destroy();
       await vi.advanceTimersByTimeAsync(5 * TURN_MS);
       expect(mockNewslettersSvc.getById).not.toHaveBeenCalled();
+    });
+  });
+
+  const buttonNames = (): string[] =>
+    [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].map((b) => b.textContent?.trim() ?? '');
+  /** Puts a newsletter on screen as the one with id 1. */
+  const showAs = async (values: object): Promise<void> => {
+    mockNewslettersSvc.getById.mockResolvedValue({ ...mockEmail, ...values });
+    await component['load']('1');
+    fixture.detectChanges();
+  };
+
+  describe('sending a scheduled newsletter', () => {
+    beforeEach(() => {
+      mockNewslettersSvc.cancelSchedule = vi.fn().mockResolvedValue({});
+      return showAs({ status: 'scheduled' });
+    });
+
+    it('sends nothing and keeps the schedule when the user cancels the question', async () => {
+      mockDialogs.confirm.mockResolvedValue(false);
+      await component['sendNow']();
+      await component['cancelSchedule']();
+      expect(mockDialogs.confirm).toHaveBeenCalledTimes(2);
+      expect(mockNewslettersSvc.send).not.toHaveBeenCalled();
+      expect(mockNewslettersSvc.cancelSchedule).not.toHaveBeenCalled();
+    });
+
+    it('sends this newsletter once, and then shows its new status', async () => {
+      mockNewslettersSvc.getById.mockResolvedValue({ ...mockEmail, status: 'queuing' });
+      await component['sendNow']();
+      expect(mockNewslettersSvc.send.mock.calls).toEqual([['1']]);
+      expect(component['email']()?.status).toBe('queuing');
+      // Pressed again on the old button: it is no longer a scheduled newsletter.
+      await component['sendNow']();
+      expect(mockNewslettersSvc.send).toHaveBeenCalledTimes(1);
+    });
+
+    it('says why it was not sent or not cancelled, and never that it was', async () => {
+      const refusal = new Error('This account is suspended pending a review.');
+      mockNewslettersSvc.send.mockRejectedValue(refusal);
+      mockNewslettersSvc.cancelSchedule.mockRejectedValue(refusal);
+      await component['sendNow']();
+      await component['cancelSchedule']();
+      expect(mockAlerts.showError.mock.calls).toEqual([[refusal.message], [refusal.message]]);
+      expect(mockAlerts.showSuccess).not.toHaveBeenCalled();
+      expect(component['scheduleAction']()).toBeNull();
+    });
+
+    it('takes it off the calendar', async () => {
+      await component['cancelSchedule']();
+      expect(mockNewslettersSvc.cancelSchedule.mock.calls).toEqual([['1']]);
+      expect(mockNewslettersSvc.send).not.toHaveBeenCalled();
+    });
+  });
+
+  it.each(['draft', 'sent', 'sending', 'paused', 'failed'])(
+    'does not send or unschedule a %s newsletter from here',
+    async (status) => {
+      await showAs({ status });
+      await component['sendNow']();
+      await component['cancelSchedule']();
+      expect(mockDialogs.confirm).not.toHaveBeenCalled();
+      expect(mockNewslettersSvc.send).not.toHaveBeenCalled();
+      expect(buttonNames()).not.toContain('Send now');
+    },
+  );
+
+  // The server refuses a Viewer as well; the page must not offer what will be refused.
+  it.each([
+    ['leaves out', 'may not', false],
+    ['shows', 'may', true],
+  ])('%s the buttons that send or copy for a user who %s change records', async (_what, _may, offered) => {
+    canWrite.set(offered);
+    const names: string[] = [];
+    for (const status of ['scheduled', 'paused', 'sent', 'draft']) {
+      fixture = TestBed.createComponent(NewsletterDetailComponent);
+      component = fixture.componentInstance;
+      fixture.componentRef.setInput('id', '1');
+      mockNewslettersSvc.getById.mockResolvedValue({ ...mockEmail, status });
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      names.push(...buttonNames());
+    }
+    expect(names).toContain('Export report CSV');
+    const acting = ['Send now', 'Cancel schedule', 'Resume sending', 'Resend to non-openers', 'Duplicate newsletter'];
+    for (const name of acting) expect(names.includes(name)).toBe(offered);
+  });
+
+  describe('resending to people who did not open', () => {
+    it('is offered for a sent original only', async () => {
+      expect(component['canResend']()).toBe(true);
+      await showAs({ resend_of_id: '9' });
+      expect(component['canResend']()).toBe(false);
+      await showAs({ status: 'paused' });
+      expect(component['canResend']()).toBe(false);
+      component['openResendDialog']();
+      expect(component['resendOpen']()).toBe(false);
+    });
+
+    it('needs a new subject, and sends once with the typed one', async () => {
+      vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      component['openResendDialog']();
+      expect(component['resendSubject']()).toBe('Spring is here');
+      for (const subject of ['Spring is here', ' SPRING is here ', '   ']) {
+        component['resendSubject'].set(subject);
+        await component['confirmResend']();
+      }
+      expect(mockAlerts.showError).toHaveBeenCalledTimes(3);
+      expect(mockNewslettersSvc.resendToNonOpeners).not.toHaveBeenCalled();
+
+      component['resendSubject'].set(' Did you see this? ');
+      await Promise.all([component['confirmResend'](), component['confirmResend']()]);
+      expect(mockNewslettersSvc.resendToNonOpeners.mock.calls).toEqual([['1', 'Did you see this?']]);
+    });
+
+    it('keeps the window and the typed subject when it is refused', async () => {
+      component['openResendDialog']();
+      component['resendSubject'].set('Did you see this?');
+      mockNewslettersSvc.resendToNonOpeners.mockRejectedValue(new Error('It was already resent.'));
+      await component['confirmResend']();
+      expect(mockAlerts.showError).toHaveBeenCalledWith('It was already resent.');
+      expect(component['resendOpen']()).toBe(true);
+      expect(component['resendSubject']()).toBe('Did you see this?');
+      expect(component['isResending']()).toBe(false);
+    });
+  });
+
+  it('removes a file only after a confirmation', async () => {
+    await showAs({ status: 'draft' });
+    const file = { id: 'f-1', filename: 'plan.pdf', size_bytes: 10 };
+    mockDialogs.confirm.mockResolvedValue(false);
+    await component['removeAttachment'](file);
+    expect(mockFilesSvc.delete).not.toHaveBeenCalled();
+    mockDialogs.confirm.mockResolvedValue(true);
+    await component['removeAttachment'](file);
+    expect(mockFilesSvc.delete.mock.calls.map(([id]: [string]) => id)).toEqual(['f-1']);
+  });
+
+  describe('when the page changes to another newsletter while a question is open', () => {
+    const answerAfterLeaving = async (status: string, action: 'resumeSending' | 'sendNow') => {
+      await showAs({ status });
+      mockDialogs.confirm.mockImplementation(async () => {
+        await openNewsletter('2');
+        return true;
+      });
+      await component[action]();
+    };
+    const sentTo = (): string[] => mockNewslettersSvc.send.mock.calls.map(([id]: [string]) => id);
+
+    it('control: the question names the newsletter on screen, and that one is sent when the page stays', async () => {
+      await showAs({ status: 'scheduled' });
+      await component['sendNow']();
+      expect(mockDialogs.confirm.mock.calls[0][0].title).toBe('Send "Spring Update" now?');
+      expect(sentTo()).toEqual(['1']);
+    });
+
+    // KNOWN DEFECT TR-A8-4: after a yes, the page acts on the newsletter of its present address, which is
+    // another one when the page has moved on meanwhile (newsletter-detail.ts, sendNow, resumeSending and
+    // cancelSchedule).
+    it.fails.each([
+      ['scheduled', 'sendNow'],
+      ['paused', 'resumeSending'],
+    ] as const)('does not send the other one (%s, %s)', async (status, action) => {
+      await answerAfterLeaving(status, action);
+      expect(sentTo()).not.toContain('2');
+    });
+  });
+
+  describe('the list of attached files', () => {
+    it('control: says that there are none when there are none', async () => {
+      await showAs({ status: 'scheduled' });
+      expect(pageText()).toContain('No files attached to this newsletter.');
+    });
+
+    // KNOWN DEFECT TR-A8-6: when the files cannot be read, the page says that there are none
+    // (newsletter-detail.ts, loadAttachments drops the failure).
+    it.fails('does not say that there are none when they could not be read', async () => {
+      mockFilesSvc.getAll.mockRejectedValue(new Error('Could not reach the server'));
+      await showAs({ status: 'scheduled' });
+      expect(pageText()).not.toContain('No files attached to this newsletter.');
     });
   });
 });

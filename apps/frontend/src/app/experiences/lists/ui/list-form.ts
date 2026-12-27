@@ -1,7 +1,8 @@
+import type { CellParams } from '../../../shared/components/datagrid/grid-defaults';
 import { Component, ElementRef, OnInit, computed, inject, input, resource, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 
-import { FormField, form, required } from '@angular/forms/signals';
+import { form, readonly, required } from '@angular/forms/signals';
 import { AddListType, UpdateListType } from '../../../../../../../libs/common/src';
 import { HouseholdsService } from '@experiences/households/services/households-service';
 import { ListsService } from '@experiences/lists/services/lists-service';
@@ -11,7 +12,14 @@ import { PersonsService } from '@experiences/persons/services/persons-service';
 import { TagsService } from '@experiences/tags/services/tags-service';
 import { Icon } from '@icons/icon';
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
+import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
+import { DetailHeader } from '@uxcommon/components/detail-header/detail-header';
 import { FormActions } from '@uxcommon/components/form-actions/form-actions';
+import { Input } from '@uxcommon/components/input/input';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
+import { Notice } from '@uxcommon/components/notice/notice';
+import { Textarea } from '@uxcommon/components/textarea/textarea';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { DataGrid } from '@frontend/shared/components/datagrid/datagrid';
 import { createLoadingGate } from '@uxcommon/loading-gate';
@@ -29,7 +37,7 @@ import {
 import { listRuleFields } from '@experiences/lists/services/list-rule-builder-fields';
 import { smartListDraft } from '@experiences/lists/services/smart-list-from-filters';
 import { CampaignContextService } from '@frontend/services/campaign-context.service';
-import { getUserErrorMessage } from '@frontend/services/api/user-message';
+import { getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
 import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
 import { changedValues } from '../../../shared/changed-values';
@@ -42,6 +50,12 @@ const QUIET = { skipErrorHandler: true };
 const COUNT_TYPING_PAUSE_MS = 400;
 
 const COUNT_FAILED = 'We couldn’t count the matches.';
+
+/** What a list stores of its rules. Older lists keep them as a tag expression. */
+interface ListDefinition {
+  advancedFilterModel?: QueryBuilderGroupNode;
+  filterModel?: { tags_expression?: QueryBuilderGroupNode };
+}
 
 @Component({
   selector: 'pc-household-filter-grid',
@@ -70,14 +84,17 @@ export class HouseholdFilterGrid {
     {
       field: 'household',
       headerName: 'Address',
-      valueGetter: (params: any) => {
+      valueGetter: (params: CellParams) => {
         const data = params?.data;
         if (!data) return '';
         const parts: string[] = [];
-        const streetParts = [data.apt ? `Apt ${data.apt}` : null, data.street_num, data.street1, data.street2].filter(
-          Boolean,
-        );
-        const locationParts = [data.city, data.state, data.zip, data.country].filter(Boolean);
+        const streetParts = [
+          data['apt'] ? `Apt ${data['apt']}` : null,
+          data['street_num'],
+          data['street1'],
+          data['street2'],
+        ].filter(Boolean);
+        const locationParts = [data['city'], data['state'], data['zip'], data['country']].filter(Boolean);
         if (streetParts.length) parts.push(streetParts.join(' ').trim());
         if (locationParts.length) parts.push(locationParts.join(', ').trim());
         return parts.join(', ').trim() || 'No household assigned';
@@ -91,7 +108,7 @@ export class HouseholdFilterGrid {
   public showToolbar = input<boolean>(true);
   public enableSelection = input<boolean>(true);
   public disableView = input<boolean>(true);
-  public externalAdvancedFilterModel = input<any | null>(null);
+  public externalAdvancedFilterModel = input<QueryBuilderGroupNode | null>(null);
   public readonly tags = input<string[]>([]);
 
   public triggerFilterChanged() {
@@ -131,14 +148,17 @@ export class PeopleFilterGrid {
     {
       field: 'address',
       headerName: 'Address',
-      valueGetter: (params: any) => {
+      valueGetter: (params: CellParams) => {
         const data = params?.data;
         if (!data) return '';
         const parts: string[] = [];
-        const streetParts = [data.apt ? `Apt ${data.apt}` : null, data.street_num, data.street1, data.street2].filter(
-          Boolean,
-        );
-        const locationParts = [data.city, data.state, data.zip, data.country].filter(Boolean);
+        const streetParts = [
+          data['apt'] ? `Apt ${data['apt']}` : null,
+          data['street_num'],
+          data['street1'],
+          data['street2'],
+        ].filter(Boolean);
+        const locationParts = [data['city'], data['state'], data['zip'], data['country']].filter(Boolean);
         if (streetParts.length) parts.push(streetParts.join(' ').trim());
         if (locationParts.length) parts.push(locationParts.join(', ').trim());
         return parts.join(', ').trim() || 'No household assigned';
@@ -150,7 +170,7 @@ export class PeopleFilterGrid {
   public showToolbar = input<boolean>(true);
   public enableSelection = input<boolean>(true);
   public disableView = input<boolean>(true);
-  public externalAdvancedFilterModel = input<any | null>(null);
+  public externalAdvancedFilterModel = input<QueryBuilderGroupNode | null>(null);
   public readonly tags = input<string[]>([]);
 
   public triggerFilterChanged() {
@@ -160,7 +180,20 @@ export class PeopleFilterGrid {
 
 @Component({
   selector: 'pc-list-form',
-  imports: [FormField, FormActions, PeopleFilterGrid, HouseholdFilterGrid, Icon, QueryBuilderComponent, Stepper],
+  imports: [
+    DetailHeader,
+    FormActions,
+    HouseholdFilterGrid,
+    Icon,
+    Input,
+    LoadFailed,
+    LoadingBlock,
+    Notice,
+    PeopleFilterGrid,
+    QueryBuilderComponent,
+    Stepper,
+    Textarea,
+  ],
   templateUrl: './list-form.html',
 })
 export class ListForm implements OnInit {
@@ -202,10 +235,19 @@ export class ListForm implements OnInit {
   });
 
   protected readonly form = form(this.payload, (p) => {
-    required(p.name);
+    required(p.name, { message: 'Give the list a name so you can find it later.' });
+    readonly(p.name, () => this.isSystem());
   });
 
-  protected readonly nameMissing = computed(() => this.form.name().invalid() && this.form.name().touched());
+  /** Why the list could not be loaded, when the server said. */
+  protected readonly loadFailedReason = this._loading.failedReason;
+
+  protected readonly crumbs = computed<PcBreadcrumb[]>(() => {
+    const lists: PcBreadcrumb = { label: 'Lists', route: '/lists' };
+    const id = this.id();
+    if (!id) return [lists, { label: 'New list' }];
+    return [lists, { label: this.payload().name || 'List', route: ['/lists', id] }, { label: 'Edit' }];
+  });
 
   /** The rules that the last successful save of a new list sent. */
   private readonly savedRules = signal<QueryBuilderGroupNode | null>(null);
@@ -337,7 +379,7 @@ export class ListForm implements OnInit {
     this.loadState.set('loading');
     using _ = this._loading.begin();
     try {
-      const list = (await this.listsSvc.getById(id, QUIET)) as any;
+      const list = await this.listsSvc.getById(id, QUIET);
       if (list) {
         this.systemKey.set(list.system_key ?? null);
         this.payload.set({
@@ -348,7 +390,7 @@ export class ListForm implements OnInit {
         });
         this.stored = this.values();
 
-        const definition = list.definition as any;
+        const definition = list.definition as ListDefinition | null;
         if (definition) {
           if (definition.advancedFilterModel) {
             this.rulesRoot.set(definition.advancedFilterModel);
@@ -360,7 +402,7 @@ export class ListForm implements OnInit {
       this.loadState.set(list ? 'loaded' : 'error');
     } catch (err) {
       this.loadState.set('error');
-      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t load this list. Refresh the page to try again.'));
+      this._loading.fail(loadFailureReason(err));
     }
   }
 

@@ -9,6 +9,7 @@ vi.mock('../../lib/jobs/reschedule', async (importOriginal) => ({
 
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { useTestTransaction } from '../../lib/test-utils/db-test-isolation';
+import { WorkflowsController } from '../../modules/workflows/controller';
 import { handleDetectLapsedSupporters } from './workflows.handlers';
 
 const rand = (): string => String(Math.floor(Math.random() * 900000000) + 100000000);
@@ -139,6 +140,19 @@ describe('handleDetectLapsedSupporters', () => {
       .execute();
     return rows.map((r: { person_id: unknown }) => String(r.person_id));
   }
+
+  it('goes on with the next automation when one cannot be scanned', async () => {
+    const [pat] = await addQuietPeople('Pat', 1);
+    const automations = [await addWorkflow(null), await addWorkflow(null)];
+    const enroll = vi.spyOn(WorkflowsController.prototype, 'enrollIfConditionsMet');
+    enroll.mockRejectedValueOnce(new Error('The first automation is broken'));
+
+    await handleDetectLapsedSupporters(ctx.trx);
+    enroll.mockRestore();
+
+    const enrolled = [...(await enrolledIn(automations[0] ?? '')), ...(await enrolledIn(automations[1] ?? ''))];
+    expect(enrolled).toEqual([pat]);
+  });
 
   it('enrolls a person in the scanned automation only, not in another one they recently finished', async () => {
     const [pat] = await addQuietPeople('Pat', 1);

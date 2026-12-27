@@ -1,4 +1,5 @@
 import { appRoutes } from './app.routes';
+import { authGuard } from './auth/auth-guard';
 
 describe('appRoutes', () => {
   it('redirects the empty path to the dashboard', () => {
@@ -39,7 +40,7 @@ describe('appRoutes', () => {
   it('guards the dashboard shell with authGuard', () => {
     const dashboard = appRoutes.find((r) => 'loadChildren' in r);
     expect(dashboard).toBeDefined();
-    expect(dashboard?.canActivate).toHaveLength(1);
+    expect(dashboard?.canActivate).toEqual([authGuard]);
   });
 
   it('falls back to the not-found page on unmatched routes', () => {

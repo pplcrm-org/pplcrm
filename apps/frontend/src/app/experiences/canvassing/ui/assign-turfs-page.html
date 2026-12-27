@@ -27,7 +27,7 @@
   <header class="flex flex-wrap items-center justify-between gap-3">
     <div class="min-w-0">
       <h1 class="text-xl font-semibold tracking-tight">{{ heading() }}</h1>
-      <p class="text-xs text-base-content/60" aria-live="polite">{{ summary() }}</p>
+      <p class="text-xs text-base-content/65" aria-live="polite">{{ summary() }}</p>
     </div>
     <div class="flex flex-wrap items-center gap-2">
       @if (step() !== 'review' && printIds().length > 0) {
@@ -70,8 +70,7 @@
   @if (step() === 'choose') { @if (staffedCount() > 0) {
   <label class="flex cursor-pointer items-center gap-2 self-start text-xs">
     <input type="checkbox" class="checkbox checkbox-sm" [checked]="showAll()" (change)="showAll.set(!showAll())" />
-    Also show the {{ staffedCount() }} {{ staffedCount() === 1 ? 'turf that already has' : 'turfs that already have' }}
-    canvassers
+    Also show the {{ countOf(staffedCount(), 'turf that already has', 'turfs that already have') }} canvassers
   </label>
   }
   <div class="flex flex-col items-stretch gap-4 lg:flex-row lg:items-start">
@@ -89,9 +88,7 @@
           <tr [class.bg-primary/5]="row.active">
             <td>
               <span class="block font-medium">{{ row.turf.name }}</span>
-              <span class="block text-xs text-base-content/60"
-                >{{ row.turf.door_count }} {{ row.turf.door_count === 1 ? 'door' : 'doors' }}</span
-              >
+              <span class="block text-xs text-base-content/60">{{ countOf(row.turf.door_count, 'door') }}</span>
             </td>
             <td>
               <div class="flex flex-wrap items-center gap-1.5">

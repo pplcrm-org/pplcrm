@@ -304,6 +304,7 @@ export {
   TURF_TRAVEL_LABELS,
   KNOCK_OUTCOMES,
   KNOCK_RESPONSES,
+  SURVEY_RESPONSES,
   KNOCK_OUTCOME_LABELS,
   KNOCK_RESPONSE_LABELS,
   KNOCK_RESPONSE_TO_STANCE,
@@ -867,7 +868,13 @@ export {
   buildPersonSlug,
   slugAfterRename,
 } from './lib/public-id';
-export { DEFAULT_TIMEZONE, calculateWorkingTimeMs, isValidTimeZone, timeZoneOffsetString } from './lib/sla';
+export {
+  DEFAULT_TIMEZONE,
+  calculateWorkingTimeMs,
+  isValidTimeZone,
+  timeZoneOffsetString,
+  zoneOffsetMs,
+} from './lib/sla';
 export { instantFromZonedInput, timeZoneShortName, workspaceTimeZone, zonedInputText } from './lib/zoned-time';
 export {
   DEFAULT_CURRENCY,

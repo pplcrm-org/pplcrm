@@ -6,7 +6,7 @@ import { Component, input, model, output } from '@angular/core';
     <div class="flex flex-col gap-1">
       <input
         type="text"
-        [placeholder]="'Search ' + label().toLowerCase() + '...'"
+        [placeholder]="'Search ' + label().toLowerCase() + '…'"
         [attr.aria-label]="'Search ' + label().toLowerCase()"
         class="input input-bordered input-xs w-full bg-base-100"
         [value]="searchQuery()"

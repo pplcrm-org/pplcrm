@@ -288,7 +288,7 @@ export class ReceiptIssuanceService extends ReceiptsService {
     const regime = settings.regime;
     if (!regime) {
       throw new PreconditionFailedError(
-        'Choose a receipting regime in Workspace settings → Donations before issuing receipts.',
+        'Choose a type of tax receipt in Workspace settings → Donations before issuing receipts.',
       );
     }
     const spec = RECEIPT_REGIMES[regime];

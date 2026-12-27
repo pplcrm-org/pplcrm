@@ -1,3 +1,4 @@
+import type { RouterOutputs } from '../../../services/api/trpc-types';
 import {
   Component,
   ElementRef,
@@ -34,6 +35,9 @@ import { AddEventObj, AddEventType, UpdateEventType } from '../../../../../../..
 import { EventsService } from '../../../services/api/events-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { EventsFrontendService } from '../services/events-frontend-service';
+import { Notice } from '@uxcommon/components/notice/notice';
+import { Toggle as PcToggle } from '@uxcommon/components/toggle/toggle';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { deleteTitle } from '@frontend/shared/delete-title';
 import { deleteEventQuestion } from './delete-event-question';
@@ -71,12 +75,17 @@ interface TicketDraft {
   capacity: number | null;
 }
 
+type TicketType = Awaited<ReturnType<EventsService['getTicketTypes']>>[number];
+
 @Component({
   selector: 'pc-event-form',
   imports: [
     LoadingBlock,
     LoadFailed,
     NgTemplateOutlet,
+    Notice,
+    PcNumberPipe,
+    PcToggle,
     TimeZoneLabelPipe,
     FormField,
     PcInput,
@@ -126,7 +135,7 @@ export class EventFormComponent implements OnInit {
     if (!slug || this.isNew()) return '';
     return publicPageUrl(this.auth.getUser()?.tenant_slug, `e/${slug}`);
   });
-  protected readonly detail = signal<any>(null);
+  protected readonly detail = signal<RouterOutputs['events']['getById'] | null>(null);
 
   protected readonly crumbs = computed<PcBreadcrumb[]>(() => {
     const events: PcBreadcrumb = { label: 'Events', route: '/events' };
@@ -180,7 +189,7 @@ export class EventFormComponent implements OnInit {
 
   // Ticket types
   protected readonly ticketsGate = createLoadingGate();
-  protected readonly ticketTypes = signal<any[]>([]);
+  protected readonly ticketTypes = signal<TicketType[]>([]);
   private readonly saveTicketOrder = createOrderSaver(this.ticketTypes);
 
   protected slugManuallyEdited = false;
@@ -351,6 +360,11 @@ export class EventFormComponent implements OnInit {
     }
   }
 
+  protected retryLoad(): void {
+    this.error.set(null);
+    this.ngOnInit();
+  }
+
   protected async loadEvent() {
     if (this.isNew()) {
       await this.prepareTimes();
@@ -358,7 +372,8 @@ export class EventFormComponent implements OnInit {
     }
 
     try {
-      const event = (await this.eventsFrontendSvc.getById(this.id()!)) as any;
+      const event = await this.eventsFrontendSvc.getById(this.id()!);
+      if (!event) throw new Error('We couldn’t find this event. It may have been deleted.');
       const times = this.times.show(event, await this.times.waitForZone());
       this.detail.set(event);
       this.payload.set({
@@ -382,7 +397,7 @@ export class EventFormComponent implements OnInit {
       this.stored = start && end ? this.values(start, end) : null;
       await this.loadTicketTypes();
     } catch (err) {
-      this.error.set(getUserErrorMessage(err, 'We couldn’t load the event. Refresh the page to try again.'));
+      this.error.set(getUserErrorMessage(err, 'We couldn’t load the event.'));
       this.alerts.showError(this.error()!);
     }
   }
@@ -487,7 +502,7 @@ export class EventFormComponent implements OnInit {
         this.alerts.showSuccess('Event created.');
         this.savedFields.set(data.fields);
         this.form().reset();
-        if (!stayPut) await this.router.navigate(['/events/pages', (res as any).id]);
+        if (!stayPut) await this.router.navigate(['/events/pages', res.id]);
       } else {
         const changes = changedValues(this.stored, data, TOGETHER);
         // With nothing to store, Save only closes the page.
@@ -571,7 +586,7 @@ export class EventFormComponent implements OnInit {
     return this.openTicketRow({ id: null, name: '', description: '', price: '', capacity: null });
   }
 
-  protected editTicket(ticket: any): Promise<void> {
+  protected editTicket(ticket: TicketType): Promise<void> {
     return this.openTicketRow({
       id: String(ticket.id),
       name: ticket.name ?? '',

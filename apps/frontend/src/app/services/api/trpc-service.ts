@@ -20,13 +20,8 @@ import { refreshLink } from './trpc-refreshlink';
 import { ApiError, NoReplyError } from './api-error';
 import { isServerUnreachable, noReplyMessage, withSupportReference } from './user-message';
 
-// The type parameter became unused when the dead runCachedCall cache was removed (2026-08-30),
-// but every subclass still writes `extends TRPCService<'persons'>` etc. — dropping it here would
-// touch them all for no behaviour change. Underscore-named so the compiler accepts it as
-// deliberately unused; it goes away for real when the TRPCService-extending components are
-// migrated onto AbstractAPIService (the one deferred review item).
 @Service()
-export class TRPCService<_T> {
+export class TRPCService {
   protected readonly errorSvc = inject(ErrorService);
 
   protected readonly router = inject(Router);
@@ -85,7 +80,7 @@ function errorLink(errorSvc: ErrorService): TRPCLink<TRPCRouter> {
             const meta = op.context as { skipErrorHandler?: boolean } | undefined;
             const path = op.path ?? '';
             const isSignIn = path === 'auth.signIn' || path.endsWith('.signIn') || path === 'signIn';
-            let finalErr: any = err;
+            let finalErr: typeof err | ApiError = err;
             let code: string | undefined;
 
             if (err instanceof TRPCClientError) {
@@ -123,7 +118,8 @@ function errorLink(errorSvc: ErrorService): TRPCLink<TRPCRouter> {
               }
             }
 
-            observer.error(finalErr);
+            // The link type only knows TRPCClientError; the app’s own ApiError wraps it for every caller.
+            observer.error(finalErr as typeof err);
           },
           complete: () => observer.complete(),
         });

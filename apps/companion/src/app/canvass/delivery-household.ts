@@ -2,6 +2,7 @@ import { Component, computed, inject, signal, type OnDestroy } from '@angular/co
 
 import type { CompanionHousehold } from '@common/companion';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { Notice } from '@uxcommon/components/notice/notice';
 import { Icon } from '@icons/icon';
 
 import { residentSummary } from './canvass-derive';
@@ -27,7 +28,7 @@ const REASON_PRESETS = ['No safe place to leave it', 'Gate locked', 'Dog at the 
  */
 @Component({
   selector: 'pc-delivery-household',
-  imports: [Icon],
+  imports: [Notice, Icon],
   template: `
     @if (household(); as h) {
       <div class="flex flex-1 flex-col gap-4 p-4">
@@ -64,15 +65,11 @@ const REASON_PRESETS = ['No safe place to leave it', 'Gate locked', 'Dog at the 
 
         <!-- Said after the request was made. The buttons stay: the item may be handed over already. -->
         @if (h.dnc && h.delivery_status !== 'delivered') {
-          <div
-            class="flex items-center gap-3 rounded-lg border border-error/30 bg-error/10 p-3 text-error"
-            role="alert"
-          >
-            <pc-icon name="shield-exclamation" [size]="5"></pc-icon>
+          <pc-notice tone="error" icon="shield-exclamation">
             <p class="text-sm font-medium">
               This household asked not to be contacted. Skip this door and tell your organizer.
             </p>
-          </div>
+          </pc-notice>
         }
 
         <!-- The campaign's delivery notes ("signs by the walkway…") — the payload's script
@@ -83,13 +80,12 @@ const REASON_PRESETS = ['No safe place to leave it', 'Gate locked', 'Dog at the 
 
         @switch (h.delivery_status ?? null) {
           @case ('delivered') {
-            <div class="flex items-center gap-2 rounded-lg border border-success/30 bg-success/10 p-3">
-              <pc-icon name="check-circle" [size]="5" class="text-success"></pc-icon>
-              <p class="flex-1 text-sm font-medium text-success">Delivered</p>
+            <pc-notice tone="success">
+              <p class="text-sm font-medium">Delivered</p>
               @if (h.delivered_by_you !== false) {
-                <button type="button" class="btn btn-ghost btn-xs" (click)="undo(h)">Undo</button>
+                <button pcNoticeAction type="button" class="btn btn-ghost btn-xs" (click)="undo(h)">Undo</button>
               }
-            </div>
+            </pc-notice>
             @if (h.delivered_by_you === false) {
               <p class="text-xs text-base-content/70">
                 Somebody else recorded this delivery. If it is wrong, tell your organizer.
@@ -97,16 +93,15 @@ const REASON_PRESETS = ['No safe place to leave it', 'Gate locked', 'Dog at the 
             }
           }
           @case ('undeliverable') {
-            <div class="flex flex-col gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3">
-              <div class="flex items-center gap-2">
-                <pc-icon name="shield-exclamation" [size]="5" class="text-warning"></pc-icon>
-                <p class="text-sm font-medium">Couldn’t deliver. The reason was recorded.</p>
-              </div>
+            <pc-notice tone="warning">
+              <p class="text-sm font-medium">Couldn’t deliver. The reason was recorded.</p>
               <p class="text-xs text-base-content/70">
                 The door stays on this outing, so you (or a teammate) can try again.
               </p>
-              <button type="button" class="btn btn-primary btn-sm min-h-11" (click)="deliver(h)">Mark delivered</button>
-            </div>
+              <button pcNoticeAction type="button" class="btn btn-primary btn-sm min-h-11 w-full" (click)="deliver(h)">
+                Mark delivered
+              </button>
+            </pc-notice>
           }
           @case ('pending') {
             <button type="button" class="btn btn-primary min-h-14 w-full text-base" (click)="deliver(h)">
@@ -116,15 +111,14 @@ const REASON_PRESETS = ['No safe place to leave it', 'Gate locked', 'Dog at the 
             <!-- The honest failure path. A reason is required: "couldn't deliver" with no
                  why tells the office nothing about whether a retry is worth sending. -->
             <div class="flex flex-col gap-2 pc-panel p-3">
-              <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">Couldn’t deliver?</p>
+              <p class="pc-eyebrow">Couldn’t deliver?</p>
               <div class="flex flex-wrap gap-2">
                 @for (preset of reasonPresets; track preset) {
                   <button
                     type="button"
-                    class="btn btn-xs"
-                    [class.btn-warning]="reason() === preset"
+                    class="btn btn-primary btn-sm"
                     [class.btn-outline]="reason() !== preset"
-                    [class.btn-secondary]="reason() !== preset"
+                    [attr.aria-pressed]="reason() === preset"
                     (click)="reason.set(preset)"
                   >
                     {{ preset }}
@@ -146,7 +140,7 @@ const REASON_PRESETS = ['No safe place to leave it', 'Gate locked', 'Dog at the 
                 [disabled]="!reason().trim()"
                 (click)="cantDeliver(h)"
               >
-                Record "couldn’t deliver"
+                Record “couldn’t deliver”
               </button>
             </div>
           }
@@ -161,7 +155,7 @@ const REASON_PRESETS = ['No safe place to leave it', 'Gate locked', 'Dog at the 
       </div>
     } @else {
       <div class="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-        <p class="text-base-content/70">This door isn’t on your list anymore.</p>
+        <p class="text-base-content/70">This stop isn’t on your list anymore.</p>
         <button type="button" class="btn btn-primary" (click)="back()">Back to the {{ store.words().list }}</button>
       </div>
     }
@@ -201,18 +195,18 @@ export class DeliveryHousehold implements OnDestroy {
 
   protected deliver(h: CompanionHousehold): void {
     if (this.store.deliverDoor(h.id, true)) {
-      this.alerts.showSuccess('Marked delivered');
+      this.store.confirmResult('Marked delivered');
       this.back();
     }
   }
 
   protected undo(h: CompanionHousehold): void {
-    if (this.store.deliverDoor(h.id, false)) this.alerts.showSuccess('Delivery undone. The door is back on your list');
+    if (this.store.deliverDoor(h.id, false)) this.alerts.showSuccess('Delivery undone. The stop is back on your list');
   }
 
   protected cantDeliver(h: CompanionHousehold): void {
     if (this.store.deliveryResult(h.id, this.reason())) {
-      this.alerts.showSuccess('Recorded. The door stays on your list for a retry');
+      this.alerts.showSuccess('Recorded. The stop stays on your list for a retry');
       this.reason.set('');
       this.back();
     }
@@ -226,6 +220,7 @@ export class DeliveryHousehold implements OnDestroy {
     return lastVisitLabel(h.last_knock, {
       myName: this.store.payload()?.canvasser_name ?? null,
       now: this.now(),
+      delivery: true,
     });
   }
 

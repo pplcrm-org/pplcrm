@@ -35,7 +35,7 @@
             <div class="flex flex-col gap-1.5">
               <pc-input
                 label="Company name"
-                placeholder="e.g. Acme Corp"
+                placeholder="Company name"
                 autocomplete="off"
                 [formField]="form.name"
                 (blurred)="onNameBlur()"
@@ -57,25 +57,25 @@
               <pc-input
                 label="Website"
                 type="url"
-                placeholder="https://example.com"
+                placeholder="Optional"
                 autocomplete="off"
                 [formField]="form.website"
               ></pc-input>
-              <pc-input label="Industry" placeholder="e.g. Healthcare" [formField]="form.industry"></pc-input>
+              <pc-input label="Industry" placeholder="Optional" [formField]="form.industry"></pc-input>
             </div>
 
             <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
               <pc-input
                 label="Email"
                 type="email"
-                placeholder="info@example.com"
+                placeholder="Optional"
                 autocomplete="off"
                 [formField]="form.email"
               ></pc-input>
               <pc-input
                 label="Phone"
                 type="tel"
-                placeholder="+1 555-0100"
+                placeholder="Optional"
                 autocomplete="off"
                 [formField]="form.phone"
               ></pc-input>
@@ -85,19 +85,17 @@
             <div class="flex flex-col gap-1.5">
               <pc-textarea
                 label="Description"
-                placeholder="Company description…"
+                placeholder="Optional"
+                hint="Shown on the company page. If you leave it empty, it is filled in from Google."
                 [formField]="form.description"
                 [rows]="3"
               ></pc-textarea>
-              <p class="pl-1 text-xs text-base-content/55">
-                Shown on the company page. Google enrichment fills this if left blank.
-              </p>
             </div>
 
             <!-- Internal notes -->
             <pc-textarea
               label="Internal notes"
-              placeholder="Any additional notes…"
+              placeholder="Anything the team should know about this company…"
               [formField]="form.notes"
               [rows]="4"
             ></pc-textarea>
@@ -109,11 +107,11 @@
       <div class="flex flex-col gap-6">
         @if (!isNewMode()) {
         <pc-card>
-          <h3 class="pc-eyebrow block">Overview</h3>
+          <h3 class="block text-sm font-semibold">Overview</h3>
           <dl class="flex flex-col gap-3 text-sm">
             <div class="flex items-center justify-between gap-4">
               <dt class="text-base-content/60">People</dt>
-              <dd class="text-right font-medium tabular-nums text-base-content">{{ employeeCount() }}</dd>
+              <dd class="text-right font-medium tabular-nums text-base-content">{{ employeeCount() | pcNumber }}</dd>
             </div>
             <div class="flex items-center justify-between gap-4">
               <dt class="text-base-content/60">Enrichment</dt>

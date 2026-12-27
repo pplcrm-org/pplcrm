@@ -54,13 +54,20 @@ export function doorStatus(h: CompanionHousehold): DoorStatus {
   return 'not_visited';
 }
 
+/** Every answer at this door is a reminder to vote, so "Canvassed" would say more than what happened. */
+export function onlyReminded(h: CompanionHousehold): boolean {
+  if (doorStatus(h) !== 'canvassed') return false;
+  const answers = [h.hh_survey, ...h.people.map((p) => p.survey)].flatMap((s) => (s ? [s.support] : []));
+  return answers.length > 0 && answers.every((support) => support === 'reminded');
+}
+
 /** Sentence-case chip label for a derived door status. */
 export function doorStatusLabel(status: DoorStatus): string {
   switch (status) {
     case 'dnc':
       return 'Do not contact';
     case 'outcome:no_answer':
-      return 'No answer';
+      return 'Nobody home';
     case 'outcome:inaccessible':
       return 'Inaccessible';
     case 'outcome:refused':
@@ -384,6 +391,24 @@ export function orderEntriesForWalk(entries: readonly WalkEntry[]): WalkEntry[] 
   return orderForWalk(orderable).map((o) => o.entry);
 }
 
+/**
+ * The door as it is written on the street: "29 Arlington Avenue, Unit 4". The city and the postal code
+ * are the same down the whole list. A door without street parts keeps the full address.
+ */
+export function doorStreetAddress(h: Pick<CompanionHousehold, 'address' | 'apt' | 'street' | 'street_num'>): string {
+  const street = [h.street_num?.trim(), h.street?.trim()].filter(Boolean).join(' ');
+  if (!h.street?.trim()) return h.address;
+  const apt = h.apt?.trim();
+  if (!apt) return street;
+  return `${street}, ${/^[\d\s-]+$/.test(apt) ? `Unit ${apt}` : apt}`;
+}
+
+/** The street address of a building's row, without the unit. */
+export function entryStreetAddress(entry: Extract<WalkEntry, { kind: 'building' }>): string {
+  const first = entry.units[0];
+  return first?.street?.trim() ? doorStreetAddress({ ...first, apt: null }) : entry.address;
+}
+
 /** "302" before "1104" before "PH2" — numeric where it can be, alphabetical where it can't. */
 function compareUnits(a: CompanionHousehold, b: CompanionHousehold): number {
   // Wholly-numeric only: "PH2" and "B" are labels, not numbers, and belong after the digits.
@@ -457,11 +482,12 @@ export type DoorStance = CanvassStance | 'mixed' | null;
  *
  * A survey recorded on this walk beats the CRM's prior read, because it is newer and it is
  * the thing the volunteer standing here just heard. With no survey, the prior ID answers —
- * that is the entire reason it is in the payload.
+ * that is the entire reason it is in the payload. A reminder to vote is not an answer, so the
+ * prior read stands after one.
  */
 export function personStance(p: CompanionPerson): CanvassStance | null {
   const surveyed = p.survey?.support;
-  if (surveyed != null) return KNOCK_RESPONSE_TO_STANCE[surveyed] ?? null;
+  if (surveyed != null && surveyed !== 'reminded') return KNOCK_RESPONSE_TO_STANCE[surveyed] ?? null;
   return p.support != null ? SUPPORT_LEVEL_TO_STANCE[p.support] : null;
 }
 
@@ -559,6 +585,8 @@ export interface MeStats {
   conversations: number;
   /** Surveys (person or household) recorded with support = 'supporter'. */
   supporters: number;
+  /** People reminded to vote — the GOTV Me tab's first number. */
+  reminded: number;
   /** Surveys recorded with support = 'already_voted' — the GOTV Me tab's second number. */
   already_voted: number;
   /** Doors with at least one conversation ÷ doors attempted, as a 0–100 integer. */
@@ -571,6 +599,7 @@ export function meStats(households: readonly CompanionHousehold[]): MeStats {
   let attempted = 0;
   let supporters = 0;
   let alreadyVoted = 0;
+  let reminded = 0;
   let doorsWithConversation = 0;
   const issueCounts = new Map<string, number>();
 
@@ -578,6 +607,7 @@ export function meStats(households: readonly CompanionHousehold[]): MeStats {
     if (survey == null) return;
     if (survey.support === 'supporter') supporters += 1;
     if (survey.support === 'already_voted') alreadyVoted += 1;
+    if (survey.support === 'reminded') reminded += 1;
     for (const issue of survey.issues) issueCounts.set(issue, (issueCounts.get(issue) ?? 0) + 1);
   };
 
@@ -598,6 +628,7 @@ export function meStats(households: readonly CompanionHousehold[]): MeStats {
     doors_total: households.length,
     conversations: conversations(households),
     supporters,
+    reminded,
     already_voted: alreadyVoted,
     contact_rate: attempted > 0 ? Math.round((doorsWithConversation / attempted) * 100) : 0,
     top_issues,
@@ -713,7 +744,7 @@ export function applyLocalOps(
     switch (op.type) {
       case 'survey': {
         const prefill = toPrefill(op.payload);
-        // Somebody talked, so an earlier "No answer" no longer describes the door.
+        // Somebody talked, so an earlier "Nobody home" no longer describes the door.
         if (!doorIsLater) h.door_outcome = null;
         if (op.payload.person_id == null) {
           // A later door outcome, or taking one back, leaves an earlier household survey in place. The

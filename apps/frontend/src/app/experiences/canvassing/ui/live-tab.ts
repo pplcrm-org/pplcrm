@@ -15,6 +15,11 @@ import type { CanvassLive, LiveCanvasser, LiveTurf, LiveWrappedShift, TurfDoor }
 import type { PcMapMarker, PcMapPolyline, PcMapVariant } from '@uxcommon/components/map/map-types';
 import { pollWhileVisible } from './poll-while-visible';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
+import { Notice } from '@uxcommon/components/notice/notice';
+import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { initialsOf } from '@uxcommon/components/user-avatar/user-avatar';
+import { countOf } from '@uxcommon/number-text';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 
 /** Door colours on the street panel — identical to the turf detail page's mapping. */
@@ -27,16 +32,9 @@ const DOOR_VARIANT: Record<string, PcMapVariant> = {
 const TURF_PIN_PX = 18;
 const CANVASSER_DOT_PX = 28;
 
-function initialsOf(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  const first = words[0]?.charAt(0) ?? '';
-  const second = words.length > 1 ? (words.at(-1)?.charAt(0) ?? '') : '';
-  return (first + second).toUpperCase() || '?';
-}
-
 /** "1 min ago" / "18 min ago" / "2 h ago" — factual, never a warning. */
 function agoLabel(iso: string | null, asOf: string): string {
-  if (!iso) return 'No ping yet';
+  if (!iso) return 'No position yet';
   const ms = new Date(asOf).getTime() - new Date(iso).getTime();
   const min = Math.max(0, Math.round(ms / 60_000));
   if (min < 1) return 'Just now';
@@ -82,7 +80,7 @@ function tapeRuns(tape: boolean[]): TapeRun[] {
  */
 @Component({
   selector: 'pc-canvass-live-tab',
-  imports: [LoadFailed, LoadingBlock, PcMap, RouterLink],
+  imports: [EmptyState, LoadFailed, LoadingBlock, Notice, PcMap, PcNumberPipe, RouterLink],
   templateUrl: './live-tab.html',
 })
 export class CanvassLiveTab {
@@ -97,6 +95,7 @@ export class CanvassLiveTab {
   protected readonly loading = this._loading.visible;
   protected readonly loaded = this._loading.loaded;
 
+  protected readonly countOf = countOf;
   protected readonly live = signal<CanvassLive | null>(null);
   /** person_id of the followed canvasser; mirrored in ?canvasser= so a link can be shared. */
   protected readonly selectedId = signal<string | null>(null);

@@ -10,7 +10,13 @@ import { BreadcrumbsService } from '@uxcommon/components/breadcrumbs/breadcrumbs
 import { TabBar, type PcTabOption } from '@uxcommon/components/tabs/tabs';
 import { Table } from '@uxcommon/components/table/table';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
+import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
+import { Notice } from '@uxcommon/components/notice/notice';
+import { TagItem } from '@uxcommon/components/tags/tagitem';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { countOf, formatNumber } from '@uxcommon/number-text';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-header';
 import { keepSetup } from '../../../layout/setup-return-bar';
 import { downloadWithAuthHeader } from '../../../services/api/http-download';
@@ -23,9 +29,9 @@ import { ExportsService } from '../../exports/services/exports-service';
 import { ImportWatchService } from '../services/import-watch.service';
 import { ImportsService } from '../services/imports-service';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
-import { CanWriteDirective } from '@uxcommon/write-access';
+import { CAN_WRITE, CanWriteDirective } from '@uxcommon/write-access';
 import { DateFormatService } from '../../../shared/services/date-format.service';
-import { getUserErrorMessage } from '../../../services/api/user-message';
+import { getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
 import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
 
 /**
@@ -45,14 +51,27 @@ const POLL_INTERVAL_MS = 4000;
  */
 const GEOCODE_NOTE_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
-const counted = (count: number, noun: string): string => `${count.toLocaleString()} ${count === 1 ? noun : noun + 's'}`;
-
 @Component({
   selector: 'pc-imports-page',
-  imports: [ProgressBar, CanWriteDirective, Icon, TabBar, Table, GridHeaderComponent, ModalShell, StatusBadge],
+  imports: [
+    CanWriteDirective,
+    EmptyState,
+    GridHeaderComponent,
+    Icon,
+    LoadFailed,
+    ModalShell,
+    Notice,
+    PcNumberPipe,
+    ProgressBar,
+    StatusBadge,
+    TabBar,
+    Table,
+    TagItem,
+  ],
   templateUrl: './imports-page.html',
 })
 export class ImportsPage {
+  protected readonly canWrite = inject(CAN_WRITE);
   private readonly dates = inject(DateFormatService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly alerts = inject(AlertService);
@@ -79,7 +98,7 @@ export class ImportsPage {
     { id: 'exports', label: 'Exports', badge: this.exportsLoaded() ? this.exportCount() : undefined },
   ]);
 
-  private readonly _loading = createLoadingGate();
+  protected readonly _loading = createLoadingGate();
   protected readonly loading = this._loading.visible;
   private isLoadActive = false;
   protected readonly deleting = signal(false);
@@ -93,7 +112,6 @@ export class ImportsPage {
   protected readonly deleteHouseholds = linkedSignal({ source: this.pendingDelete, computation: () => false });
   protected readonly deleteCompanies = linkedSignal({ source: this.pendingDelete, computation: () => false });
   protected readonly deleteTasks = linkedSignal({ source: this.pendingDelete, computation: () => false });
-  protected readonly error = signal<string | null>(null);
 
   // --- History sentence: "N imports this year · X records created · Y duplicates merged" ---
   protected readonly importsThisYear = computed(
@@ -111,9 +129,9 @@ export class ImportsPage {
   );
   protected readonly historySentence = computed(
     () =>
-      `${counted(this.importsThisYear(), 'import')} this year · ` +
-      `${counted(this.recordsCreatedThisYear(), 'record')} created · ` +
-      `${counted(this.duplicatesMergedThisYear(), 'duplicate')} merged`,
+      `${countOf(this.importsThisYear(), 'import')} this year · ` +
+      `${countOf(this.recordsCreatedThisYear(), 'record')} created · ` +
+      `${countOf(this.duplicatesMergedThisYear(), 'duplicate')} merged`,
   );
 
   /**
@@ -172,8 +190,8 @@ export class ImportsPage {
   }
 
   /** "1 donation" / "4 donations" — plural by adding an s, which fits every noun used above. */
-  private countLabel(count: number, noun: string): string {
-    return `${count} ${noun}${count === 1 ? '' : 's'}`;
+  protected countLabel(count: number, noun: string): string {
+    return countOf(count, noun);
   }
 
   /** data_imports.source → the label the Type column shows. */
@@ -207,7 +225,7 @@ export class ImportsPage {
   /** The File cell's second line: "N rows · 1.2 MB". Row count is left out until the job has counted. */
   protected fileMetaLabel(item: ImportListItem): string {
     const parts: string[] = [];
-    if (item.rowCount > 0) parts.push(`${item.rowCount} rows`);
+    if (item.rowCount > 0) parts.push(countOf(item.rowCount, 'row'));
     const size = this.formatFileSize(item.sourceFileSize);
     if (size) parts.push(size);
     return parts.join(' · ');
@@ -227,7 +245,7 @@ export class ImportsPage {
   );
   protected readonly exportsSentence = computed(
     () =>
-      `${this.exportsThisYear()} ${this.exportsThisYear() === 1 ? 'export' : 'exports'} this year · ` +
+      `${countOf(this.exportsThisYear(), 'export')} this year · ` +
       `files stay downloadable for 30 days · every export lands in the Activity log`,
   );
   protected readonly exportsLoading = createLoadingGate();
@@ -372,20 +390,21 @@ export class ImportsPage {
     });
   }
 
-  private async load() {
+  protected async load(): Promise<void> {
     if (this.isLoadActive) return;
     this.isLoadActive = true;
     using _ = this._loading.begin();
-    this.error.set(null);
     try {
       const list = await this.imports.list();
       this.items.set(list ?? []);
       this.importWatch.observe(this.items());
       this.importsLoaded.set(true);
     } catch (err) {
-      const message = getUserErrorMessage(err, 'We couldn’t load your imports. Refresh the page to try again.');
-      this.error.set(message);
-      this.alerts.showError(message);
+      this._loading.fail(loadFailureReason(err));
+      // With nothing on screen the page itself says it, with a way to try again.
+      if (this.importsLoaded()) {
+        this.alerts.showError(getUserErrorMessage(err, 'We couldn’t refresh your imports. Reload the page.'));
+      }
     } finally {
       this.isLoadActive = false;
     }
@@ -405,6 +424,12 @@ export class ImportsPage {
 
   protected goToPeopleGrid(): void {
     void this.router.navigate(['/people']);
+  }
+
+  /** "1,204 people": what a finished export holds. */
+  protected exportContents(job: DataExportRecordType): string {
+    const what = this.sourceLabel(job.entity).replace(/_/g, ' ').toLowerCase();
+    return job.row_count == null ? what : `${formatNumber(job.row_count)} ${what}`;
   }
 
   protected formatExportDate(dateStr: string) {
@@ -472,14 +497,17 @@ export class ImportsPage {
     }
   }
 
-  private async loadExports() {
+  protected async loadExports(): Promise<void> {
     using _ = this.exportsLoading.begin();
     try {
       const list = await this.exports.list();
       this.exportJobs.set(list ?? []);
       this.exportsLoaded.set(true);
-    } catch {
-      this.alerts.showError('We couldn’t load your exports. Refresh the page to try again.');
+    } catch (err) {
+      this.exportsLoading.fail(loadFailureReason(err));
+      if (this.exportsLoaded()) {
+        this.alerts.showError(getUserErrorMessage(err, 'We couldn’t refresh your exports. Reload the page.'));
+      }
     }
   }
 }

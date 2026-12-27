@@ -75,7 +75,7 @@ apps/
               activity-feed.html
               activity-feed.ts
             activity-sentence.ts
-            change-text.ts
+            activity-words.ts
             connection-text.ts
             event-time-fields.ts
             registration-text.ts
@@ -102,6 +102,7 @@ apps/
               live-tab.html
               live-tab.ts
               poll-while-visible.ts
+              share-bar.ts
               turf-detail-page.html
               turf-detail-page.ts
               turf-print-page.ts
@@ -150,6 +151,7 @@ apps/
               donation-view.ts
               donations-grid.html
               donations-grid.ts
+              donations-header.ts
               donor-portal-panel.ts
               pledges-grid.html
               pledges-grid.ts
@@ -159,16 +161,16 @@ apps/
             services/
               duplicates-service.ts
             base-duplicates-manager.ts
+            duplicate-group.html
+            duplicate-group.ts
+            duplicate-page-parts.ts
+            duplicate-page-shell.html
             duplicate-selection.html
             duplicate-selection.ts
-            duplicates-companies.html
             duplicates-companies.ts
-            duplicates-households.html
             duplicates-households.ts
-            duplicates-people.html
+            duplicates-page.html
             duplicates-people.ts
-            merge-summary.html
-            merge-summary.ts
           emails/
             services/
               store/
@@ -202,7 +204,6 @@ apps/
                 email-client.html
                 email-client.ts
               email-comments/
-                email-comments.html
                 email-comments.ts
               email-compose/
                 compose-sender.ts
@@ -210,7 +211,6 @@ apps/
                 email-compose.ts
                 recipient-field.ts
               email-create-task-dialog/
-                email-create-task-dialog.html
                 email-create-task-dialog.ts
               email-details/
                 email-details.html
@@ -390,7 +390,6 @@ apps/
               person-view.ts
               persons-grid.html
               persons-grid.ts
-              section-load-failed.ts
               support-level-tone.ts
           profile/
             profile-page.html
@@ -444,7 +443,6 @@ apps/
                 donations-stripe-card.ts
                 donations-tiers-card.html
                 donations-tiers-card.ts
-              donations-settings.css
               donations-settings.html
               donations-settings.model.ts
               donations-settings.state.ts
@@ -531,26 +529,30 @@ apps/
               task-sla.ts
               tasks-service.ts
             ui/
-              add-person-task.html
-              add-person-task.ts
+              new-task-dialog.ts
               person-tasks.ts
               task-add.html
               task-add.ts
               task-bulk-bar.ts
+              task-draft.ts
+              task-fields.ts
               task-filter-bar.ts
               task-priority-badge.ts
               task-view.html
               task-view.ts
               tasks-board.html
               tasks-board.ts
+              tasks-header.ts
               tasks-list.html
               tasks-list.ts
           teams/
             services/
               teams-service.ts
             ui/
+              task-status-type.ts
               team-form.html
               team-form.ts
+              team-task.ts
               team-view.html
               team-view.ts
               teams-grid.html
@@ -672,6 +674,8 @@ apps/
           user.service.ts
         shared/
           components/
+            comment-thread/
+              comment-thread.ts
             datagrid/
               controllers/
                 bulk-actions.controller.ts
@@ -752,6 +756,7 @@ apps/
             query-builder/
               query-builder.html
               query-builder.ts
+            plan-notice.ts
           pipes/
             pc-date-time.pipe.ts
             pc-date.pipe.ts
@@ -768,6 +773,7 @@ apps/
           dollars-to-cents.ts
           format-in-zone.ts
           help-doors.ts
+          named-option.ts
           pending-window.ts
           platform-keys.ts
           public-answers.ts

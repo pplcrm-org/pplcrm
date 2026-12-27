@@ -16,7 +16,7 @@ import { TRPCService } from './trpc-service';
  * them collect FORBIDDEN toasts.
  */
 @Service()
-export class DonationReceiptsService extends TRPCService<'donation_receipts'> {
+export class DonationReceiptsService extends TRPCService {
   /** The Donations list shows each gift's receipt, so it must read again after the four actions below. */
   private readonly donationsChanged = inject(DonationsChangedService);
 

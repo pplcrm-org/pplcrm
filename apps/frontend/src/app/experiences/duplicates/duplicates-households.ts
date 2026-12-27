@@ -1,74 +1,106 @@
+import type { RouterOutputs } from '../../services/api/trpc-types';
 import { Component, inject, OnInit, signal } from '@angular/core';
-import { Icon } from '@icons/icon';
-import { CanWriteDirective } from '@uxcommon/write-access';
-import { HouseholdsService } from '@experiences/households/services/households-service';
 import { samePhone } from '@common';
-import { BaseDuplicateManager, lostTextValues, type MergeArgs } from './base-duplicates-manager';
-import { DuplicateBulkBarComponent, DuplicatePageShellComponent, MergeSummaryComponent } from './merge-summary';
-import { PcDateTimePipe } from '../../shared/pipes/pc-date-time.pipe';
+import { HouseholdsService } from '@experiences/households/services/households-service';
+import { CanWriteDirective } from '@uxcommon/write-access';
+import {
+  BaseDuplicateManager,
+  filledFields,
+  lostTextValues,
+  movedPeople,
+  type ComparedField,
+  type MergeArgs,
+  type MergeOutcome,
+} from './base-duplicates-manager';
+import { DuplicateGroupComponent, type ComparedRow } from './duplicate-group';
+import { DuplicateBulkBarComponent, DuplicatePageShellComponent } from './duplicate-page-parts';
+
+type Group = RouterOutputs['households']['getPotentialDuplicates']['groups'][number];
+type HouseholdDuplicateItem = Group['households'][number];
+
+/**
+ * The table has one field for a phone number and one for notes, so a different value cannot be kept.
+ * The address is not listed: both records have the same one, or they would not be a pair.
+ */
+const MERGED_FIELDS: readonly ComparedField<keyof HouseholdDuplicateItem>[] = [
+  { key: 'home_phone', label: 'home phone', same: samePhone },
+  { key: 'notes', label: 'notes', nameOnly: true },
+];
 
 @Component({
   selector: 'pc-household-duplicates',
-  imports: [
-    CanWriteDirective,
-    DuplicateBulkBarComponent,
-    DuplicatePageShellComponent,
-    MergeSummaryComponent,
-    Icon,
-    PcDateTimePipe,
-  ],
-  templateUrl: './duplicates-households.html',
+  imports: [CanWriteDirective, DuplicateBulkBarComponent, DuplicateGroupComponent, DuplicatePageShellComponent],
+  templateUrl: './duplicates-page.html',
 })
-export class HouseholdDuplicatesComponent extends BaseDuplicateManager<any> implements OnInit {
+export class HouseholdDuplicatesComponent
+  extends BaseDuplicateManager<HouseholdDuplicateItem, Group>
+  implements OnInit
+{
   protected readonly recordKind = 'households';
+  protected readonly title = 'Households';
+  protected readonly description = 'Review and merge households recorded at the same address.';
   /** Large workspaces have thousands of these, so a page holds as many as the selection can handle at once. */
   public override readonly pageSize = signal(25);
-  private householdsSvc = inject(HouseholdsService);
+  private readonly householdsSvc = inject(HouseholdsService);
 
-  ngOnInit() {
+  ngOnInit(): void {
     void this.loadDuplicates();
   }
-  protected getEntityName() {
+
+  protected getEntityName(): string {
     return 'household';
   }
-  protected fetchFromService(opts: any) {
+
+  protected fetchFromService(opts: { page: number; pageSize: number }) {
     return this.householdsSvc.getPotentialDuplicates(opts);
   }
-  protected getItemsFromRawGroup(raw: any) {
-    return raw.households || [];
+
+  protected getItemsFromRawGroup(raw: Group): HouseholdDuplicateItem[] {
+    return raw.households ?? [];
   }
+
   protected mergeInService(...args: MergeArgs) {
     return this.householdsSvc.mergeHouseholds(...args);
   }
 
-  /**
-   * The table has one field for a phone number and one for notes, so a different value cannot be kept.
-   * The address is not listed: both records have the same one, or they would not be a pair.
-   */
-  protected lostValues(kept: any, removed: any): string[] {
-    return lostTextValues(kept, removed, [
-      { key: 'home_phone', label: 'home phone', same: samePhone },
-      { key: 'notes', label: 'notes', nameOnly: true },
-    ]);
+  protected comparedRows(items: HouseholdDuplicateItem[], reason: string): ComparedRow[] {
+    return [
+      {
+        label: 'Address',
+        values: items.map((household) => this.getFullAddress(household)),
+        matched: reason.includes('address'),
+      },
+      { label: 'Members', values: items.map((household) => this.memberNames(household)) },
+      { label: 'Home phone', values: items.map((household) => household.home_phone?.trim() ?? '') },
+      { label: 'Notes', values: items.map((household) => household.notes?.trim() ?? '') },
+    ];
   }
 
-  protected getItemDisplayName(hh: any): string {
+  protected mergeOutcome(kept: HouseholdDuplicateItem, removed: HouseholdDuplicateItem): MergeOutcome {
+    const moving = removed.persons?.length ?? 0;
+    return {
+      filled: filledFields(kept, removed, MERGED_FIELDS),
+      remarks: [...movedPeople(moving, 'member', 'members'), 'tags and lists of both are kept'],
+      differs: moving > 0,
+      lost: lostTextValues(kept, removed, MERGED_FIELDS),
+    };
+  }
+
+  protected getItemDisplayName(hh: HouseholdDuplicateItem): string {
     const street = [hh.street_num, hh.street1, hh.apt].filter(Boolean).join(' ');
     const city = [hh.city, hh.state].filter(Boolean).join(', ');
-    return [street, city].filter(Boolean).join(' in ') || `Household ID: ${hh.id}`;
+    return [street, city].filter(Boolean).join(' in ') || 'Household without an address';
   }
 
-  public getFullAddress(hh: any): string {
-    return (
-      [hh.street_num, hh.street1, hh.street2, hh.apt, hh.city, hh.state, hh.zip, hh.country]
-        .filter(Boolean)
-        .join(', ') || 'No address details'
-    );
+  public getFullAddress(hh: HouseholdDuplicateItem): string {
+    const street = [hh.street_num, hh.street1].filter(Boolean).join(' ');
+    return [street, hh.street2, hh.apt, hh.city, hh.state, hh.zip, hh.country].filter(Boolean).join(', ');
   }
 
-  public getDisplayNameForId(items: any[], id?: string): string {
-    if (!id) return '';
-    const item = items.find((i) => i.id === id);
-    return item ? this.getItemDisplayName(item) : '';
+  /** One name on each line; people without a name appear with their email address. */
+  private memberNames(household: HouseholdDuplicateItem): string {
+    return (household.persons ?? [])
+      .map((p) => [p.first_name, p.last_name].filter(Boolean).join(' ') || p.email || 'Unnamed person')
+      .join('\n');
   }
 }

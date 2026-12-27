@@ -43,6 +43,8 @@ import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
 import { DateFormatService } from '../../../shared/services/date-format.service';
 import { RecordColumns } from '@uxcommon/components/record-columns/record-columns';
 import { Section } from '@uxcommon/components/section/section';
+import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { DetailItem } from '@uxcommon/components/detail-item/detail-item';
 
 type LastCanvass = { knocked_at: Date; canvasser_name: string | null; outcome: string } | null;
@@ -55,6 +57,8 @@ const QUIET = { skipErrorHandler: true };
 @Component({
   selector: 'pc-household-view',
   imports: [
+    StatusBadge,
+    EmptyState,
     DetailItem,
     Section,
     RecordColumns,

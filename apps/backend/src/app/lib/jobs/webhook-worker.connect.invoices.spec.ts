@@ -266,6 +266,24 @@ describe('WebhookEventWorker — Connect subscription invoices (donation instalm
     expect(platform.invoicePaymentsList).not.toHaveBeenCalled();
   });
 
+  it('an invoice of nothing, such as one paid by a credit, records no gift', async () => {
+    await createPledge();
+    const object = oldLayoutInvoice({ invoiceId, subscriptionId: subId, paymentIntentId, amountPaidCents: 0 });
+    const event = stripeEventFixture({
+      id: `evt_${invoiceId}`,
+      type: 'invoice.payment_succeeded',
+      apiVersion: OLD_LAYOUT_API_VERSION,
+      object,
+      account: CONNECTED_ACCOUNT,
+    });
+    const eventId = await enqueueEvent(tenantId, event);
+
+    await (worker as any).processNextEvent(eventId);
+
+    expect((await eventRow(eventId)).status).toBe('processed');
+    expect(await donationsForInvoice()).toEqual([]);
+  });
+
   // Regression for PAY-1 (REVIEW9.md / REVIEW10.md). More cases in webhook-worker.ordering.spec.ts.
   it('PAY-1: an invoice that arrives before its pledge is recorded once the pledge exists', async () => {
     const eventId = await enqueueEvent(tenantId, invoiceEvent('old', 'invoice.payment_succeeded'));
@@ -435,7 +453,10 @@ describe('WebhookEventWorker — Connect subscription invoices (donation instalm
     ]);
   });
 
-  it('old layout: a full refund still reverses an instalment by the invoice id on the charge', async () => {
+  it.each([
+    ['names only the invoice', false],
+    ['also names a payment that the gift was stored without', true],
+  ])('old layout: a full refund reverses an instalment by its invoice when the charge %s', async (_name, named) => {
     const pledgeId = await createPledge();
     // An instalment stored without a payment intent can only be found through the invoice id.
     const paidEvent = await enqueueEvent(
@@ -466,7 +487,7 @@ describe('WebhookEventWorker — Connect subscription invoices (donation instalm
         object: oldLayoutRefundedCharge({
           chargeId: 'ch_inv_old',
           amountCents: INSTALMENT_CENTS,
-          paymentIntentId: null,
+          paymentIntentId: named ? paymentIntentId : null,
           invoiceId,
         }),
       }),

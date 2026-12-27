@@ -1136,6 +1136,50 @@ describe('HouseholdsController', () => {
     expect(stillThere).toBeDefined();
   });
 
+  // The Delete button of one household goes through a method of its own.
+  it('deletes one household and keeps its people, but never the household of people without an address', async () => {
+    const created = (await controller.addHousehold({ street1: '7 Willow Way' }, auth)) as { id: string };
+    const personId = await createPerson(db, tenantId, campaignId, created.id, userId);
+    const stored = async (): Promise<string[]> => {
+      const rows = await db.selectFrom('households').select('id').where('tenant_id', '=', tenantId).execute();
+      return rows.map((row: { id: string }) => String(row.id));
+    };
+
+    await expect(controller.deleteOneForTenant(auth, placeholderHouseholdId)).rejects.toThrow(/cannot be deleted/);
+    expect((await stored()).sort()).toEqual([String(created.id), placeholderHouseholdId].sort());
+
+    await controller.deleteOneForTenant(auth, String(created.id));
+    expect(await stored()).toEqual([placeholderHouseholdId]);
+    const person = await db.selectFrom('persons').select('household_id').where('id', '=', personId).executeTakeFirst();
+    expect(String(person.household_id)).toBe(placeholderHouseholdId);
+  });
+
+  it('exports the households that match, in the order of the page, without the one for no address', async () => {
+    for (const [street1, city] of [
+      ['1 Birch Road', 'Guelph'],
+      ['2 Cedar Road', 'Guelph'],
+      ['3 Aspen Road', 'Guelph'],
+      ['4 Dogwood Road', 'Milton'],
+    ]) {
+      await controller.addHousehold({ street1, city }, auth);
+    }
+    const file = await controller.exportCsv(
+      {
+        tenant_id: tenantId,
+        columns: ['street1', 'city'],
+        options: { searchStr: 'Guelph', sortModel: [{ colId: 'street1', sort: 'desc' }] },
+      },
+      auth,
+    );
+    if (file.status === 'processing') throw new Error('Expected an inline CSV response, not a background job');
+    expect(file.csv.split('\n').map((line) => line.trim())).toEqual([
+      'street1,city',
+      '3 Aspen Road,Guelph',
+      '2 Cedar Road,Guelph',
+      '1 Birch Road,Guelph',
+    ]);
+  });
+
   it('should merge two households, moving tags and members to the target', async () => {
     const target = (await controller.addHousehold({ street1: '10 Target St' }, auth)) as { id: string };
     const source = (await controller.addHousehold({ street1: '20 Source St' }, auth)) as { id: string };

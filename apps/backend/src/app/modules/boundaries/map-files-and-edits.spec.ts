@@ -190,4 +190,93 @@ describe('map files and area edits', () => {
       .executeTakeFirstOrThrow();
     expect({ name: stored.name, geometry: stored.geometry }).toEqual({ name: 'Riverside', geometry: reshaped });
   });
+
+  describe('what a changed map does to the homes on it', () => {
+    const matchJobs = async (): Promise<{ set_id: string | null; scope: string }[]> => {
+      const rows = await db
+        .selectFrom('background_jobs')
+        .select('payload')
+        .where('tenant_id', '=', tenantId)
+        .orderBy('id')
+        .execute();
+      return rows
+        .map((row) => row.payload as unknown as { type: string; set_id: string | null; scope: string })
+        .filter((payload) => payload.type === 'match_boundaries')
+        .map(({ set_id, scope }) => ({ set_id, scope }));
+    };
+    const forgetJobs = () => db.deleteFrom('background_jobs').where('tenant_id', '=', tenantId).execute();
+    const twoWards = async () => {
+      const set = await controller.createDrawnSet(auth, { label: 'Wards', jurisdiction: 'other', role: 'seat_area' });
+      const square = (x: number) => ({ type: 'Polygon', coordinates: [ring(x, 45, 1)] }) as BoundaryGeometryType;
+      const first = await controller.addFeature(auth, { set_id: set.id, name: 'Ward 1', geometry: square(-76) });
+      const second = await controller.addFeature(auth, { set_id: set.id, name: 'Ward 2', geometry: square(-74) });
+      await forgetJobs();
+      return { setId: set.id, first, second };
+    };
+    const areas = async (setId: string) => ({
+      names: (
+        await db
+          .selectFrom('boundary_features')
+          .select('name')
+          .where('tenant_id', '=', tenantId)
+          .where('set_id', '=', setId)
+          .orderBy('name')
+          .execute()
+      ).map((row) => row.name),
+      count: Number(
+        (
+          await db
+            .selectFrom('boundary_sets')
+            .select('feature_count')
+            .where('tenant_id', '=', tenantId)
+            .where('id', '=', setId)
+            .executeTakeFirstOrThrow()
+        ).feature_count,
+      ),
+    });
+
+    it('has the homes placed again when an area is added or redrawn', async () => {
+      const { setId, first } = await twoWards();
+      const geometry = { type: 'Polygon', coordinates: [ring(-72, 45, 1)] } as BoundaryGeometryType;
+      await controller.addFeature(auth, { set_id: setId, name: 'Ward 3', geometry });
+      expect(await areas(setId)).toEqual({ names: ['Ward 1', 'Ward 2', 'Ward 3'], count: 3 });
+      expect(await matchJobs()).toEqual([{ set_id: setId, scope: 'all' }]);
+      await forgetJobs();
+      await controller.updateFeature(auth, first.id, { geometry });
+      expect(await matchJobs()).toEqual([{ set_id: setId, scope: 'all' }]);
+    });
+
+    it('removes a deleted area, corrects the number of areas, and has the homes placed again', async () => {
+      const { setId, first } = await twoWards();
+      await controller.deleteFeature(auth, first.id);
+      expect(await areas(setId)).toEqual({ names: ['Ward 2'], count: 1 });
+      expect(await matchJobs()).toEqual([{ set_id: setId, scope: 'all' }]);
+      await expect(controller.deleteFeature(auth, first.id)).rejects.toThrow(/couldn’t find that area/);
+    });
+
+    it('does not take an area out of a published map', async () => {
+      const { setId, first } = await twoWards();
+      await db
+        .updateTable('boundary_sets')
+        .set({ source: 'bundled' })
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', setId)
+        .execute();
+      await expect(controller.deleteFeature(auth, first.id)).rejects.toThrow(/can’t be edited one by one/);
+      expect(await areas(setId)).toEqual({ names: ['Ward 1', 'Ward 2'], count: 2 });
+      expect(await matchJobs()).toEqual([]);
+    });
+
+    it('places the homes again on request, on one map or on all, once however often it is asked', async () => {
+      const { setId } = await twoWards();
+      await controller.requestRematch(auth, setId);
+      await controller.requestRematch(auth, setId);
+      await controller.requestRematch(auth, null);
+      expect(await matchJobs()).toEqual([
+        { set_id: setId, scope: 'all' },
+        { set_id: null, scope: 'all' },
+      ]);
+      await expect(controller.requestRematch(auth, '1')).rejects.toThrow(/couldn’t find/);
+    });
+  });
 });

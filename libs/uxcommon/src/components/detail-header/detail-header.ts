@@ -5,7 +5,7 @@ import { PcIconNameType } from '@icons/icons.index';
 
 import { PcBreadcrumb } from '../breadcrumbs/breadcrumbs';
 import { BreadcrumbsService } from '../breadcrumbs/breadcrumbs.service';
-import { FormActions } from '../form-actions/form-actions';
+import { FormActions, type SignalFormRoot } from '../form-actions/form-actions';
 import { Menu, MenuTrigger } from '../../directives/menu.directive';
 import { CAN_WRITE } from '../../write-access';
 
@@ -114,6 +114,7 @@ const MOBILE_ACTIONS_QUERY = '(max-width: 639.98px)';
                   [buttonsToShow]="formActionsButtons()"
                   [btn1Text]="btn1Text()"
                   [btn1Icon]="btn1Icon()"
+                  [btn1Primary]="btn1Primary()"
                   [showDelete]="false"
                   [showCancel]="showCancel()"
                   (btn1Clicked)="save.emit($event)"
@@ -135,6 +136,7 @@ const MOBILE_ACTIONS_QUERY = '(max-width: 639.98px)';
                 [buttonsToShow]="formActionsButtons()"
                 [btn1Text]="btn1Text()"
                 [btn1Icon]="btn1Icon()"
+                [btn1Primary]="btn1Primary()"
                 [showDelete]="false"
                 [showCancel]="showCancel()"
                 (btn1Clicked)="save.emit($event)"
@@ -206,12 +208,14 @@ export class DetailHeader {
   private readonly breadcrumbs = inject(BreadcrumbsService);
 
   public readonly delete = output<void>();
-  public readonly save = output<any>();
+  public readonly save = output<() => boolean>();
   public readonly prevRecord = output<void>();
   public readonly nextRecord = output<void>();
 
   public btn1Icon = input<PcIconNameType>('save');
   public btn1Text = input<string>('Save');
+  /** False when the page puts a more important button of its own in `[pc-actions-suffix]`. */
+  public btn1Primary = input<boolean>(true);
   public buttonsToShow = input<'two' | 'three'>('three');
   public crumbs = input<PcBreadcrumb[]>([]);
   public deleteText = input<string>('Delete');
@@ -219,7 +223,7 @@ export class DetailHeader {
   public eyebrow = input<string>('');
   /** Optional success-tinted status chip beside the title, e.g. "Monthly donor" (§3). */
   public statusChip = input<string | null>(null);
-  public form = input<any>();
+  public form = input<SignalFormRoot>();
   public icon = input<PcIconNameType | null | undefined>();
   public iconSize = input<number>(5);
   /** Optional initials shown in a circular avatar left of the title (e.g. "JB"). Takes precedence over icon(). */

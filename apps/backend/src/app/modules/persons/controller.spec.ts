@@ -1,6 +1,7 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { PersonsController } from './controller';
 import { BaseRepository } from '../../lib/base.repo';
+import { PersonsRepo } from './repositories/persons.repo';
 import type { IAuthKeyPayload } from '@common';
 
 function rand() {
@@ -124,6 +125,7 @@ async function cleanTenant(db: any, tenantId: string) {
 
   await db.deleteFrom('teams').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('map_peoples_tags').where('tenant_id', '=', tenantId).execute();
+  await db.deleteFrom('lists').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('tags').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('user_activity').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('persons').where('tenant_id', '=', tenantId).execute();
@@ -289,6 +291,65 @@ describe('PersonsController', () => {
     expect(personRow).toBeUndefined();
   });
 
+  // The delete removes tags, lists, teams and the captaincy first. A failure after that must bring them back.
+  it('changes nothing when a delete fails halfway', async () => {
+    const personId = await createPerson(db, tenantId, campaignId, householdId, userId);
+    const audit = { tenant_id: tenantId, createdby_id: userId, updatedby_id: userId };
+    const [teamId, tagId, listId] = [rand(), rand(), rand()];
+    await db
+      .insertInto('teams')
+      .values({ ...audit, id: teamId, name: 'Door team', team_captain_id: personId })
+      .execute();
+    await db
+      .insertInto('tags')
+      .values({ ...audit, id: tagId, name: `Tag ${tagId}` })
+      .execute();
+    await db
+      .insertInto('lists')
+      .values({ ...audit, id: listId, campaign_id: campaignId, name: 'List', object: 'people', is_dynamic: false })
+      .execute();
+    const links = [
+      ['map_teams_persons', { team_id: teamId }],
+      ['map_peoples_tags', { tag_id: tagId }],
+      ['map_lists_persons', { list_id: listId }],
+    ] as const;
+    for (const [table, row] of links) {
+      await db
+        .insertInto(table)
+        .values({ ...audit, person_id: personId, ...row })
+        .execute();
+    }
+    const state = async () => {
+      const team = await db.selectFrom('teams').select('team_captain_id').where('id', '=', teamId).executeTakeFirst();
+      const counts: Record<string, number> = {};
+      for (const table of ['persons', ...links.map(([table]) => table)]) {
+        const rows = await db.selectFrom(table).select('tenant_id').where('tenant_id', '=', tenantId).execute();
+        counts[table] = rows.length;
+      }
+      return { captain: team.team_captain_id, ...counts };
+    };
+
+    const failing = vi.spyOn(PersonsRepo.prototype, 'deleteMany').mockRejectedValueOnce(new Error('connection lost'));
+    await expect(controller.deleteMany(tenantId, [personId], true)).rejects.toThrow('connection lost');
+    failing.mockRestore();
+    expect(await state()).toEqual({
+      captain: personId,
+      persons: 1,
+      map_teams_persons: 1,
+      map_peoples_tags: 1,
+      map_lists_persons: 1,
+    });
+
+    await controller.deleteMany(tenantId, [personId], true);
+    expect(await state()).toEqual({
+      captain: null,
+      persons: 0,
+      map_teams_persons: 0,
+      map_peoples_tags: 0,
+      map_lists_persons: 0,
+    });
+  });
+
   it('refuses to delete a person whose monthly gift is still charged, forced or not, until it is cancelled', async () => {
     const donorId = await createPerson(db, tenantId, campaignId, householdId, userId);
     const otherId = await createPerson(db, tenantId, campaignId, householdId, userId);
@@ -349,5 +410,32 @@ describe('PersonsController', () => {
     expect(response.columns).toEqual(['first_name', 'email']);
     expect(response.csv).toContain('export-me@example.com');
     expect(response.rowCount).toBeGreaterThanOrEqual(1);
+  });
+
+  // The rows are read in the order of their number, so the order on the page is made afterwards.
+  it('exports people in the order of the page, blanks first, then by the second column', async () => {
+    const people: [string | null, string][] = [
+      ['Cole', 'Ann'],
+      ['Bell', 'Zoe'],
+      [null, 'Max'],
+      ['Bell', 'Amy'],
+    ];
+    for (const [last_name, first_name] of people) {
+      await createPerson(db, tenantId, campaignId, householdId, userId, { first_name, last_name });
+    }
+    const namesBy = async (sort: 'asc' | 'desc'): Promise<string[]> => {
+      const sortModel = [
+        { colId: 'last_name', sort },
+        { colId: 'first_name', sort: 'asc' as const },
+      ];
+      const file = await controller.exportCsv(
+        { tenant_id: tenantId, columns: ['first_name'], options: { sortModel } },
+        auth,
+      );
+      if (file.status === 'processing') throw new Error('Expected an inline CSV response, not a background job');
+      return file.csv.split('\n').slice(1).filter(Boolean);
+    };
+    expect(await namesBy('asc')).toEqual(['Max', 'Amy', 'Zoe', 'Ann']);
+    expect(await namesBy('desc')).toEqual(['Ann', 'Amy', 'Zoe', 'Max']);
   });
 });

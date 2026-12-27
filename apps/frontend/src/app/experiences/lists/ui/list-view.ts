@@ -1,3 +1,4 @@
+import { formatNumber } from '@uxcommon/number-text';
 import { Component, OnDestroy, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ListsService } from '@experiences/lists/services/lists-service';
@@ -21,6 +22,8 @@ import { CanWriteDirective } from '@uxcommon/write-access';
 import { injectTabInAddress } from '../../../shared/tab-in-address';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
+import { Notice } from '@uxcommon/components/notice/notice';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { DetailHeader } from '@uxcommon/components/detail-header/detail-header';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
@@ -41,6 +44,8 @@ const QUIET = { skipErrorHandler: true };
     EmptyState,
     LoadFailed,
     LoadingBlock,
+    Notice,
+    PcNumberPipe,
     CanWriteDirective,
     Icon,
     RouterLink,
@@ -74,11 +79,11 @@ export class ListView implements OnDestroy {
   protected object = signal<'people' | 'households' | null>(null);
   protected listData = signal<ListsType | null>(null);
   /** Null until they are read, and when they could not be read. */
-  protected stats = signal<any>(null);
+  protected stats = signal<Awaited<ReturnType<ListsService['getListStats']>> | null>(null);
 
   protected readonly memberCountText = computed(() => {
     const count = this.memberCount();
-    return count === null ? '—' : count.toLocaleString();
+    return count === null ? '—' : formatNumber(count);
   });
 
   /** An average over nothing delivered is no average, not 0%. */

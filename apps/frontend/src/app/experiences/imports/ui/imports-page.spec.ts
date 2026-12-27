@@ -159,34 +159,33 @@ describe('ImportsPage', () => {
     expect(mockImportsSvc.list).toHaveBeenCalled();
     expect(component['items']()).toEqual([baseItem]);
     expect(component['itemCount']()).toBe(1);
-    expect(component['error']()).toBeNull();
   });
 
-  it('should set an error and show an alert when loading fails with a plain Error', async () => {
+  // The toast of a failed first load disappeared, and left a table that looked empty.
+  it.each([
+    ['imports', 'We couldn’t load your imports.'],
+    ['exports', 'We couldn’t load your exports.'],
+  ])('says on the page that the %s could not be loaded, and loads them again', async (tab, message) => {
     fixture.destroy();
-    mockImportsSvc.list.mockRejectedValue(new Error('Network down'));
-
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const list = tab === 'imports' ? mockImportsSvc.list : mockExportsSvc.list;
+    list.mockRejectedValueOnce(new Error('Network down'));
     fixture = TestBed.createComponent(ImportsPage);
     component = fixture.componentInstance;
-    await fixture.whenStable();
+    component['switchTab'](tab);
+    const shown = fixture.nativeElement as HTMLElement;
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(shown.querySelector('[role=alert]')?.textContent ?? '').toContain(message);
+    });
+    expect(shown.textContent).not.toMatch(/No (imports|exports) yet/);
+    expect(mockAlertSvc.showError).not.toHaveBeenCalled();
 
-    expect(component['error']()).toBe('Network down');
-    expect(mockAlertSvc.showError).toHaveBeenCalledWith('Network down');
-  });
-
-  it('says what failed, with the support reference, when the server had a fault', async () => {
-    fixture.destroy();
-    const data = { code: 'INTERNAL_SERVER_ERROR', httpStatus: 500, requestId: '3F2A9C1B7D4E' };
-    const message = 'Something went wrong, please try again';
-    mockImportsSvc.list.mockRejectedValue(TRPCClientError.from({ error: { message, code: -32603, data } } as never));
-
-    fixture = TestBed.createComponent(ImportsPage);
-    component = fixture.componentInstance;
-    await fixture.whenStable();
-
-    expect(component['error']()).toBe(
-      'We couldn’t load your imports. Refresh the page to try again. Reference: 3F2A9C1B7D4E',
-    );
+    [...shown.querySelectorAll('button')].find((b) => b.textContent?.includes('Try again'))?.click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(shown.querySelector('[role=alert]')).toBeNull();
+    });
   });
 
   it('should compute the this-year summary sentence counts', async () => {
@@ -375,7 +374,7 @@ describe('ImportsPage', () => {
     await component['load']();
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain('download reasons');
+    expect(fixture.nativeElement.textContent).toContain('Download reasons');
   });
 
   it('should abort in-flight requests and stop an active poll on destroy', async () => {

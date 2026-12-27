@@ -1,20 +1,23 @@
+import { countOf, formatNumber } from '@uxcommon/number-text';
 import { Component, computed, inject, input, signal, effect, linkedSignal, resource, untracked } from '@angular/core';
 import { Icon } from '@icons/icon';
-import { PcIconNameType } from '@icons/icons.index';
 import { ActivityService } from '@experiences/activity/services/activity.service';
+import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
+import { LoadMore } from '@uxcommon/components/load-more/load-more';
+import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { DateFormatService } from '../../../../shared/services/date-format.service';
 import { connectionText } from '../../connection-text';
-import { changeText } from '../../change-text';
-import { isCalendarDayField, isEventTimeField } from '../../event-time-fields';
 import { PcDateTimePipe } from '../../../../shared/pipes/pc-date-time.pipe';
 import { continueSentence } from '../../activity-sentence';
+import { ACTIVITY_VERBS, activityIcon, describeChanges, recordWord } from '../../activity-words';
 
 type ActivityRows = Awaited<ReturnType<ActivityService['getActivities']>>['rows'];
 
 @Component({
   selector: 'pc-record-activities',
-  imports: [Icon, PcDateTimePipe],
+  imports: [EmptyState, Icon, LoadFailed, LoadingBlock, LoadMore, PcDateTimePipe],
   templateUrl: './record-activities.html',
   host: {
     // Make the host a flex column that takes up 100% of its parent's height
@@ -28,7 +31,7 @@ export class RecordActivities {
   public entity = input.required<string>();
   public entityId = input.required<string>();
 
-  protected readonly activities = signal<any[]>([]);
+  protected readonly activities = signal<ActivityRows>([]);
   protected readonly hasMore = signal(false);
   protected readonly pageSize = 10;
 
@@ -116,46 +119,7 @@ export class RecordActivities {
     return page?.rows ?? [];
   }
 
-  protected getActivityIcon(activity: string): PcIconNameType {
-    switch (activity) {
-      case 'create':
-        return 'plus';
-      case 'update':
-        return 'pencil-square';
-      case 'delete':
-        return 'trash';
-      case 'merge':
-        return 'merge';
-      case 'import':
-        return 'arrow-up-tray';
-      case 'export':
-        return 'arrow-down-tray';
-      case 'assign':
-        return 'user-plus';
-      case 'unassign':
-        return 'user-circle';
-      case 'close':
-        return 'check-circle';
-      case 'reopen':
-        return 'arrow-path';
-      // Human-authored interactions (Log an interaction)
-      case 'call':
-        return 'phone';
-      case 'door_knock':
-        return 'map-pin';
-      case 'note':
-        return 'envelope';
-      case 'meeting':
-        return 'user-group';
-      default:
-        return 'information-circle';
-    }
-  }
-
-  /** True for human-authored interaction types (call/door knock/note/meeting). */
-  protected isInteraction(activity: string): boolean {
-    return activity === 'call' || activity === 'door_knock' || activity === 'note' || activity === 'meeting';
-  }
+  protected readonly getActivityIcon = activityIcon;
 
   /** Semantic-token dot tints only (design §5): color appears where it MEANS
    *  something — success/error/warning for outcomes, primary for human-authored
@@ -186,68 +150,34 @@ export class RecordActivities {
     }
   }
 
-  private formatValue(field: string, val: any): string {
-    if (val === null || val === undefined || val === '') return 'none';
-    if (isEventTimeField(field)) return this.dates.formatDateTime(val);
-    if (isCalendarDayField(field)) return this.dates.formatDay(val, 'compact');
-    if (typeof val === 'boolean') return val ? 'yes' : 'no';
-    if (typeof val === 'object') return JSON.stringify(val);
-    const str = String(val);
-    if (str.length > 40) {
-      return `"${str.substring(0, 40)}..."`;
-    }
-    return `"${str}"`;
-  }
-
   /** Append the free-text note of a logged interaction, if any. */
-  private getNoteSuffix(meta: any): string {
+  private getNoteSuffix(meta: Record<string, unknown>): string {
     const note = typeof meta?.['note'] === 'string' ? meta['note'].trim() : '';
-    return note ? ` — “${note}”` : '';
+    return note ? `: “${note}”` : '';
   }
 
-  private getChangesSuffix(changes: any): string {
-    if (!changes) return '';
-    const parts: string[] = [];
-    const keys = Object.keys(changes);
-    if (keys.length > 0) {
-      for (const key of keys) {
-        parts.push(changeText(key, changes[key], (field, val) => this.formatValue(field, val)));
-      }
-      return ` (changed ${parts.join(', ')})`;
-    }
-    return '';
-  }
-
-  protected getActivityLabel(act: any): string {
-    const meta = act.metadata ?? {};
-    const qty = act.quantity > 1 ? ` (${act.quantity} records)` : '';
-    let ent = act.entity ?? 'record';
-    const entLower = ent.toLowerCase();
-    if (entLower === 'persons' || entLower === 'people') ent = 'person';
-    else if (entLower === 'households') ent = 'household';
-    else if (entLower === 'companies') ent = 'company';
-    else if (entLower === 'tasks') ent = 'task';
-    else if (entLower === 'teams') ent = 'team';
-    else if (entLower === 'workflows') ent = 'workflow';
-    else if (entLower === 'lists') ent = 'list';
-    else if (entLower === 'web_forms') ent = 'web form';
-    else if (entLower === 'volunteer_events') ent = 'shift';
+  protected getActivityLabel(act: ActivityRows[number]): string {
+    const meta = asRecord(act.metadata);
+    const changes = asRecord(meta['changes']);
+    const qty = act.quantity > 1 ? ` (${formatNumber(Number(act.quantity))} records)` : '';
+    const ent = recordWord(act.entity);
+    const entLower = (act.entity ?? '').toLowerCase();
 
     switch (act.activity) {
       case 'create':
-        return `created this ${ent} record`;
+        return `created this ${ent}`;
       case 'update': {
         if (meta['action'] === 'add_comment') {
           return `added a comment to this ${ent}`;
         }
         if (meta['action'] === 'add_subtask') {
-          return `added subtask "${meta['subtask_name']}" to this ${ent}`;
+          return `added subtask “${meta['subtask_name']}” to this ${ent}`;
         }
         if (meta['action'] === 'toggle_subtask') {
-          return `${meta['status'] === 'done' ? 'completed' : 'reopened'} subtask "${meta['subtask_name']}" on this ${ent}`;
+          return `${meta['status'] === 'done' ? 'completed' : 'reopened'} subtask “${meta['subtask_name']}” on this ${ent}`;
         }
         if (meta['action'] === 'add_attachment') {
-          return `added the link "${meta['filename']}" to this ${ent}`;
+          return `added the link “${meta['filename']}” to this ${ent}`;
         }
         if (meta['action'] === 'change_due_date') {
           if (meta['due_at']) {
@@ -256,11 +186,10 @@ export class RecordActivities {
           }
           return `removed the due date on this ${ent}`;
         }
-        if (meta['action'] === 'attach_tag' || meta['action'] === 'attach_issue') {
-          return `attached tag "${meta['name']}" to this ${ent}`;
-        }
-        if (meta['action'] === 'detach_tag' || meta['action'] === 'detach_issue') {
-          return `detached tag "${meta['name']}" from this ${ent}`;
+        const label = /^(attach|detach)_(tag|issue)$/.exec(String(meta['action'] ?? ''));
+        if (label) {
+          const words = `the ${label[2]} “${meta['name']}”`;
+          return label[1] === 'attach' ? `added ${words} to this ${ent}` : `removed ${words} from this ${ent}`;
         }
         if (meta['action'] === 'clear_do_not_contact') {
           return `removed the do-not-contact mark from this ${ent}`;
@@ -268,7 +197,7 @@ export class RecordActivities {
         if (meta['action'] === 'add_members' || meta['action'] === 'remove_members') {
           const count = Number(meta['count']);
           const [one, many] = meta['object'] === 'households' ? ['household', 'households'] : ['person', 'people'];
-          const members = `${count.toLocaleString()} ${count === 1 ? one : many}`;
+          const members = `${countOf(count, one, many)}`;
           return meta['action'] === 'add_members'
             ? `added ${members} to this list`
             : `removed ${members} from this list`;
@@ -281,12 +210,12 @@ export class RecordActivities {
         // meaningless "updated this person record".
         if (meta['source'] === 'companion' && meta['outcome']) {
           const outcome = String(meta['outcome']);
-          const response = meta['response'] ? ` — marked ${String(meta['response']).replace(/_/g, ' ')}` : '';
+          const response = meta['response'] ? `, marked ${String(meta['response']).replace(/_/g, ' ')}` : '';
           const where = ent === 'household' ? ' at this door' : '';
           if (outcome === 'conversation') {
             return `had a doorstep conversation${where}${response} (Canvass Companion)`;
           }
-          return `knocked${where} — ${outcome.replace(/_/g, ' ')} (Canvass Companion)`;
+          return `knocked${where}: ${outcome.replace(/_/g, ' ')} (Canvass Companion)`;
         }
 
         // Household address check
@@ -302,20 +231,20 @@ export class RecordActivities {
             'country',
             'formatted_address',
           ];
-          if (meta.changes && Object.keys(meta.changes).some((k) => addressFields.includes(k))) {
-            return `updated the address of this household` + this.getChangesSuffix(meta.changes);
+          if (Object.keys(changes).some((k) => addressFields.includes(k))) {
+            return `updated the address of this household` + describeChanges(changes, this.dates);
           }
         }
-        return `updated this ${ent} record` + this.getChangesSuffix(meta.changes);
+        return `updated this ${ent}` + describeChanges(changes, this.dates);
       }
       case 'delete':
-        return `deleted ${ent} record${qty}`;
+        return `deleted this ${ent}${qty}`;
       case 'merge':
-        return `merged duplicate ${ent} records`;
+        return `merged a duplicate into this ${ent}`;
       case 'import':
         return `imported this ${ent}${qty}`;
       case 'export':
-        return `exported ${ent} data${qty}`;
+        return `exported this ${ent}${qty}`;
       case 'assign': {
         const connection = connectionText(meta);
         if (connection) return `connected this ${ent} to ${connection}`;
@@ -342,7 +271,12 @@ export class RecordActivities {
       default:
         // Some activities are stored as a written sentence, others as one word.
         if (act.activity.includes(' ')) return continueSentence(act.activity);
-        return `performed ${act.activity} on this ${ent}`;
+        return `${ACTIVITY_VERBS[act.activity] ?? 'updated'} this ${ent}`;
     }
   }
+}
+
+/** The metadata of an entry is stored as JSON, whose fields depend on the kind of entry. */
+function asRecord(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null ? { ...value } : {};
 }

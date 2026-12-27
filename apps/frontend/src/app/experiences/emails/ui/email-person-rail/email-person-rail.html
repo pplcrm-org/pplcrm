@@ -27,21 +27,14 @@
   </div>
 
   @if (collapsed()) {
-  <div
-    class="tooltip tooltip-left flex h-9 w-9 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary select-none"
-    [attr.data-tip]="displayName()"
-  >
-    {{ initial() }}
+  <div class="tooltip tooltip-left" [attr.data-tip]="displayName()">
+    <pc-user-avatar [name]="displayName()" [size]="9" />
   </div>
   } @else {
   <!-- Identity -->
   <div class="flex flex-col gap-1">
     <div class="flex items-center gap-2.5">
-      <div
-        class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary select-none"
-      >
-        {{ initial() }}
-      </div>
+      <pc-user-avatar [name]="displayName()" [size]="9" />
       @if (person(); as p) {
       <a
         [routerLink]="['/people', p.id]"
@@ -121,7 +114,7 @@
     class="flex flex-col items-start gap-2 rounded-lg border border-base-300 bg-base-100 p-3 text-xs text-base-content/60"
   >
     <pc-icon name="user-circle" [size]="6" class="text-base-content/30"></pc-icon>
-    <span>This sender isn't matched to a person record yet.</span>
+    <span>This sender isn’t one of your people yet.</span>
   </div>
   @if (email()?.from_email) {
   <button
@@ -132,7 +125,7 @@
     (click)="addToContacts()"
   >
     <pc-icon name="user-plus" [size]="4"></pc-icon>
-    {{ addingToContacts() ? 'Adding…' : 'Add to Contacts' }}
+    {{ addingToContacts() ? 'Adding…' : 'Add to contacts' }}
   </button>
   } } }
 </aside>

@@ -2,9 +2,8 @@ import type { OnInit } from '@angular/core';
 import { Component, computed, inject, input, signal } from '@angular/core';
 
 import type { CompanionApprovalPayload } from '@common/companion';
-import { Icon } from '@icons/icon';
-
 import { CompanionSessionService, isLinkRefused } from './companion-api';
+import { GateScreen } from './gate-screen';
 import { LinkUnreachable } from './link-unreachable';
 
 /**
@@ -20,7 +19,7 @@ import { LinkUnreachable } from './link-unreachable';
  */
 @Component({
   selector: 'pc-approve-page',
-  imports: [Icon, LinkUnreachable],
+  imports: [GateScreen, LinkUnreachable],
   template: `
     <div class="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-5 p-6">
       @if (loading()) {
@@ -34,7 +33,7 @@ import { LinkUnreachable } from './link-unreachable';
           @case ('pending') {
             <header class="flex flex-col gap-1 text-center">
               @if (p.organizationName) {
-                <p class="text-2xs font-semibold uppercase tracking-[0.07em] text-base-content/50">
+                <p class="pc-eyebrow">
                   {{ p.organizationName }}
                 </p>
               }
@@ -79,28 +78,31 @@ import { LinkUnreachable } from './link-unreachable';
               Not this person
             </button>
             <p class="text-center text-xs text-base-content/50">
-              You can change this any time from Volunteer access in pplCRM.
+              You can change this any time on the Approvals page in pplCRM.
             </p>
           }
           @case ('decided') {
-            <div class="flex flex-col items-center gap-3 text-center">
-              <pc-icon
-                [name]="p.decision === 'approved' ? 'check-circle' : 'x-circle'"
-                [size]="10"
-                [class]="p.decision === 'approved' ? 'text-success' : 'text-base-content/40'"
-              ></pc-icon>
-              <h1 class="text-lg font-semibold">{{ decidedHeading(p) }}</h1>
-              <p class="text-base-content/70">{{ decidedDetail(p) }}</p>
-            </div>
+            <pc-gate-screen
+              class="-m-6"
+              [icon]="p.decision === 'approved' ? 'check-circle' : 'x-circle'"
+              [tone]="p.decision === 'approved' ? 'success' : 'neutral'"
+              [heading]="decidedHeading(p)"
+            >
+              <p pcGateText class="text-base-content/70">{{ decidedDetail(p) }}</p>
+            </pc-gate-screen>
           }
           @default {
-            <div class="flex flex-col items-center gap-3 text-center">
-              <h1 class="text-lg font-semibold">This approval link isn’t active</h1>
-              <p class="text-base-content/70">
-                It may have expired or already been used. Open Volunteer access in pplCRM to approve anyone who is still
+            <pc-gate-screen
+              class="-m-6"
+              icon="exclamation-circle"
+              tone="neutral"
+              heading="This approval link isn’t active"
+            >
+              <p pcGateText class="text-base-content/70">
+                It may have expired or already been used. Open Approvals in pplCRM to approve anyone who is still
                 waiting.
               </p>
-            </div>
+            </pc-gate-screen>
           }
         }
       }

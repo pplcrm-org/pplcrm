@@ -107,10 +107,10 @@ describe('PersonCampaignFacts', () => {
     });
 
     it('shows when the person unsubscribed from all email, and offers staff no way to subscribe them', async () => {
-      optedOutAt = '2026-12-20T15:00:00.000Z';
+      optedOutAt = '2024-12-20T15:00:00.000Z';
       await build('campaign', []);
       expect(text()).toContain('Unsubscribed from all email');
-      expect(text().replace(/\s+/g, ' ')).toContain('They unsubscribed on Dec 20, 2026');
+      expect(text().replace(/\s+/g, ' ')).toContain('They unsubscribed on Dec 20, 2024');
       expect(text()).toContain('signup forms');
       expect(buttons()).not.toContain('Subscribe');
       expect(buttons()).not.toContain('Unsubscribe');
@@ -162,6 +162,69 @@ describe('PersonCampaignFacts', () => {
   });
 
   // F5:REC-6: the People page stays in memory and shows these values.
+  describe('what a change sends', () => {
+    beforeEach(async () => {
+      await build('campaign', []);
+    });
+
+    const press = async (label: string): Promise<void> => {
+      const button = [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].find((b) =>
+        b.textContent?.includes(label),
+      );
+      if (!button) throw new Error(`no button "${label}"`);
+      button.click();
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+    };
+    const confirm = () => vi.mocked(TestBed.inject(ConfirmDialogService).confirm);
+
+    it.each([
+      ['Support level', 'leaning_against', { support_level: 'leaning_against' }],
+      ['Voting status', 'voted_eday', { voting_status: 'voted_eday' }],
+    ])('%s belongs to the active campaign', async (label, value, change) => {
+      const labels: HTMLLabelElement[] = Array.from(fixture.nativeElement.querySelectorAll('label'));
+      const control = labels.find((el) => el.textContent?.includes(label))?.querySelector('select');
+      if (!control) throw new Error(`no "${label}" dropdown`);
+      control.value = value;
+      control.dispatchEvent(new Event('change'));
+      expect(upsertPersonFact.mock.calls).toEqual([[{ campaign_id: 'c1', person_id: 'p1', ...change }]]);
+      expect(updatePerson).not.toHaveBeenCalled();
+    });
+
+    it('unsubscribing is for the active campaign and this person', async () => {
+      await press('Unsubscribe');
+      expect(vi.mocked(TestBed.inject(CampaignsService).setSubscription).mock.calls).toEqual([
+        [{ campaign_id: 'c1', person_id: 'p1', status: 'unsubscribed' }],
+      ]);
+    });
+
+    it.each(['do-not-contact', 'deceased'])('"%s" is not sent when the question is refused', async (label) => {
+      confirm().mockResolvedValue(false);
+      await press(label);
+      expect(confirm()).toHaveBeenCalledTimes(1);
+      expect(updatePerson).not.toHaveBeenCalled();
+    });
+
+    it('do-not-contact is set after the question, and taken off without one', async () => {
+      await press('do-not-contact');
+      await press('Remove mark');
+      expect(confirm()).toHaveBeenCalledTimes(1);
+      expect(updatePerson.mock.calls).toEqual([
+        ['p1', { do_not_contact: true }],
+        ['p1', { do_not_contact: false }],
+      ]);
+    });
+
+    it('a deceased person is also not contacted, and stays so when the mark is taken off', async () => {
+      await press('deceased');
+      await press('Remove mark');
+      expect(updatePerson.mock.calls).toEqual([
+        ['p1', { deceased_at: expect.any(Date), do_not_contact: true }],
+        ['p1', { deceased_at: null }],
+      ]);
+    });
+  });
+
   describe('the People page kept in memory', () => {
     beforeEach(async () => {
       await build('campaign', []);

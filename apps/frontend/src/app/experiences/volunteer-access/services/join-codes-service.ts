@@ -34,7 +34,7 @@ function trpcOpts(opts?: JoinCodeCallOpts): { context: { skipErrorHandler: boole
  * context is applied here rather than at every call site (Campaigns §15).
  */
 @Service()
-export class JoinCodesService extends TRPCService<'campaign_join_codes'> {
+export class JoinCodesService extends TRPCService {
   private readonly campaignContext = inject(CampaignContextService);
 
   /**

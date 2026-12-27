@@ -1,6 +1,8 @@
 import { Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router } from '@angular/router';
+import { Notice } from '@uxcommon/components/notice/notice';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { countOf, formatNumber } from '@uxcommon/number-text';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { form, required, email, disabled } from '@angular/forms/signals';
 import {
@@ -12,6 +14,7 @@ import {
   isEmailChangePending,
 } from '../../../../../../../libs/common/src';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { initialsOf } from '@uxcommon/components/user-avatar/user-avatar';
 import { Icon } from '@uxcommon/components/icons/icon';
 import { RecordActivities } from '@experiences/activity/ui/record-activities/record-activities';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
@@ -63,17 +66,18 @@ const QUIET = { skipErrorHandler: true };
 @Component({
   selector: 'pc-user-view',
   imports: [
-    Section,
-    RecordColumns,
-    Icon,
-    RecordActivities,
-    DetailLayout,
-    StatCard,
-    StatusBadge,
     DetailItem,
-    PcInput,
+    DetailLayout,
+    Icon,
+    Notice,
     PcDatePipe,
     PcDateTimePipe,
+    PcInput,
+    RecordActivities,
+    RecordColumns,
+    Section,
+    StatCard,
+    StatusBadge,
   ],
   templateUrl: './user-view.html',
 })
@@ -138,6 +142,7 @@ export class UserViewComponent {
     disabled(p.email, () => this.emailLock() !== null);
   });
 
+  protected readonly countOf = countOf;
   protected readonly unsavedChanges = injectUnsavedChanges(this.form, this.payload);
 
   protected readonly currentUserRole = computed(() => this.auth.getUser()?.role ?? null);
@@ -326,16 +331,7 @@ export class UserViewComponent {
     return name || user.email;
   });
 
-  protected readonly initials = computed(() => {
-    const user = this.detail();
-    if (!user) return null;
-    const letters = [user.first_name, user.last_name]
-      .map((t) => (t ?? '').trim().charAt(0))
-      .filter(Boolean)
-      .join('')
-      .toUpperCase();
-    return letters || user.email.charAt(0).toUpperCase();
-  });
+  protected readonly initials = computed(() => (this.detail() ? initialsOf(this.displayName()) : null));
 
   protected readonly crumbs = computed<PcBreadcrumb[]>(() => [
     { label: 'Users', route: '/users' },
@@ -349,29 +345,29 @@ export class UserViewComponent {
       {
         key: 'emails',
         title: 'Emails assigned',
-        value: s.emails_assigned.total.toLocaleString(),
-        subtitle: `${s.emails_assigned.open} open · ${s.emails_assigned.closed} closed`,
+        value: s.emails_assigned.total,
+        subtitle: `${formatNumber(s.emails_assigned.open)} open · ${formatNumber(s.emails_assigned.closed)} closed`,
         asOf: null,
       },
       {
         key: 'contacts',
         title: 'Contacts added',
-        value: s.contacts_added.total.toLocaleString(),
+        value: s.contacts_added.total,
         subtitle: s.contacts_added.last_created_at ? 'Last new contact' : 'No contacts yet',
         asOf: s.contacts_added.last_created_at,
       },
       {
         key: 'imports',
         title: 'Files imported',
-        value: s.files_imported.count.toLocaleString(),
-        subtitle: `${s.files_imported.total_rows} people imported`,
+        value: s.files_imported.count,
+        subtitle: countOf(s.files_imported.total_rows, 'person imported', 'people imported'),
         asOf: s.files_imported.last_activity_at,
       },
       {
         key: 'exports',
         title: 'Files exported',
-        value: s.files_exported.count.toLocaleString(),
-        subtitle: `${s.files_exported.total_rows} rows exported`,
+        value: s.files_exported.count,
+        subtitle: countOf(s.files_exported.total_rows, 'row exported', 'rows exported'),
         asOf: s.files_exported.last_activity_at,
       },
     ];

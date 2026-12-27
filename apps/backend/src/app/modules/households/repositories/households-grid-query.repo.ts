@@ -1,5 +1,5 @@
 import type { ExpressionBuilder, JoinBuilder, RawBuilder, ReferenceExpression, SqlBool, Transaction } from 'kysely';
-import type { AnyQB } from '../../../lib/base.repo';
+import type { AnyEB, AnyQB } from '../../../lib/base.repo';
 import { sql } from 'kysely';
 
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
@@ -255,11 +255,10 @@ export class HouseholdsGridQueryRepo extends BaseRepository<'households'> {
         .leftJoin('tenants', 'tenants.id', 'households.tenant_id')
         // Knock recency (engagement-stats.ts) — a correlated scalar subquery, so like hd_areas
         // below it returns exactly one row per household and never multiplies the array_agg.
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- dynamic Kysely lateral (pplcrm-any-exceptions)
-        .$if(includeStats, (qb2: any) =>
+        .$if(includeStats, (qb2) =>
           qb2.leftJoinLateral(
-            (eb: any) => householdStatsLateral(eb, campaignId),
-            (join: any) => join.onTrue(),
+            (eb) => householdStatsLateral(eb, campaignId),
+            (join) => join.onTrue(),
           ),
         )
         // Electoral geography. A household is in several boundaries at once, so this is a lateral
@@ -280,7 +279,7 @@ export class HouseholdsGridQueryRepo extends BaseRepository<'households'> {
           ),
         )
         .$if(!!options.listId, (qb) =>
-          qb.where('households.id', 'in', (eb: any) =>
+          qb.where('households.id', 'in', (eb: AnyEB) =>
             eb
               .selectFrom('map_lists_households')
               .select('household_id')

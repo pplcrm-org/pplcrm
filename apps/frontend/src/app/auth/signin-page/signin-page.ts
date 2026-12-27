@@ -8,6 +8,8 @@ import {
 } from '../../../../../../libs/common/src';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { Input } from '@uxcommon/components/input/input';
+import { Notice } from '@uxcommon/components/notice/notice';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import { TokenService } from '../../services/api/token-service';
@@ -21,7 +23,7 @@ type SignInStep = 'email' | 'passkey' | 'password' | '2fa' | 'passkey-setup';
 
 @Component({
   selector: 'pc-login',
-  imports: [FormField, RouterLink, Icon, AuthLayoutComponent],
+  imports: [AuthLayoutComponent, FormField, Icon, Input, Notice, RouterLink],
   templateUrl: './signin-page.html',
 })
 export class SignInPage implements OnInit, OnDestroy {
@@ -254,7 +256,7 @@ export class SignInPage implements OnInit, OnDestroy {
             const user = this.authService.getUser();
             const dismissed = !!user?.passkey_setup_dismissed_at;
             if (!dismissed) {
-              const passkeys = (await this.authService.listPasskeys().catch(() => [])) as any[];
+              const passkeys = await this.authService.listPasskeys().catch(() => []);
               if (passkeys.length === 0) {
                 this.step.set('passkey-setup');
                 return null;

@@ -180,4 +180,56 @@ describe('DeliveriesRequests readiness', () => {
       expect([...tabs.selected()]).toEqual(['later']);
     });
   });
+
+  describe('approving and declining', () => {
+    async function openWith(rows: DeliveryRequestRow[]) {
+      provide(rows);
+      const svc = TestBed.inject(DeliveriesRequestsService);
+      const setStatus = vi.fn().mockResolvedValue(undefined);
+      Object.assign(svc, { setStatus });
+      const fixture = TestBed.createComponent(DeliveriesRequests);
+      const root = fixture.nativeElement as HTMLElement;
+      const settle = async (): Promise<void> => {
+        fixture.detectChanges();
+        await fixture.whenStable();
+        fixture.detectChanges();
+      };
+      const press = async (label: RegExp): Promise<void> => {
+        fixture.detectChanges();
+        const button = [...root.querySelectorAll('button')].find((b) => label.test(b.textContent?.trim() ?? ''));
+        if (!button) throw new Error(`There is no button ${label}.`);
+        button.click();
+        await settle();
+      };
+      await settle();
+      return { alerts: TestBed.inject(AlertService), page: fixture.componentInstance, press, setStatus };
+    }
+
+    const rows = [
+      request('1', 'success'),
+      { ...request('2', 'success'), status: 'approved' },
+      request('3', 'success'),
+      request('4', 'success'),
+    ];
+
+    it('approves exactly the chosen requests, and only new ones are chosen by "select all"', async () => {
+      const { page, press, setStatus } = await openWith(rows);
+      page['selectAllNew']();
+      page['toggle']('4');
+      await press(/^Approve \d/);
+      expect(setStatus.mock.calls).toEqual([[['1', '3'], 'approved']]);
+      expect(page['selected']().size).toBe(0);
+    });
+
+    it('declines, and keeps the choice when the server refuses', async () => {
+      const { alerts, page, press, setStatus } = await openWith(rows);
+      page['toggle']('1');
+      setStatus.mockRejectedValue(new Error('The campaign is archived.'));
+      await press(/^Decline \d/);
+      expect(setStatus.mock.calls).toEqual([[['1'], 'declined']]);
+      expect(alerts.showError).toHaveBeenCalledWith('The campaign is archived.');
+      expect(alerts.showSuccess).not.toHaveBeenCalled();
+      expect([...page['selected']()]).toEqual(['1']);
+    });
+  });
 });

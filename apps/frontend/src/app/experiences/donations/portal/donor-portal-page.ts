@@ -5,7 +5,6 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Alerts } from '@uxcommon/components/alerts/alerts';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
-import { PublicOrgHeader } from '../../../shared/components/public-org-header/public-org-header';
 import { PublicMessage } from '../../../shared/components/public-page/public-message';
 import { PublicPage } from '../../../shared/components/public-page/public-page';
 import { PublicPageMeta } from '../../../shared/public-page-meta';
@@ -31,7 +30,6 @@ type PageState = 'loading' | 'open' | 'dead' | 'error';
   selector: 'pc-donor-portal-page',
   imports: [
     PublicMessage,
-    PublicOrgHeader,
     PublicPage,
     Alerts,
     RouterLink,

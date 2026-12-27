@@ -168,6 +168,17 @@ describe('createCachedPageLoader on a cached route', () => {
     expect(text()).toBe('new');
   });
 
+  it('says nothing about a failed load that a newer load has replaced', async () => {
+    const page = await harness.navigateByUrl('/list', ListPage);
+    void page.loader.load();
+    await answer(1, ['new']);
+    reads[0]?.reject(new Error('offline'));
+    await settle();
+    expect(text()).toBe('new');
+    expect(onError).not.toHaveBeenCalled();
+    expect(alerts.showError).not.toHaveBeenCalled();
+  });
+
   it('does not let a reply read before a save undo that save, and reads again after it', async () => {
     const page = await openList(['a']);
     await leaveAndReturn();

@@ -46,7 +46,7 @@ export class PasskeySettingsComponent implements OnInit {
   protected async loadPasskeys() {
     using _ = this._loading.begin();
     try {
-      const rows = (await this.authService.listPasskeys({ skipErrorHandler: true })) as any[];
+      const rows = await this.authService.listPasskeys({ skipErrorHandler: true });
       this.passkeys.set(
         rows.map((r) => ({
           id: String(r.id),

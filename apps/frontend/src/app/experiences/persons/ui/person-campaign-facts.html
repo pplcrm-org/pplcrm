@@ -4,18 +4,17 @@
   >}
 </h2>
 @if (loadFailed()) {
-<p class="mb-3 flex items-start gap-1.5 text-xs text-warning">
-  <pc-icon name="exclamation-triangle" [size]="3" class="mt-0.5 flex-shrink-0"></pc-icon>
+<pc-notice class="mb-3" tone="warning">
   <ng-container i18n
-    >This person's standing and consent could not be loaded, so the values shown below are not theirs. Reload the page
-    to try again.</ng-container
+    >We couldn’t load this person’s standing and consent, so the values below are not theirs. Reload the page to try
+    again.</ng-container
   >
-</p>
+</pc-notice>
 } @if (activeCampaign(); as campaign) { @if (isElectoral()) {
 <p class="mb-1 text-xs text-base-content/70">
   <ng-container i18n>In</ng-container>&nbsp;<span class="font-medium text-base-content/70">{{ campaign.name }}</span>
   @if (readonlyContext()) {
-  <span class="badge badge-ghost badge-xs ml-1 align-middle" i18n>Archived · read-only</span>
+  <pc-status-badge class="ml-1" i18n>Archived · read-only</pc-status-badge>
   }
 </p>
 } @if (isElectoral() || showYardSign()) {
@@ -31,6 +30,7 @@
         class="select select-sm pc-prop-select"
         [class.ml-0!]="!!supportDot()"
         [value]="activeFact()?.support_level ?? ''"
+        [class.pc-prop-fixed]="!canWrite() || readonlyContext()"
         [disabled]="!canWrite() || saving() || readonlyContext()"
         (change)="onSupportChange($event)"
       >
@@ -50,6 +50,7 @@
     <select
       class="select select-sm pc-prop-select"
       [value]="activeFact()?.voting_status ?? ''"
+      [class.pc-prop-fixed]="!canWrite() || readonlyContext()"
       [disabled]="!canWrite() || saving() || readonlyContext()"
       (change)="onVotingChange($event)"
     >
@@ -87,11 +88,11 @@
         }
       </span>
       <span class="flex shrink-0 items-center gap-1">
-        <span class="badge badge-xs" [class]="supportBadgeClass(fact.support_level)">
-          {{ supportLabel(fact.support_level) }}
-        </span>
+        <pc-status-badge [type]="supportBadgeType(fact.support_level)"
+          >{{ supportLabel(fact.support_level) }}</pc-status-badge
+        >
         @if (fact.voting_status) {
-        <span class="badge badge-ghost badge-xs">{{ votingLabel(fact.voting_status) }}</span>
+        <pc-status-badge>{{ votingLabel(fact.voting_status) }}</pc-status-badge>
         }
       </span>
     </li>
@@ -104,14 +105,7 @@
 <div class="pc-prop">
   <span class="pc-prop-label" i18n>Email consent</span>
   <div class="flex items-center justify-between gap-2">
-    <span
-      class="badge badge-sm"
-      [class.badge-success]="sendState().tone === 'ok'"
-      [class.badge-warning]="sendState().tone === 'warn'"
-      [class.badge-ghost]="sendState().tone === 'muted'"
-    >
-      {{ sendState().label }}
-    </span>
+    <pc-status-badge [type]="sendState().type">{{ sendState().label }}</pc-status-badge>
     @if (hasEmail() && !readonlyContext() && !optedOutAt()) { @if (activeSubscription()?.status === 'subscribed') {
     <button
       *pcCanWrite
@@ -162,6 +156,7 @@
     <select
       class="select select-sm pc-prop-select"
       [value]="volunteerSel()"
+      [class.pc-prop-fixed]="!canWrite()"
       [disabled]="!canWrite() || saving()"
       (change)="onVolunteerStatusChange($event)"
     >
@@ -177,6 +172,7 @@
     <select
       class="select select-sm pc-prop-select"
       [value]="staffSel()"
+      [class.pc-prop-fixed]="!canWrite()"
       [disabled]="!canWrite() || saving()"
       (change)="onStaffStatusChange($event)"
     >
@@ -191,25 +187,23 @@
 <!-- Facts a canvasser can record at the door (§13). -->
 <div>
   @if (deceased()) {
-  <div class="mb-3 flex items-start gap-2 rounded-lg border border-base-300 bg-base-200/60 px-3 py-2">
-    <pc-icon name="information-circle" [size]="4" class="mt-0.5 shrink-0 text-base-content/60"></pc-icon>
-    <div class="min-w-0 flex-1 space-y-0.5">
-      <p class="text-xs font-semibold" i18n>Reported deceased</p>
-      <p class="text-xs leading-snug text-base-content/70" i18n>
-        Recorded {{ deceasedAt() | pcDate: 'compact' }}. All outreach is suppressed.
-      </p>
-    </div>
+  <pc-notice class="mb-3" heading="Reported deceased" i18n-heading>
+    <ng-container i18n
+      >Recorded {{ deceasedAt() | pcDate: 'compact' }}. No campaign writes to them, calls them or visits
+      them.</ng-container
+    >
     <button
       *pcCanWrite
+      pcNoticeAction
       type="button"
-      class="btn btn-ghost btn-xs shrink-0"
+      class="btn btn-outline btn-primary btn-xs"
       [disabled]="saving()"
       (click)="toggleDeceased()"
       i18n
     >
-      Undo
+      Remove mark
     </button>
-  </div>
+  </pc-notice>
   }
 
   <label class="pc-prop">
@@ -217,6 +211,7 @@
     <select
       class="select select-sm pc-prop-select"
       [value]="seniorSel()"
+      [class.pc-prop-fixed]="!canWrite()"
       [disabled]="!canWrite() || saving()"
       (change)="onSeniorChange($event)"
     >
@@ -244,25 +239,20 @@
 <!-- Global do-not-contact override -->
 <div class="mt-2">
   @if (doNotContact()) {
-  <div class="flex items-start gap-2 rounded-lg border border-error/30 bg-error/10 px-3 py-2">
-    <pc-icon name="exclamation-triangle" [size]="4" class="mt-0.5 shrink-0 text-error"></pc-icon>
-    <div class="min-w-0 flex-1 space-y-0.5">
-      <p class="text-xs font-semibold text-error" i18n>Do not contact</p>
-      <p class="text-xs leading-snug text-base-content/70" i18n>
-        All outreach is suppressed. Every channel, every campaign.
-      </p>
-    </div>
+  <pc-notice tone="error" icon="shield-exclamation" heading="Do not contact" i18n-heading>
+    <ng-container i18n>No campaign writes to them, calls them or visits them.</ng-container>
     <button
       *pcCanWrite
+      pcNoticeAction
       type="button"
-      class="btn btn-ghost btn-xs shrink-0"
+      class="btn btn-outline btn-error btn-xs"
       [disabled]="saving()"
       (click)="toggleDnc()"
       i18n
     >
-      Undo
+      Remove mark
     </button>
-  </div>
+  </pc-notice>
   } @else {
   <button
     *pcCanWrite

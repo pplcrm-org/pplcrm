@@ -61,7 +61,7 @@ export interface BoundaryHouseholdPins {
  * operation.
  */
 @Service()
-export class BoundariesService extends TRPCService<BoundarySetRowType> {
+export class BoundariesService extends TRPCService {
   private readonly files = inject(FilesService);
   private readonly areaColumns = inject(AreaColumnsService);
 

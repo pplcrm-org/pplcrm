@@ -1,6 +1,6 @@
 import { Component, ElementRef, OnInit, computed, inject, signal } from '@angular/core';
 import { createLoadingGate } from '@uxcommon/loading-gate';
-import { form, FormField, validateStandardSchema, submit } from '@angular/forms/signals';
+import { form, validateStandardSchema, submit } from '@angular/forms/signals';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import {
   ADDRESS_COUNTRIES,
@@ -17,10 +17,15 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Tags } from '@experiences/tags/ui/tags';
 import { TagItem } from '@uxcommon/components/tags/tagitem';
 import { Icon } from '@icons/icon';
-import { FormActions } from '@uxcommon/components/form-actions/form-actions';
+import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
+import { DetailHeader } from '@uxcommon/components/detail-header/detail-header';
+import { Input } from '@uxcommon/components/input/input';
+import { Notice } from '@uxcommon/components/notice/notice';
+import { type EmbedCode, PublicLinkPanel } from '@uxcommon/components/public-link-panel/public-link-panel';
+import { Select } from '@uxcommon/components/select/select';
+import { Textarea } from '@uxcommon/components/textarea/textarea';
+import { Toggle } from '@uxcommon/components/toggle/toggle';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
-import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
-import { RowActions } from '@uxcommon/components/row-actions/row-actions';
 import { CanWriteDirective } from '@uxcommon/write-access';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { DonationFormRenderComponent, type DonationPagePreview } from '@experiences/forms/ui/donation-render';
@@ -51,14 +56,17 @@ type Selections = Record<(typeof SELECTION_NAMES)[number], string>;
   imports: [
     LoadFailed,
     LoadingBlock,
-    FormField,
+    Input,
+    Notice,
+    PublicLinkPanel,
     RouterModule,
+    Select,
+    Textarea,
+    Toggle,
     Tags,
     TagItem,
     Icon,
-    FormActions,
-    ModalShell,
-    RowActions,
+    DetailHeader,
     CanWriteDirective,
     DonationFormRenderComponent,
   ],
@@ -173,6 +181,18 @@ export class FundraisingFormComponent implements OnInit {
 
   protected readonly isRecurring = computed(() => this.payload().form_type === 'recurring_donation');
 
+  protected readonly title = computed(() => {
+    if (this.isNew()) return 'New donation page';
+    return (this.pageState() === 'loaded' && this.payload().name) || 'Donation page';
+  });
+
+  protected readonly crumbs = computed<PcBreadcrumb[]>(() => {
+    const forms: PcBreadcrumb = { label: 'Forms', route: '/forms' };
+    const id = this.formId();
+    if (this.isNew() || !id) return [forms, { label: 'New donation page' }];
+    return [forms, { label: this.title(), route: `/donation-pages/${id}` }, { label: 'Edit' }];
+  });
+
   /** The page as donors will see it, with the edits that are not saved yet. */
   protected readonly preview = computed<DonationPagePreview>(() => {
     const { name, description, form_type } = this.payload();
@@ -263,6 +283,26 @@ ${countries}
     return donationPageUrl(tenantSlug, slug);
   });
 
+  protected readonly embedCodes = computed<EmbedCode[]>(() => {
+    const code = this.embedSnippet();
+    if (!code) return [];
+    return [
+      {
+        label: 'Donation form',
+        code,
+        hint: 'Paste this into your own website. A donor may be asked to pass a security check on our site before the payment.',
+      },
+    ];
+  });
+
+  /** Why there is no public page to open yet; empty when there is one. */
+  protected readonly linkUnavailable = computed(() => {
+    if (this.isNew()) return 'Create the page to get its link and the code for your website.';
+    return this.loadedAsDraft()
+      ? 'This page is a draft. Set its status to Published and save to open it to donors.'
+      : '';
+  });
+
   public ngOnInit(): void {
     const id = this.route.snapshot.paramMap.get('id');
     if (id && id !== 'add') {
@@ -321,24 +361,6 @@ ${countries}
 
   protected handleTagsChange(tags: string[]): void {
     this.selectedTags.set(Array.isArray(tags) ? [...tags] : []);
-  }
-
-  protected copySnippet(): void {
-    const code = this.embedSnippet();
-    if (!code) return;
-    navigator.clipboard.writeText(code).then(
-      () => this.alertSvc.showSuccess('Donation page code copied to your clipboard.'),
-      () => this.alertSvc.showError('We couldn’t copy the code. Select it and copy it manually.'),
-    );
-  }
-
-  protected copyUrl(): void {
-    const url = this.formUrl();
-    if (!url) return;
-    navigator.clipboard.writeText(url).then(
-      () => this.alertSvc.showSuccess('Public link copied to your clipboard.'),
-      () => this.alertSvc.showError('We couldn’t copy the page address. Try again.'),
-    );
   }
 
   protected async deleteForm() {
@@ -449,7 +471,7 @@ ${countries}
             this.formSlug.set(result.slug ?? null);
             this.isNew.set(false);
             keepOnlyLaterChanges();
-            this.alertSvc.showSuccess('Donation page created.');
+            this.alertSvc.showSuccess('Donation page created');
             saved = true;
             if (typeof done === 'function') done();
             else void this.router.navigate(['/donation-pages', result.id]);
@@ -457,7 +479,7 @@ ${countries}
             const id = this.formId()!;
             await this.formsSvc.update(id, changedValues(this.stored, sent));
             keepOnlyLaterChanges();
-            this.alertSvc.showSuccess('Donation page updated.');
+            this.alertSvc.showSuccess('Donation page saved');
             saved = true;
             if (typeof done === 'function') {
               done();
@@ -527,7 +549,7 @@ ${countries}
     using _ = this._loading.begin();
     this.pageState.set('loading');
     try {
-      const record = (await this.formsSvc.getById(id, { skipErrorHandler: true })) as any;
+      const record = await this.formsSvc.getById(id, { skipErrorHandler: true });
       if (!record) throw new Error('We couldn’t find this donation page. It may have been deleted.');
       this.pageCampaignId = record.campaign_id ? String(record.campaign_id) : undefined;
       void this.loadLists();

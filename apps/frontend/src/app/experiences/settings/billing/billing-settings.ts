@@ -1,4 +1,6 @@
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
+import { Notice } from '@uxcommon/components/notice/notice';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
@@ -35,6 +37,7 @@ import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
 import { DateFormatService } from '../../../shared/services/date-format.service';
 import { getUserErrorMessage } from '../../../services/api/user-message';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
+import { countOf, formatNumber } from '@uxcommon/number-text';
 
 /** The interval a first purchase starts on. */
 const DEFAULT_BILLING_INTERVAL: BillingInterval = 'month';
@@ -82,13 +85,13 @@ function isPurchasablePlan(value: string | undefined): value is PurchasablePlanK
 
 @Component({
   selector: 'pc-billing-settings',
-  imports: [LoadingBlock, Icon, StatusBadge, TabBar, PcDatePipe],
+  imports: [Icon, LoadFailed, LoadingBlock, Notice, PcDatePipe, StatusBadge, TabBar],
   templateUrl: './billing-settings.html',
   host: {
     '(window:pageshow)': 'onPageShow($event)',
   },
 })
-export class BillingSettingsComponent extends TRPCService<any> implements OnInit {
+export class BillingSettingsComponent extends TRPCService implements OnInit {
   private readonly dates = inject(DateFormatService);
   private readonly alerts = inject(AlertService);
   private readonly auth = inject(AuthService);
@@ -332,7 +335,7 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
   }
 
   protected formatCount(n: number): string {
-    return n.toLocaleString('en-US');
+    return formatNumber(n);
   }
 
   /** The single place this page hands the browser to Stripe. Extracted only so tests can observe
@@ -499,7 +502,7 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
     const changesInterval = !intervalOnly && currentInterval != null && currentInterval !== interval;
     const intervalCharge =
       interval === 'year'
-        ? `Stripe invoices the annual price now (10× monthly — ${this.annualBadge}), minus a credit for the unused part of the current monthly period.`
+        ? `Stripe invoices the annual price now (10× monthly, ${this.annualBadge}), minus a credit for the unused part of the current monthly period.`
         : 'The unused part of your annual payment becomes a credit that covers future monthly invoices.';
     const lines: string[] = [];
 
@@ -615,22 +618,21 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
       this.impactPending.set(false);
     }
 
-    const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
     const losses: string[] = [];
     if (impact.publishedForms > 0) {
       losses.push(
-        `${plural(impact.publishedForms, 'published form', 'published forms')} will stop accepting responses` +
-          ' — anyone who opens one on your website sees an error',
+        `${countOf(impact.publishedForms, 'published form')} will stop accepting responses` +
+          ' (anyone who opens one on your website sees an error)',
       );
     }
     if (impact.apiKeys > 0) {
       losses.push(
-        `${plural(impact.apiKeys, 'API key', 'API keys')} will stop working, so Zapier and any server-side` +
+        `${countOf(impact.apiKeys, 'API key')} will stop working, so Zapier and any server-side` +
           ' integration you have built will fail',
       );
     }
     if (impact.activeAutomations > 0) {
-      losses.push(`${plural(impact.activeAutomations, 'active automation', 'active automations')} will stop sending`);
+      losses.push(`${countOf(impact.activeAutomations, 'active automation')} will stop sending`);
     }
 
     // The shared inbox is Grassroots+, and — unlike everything else on this list — its synced
@@ -639,15 +641,15 @@ export class BillingSettingsComponent extends TRPCService<any> implements OnInit
     // still change the decision.
     losses.push(
       `the shared inbox will close, mailbox sync will stop, and any email synced from a connected mailbox will be ` +
-        `permanently deleted ${INBOX_PURGE_DELAY_DAYS} days after the downgrade — re-subscribing later will not ` +
-        `bring it back`,
+        `permanently deleted ${INBOX_PURGE_DELAY_DAYS} days after the downgrade (subscribing again later will ` +
+        `not bring it back)`,
     );
 
     const subscribers = this.usage()?.subscribers ?? 0;
     if (subscribers > this.freeSubscriberCap) {
       losses.push(
         `newsletter sending will be blocked: you have ${this.formatCount(subscribers)} emailable subscribers and ` +
-          `the Free plan includes up to ${this.formatCount(this.freeSubscriberCap)} — you would need to reduce ` +
+          `the Free plan includes up to ${this.formatCount(this.freeSubscriberCap)}, so you would need to reduce ` +
           `the list or upgrade again to send`,
       );
     }

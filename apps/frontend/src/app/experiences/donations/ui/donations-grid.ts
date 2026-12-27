@@ -1,16 +1,15 @@
 import { loadFailureReason } from '@frontend/services/api/user-message';
 import { Component, OnInit, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
-import { Icon } from '@icons/icon';
+import { ActivatedRoute } from '@angular/router';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
-import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-header';
 import { statusBadgeClass } from '@uxcommon/components/status-badge/status-badge';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { countOf } from '@uxcommon/number-text';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { createRequestGuard } from '@uxcommon/request-guard';
-import { TabBar } from '@uxcommon/components/tabs/tabs';
-import { CAN_WRITE, CanWriteDirective } from '@uxcommon/write-access';
+import { CAN_WRITE } from '@uxcommon/write-access';
 import { DataGrid } from '@frontend/shared/components/datagrid/datagrid';
 import { provideDataGridConfig } from '@frontend/shared/components/datagrid/datagrid.tokens';
 import { SECONDARY_CELL_CLASS } from '@frontend/shared/components/datagrid/grid-defaults';
@@ -25,8 +24,8 @@ import { DonationsService, type DonationLedgerSummary } from '../../../services/
 import { AddressParams } from '../../../shared/address-params.service';
 import { WorkspaceCurrencyService } from '../../../shared/services/currency.service';
 import { receiptStateBadge } from './donation-badges';
-import { DONATION_TABS, type DonationsScope } from './donation-tabs';
-import { RecordDonationDialog } from './record-donation-dialog';
+import type { DonationsScope } from './donation-tabs';
+import { DonationsHeader } from './donations-header';
 
 import type { CellParams, ColumnDef as ColDef } from '@frontend/shared/components/datagrid/grid-defaults';
 import { DateFormatService } from '../../../shared/services/date-format.service';
@@ -44,17 +43,7 @@ function escapeHtml(value: string): string {
 
 @Component({
   selector: 'pc-donations-grid',
-  imports: [
-    StatCard,
-    CanWriteDirective,
-    DataGrid,
-    GridHeaderComponent,
-    Icon,
-    LoadFailed,
-    RecordDonationDialog,
-    RouterLink,
-    TabBar,
-  ],
+  imports: [StatCard, DataGrid, DonationsHeader, LoadFailed, PcNumberPipe],
   templateUrl: './donations-grid.html',
   host: { class: 'block h-full' },
   providers: [
@@ -85,10 +74,8 @@ export class DonationsGridComponent implements OnInit {
   private readonly canWrite = inject(CAN_WRITE);
   private readonly params = toSignal(this.route.queryParamMap);
 
-  private readonly recordDialog = viewChild(RecordDonationDialog);
-
-  /** All / One-time / Monthly pledges are sibling pages — route-linked pills, same bar on each. */
-  protected readonly donationTabs = DONATION_TABS;
+  private readonly header = viewChild(DonationsHeader);
+  protected readonly countOf = countOf;
 
   /** Which tab rendered this instance. Each route has its own reuse key, so the snapshot
    * value is fixed for the lifetime of the component — no need to track route changes. */
@@ -149,7 +136,7 @@ export class DonationsGridComponent implements OnInit {
     const allTime = this.scope === 'all';
     const count = allTime ? this.totalGiftCount() : this.thisMonthCount();
     const formattedTotal = allTime ? this.totalRaised() : this.thisMonthTotal();
-    const gifts = `${count} ${count === 1 ? 'gift' : 'gifts'}`;
+    const gifts = countOf(count, 'gift');
     if (count === 0) return allTime ? 'No donations recorded yet' : 'No gifts recorded yet this month';
     return allTime
       ? `${formattedTotal} raised in total across ${gifts}`
@@ -243,10 +230,10 @@ export class DonationsGridComponent implements OnInit {
 
     // `?record=1` opens the form. It is taken out of the address, so the same link works again.
     effect(() => {
-      const dialog = this.recordDialog();
-      if (!dialog || !this.params()?.has('record')) return;
+      const header = this.header();
+      if (!header || !this.params()?.has('record')) return;
       untracked(() => {
-        if (this.canWrite()) dialog.open();
+        if (this.canWrite()) header.openRecordDonation();
         void this.address.write(this.route, { record: null });
       });
     });
@@ -269,10 +256,6 @@ export class DonationsGridComponent implements OnInit {
 
   ngOnInit(): void {
     void this.loadSummary();
-  }
-
-  protected openRecordDonation(): void {
-    this.recordDialog()?.open();
   }
 
   protected formatDate(date: Date | string): string {

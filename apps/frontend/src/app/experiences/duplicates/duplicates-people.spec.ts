@@ -469,7 +469,7 @@ describe('PeopleDuplicatesComponent: what the merge will do', () => {
   ])('names a different %s, which the merge deletes', async (field, value, named) => {
     await show({}, { [field]: value });
     expect(page.textContent).not.toContain('already agreed');
-    expect(page.textContent).toContain(`the duplicate's ${named} will be deleted, not kept`);
+    expect(page.textContent).toContain(`the duplicate’s ${named} will be deleted, not kept`);
   });
 
   // Finding 6: the merge keeps them in the second fields when those are free.
@@ -498,11 +498,21 @@ describe('PeopleDuplicatesComponent: what the merge will do', () => {
   it('shows the values in the comparison table', async () => {
     await show({}, { home_phone: '4165558888', notes: 'Wants a lawn sign.', email2: null, company_name: 'Beta' });
     const cells = [...page.querySelectorAll('tbody tr')].map((row) =>
-      [...row.querySelectorAll('td')].slice(0, 3).map((cell) => cell.textContent?.trim()),
+      [...row.querySelectorAll('th, td')].map((cell) => cell.textContent?.trim()),
     );
     expect(cells).toContainEqual(['Secondary email', 'mia.work@example.com', '—']);
     expect(cells).toContainEqual(['Home phone', '4165550111', '4165558888']);
     expect(cells).toContainEqual(['Company', 'Acme', 'Beta']);
     expect(cells).toContainEqual(['Notes', 'Prefers evening calls', 'Wants a lawn sign.']);
+  });
+
+  it('opens each of the two records, and shows no internal number', async () => {
+    await show({}, { first_name: 'Maya' });
+    const links = [...page.querySelectorAll('thead a')];
+    expect(links.map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
+      ['Mia Osei', '/people/1'],
+      ['Maya Osei', '/people/2'],
+    ]);
+    expect(page.textContent).not.toMatch(/\bID\b/);
   });
 });

@@ -56,7 +56,7 @@ describe('injectTaskFilters', () => {
     expect(url()).toBe('/tasks?setup=1');
   });
 
-  // A task's breadcrumb links to plain /tasks, and "Open board" to plain /tasks/board.
+  // A task's breadcrumb links to plain /tasks, and the Board tab to plain /tasks/board.
   it('keeps the filters on the way back and on the other task page, and shows them in the address', async () => {
     const list = await harness.navigateByUrl('/tasks', TaskPage);
     list.filters.change({ search: 'signs' });

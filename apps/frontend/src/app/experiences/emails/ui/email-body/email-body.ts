@@ -5,6 +5,7 @@ import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { AttachmentIconComponent } from '@uxcommon/components/icons/attachment-icon';
 import { Icon } from '@uxcommon/components/icons/icon';
+import { Notice } from '@uxcommon/components/notice/notice';
 import { FileSizePipe } from '@uxcommon/pipes/filesize.pipe';
 
 import type { EmailType } from '../../../../../../../../libs/common/src/lib/models';
@@ -35,18 +36,17 @@ function cidsShownIn(html: string): Set<string> {
 
 @Component({
   selector: 'pc-email-body',
-  imports: [FileSizePipe, AttachmentIconComponent, Icon],
+  imports: [AttachmentIconComponent, FileSizePipe, Icon, Notice],
   template: `<div
     class="flex h-full flex-col gap-2 overflow-y-auto p-2 email-scrollbar border border-1 border-base-300 rounded-xl"
   >
     @if (isSpam()) {
-      <div class="alert alert-warning alert-soft shrink-0 text-sm" role="status">
-        <pc-icon name="exclamation-triangle" [size]="4"></pc-icon>
+      <pc-notice tone="warning" class="shrink-0" role="status">
         <span i18n>
           This message is in spam, so its images and attachments stay unopened. If it is genuine, move it out of spam in
-          your mailbox — it will come back here on the next sync with everything available.
+          your mailbox. It comes back here with the next sync, with everything available.
         </span>
-      </div>
+      </pc-notice>
     }
     @if (imageState(); as state) {
       <div
@@ -107,7 +107,7 @@ function cidsShownIn(html: string): Set<string> {
               title="Attachments on spam messages cannot be opened"
             >
               <pc-attachment-icon [filename]="att.filename" [size]="4"></pc-attachment-icon>
-              <span>{{ att.filename }} | {{ att.size_bytes | fileSize }}</span>
+              <span>{{ att.filename }} | {{ +att.size_bytes | fileSize }}</span>
             </span>
           } @else {
             <a
@@ -119,7 +119,7 @@ function cidsShownIn(html: string): Set<string> {
             >
               <pc-attachment-icon [filename]="att.filename" [size]="4" class="group-hover:hidden"></pc-attachment-icon>
               <pc-icon name="arrow-down-tray" [size]="4" class="hidden group-hover:block"></pc-icon>
-              <span>{{ att.filename }} | {{ att.size_bytes | fileSize }}</span>
+              <span>{{ att.filename }} | {{ +att.size_bytes | fileSize }}</span>
             </a>
           }
         }
@@ -140,14 +140,14 @@ export class EmailBody {
 
   protected readonly attachments = computed(() => {
     const id = this.emailId();
-    if (!id) return [] as any[];
+    if (!id) return [];
     const header = this.store.getEmailHeaderById(id)();
     const body = this.store.getEmailBodyById(id)();
     // Emails stored earlier can hold files marked inline that the body does not show, so the mark
     // alone does not hide a file. Until the body has loaded it does, so the list does not flicker.
     const shown = body === undefined ? null : cidsShownIn(body);
     return (header?.attachments || []).filter(
-      (a: any) => !a.is_inline || (shown !== null && !(a.cid && shown.has(normalizedCid(a.cid)))),
+      (a) => !a.is_inline || (shown !== null && !(a.cid && shown.has(normalizedCid(a.cid)))),
     );
   });
   /**
@@ -242,7 +242,7 @@ export class EmailBody {
     this.imageBar()?.nativeElement.focus();
   }
 
-  protected getAttachmentUrl(att: any): string {
+  protected getAttachmentUrl(att: { download_url: string }): string {
     // The backend returns a short-lived, email-scoped signed URL (download_url).
     // We never build a URL with a session token in it (SECURITY-REVIEW.md 1.3).
     return att?.download_url ? `${environment.apiUrl}${att.download_url}` : '';

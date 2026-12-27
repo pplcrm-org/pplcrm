@@ -1,7 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { IAuthKeyPayload } from '@common';
 import { BaseRepository } from '../../lib/base.repo';
+import { onDomainEvent } from '../../lib/domain-events';
 import { VolunteerEventsController } from './controller';
 
 type Db = typeof BaseRepository.dbInstance;
@@ -207,6 +208,26 @@ describe('Places at a volunteer event', () => {
     expect(list.map((e) => Number(e['volunteers_count']))).toEqual([1]);
   });
 
+  it('gives one free place to one of several cancelled shifts that are brought back together', async () => {
+    const event = await addEvent(4);
+    const people = await Promise.all([addPerson(), addPerson(), addPerson(), addPerson()]);
+    const shifts = await Promise.all(people.map((person) => add(event.id, person)));
+    for (const shift of shifts) await controller.updateShift(String(shift.id), { status: 'cancelled' }, auth);
+    await controller.updateEvent(event.id, { capacity: 1 }, auth);
+
+    const results = await outcomes(
+      shifts.map((shift) => controller.updateShift(String(shift.id), { status: 'signed_up' }, auth)),
+    );
+    expect(results.sort()).toEqual([FULL, FULL, FULL, 'in']);
+    expect((await rows(event.id)).map((row) => row.status).sort()).toEqual([
+      'cancelled',
+      'cancelled',
+      'cancelled',
+      'signed_up',
+    ]);
+    expect(await reminders()).toEqual([REMINDER_AT]);
+  });
+
   describe('when the event is edited after reminders went out', () => {
     const inHours = (hours: number) => new Date(Date.now() + hours * 60 * 60 * 1000);
     const markSent = () =>
@@ -330,6 +351,124 @@ describe('Places at a volunteer event', () => {
       .execute();
     expect(tags).toHaveLength(events.length);
     expect(new Set(tags.map((t) => String(t.tag_id))).size).toBe(1);
+  });
+
+  it('refuses the 61st sign-up in an hour from one internet address, also after a restart', async () => {
+    // Half past the hour, so that the hour does not end during the test.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date().setMinutes(30) });
+    try {
+      const event = await addEvent(null);
+      const from = async (address: string) =>
+        (
+          await outcomes([
+            controller.signupVolunteerPublic(tenant_id, event.slug, { email: `n-${rand()}@example.com` }, address),
+          ])
+        )[0];
+      const busy = `busy-${tenant_id}`;
+      expect(await from(busy)).toBe('in');
+      // The count is a row in the database. 60 is the most that are accepted in an hour.
+      const counted = await db
+        .updateTable('rate_limits')
+        .set({ count: 59 })
+        .where('key', 'like', `%${tenant_id}:${busy}`)
+        .executeTakeFirstOrThrow();
+      expect(Number(counted.numUpdatedRows)).toBe(1);
+      expect(await from(busy)).toBe('in');
+      expect(await from(busy)).toMatch(/Too many registrations came from this internet connection/);
+      expect(await rows(event.id)).toHaveLength(2);
+      expect(await from(`calm-${tenant_id}`)).toBe('in');
+    } finally {
+      vi.useRealTimers();
+      await db.deleteFrom('rate_limits').where('key', 'like', `%${tenant_id}:%`).execute();
+    }
+  });
+
+  describe('what the automations and the event history are told', () => {
+    const hearAnnouncements = (): string[] => {
+      const heard: string[] = [];
+      const own = tenant_id;
+      // They stay registered until this file ends, and hear only this workspace.
+      onDomainEvent('person.created', (e) => {
+        if (e.tenantId === own) heard.push(`${e.personId} created by ${e.origin}`);
+        return Promise.resolve();
+      });
+      onDomainEvent('person.tag_added', (e) => {
+        if (e.tenantId === own) heard.push(`${e.personId} tagged ${e.tagName}`);
+        return Promise.resolve();
+      });
+      onDomainEvent('volunteer.signed_up', (e) => {
+        if (e.tenantId === own) heard.push(`${e.personId} signed up for ${e.eventId}`);
+        return Promise.resolve();
+      });
+      onDomainEvent('volunteer.shift_status_changed', (e) => {
+        if (e.tenantId === own) heard.push(`${e.personId} is ${e.status}`);
+        return Promise.resolve();
+      });
+      return heard;
+    };
+
+    it('of a public sign-up: the person when they are new, their tags and the sign-up; the team gets an email', async () => {
+      const heard = hearAnnouncements();
+      const event = await addEvent(null);
+      const [contactEmail, newEmail] = [`contact-${rand()}@example.com`, `new-${rand()}@example.com`];
+      const contact = await addPerson(contactEmail);
+      await signup(event.slug, contactEmail);
+      await signup(event.slug, newEmail);
+      const visitorId = (await rows(event.id)).map((r) => String(r.person_id)).find((id) => id !== contact);
+      const signedUp = (id: string | undefined) => [
+        `${id} tagged volunteer`,
+        `${id} tagged event: canvass`,
+        `${id} signed up for ${event.id}`,
+      ];
+      expect(heard).toEqual([...signedUp(contact), `${visitorId} created by volunteer_signup`, ...signedUp(visitorId)]);
+      const logged = await db
+        .selectFrom('user_activity')
+        .select('metadata')
+        .where('tenant_id', '=', tenant_id)
+        .where('entity', '=', 'volunteer_events')
+        .where('entity_id', '=', event.id)
+        .where('activity', '=', 'signup')
+        .orderBy('id')
+        .execute();
+      expect(logged.map((l) => l.metadata)).toEqual([
+        expect.objectContaining({ person_id: contact, email: contactEmail }),
+        expect.objectContaining({ person_id: visitorId, email: newEmail }),
+      ]);
+      const jobs = await db
+        .selectFrom('background_jobs')
+        .select('payload')
+        .where('tenant_id', '=', tenant_id)
+        .orderBy('id')
+        .execute();
+      expect(
+        jobs.map((j) => j.payload).filter((p) => (p as { type?: unknown }).type === 'send-form-notifications'),
+      ).toEqual([
+        expect.objectContaining({ eventId: event.id, email: contactEmail }),
+        expect.objectContaining({ eventId: event.id, email: newEmail }),
+      ]);
+    });
+
+    it('of a shift that staff add and then change: the sign-up, and each new status once', async () => {
+      const heard = hearAnnouncements();
+      const event = await addEvent(null);
+      const person = await addPerson();
+      const shift = await add(event.id, person);
+      const change = (status: 'attended' | 'no_show', hours_worked?: number) =>
+        controller.updateShift(String(shift.id), { status, hours_worked }, auth);
+      await change('attended', 2);
+      await change('attended', 3);
+      await change('no_show');
+      expect(heard).toEqual([`${person} signed up for ${event.id}`, `${person} is attended`, `${person} is no_show`]);
+    });
+  });
+
+  it("takes the waiting reminder of a deleted shift with it, and nobody else's", async () => {
+    const event = await addEvent(null);
+    const shift = await add(event.id, await addPerson());
+    await add(event.id, await addPerson());
+    expect(await reminders()).toEqual([REMINDER_AT, REMINDER_AT]);
+    await controller.deleteShift(String(shift.id), auth);
+    expect(await reminders()).toEqual([REMINDER_AT]);
   });
 
   // C5:FORMS-2: "All Volunteers" and the volunteer pickers go by this status, not by the tag.

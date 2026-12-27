@@ -64,14 +64,11 @@
     <!-- What the donor has been sent -->
     <div>
       @if (needsReissue()) {
-      <div class="alert mb-5 border border-warning/30 bg-warning/10 text-xs">
-        <pc-icon name="exclamation-triangle" [size]="5" class="text-warning"></pc-icon>
-        <span>
-          @if (partlyRefunded()) { Part of this gift was refunded or charged back, so its receipt was cancelled. } @else
-          { The receipt for this gift was cancelled because an amount on it changed. } @if (isAdmin()) { Reissue it
-          below for the amount that remains. } @else { An admin must reissue it for the amount that remains. }
-        </span>
-      </div>
+      <pc-notice class="mb-5" tone="warning">
+        @if (partlyRefunded()) { Part of this gift was refunded or charged back, so its receipt was cancelled. } @else {
+        The receipt for this gift was cancelled because an amount on it changed. } @if (isAdmin()) { Reissue it below
+        for the amount that remains. } @else { An administrator must reissue it for the amount that remains. }
+      </pc-notice>
       }
       <!-- The automatic acknowledgement, above the tax receipt because it always exists. -->
       @if (isAdmin()) {
@@ -157,14 +154,17 @@
         <!-- Non-admins see state only: issuing belongs to the workspace's declared signatory. -->
         @switch (d.receipt_status) { @case ('receipted') {
         <p class="text-xs text-base-content/70">
-          Receipted: <span class="font-semibold">{{ d.receipt_number }}</span>. An admin can download or replace it.
+          Receipted: <span class="font-semibold">{{ d.receipt_number }}</span>. An administrator can download or replace
+          it.
         </p>
         } @case ('reissue_required') {
         <p class="text-xs text-base-content/70">
-          The receipt for this gift was cancelled after a refund. An admin must reissue it.
+          The receipt for this gift was cancelled after a refund. An administrator must reissue it.
         </p>
         } @case ('cancelled') {
-        <p class="text-xs text-base-content/70">The receipt for this gift was cancelled. An admin can reissue it.</p>
+        <p class="text-xs text-base-content/70">
+          The receipt for this gift was cancelled. An administrator can reissue it.
+        </p>
         } @case ('acknowledged') {
         <p class="text-xs text-base-content/70">
           The donor was sent a receipt for this gift. No official tax receipt has been issued yet. Those go out with the
@@ -246,7 +246,7 @@
               @if (r.cancelled_reason) {
               <tr>
                 <td colspan="5" class="text-xs text-base-content/50 pt-0">
-                  Cancelled {{ formatDate(r.cancelled_at) }} — {{ r.cancelled_reason }}
+                  Cancelled {{ formatDate(r.cancelled_at) }}: {{ r.cancelled_reason }}
                 </td>
               </tr>
               } }

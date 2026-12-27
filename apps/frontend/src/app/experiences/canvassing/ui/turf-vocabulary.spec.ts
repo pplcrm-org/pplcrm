@@ -21,7 +21,7 @@ describe('turfUniverseLine', () => {
 
   it('still tells a list, everyone and a turf built by hand apart', () => {
     expect(turfUniverseLine('Ward 12', 25, 'canvass')).toBe('Cut from Ward 12');
-    expect(turfUniverseLine(null, 25, 'gotv')).toBe('Cut from Everyone — the whole workspace');
+    expect(turfUniverseLine(null, 25, 'gotv')).toBe('Cut from everyone in the workspace');
     expect(turfUniverseLine(null, null, 'canvass')).toBe('Built by hand, not from a list');
   });
 });

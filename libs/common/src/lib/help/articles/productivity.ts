@@ -35,7 +35,7 @@ export const PRODUCTIVITY_ARTICLES: HelpArticle[] = [
         items: [
           '[Tasks](/tasks) is the list view: tabs for All, Mine, Unassigned, and Done, grouped under Overdue, Due today, Coming up, No due date, and Done headings. Within a group, the task due first is at the top, and tasks due on the same day are ordered by priority. A completed task moves to Done, so it is never listed as overdue. Check a task off, or hand an unowned one to yourself with its Unassigned pill.',
           '[Task board](/tasks/board) shows one column per status: To do, In progress, Waiting, Done. Drag a card to another column to change its status, or drag it up and down within a column to set the order you want; the order sticks. Prefer the keyboard? The ‹ › buttons on a card still move it one column and dim at either end of the row. Jump to the board anytime with `g` then `b`.',
-          'Select **Open board** or **Open list** in the header to switch views.',
+          'Select **List** or **Board** at the top of either page to switch. The filters stay, and **New task** and **Import** are on both.',
         ],
       },
       { kind: 'h2', id: 'find', text: 'Find tasks and change several at once' },
@@ -51,11 +51,11 @@ export const PRODUCTIVITY_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'about-a-person', text: 'Link a task to a person' },
       {
         kind: 'p',
-        text: 'Open a person’s profile and select **New task**. The form suggests a name and assigns the task to you. For the due date, select **Today**, **Tomorrow** or **Next week**, or pick any other date. Change what you need and select **Create task**. You can also start from **New task** on the Tasks page and search for the person under **Person**, or leave it empty. The task is listed on the **Tasks** tab of the profile, and the person’s name appears on the task in the list and on the board.',
+        text: 'Open a person’s profile and select **New task**. The form suggests a name, assigns the task to you and links it to this person. For the due date, select **Today**, **Tomorrow** or **Next week**, or pick any other date. Change what you need and select **Create task**. The same form opens from **New task** on the Tasks page, where you can search for the person under **Person** or leave it empty. The task is listed on the **Tasks** tab of the profile, and the person’s name appears on the task in the list and on the board.',
       },
       {
         kind: 'p',
-        text: 'When you create a task from an email, the details start with a link to the email, its sender, date and subject. You can change this text before you create the task. If the sender is one of your contacts, the task is linked to them. Clear the checkbox in the form if it isn’t about them. To unlink a person later, open the task and select **Remove link**.',
+        text: 'When you create a task from an email, the same form opens and the description starts with a link to the email, its sender, date and subject. You can change this text before you create the task. If the sender is one of your contacts, they are filled in under **Person**. Select **Remove** if the task isn’t about them. To unlink a person later, open the task and select **Remove link**.',
       },
       { kind: 'h2', id: 'progress', text: 'Work on a task' },
       {

@@ -135,6 +135,50 @@ describe('what a user adds on a task page', () => {
     ]);
   });
 
+  describe('the order of the subtasks', () => {
+    const addTask = async (): Promise<string> =>
+      String(
+        (
+          await db
+            .insertInto('tasks')
+            .values({ ...audit, name: 'Another task', status: 'todo' })
+            .returning('id')
+            .executeTakeFirstOrThrow()
+        ).id,
+      );
+    const addSubtask = async (task_id: string, name: string): Promise<string> =>
+      String(
+        (
+          await db
+            .insertInto('task_subtasks')
+            .values({ ...audit, task_id, name })
+            .returning('id')
+            .executeTakeFirstOrThrow()
+        ).id,
+      );
+    const names = async (task_id: string): Promise<unknown[]> =>
+      (await tasks.getSubtasks(task_id)).map((subtask) => subtask.name);
+
+    it('is the one that was dragged, also the second time', async () => {
+      const [a, b, c] = [await addSubtask(taskId, 'A'), await addSubtask(taskId, 'B'), await addSubtask(taskId, 'C')];
+      await tasks.reorderSubtasks({ task_id: taskId, ids: [c, a, b] });
+      expect(await names(taskId)).toEqual(['C', 'A', 'B']);
+      await tasks.reorderSubtasks({ task_id: taskId, ids: [b, c, a] });
+      expect(await names(taskId)).toEqual(['B', 'C', 'A']);
+    });
+
+    it('stays as it was when one of them belongs to another task or is gone', async () => {
+      const [a, b] = [await addSubtask(taskId, 'A'), await addSubtask(taskId, 'B')];
+      const foreign = await addSubtask(await addTask(), 'Foreign');
+      for (const stranger of [foreign, '1']) {
+        await expect(tasks.reorderSubtasks({ task_id: taskId, ids: [b, stranger, a] })).rejects.toMatchObject({
+          code: 'NOT_FOUND',
+        });
+      }
+      expect(await names(taskId)).toEqual(['A', 'B']);
+    });
+  });
+
   it.each(['', 'files.example.org/sign.pdf', 'javascript:alert(1)', 'ftp://files.example.org/sign.pdf'])(
     'refuses a link to %j and stores nothing',
     async (url) => {

@@ -204,13 +204,13 @@ describe('EventViewComponent', () => {
     it('adding: empties the form and does not offer to add the person again', async () => {
       mockEventsSvc.addRegistration.mockResolvedValue({ id: 'r5' });
       mockEventsSvc.getRegistrations.mockRejectedValueOnce(new TypeError('offline'));
-      component['selectedPersonId'].set('p2');
+      component['selectedPerson'].set({ id: 'p2', name: 'Pat Nine' });
       await component['addRegistration']();
       expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Registration added');
       expect(mockAlertSvc.showError.mock.calls).toEqual([
         ['Saved, but we couldn’t refresh the attendee list. Refresh the page to see the latest.'],
       ]);
-      expect(component['selectedPersonId']()).toBeNull();
+      expect(component['selectedPerson']()).toBeNull();
     });
 
     it('control: a refused change is reported as such, and nothing changes on screen', async () => {
@@ -352,84 +352,29 @@ describe('EventViewComponent', () => {
     expect(component['eventPassed']()).toBe(false);
   });
 
-  describe('person search for registrations', () => {
-    it('should search people and populate results', async () => {
-      await fixture.whenStable();
-      fixture.detectChanges();
-      const john = { id: 'p2', first_name: 'John', last_name: 'Smith', email: 'john@example.com' };
-      mockPersonsSvc.getAll.mockResolvedValue({ rows: [john] });
+  /** Types into the person search and waits for its answer. */
+  async function searchPeople(text: string): Promise<void> {
+    const box = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('#event-view-search-people');
+    if (!box) throw new Error('no search box');
+    box.value = text;
+    box.dispatchEvent(new Event('input'));
+    await vi.waitFor(() => expect(component['typedPerson']()).toBe(text));
+    fixture.detectChanges();
+  }
 
-      await component['onPersonSearch']('john');
-
-      expect(mockPersonsSvc.getAll).toHaveBeenCalledWith({ searchStr: 'john', startRow: 0, endRow: 10 });
-      expect(component['personSearchResults']()).toEqual([john]);
-    });
-
-    // frontend-a-10
-    describe('when answers come back late', () => {
-      const answers = new Map<string, { resolve: (value: unknown) => void; reject: (reason: Error) => void }>();
-      const found = (id: string) => ({ rows: [{ id, first_name: id, last_name: '' }], count: 1 });
-      const shown = () => component['personSearchResults']().map((person: { id: string }) => person.id);
-
-      beforeEach(async () => {
-        await fixture.whenStable();
-        answers.clear();
-        mockPersonsSvc.getAll.mockImplementation(
-          ({ searchStr }: { searchStr: string }) =>
-            new Promise((resolve, reject) => answers.set(searchStr, { resolve, reject })),
-        );
-      });
-
-      it('keeps the results of the newest search', async () => {
-        const [older, failing, newest] = ['jo', 'joh', 'john'].map((query) => component['onPersonSearch'](query));
-        answers.get('john')?.resolve(found('newest'));
-        await newest;
-        answers.get('jo')?.resolve(found('older'));
-        answers.get('joh')?.reject(new Error('offline'));
-        await Promise.all([older, failing]);
-        expect(shown()).toEqual(['newest']);
-      });
-
-      it.each([
-        ['a person was picked', () => component['selectPerson']({ id: 'p9', first_name: 'Jane', last_name: 'Doe' })],
-        ['the box was cleared', () => component['onPersonSearch']('')],
-        [
-          'the registration was added',
-          () => {
-            component['selectedPersonId'].set('p9');
-            return component['addRegistration']();
-          },
-        ],
-      ])('does not open the list again after %s', async (_what, act) => {
-        const search = component['onPersonSearch']('jane');
-        await act();
-        answers.get('jane')?.resolve(found('late'));
-        await search;
-        expect(shown()).toEqual([]);
-      });
-    });
-
-    it('should clear results when the search query is empty', async () => {
-      await fixture.whenStable();
-      fixture.detectChanges();
-
-      component['personSearchResults'].set([{ id: 'p2' }]);
-      await component['onPersonSearch']('   ');
-
-      expect(component['personSearchResults']()).toEqual([]);
-      expect(mockPersonsSvc.getAll).not.toHaveBeenCalled();
-    });
-
-    it('should select a person and populate the search field', async () => {
-      await fixture.whenStable();
-      fixture.detectChanges();
-
-      component['selectPerson']({ id: 'p2', first_name: 'John', last_name: 'Smith' });
-
-      expect(component['selectedPersonId']()).toBe('p2');
-      expect(component['personSearch']()).toBe('John Smith');
-      expect(component['personSearchResults']()).toEqual([]);
-    });
+  it('registers the person chosen in the search', async () => {
+    await fixture.whenStable();
+    fixture.detectChanges();
+    mockPersonsSvc.getAll.mockResolvedValue({ rows: [{ id: 'p2', first_name: 'John', last_name: 'Smith' }] });
+    await searchPeople('john');
+    const el = fixture.nativeElement as HTMLElement;
+    el.querySelector<HTMLButtonElement>('pc-person-picker li button')?.click();
+    fixture.detectChanges();
+    expect(component['selectedPerson']()).toEqual({ id: 'p2', name: 'John Smith' });
+    mockEventsSvc.addRegistration.mockResolvedValue({ id: 'r2' });
+    await component['addRegistration']();
+    expect(mockEventsSvc.addRegistration).toHaveBeenCalledWith(expect.objectContaining({ person_id: 'p2' }));
+    expect(component['selectedPerson']()).toBeNull();
   });
 
   describe('addRegistration', () => {
@@ -447,7 +392,7 @@ describe('EventViewComponent', () => {
       await fixture.whenStable();
       fixture.detectChanges();
 
-      component['selectedPersonId'].set('p2');
+      component['selectedPerson'].set({ id: 'p2', name: 'Pat Nine' });
       mockEventsSvc.addRegistration.mockResolvedValue({ id: 'r5' });
       mockEventsSvc.getRegistrations.mockResolvedValue([{ id: 'r5', status: 'registered' }]);
 
@@ -516,11 +461,20 @@ describe('EventViewComponent', () => {
     expect(mockAlertSvc.showSuccess).toHaveBeenCalledWith('Registration removed');
   });
 
+  it('keeps the registration when the user says no', async () => {
+    await fixture.whenStable();
+    mockDialogSvc.confirm.mockResolvedValue(false);
+
+    await component['deleteRegistration']({ id: 'r1', first_name: 'Jane', last_name: 'Doe' });
+
+    expect(mockDialogSvc.confirm).toHaveBeenCalledTimes(1);
+    expect(mockEventsSvc.deleteRegistration).not.toHaveBeenCalled();
+    expect(mockAlertSvc.showSuccess).not.toHaveBeenCalled();
+  });
+
   it('names a person whose record has no first name by the last name', async () => {
     await fixture.whenStable();
     const person = { id: 'p9', first_name: null, last_name: 'Smith' };
-    component['selectPerson'](person);
-    expect(component['personSearch']()).toBe('Smith');
 
     mockEventsSvc.checkIn.mockResolvedValue({});
     mockEventsSvc.getRegistrations.mockResolvedValue([]);
@@ -530,12 +484,6 @@ describe('EventViewComponent', () => {
     mockDialogSvc.confirm.mockResolvedValue(false);
     await component['deleteRegistration'](person);
     expect(mockDialogSvc.confirm.mock.lastCall?.[0].message).toBe('Remove Smith from this event?');
-  });
-
-  it('names a person without a name by the email address', async () => {
-    await fixture.whenStable();
-    component['selectPerson']({ id: 'p9', first_name: null, last_name: null, email: 'ann@example.org' });
-    expect(component['personSearch']()).toBe('ann@example.org');
   });
 
   // F4:SHR-1: J or K moved on under the open question, and the next event was deleted.
@@ -577,7 +525,7 @@ describe('EventViewComponent', () => {
       mockEventsFrontendSvc.getById.mockReturnValueOnce(new Promise(() => undefined));
       fixture.componentRef.setInput('id', '2');
       fixture.detectChanges();
-      component['selectedPersonId'].set('p9');
+      component['selectedPerson'].set({ id: 'p9', name: 'Pat Nine' });
       await component['addRegistration']();
       expect(mockEventsSvc.addRegistration).toHaveBeenCalledWith(expect.objectContaining({ event_id: '1' }));
     });
@@ -585,13 +533,13 @@ describe('EventViewComponent', () => {
     // The server does not check that the ticket type belongs to the event.
     it('does not carry the person and ticket type chosen for one event over to the next', async () => {
       await fixture.whenStable();
-      component['selectPerson']({ id: 'p9', first_name: 'Pat', last_name: 'Nine' });
+      component['selectedPerson'].set({ id: 'p9', name: 'Pat Nine' });
       component['selectedTicketTypeId'].set('t1');
       await loadNext(Promise.resolve({ ...component['event'](), id: '2' }));
       expect(component['event']()?.id).toBe('2');
       await component['addRegistration']();
       expect(mockEventsSvc.addRegistration).not.toHaveBeenCalled();
-      expect(component['personSearch']()).toBe('');
+      expect(component['selectedPerson']()).toBeNull();
       expect(component['selectedTicketTypeId']()).toBeNull();
     });
 
@@ -599,13 +547,13 @@ describe('EventViewComponent', () => {
       await fixture.whenStable();
       let finish: () => void = () => undefined;
       mockEventsSvc.addRegistration.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)));
-      component['selectedPersonId'].set('p9');
+      component['selectedPerson'].set({ id: 'p9', name: 'Pat Nine' });
       const adding = component['addRegistration']();
       await loadNext(Promise.resolve({ ...component['event'](), id: '2' }));
-      component['selectPerson']({ id: 'p7', first_name: 'Sam', last_name: 'Seven' });
+      component['selectedPerson'].set({ id: 'p7', name: 'Sam Seven' });
       finish();
       await adding;
-      expect(component['selectedPersonId']()).toBe('p7');
+      expect(component['selectedPerson']()?.id).toBe('p7');
     });
 
     // F2:OPS-8
@@ -744,7 +692,7 @@ describe('EventViewComponent', () => {
       find('Priya');
       buttons('Look in People')[0]!.click();
       await vi.waitFor(() =>
-        expect(mockPersonsSvc.getAll).toHaveBeenCalledWith(expect.objectContaining({ searchStr: 'priya' })),
+        expect(mockPersonsSvc.getAll).toHaveBeenCalledWith(expect.objectContaining({ searchStr: 'Priya' })),
       );
       expect(component['attendeeFilter']()).toBe('');
     });
@@ -755,8 +703,7 @@ describe('EventViewComponent', () => {
       mockPersonsSvc.triggerRefresh = vi.fn();
       mockEventsSvc.addRegistration.mockResolvedValue({ id: 'r3' });
       mockEventsSvc.checkIn.mockResolvedValue({});
-      await component['onPersonSearch']('Priya Sharma');
-      fixture.detectChanges();
+      await searchPeople('Priya Sharma');
       buttons('Add Priya Sharma as a new person')[0]!.click();
       fixture.detectChanges();
       buttons('Add and check in')[0]!.click();

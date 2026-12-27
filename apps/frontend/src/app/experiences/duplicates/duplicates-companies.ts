@@ -1,64 +1,96 @@
+import type { RouterOutputs } from '../../services/api/trpc-types';
+import { formatNumber } from '@uxcommon/number-text';
 import { Component, inject, OnInit } from '@angular/core';
-
-import { Icon } from '@icons/icon';
-import { CanWriteDirective } from '@uxcommon/write-access';
-import { CompaniesService } from '@experiences/companies/services/companies-service';
 import { sameEmail, samePhone } from '@common';
-import { BaseDuplicateManager, lostTextValues, type MergeArgs } from './base-duplicates-manager';
-import { DuplicateBulkBarComponent, DuplicatePageShellComponent, MergeSummaryComponent } from './merge-summary';
-import { PcDateTimePipe } from '../../shared/pipes/pc-date-time.pipe';
+import { CompaniesService } from '@experiences/companies/services/companies-service';
+import { CanWriteDirective } from '@uxcommon/write-access';
+import {
+  BaseDuplicateManager,
+  filledFields,
+  lostTextValues,
+  movedPeople,
+  type ComparedField,
+  type MergeArgs,
+  type MergeOutcome,
+} from './base-duplicates-manager';
+import { DuplicateGroupComponent, type ComparedRow } from './duplicate-group';
+import { DuplicateBulkBarComponent, DuplicatePageShellComponent } from './duplicate-page-parts';
+
+type Text = string | null | undefined;
+
+type Group = RouterOutputs['companies']['getPotentialDuplicates']['groups'][number];
+type CompanyDuplicateItem = Group['companies'][number];
+
+/** The table has one field for each of these, so a different value cannot be kept. */
+const MERGED_FIELDS: readonly ComparedField<keyof CompanyDuplicateItem>[] = [
+  { key: 'website', label: 'website' },
+  { key: 'email', label: 'email', same: sameEmail },
+  { key: 'phone', label: 'phone', same: samePhone },
+  { key: 'industry', label: 'industry' },
+  { key: 'description', label: 'description', nameOnly: true },
+  { key: 'notes', label: 'notes', nameOnly: true },
+];
 
 @Component({
   selector: 'pc-company-duplicates',
-  imports: [
-    CanWriteDirective,
-    DuplicateBulkBarComponent,
-    DuplicatePageShellComponent,
-    MergeSummaryComponent,
-    Icon,
-    PcDateTimePipe,
-  ],
-  templateUrl: './duplicates-companies.html',
+  imports: [CanWriteDirective, DuplicateBulkBarComponent, DuplicateGroupComponent, DuplicatePageShellComponent],
+  templateUrl: './duplicates-page.html',
 })
-export class CompanyDuplicatesComponent extends BaseDuplicateManager<any> implements OnInit {
+export class CompanyDuplicatesComponent extends BaseDuplicateManager<CompanyDuplicateItem, Group> implements OnInit {
   protected readonly recordKind = 'companies';
-  private companiesSvc = inject(CompaniesService);
+  protected readonly title = 'Companies';
+  protected readonly description = 'Review and merge duplicate company records sharing the same name.';
+  private readonly companiesSvc = inject(CompaniesService);
 
-  ngOnInit() {
+  ngOnInit(): void {
     void this.loadDuplicates();
   }
-  protected getEntityName() {
+
+  protected getEntityName(): string {
     return 'company';
   }
-  protected fetchFromService(opts: any) {
+
+  protected fetchFromService(opts: { page: number; pageSize: number }) {
     return this.companiesSvc.getPotentialDuplicates(opts);
   }
-  protected getItemsFromRawGroup(raw: any) {
-    return raw.companies || [];
+
+  protected getItemsFromRawGroup(raw: Group): CompanyDuplicateItem[] {
+    return raw.companies ?? [];
   }
+
   protected mergeInService(...args: MergeArgs) {
     return this.companiesSvc.mergeCompanies(...args);
   }
 
-  /** The table has one field for each of these, so a different value cannot be kept. */
-  protected lostValues(kept: any, removed: any): string[] {
-    return lostTextValues(kept, removed, [
-      { key: 'website', label: 'website' },
-      { key: 'email', label: 'email', same: sameEmail },
-      { key: 'phone', label: 'phone', same: samePhone },
-      { key: 'industry', label: 'industry' },
-      { key: 'description', label: 'description', nameOnly: true },
-      { key: 'notes', label: 'notes', nameOnly: true },
-    ]);
+  protected comparedRows(items: CompanyDuplicateItem[], reason: string): ComparedRow[] {
+    const row = (label: string, value: (company: CompanyDuplicateItem) => Text, matched = false): ComparedRow => ({
+      label,
+      values: items.map((company) => value(company)?.trim() ?? ''),
+      matched,
+    });
+    return [
+      row('Name', (c) => c.name, reason.includes('name')),
+      row('Website', (c) => c.website),
+      row('Email', (c) => c.email),
+      row('Phone', (c) => c.phone),
+      row('Industry', (c) => c.industry),
+      row('Description', (c) => c.description),
+      row('Notes', (c) => c.notes),
+      row('People', (c) => (c.persons?.length ? formatNumber(c.persons.length) : 'None')),
+    ];
   }
 
-  protected getItemDisplayName(c: any): string {
-    return c.name;
+  protected mergeOutcome(kept: CompanyDuplicateItem, removed: CompanyDuplicateItem): MergeOutcome {
+    const moving = removed.persons?.length ?? 0;
+    return {
+      filled: filledFields(kept, removed, MERGED_FIELDS),
+      remarks: movedPeople(moving, 'person', 'people'),
+      differs: moving > 0,
+      lost: lostTextValues(kept, removed, MERGED_FIELDS),
+    };
   }
 
-  public getDisplayNameForId(items: any[], id?: string): string {
-    if (!id) return '';
-    const item = items.find((i) => i.id === id);
-    return item ? this.getItemDisplayName(item) : '';
+  protected getItemDisplayName(company: CompanyDuplicateItem): string {
+    return company.name?.trim() || 'Unnamed company';
   }
 }

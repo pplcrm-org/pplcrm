@@ -1,3 +1,4 @@
+import { formatNumber } from '@uxcommon/number-text';
 import { inject, signal, computed, Directive } from '@angular/core';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
@@ -6,6 +7,7 @@ import { RecordListsService, type RecordKind } from '../../services/record-lists
 import { DuplicatesService } from './services/duplicates-service';
 import { DateFormatService } from '../../shared/services/date-format.service';
 import { getUserErrorMessage } from '../../services/api/user-message';
+import type { ComparedRecord, ComparedRow } from './duplicate-group';
 
 export interface DuplicateGroup<T> {
   reason: string;
@@ -63,6 +65,55 @@ export function lostTextValues<K extends string>(
   });
 }
 
+/** What a merge does with the values of the two records, for the sentence under the comparison. */
+export interface MergeOutcome {
+  /** Labels of the blank fields of the kept record that take the other one's value. */
+  filled: string[];
+  /** Values that move to another field, such as "email x@y.com kept as secondary email". */
+  moved?: string[];
+  /** Whole remarks: what else moves or stays. */
+  remarks?: string[];
+  /** The records differ in something that is not a value named here, so "already agreed" would be wrong. */
+  differs?: boolean;
+  /** Values that are deleted, as {@link lostTextValues} words them. "Merge selected" leaves such a pair out. */
+  lost: string[];
+}
+
+/**
+ * "One record: Mia Osei · email filled in from the duplicate · nothing overwritten". A value that the merge
+ * deletes is always named, so the sentence never promises more than the merge does.
+ */
+export function describeMerge(name: string, outcome: MergeOutcome): string {
+  const { filled, moved = [], remarks = [], differs = false, lost } = outcome;
+  const parts = [`One record: ${name}`];
+  if (filled.length) parts.push(`${joinWithAnd(filled)} filled in from the duplicate`);
+  if (moved.length) parts.push(joinWithAnd(moved));
+  parts.push(...remarks);
+  if (lost.length) parts.push(`the duplicate’s ${joinWithAnd(lost)} will be deleted, not kept`);
+  else if (!filled.length && !moved.length && !differs) parts.push('both records already agreed');
+  if (!lost.length) parts.push('nothing overwritten');
+  return parts.join(' · ');
+}
+
+/** The labels of the fields that are blank in the kept record and not in the other one. */
+export function filledFields<K extends string>(
+  kept: FieldValues<K>,
+  removed: FieldValues<K>,
+  fields: readonly ComparedField<K>[],
+): string[] {
+  return fields.filter(({ key }) => !valueOf(kept, key) && valueOf(removed, key)).map(({ label }) => label);
+}
+
+/** One group as the page shows it. */
+interface DuplicateCard<T> {
+  group: DuplicateGroup<T>;
+  records: ComparedRecord[];
+  rows: ComparedRow[];
+  confidence: 'high' | 'possible';
+  why: string;
+  preview: string;
+}
+
 /** Spec §9.3: "Matched on same mobile number" / exact identifiers = high confidence; a
  * name-based heuristic match = possible. Derived from the sweep's own `reason` string rather
  * than a stored column — see `DuplicateMaintenanceService.recomputeAllDuplicates` for the
@@ -79,8 +130,17 @@ export function whyFlaggedFor(reason: string): string {
   return `Matched on: ${cleaned.toLowerCase()}`;
 }
 
+/** "3 members move to it", or nothing when there are none. */
+export function movedPeople(count: number, one: string, many: string): string[] {
+  if (count === 0) return [];
+  return [count === 1 ? `1 ${one} moves to it` : `${formatNumber(count)} ${many} move to it`];
+}
+
 @Directive() // Needed for abstract classes using dependency injection in Angular
-export abstract class BaseDuplicateManager<T extends { id: string; created_at: string | Date }> {
+export abstract class BaseDuplicateManager<
+  T extends { id: string; created_at: string | Date },
+  TRawGroup extends { group_key: string; reason: string },
+> {
   private readonly dates = inject(DateFormatService);
   protected readonly alertSvc = inject(AlertService);
   protected readonly dialogs = inject(ConfirmDialogService);
@@ -122,29 +182,50 @@ export abstract class BaseDuplicateManager<T extends { id: string; created_at: s
   public readonly sweepSentence = computed(() => {
     const n = this.totalGroups();
     const noun = n === 1 ? 'duplicate' : 'duplicates';
-    const lead = `${n.toLocaleString()} possible ${noun} waiting`;
+    const lead = `${formatNumber(n)} possible ${noun} waiting`;
     const method = 'found by the nightly sweep: email match, or shared name at the same household or address';
     const sweptAt = this.lastSweepAt();
     const time = this.dates.formatTime(sweptAt);
     return time ? `${lead} · ${method} · last sweep ${time}` : `${lead} · ${method}`;
   });
 
-  // Abstract methods the child components must implement
+  protected readonly cards = computed<DuplicateCard<T>[]>(() =>
+    this.groups().map((group) => ({
+      group,
+      records: group.items.map((item) => ({
+        id: item.id,
+        name: this.getItemDisplayName(item),
+        link: `/${this.entityRoute()}/${item.id}`,
+        createdAt: item.created_at,
+      })),
+      rows: this.comparedRows(group.items, group.reason.toLowerCase()),
+      confidence: confidenceFor(group.reason),
+      why: whyFlaggedFor(group.reason),
+      preview: this.resultPreview(group),
+    })),
+  );
+
+  // What the child components must supply
+  protected abstract readonly title: string;
+  protected abstract readonly description: string;
+  /** The fields that stand side by side. `reason` is the sweep's own, in small letters. */
+  protected abstract comparedRows(items: T[], reason: string): ComparedRow[];
+  /** What the merge does with the values of the two records. */
+  protected abstract mergeOutcome(kept: T, removed: T): MergeOutcome;
   protected abstract readonly recordKind: RecordKind;
+
+  /** The address of the list page of this kind, which is also the first part of a record's address. */
+  protected entityRoute(): string {
+    return this.recordKind === 'persons' ? 'people' : this.recordKind;
+  }
   protected abstract getEntityName(): string;
   protected abstract getItemDisplayName(item: T): string;
   protected abstract fetchFromService(options: {
     page: number;
     pageSize: number;
-  }): Promise<{ groups: any[]; total: number }>;
-  protected abstract getItemsFromRawGroup(rawGroup: any): T[];
+  }): Promise<{ groups: TRawGroup[]; total: number }>;
+  protected abstract getItemsFromRawGroup(rawGroup: TRawGroup): T[];
   protected abstract mergeInService(...args: MergeArgs): Promise<unknown>;
-
-  /**
-   * The values of the removed record that a merge deletes, because the kept record has another value and
-   * no free field. The page names them before the merge, and "Merge selected" leaves such a pair out.
-   */
-  protected abstract lostValues(kept: T, removed: T): string[];
 
   /**
    * A consequence of THIS pair's merge that the confirmation must state, or null when there is
@@ -265,6 +346,11 @@ export abstract class BaseDuplicateManager<T extends { id: string; created_at: s
     });
   }
 
+  public getDisplayNameForId(items: T[], id?: string): string {
+    const item = items.find((i) => i.id === id);
+    return item ? this.getItemDisplayName(item) : '';
+  }
+
   protected isSelected(groupKey: string): boolean {
     return this.selectedKeys().has(groupKey);
   }
@@ -283,17 +369,18 @@ export abstract class BaseDuplicateManager<T extends { id: string; created_at: s
     this.selectedKeys.set(new Set(selected ? this.groups().map((g) => g.groupKey) : []));
   }
 
-  /** Names what the merge of the two chosen records deletes for good, or '' when nothing is lost. */
-  protected lostSentence(group: DuplicateGroup<T>): string {
-    const lost = this.lostInMerge(group);
-    if (lost.length === 0) return '';
-    return `Will be deleted, because the record you keep has another value: ${joinWithAnd(lost)}.`;
+  /** What the merge of the two chosen records will do; '' until both are chosen. */
+  protected resultPreview(group: DuplicateGroup<T>): string {
+    const target = group.items.find((i) => i.id === group.selectedTargetId);
+    const source = group.items.find((i) => i.id === group.selectedSourceId);
+    if (!target || !source) return '';
+    return describeMerge(this.getItemDisplayName(target), this.mergeOutcome(target, source));
   }
 
   private lostInMerge(group: DuplicateGroup<T>): string[] {
     const target = group.items.find((i) => i.id === group.selectedTargetId);
     const source = group.items.find((i) => i.id === group.selectedSourceId);
-    return target && source ? this.lostValues(target, source) : [];
+    return target && source ? this.mergeOutcome(target, source).lost : [];
   }
 
   /** Two records, both roles given, and no value that would be deleted. */
@@ -422,15 +509,15 @@ export abstract class BaseDuplicateManager<T extends { id: string; created_at: s
   }
 
   private countOfPairs(count: number): string {
-    return count === 1 ? '1 pair' : `${count.toLocaleString()} pairs`;
+    return count === 1 ? '1 pair' : `${formatNumber(count)} pairs`;
   }
 
   private mergeSelectedQuestion(merging: number, leftOut: number): string {
-    const removed = merging === 1 ? '1 duplicate is' : `${merging.toLocaleString()} duplicates are`;
+    const removed = merging === 1 ? '1 duplicate is' : `${formatNumber(merging)} duplicates are`;
     const question = `In each pair the record marked to keep stays. ${removed} deleted for good. This cannot be undone.`;
     if (leftOut === 0) return question;
     const verb = leftOut === 1 ? 'is' : 'are';
-    return `${question}\n\n${leftOut.toLocaleString()} of your selection ${verb} left out and must be decided one by one.`;
+    return `${question}\n\n${formatNumber(leftOut)} of your selection ${verb} left out and must be decided one by one.`;
   }
 
   private async mergePairs(pairs: SelectedPair[]): Promise<void> {
@@ -488,7 +575,7 @@ export abstract class BaseDuplicateManager<T extends { id: string; created_at: s
     try {
       await this.duplicatesSvc.dismissGroups([...keys]);
       const text =
-        keys.size === 1 ? 'Marked as not duplicates.' : `${keys.size.toLocaleString()} pairs marked as not duplicates.`;
+        keys.size === 1 ? 'Marked as not duplicates.' : `${formatNumber(keys.size)} pairs marked as not duplicates.`;
       this.alertSvc.showSuccess(text, {
         label: 'Undo',
         run: () => void this.undoDismiss(dismissed, before, page),

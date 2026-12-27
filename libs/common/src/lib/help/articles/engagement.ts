@@ -41,7 +41,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Most gifts arrive on their own through a donation page. For cash, a check, or a bank transfer collected offline, click **Record donation** at the top of the Donations page: pick the donor, enter the amount and their mailing address (no gift is recorded without one — receipts must print it), and choose a method (Card, Check, Cash, or Bank transfer). Official receipts are covered in [Donation receipts and giving statements](/help/donation-receipts): choose the regime in Workspace settings → Donations, then issue official receipts with the year-end run or from a gift’s page. The donor’s page has the same button: open the person’s **Donations** tab and click **Record donation**, and the donor and their household’s address are already filled in. There is no upper limit on a gift you record yourself. For an amount above **10,000.00**, pplCRM shows the amount and asks you to confirm it before saving.',
+        text: 'Most gifts arrive on their own through a donation page. For cash, a check, or a bank transfer collected offline, click **Record donation** at the top of the Donations page: pick the donor, enter the amount and their mailing address (no gift is recorded without one — receipts must print it), and choose a method (Card, Check, Cash, or Bank transfer). Official receipts are covered in [Donation receipts and giving statements](/help/donation-receipts): choose the type of tax receipt in Workspace settings → Donations, then issue official receipts with the year-end run or from a gift’s page. The donor’s page has the same button: open the person’s **Donations** tab and click **Record donation**, and the donor and their household’s address are already filled in. There is no upper limit on a gift you record yourself. For an amount above **10,000.00**, pplCRM shows the amount and asks you to confirm it before saving.',
       },
       {
         kind: 'p',
@@ -123,7 +123,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Receipt and acknowledgement emails include the donor’s personal link. To send it again, open the donor’s record under [People](/people). Look for **Giving** beside their totals. If they haven’t made a gift yet, open their Donations tab.',
+        text: 'Receipt and acknowledgement emails include the donor’s personal link. To send it again, open the donor’s record under [People](/people). Open their **Donations** tab. The giving portal is at the end of it.',
       },
       {
         kind: 'p',
@@ -154,7 +154,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           {
             title: 'Share the link',
             detail:
-              'Copy the page link into an email or social post, or use it to create a QR code. To put the form on your own website, click the embed button beside the link in the editor and copy the code.',
+              'Copy the page link into an email or social post, or use it to create a QR code. To put the form on your own website, click **Put it on your website** beside the link in the editor and copy the code.',
           },
           {
             title: 'Watch gifts arrive',
@@ -237,11 +237,11 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'setup', text: 'Set up tax receipting once' },
       {
         kind: 'p',
-        text: 'Official tax receipts are a separate document, and they are optional: a municipal campaign or a United States committee has no tax receipt to issue, and leaving this unconfigured is a perfectly normal resting state. If your organization does issue them, go to [Workspace → Donations](/workspace/donations) and choose your **receipting regime**: registered charity (CRA official donation receipts), federal political, or a provincial political regime (Ontario, British Columbia, Alberta, Quebec). The regime decides what a receipt must contain and who may sign it. Then fill in your legal organization name and address, registration number, the signatory’s name and title, a receipt number prefix, and the place of issue. **Preview receipt** shows a SPECIMEN-watermarked sample before anything real is issued.',
+        text: 'Official tax receipts are a separate document, and they are optional: a municipal campaign or a United States committee has no tax receipt to issue, and leaving this unconfigured is a perfectly normal resting state. If your organization does issue them, go to [Workspace → Donations](/workspace/donations) and choose the **Type of tax receipt**: registered charity (CRA official donation receipts), federal political, or provincial political (Ontario, British Columbia, Alberta, Quebec). The type decides what a receipt must contain and who may sign it. Then fill in your legal organization name and address, registration number, the signatory’s name and title, a receipt number prefix, and the place of issue. **Preview receipt** shows a SPECIMEN-watermarked sample before anything real is issued.',
       },
       {
         kind: 'p',
-        text: 'You can also upload a **signature image**, which is printed above the signatory’s name; a scanned facsimile is accepted under every regime here. Uploading one is your organization’s decision, not a requirement pplCRM imposes: if there is none on file the receipts page says so, and receipts still issue, printing the signatory’s name and the words “Authorized signature” without an image above them.',
+        text: 'You can also upload a **signature image**, which is printed above the signatory’s name; a scanned facsimile is accepted for every type here. Uploading one is your organization’s decision, not a requirement pplCRM imposes: if there is none on file the receipts page says so, and receipts still issue, printing the signatory’s name and the words “Authorized signature” without an image above them.',
       },
       {
         kind: 'callout',
@@ -252,7 +252,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'statements', text: 'The year-end run' },
       {
         kind: 'p',
-        text: 'Official tax receipts go out once a year. On the [Receipts & statements](/donations/receipts) tab, pick a year and press **Run year-end**. Every donor with a successful gift in that year receives one document: a **numbered official tax receipt** covering their receiptable giving, where your workspace is set up to issue one and the donor has a mailing address on file or gave one with a gift that year — otherwise a **giving summary**, which lists every gift but is explicitly not an official receipt. Gifts your regime says are receipted by the electoral authority — Ontario candidate-campaign contributions — are never included on an official receipt issued here; a donor whose gifts were all of that kind receives the giving summary instead. Both documents print the address on the donor’s household. When the household has none, they print the one given with the newest gift. An official receipt needs the donor’s name. A donor without a name gets the giving summary, which shows their email address in place of the name. A donor with neither a name nor an email address gets no document, and the finished run says who was left out.',
+        text: 'Official tax receipts go out once a year. On the [Receipts & statements](/donations/receipts) tab, pick a year and press **Run year-end**. Every donor with a successful gift in that year receives one document: a **numbered official tax receipt** covering their receiptable giving, where your workspace is set up to issue one and the donor has a mailing address on file or gave one with a gift that year — otherwise a **giving summary**, which lists every gift but is explicitly not an official receipt. Gifts that the electoral authority itself receipts — Ontario candidate-campaign contributions — are never included on an official receipt issued here; a donor whose gifts were all of that kind receives the giving summary instead. Both documents print the address on the donor’s household. When the household has none, they print the one given with the newest gift. An official receipt needs the donor’s name. A donor without a name gets the giving summary, which shows their email address in place of the name. A donor with neither a name nor an email address gets no document, and the finished run says who was left out.',
       },
       {
         kind: 'p',
@@ -318,7 +318,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'steps',
         items: [
           {
-            title: 'Open [Events](/events) and click **New event page**',
+            title: 'Open [Events](/events) and click **New event**',
             detail: 'Set the what, when, and where, and publish the event page.',
           },
           {
@@ -373,7 +373,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Event and shift times are always in your workspace’s time zone, wherever you or your visitors are. This applies when you type a start and end, in the lists, on the public pages and in the emails, and the time zone is named beside the times. An administrator can change it under **Workspace → Organization**. Events and shifts that are already saved keep their real start and end when it changes, so the clock times shown for them change: check them afterwards. Sign-up closes when the event ends. Event registration also closes while the event’s campaign is archived.',
+        text: 'Event and shift times are always in your workspace’s time zone, wherever you or your visitors are. This applies when you type a start and end, in the lists, on the public pages and in the emails. Public pages, emails and exports name the time zone. Inside pplCRM it is named beside a time only when your own device is in another time zone. An administrator can change it under **Workspace → Organization**. Events and shifts that are already saved keep their real start and end when it changes, so the clock times shown for them change: check them afterwards. Sign-up closes when the event ends. Event registration also closes while the event’s campaign is archived.',
       },
       { kind: 'h2', id: 'sign-up-emails', text: 'Confirmation and reminder emails' },
       {
@@ -433,7 +433,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           {
             title: 'Publish when it’s ready',
             detail:
-              'Publish activates the public link and the form starts accepting responses. Your last edits are saved first; if one cannot be saved, a message says so and the form is not published. Unpublish pauses it; the link keeps working again the moment you republish.',
+              'Publish activates the public link and the form starts accepting responses. Your last edits are saved first; if one cannot be saved, a message says so and the form is not published. Unpublish pauses it; the link keeps working again the moment you republish. The link can be copied and opened only while the form is published.',
           },
         ],
       },
@@ -478,8 +478,8 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          'Copy the public link or open the standalone page from the link row.',
-          'Use the `</>` embed to drop the form into any site: an auto-updating iframe, or a raw HTML form that reflects your currently enabled fields. In the HTML form, a list of choices starts at “Choose one”. If yours starts at the first answer instead, copy the HTML again, because people who skip the question are saved with that answer.',
+          'The public link is above the preview. The buttons beside it copy the link or open the page.',
+          'To show the form on another website, click **Put it on your website** beside the link and copy the code. **The form as it is** changes by itself when you edit the form. **Plain HTML** is for a web developer: it has the fields that are on now, so copy it again after you change them. In the HTML form, a list of choices starts at “Choose one”. If yours starts at the first answer instead, copy the HTML again, because people who skip the question are saved with that answer.',
           'Under **After submit**, choose whether to send a confirmation to the person who filled out the form and whether to notify your team.',
         ],
       },
@@ -524,7 +524,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'tip',
         title: 'Archive, don’t delete',
-        text: 'A form with responses can be archived. Its public link shows a friendly closed notice and every record keeps pointing at it. The same notice appears while the form’s campaign is archived. See [Campaigns and contexts](/help/campaigns-contexts). Restore brings it back as a draft. Only an untouched draft with zero responses can be deleted outright.',
+        text: 'A form with responses can be archived: open **Edit form** and choose **Archive form** in the menu beside the buttons. Its public link shows a friendly closed notice and every record keeps pointing at it. The same notice appears while the form’s campaign is archived. See [Campaigns and contexts](/help/campaigns-contexts). Restore brings it back as a draft. Only a draft without responses can be deleted, with **Delete draft** in the same menu.',
       },
       {
         kind: 'callout',
@@ -837,7 +837,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           {
             title: 'Choose the type of outing',
             detail:
-              '**Every door** is the classic persuasion canvass: survey, issues, follow-ups. **GOTV** sends volunteers to remind identified supporters to vote — quick taps instead of a survey. **Sign & flyer delivery** cuts an outing from the approved request pool instead of a list: pick whether it carries yard signs, flyers, or both, and every waiting request of that kind with a located address becomes a door.',
+              '**Every door** is the classic persuasion canvass: survey, issues, follow-ups. **Get out the vote** sends volunteers to remind identified supporters to vote, with quick taps instead of a survey. **Sign & flyer delivery** cuts an outing from the approved request pool instead of a list: pick whether it carries yard signs, flyers, or both, and every waiting request of that kind with a located address becomes a door.',
           },
           {
             title: 'Choose which households to visit',
@@ -860,14 +860,14 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'p',
         text: 'Which line that is depends on the maps your workspace holds for this campaign. Cutting uses the finest voting subdivision available — a precinct, a polling division, a poll — and falls back to the seat area (the ward, riding or congressional district) when there is no subdivision map. With no boundary map at all, doors are grouped purely by which ones sit near each other, and those turfs are labelled as unbounded so nobody mistakes the grouping for a real line. Getting a map in is quick and free: see [Boundary maps](/help/district-boundaries), or [draw one yourself](/help/drawing-boundaries) if your municipality publishes nothing usable.',
       },
-      { kind: 'h2', id: 'gotv', text: 'GOTV outings: remind supporters to vote' },
+      { kind: 'h2', id: 'gotv', text: 'Get out the vote: remind supporters to vote' },
       {
         kind: 'p',
-        text: 'A turf cut in **GOTV** mode changes what the volunteer’s phone shows, not how anything is stored. Tapping a door’s row unfolds its one-tap buttons — **Reminded**, **Already voted**, **Nobody home** — plus a Navigate button and an **Open this door** link to the full door screen; the Navigate button is there because a GOTV walk skips most doors and the next one is rarely next door. Opening a door shows one card per person with the same two taps; "Already voted" records the person’s voting status, so the green already-voted check appears everywhere the person does. A door that turns into a real conversation is one tap from the full survey. GOTV turfs wear a badge on the [Canvassing](/canvassing) list so you can tell the outings apart.',
+        text: 'A turf cut in **Get out the vote** mode changes what the volunteer’s phone shows. Tapping a door’s row unfolds its one-tap buttons — **Reminded**, **Already voted**, **Nobody home** — plus a Navigate button and an **Open this door** link to the full door screen; the Navigate button is there because a volunteer on such a turf skips most doors and the next one is rarely next door. Opening a door shows one card per person with the same two taps; **Reminded** records that they were reminded and leaves their support level as it was. **Already voted** records the person’s voting status, so the green already-voted check appears everywhere the person does. A door that turns into a real conversation is one tap from the full survey. These turfs have a badge on the [Canvassing](/canvassing) list so you can tell the outings apart.',
       },
       {
         kind: 'p',
-        text: 'Persuasion turfs get row-level quick taps too — **Supporter**, **Undecided**, **Non-supporter**, **Nobody home** — so the common outcomes are recorded without opening the door screen. The confirmation has an **Undo** button for a wrong tap: **Nobody home** can be taken back even after it was sent, and a support answer only until it is sent. On a door with several residents the tap records the household’s stance and the confirmation says so; open the door to record each person. The buttons disappear once a door is attempted. Every row shows who lives there, the address, and who last visited ("Julie L. spoke to someone here 1 day ago"), so nobody re-knocks a door a teammate finished an hour ago.',
+        text: 'Persuasion turfs get row-level quick taps too — **Supporter**, **Undecided**, **Non-supporter**, **Nobody home** — so the common outcomes are recorded without opening the door screen. The confirmation has an **Undo** button for a wrong tap: **Nobody home** and **Delivered** can be taken back even after they were sent. A support answer or a reminder waits a few seconds on the phone, so that you can take it back in that time. On a door with several residents the tap records the household’s stance and the confirmation says so; open the door to record each person. The buttons disappear once a door is attempted. Every row shows who lives there, the address, and who last visited ("Julie L. spoke to someone here 1 day ago"), so nobody re-knocks a door a teammate finished an hour ago.',
       },
       { kind: 'h2', id: 'delivery-outings', text: 'Delivery outings: signs and flyers as turfs' },
       {
@@ -911,7 +911,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          '**Route**. The numbered pins match the door list, up one side of the street and back down the other. Filter the doors by result: **Talked**, **No answer**, **Refused**, **Couldn’t reach** and any other result the turf has, or **To walk**. The printed walk map uses the same words.',
+          '**Route**. The numbered pins match the door list, up one side of the street and back down the other. Filter the doors by result: **Talked**, **Nobody home**, **Refused**, **Couldn’t reach** and any other result the turf has, or **To walk**. The printed walk map uses the same words.',
           '**Visits**. Check who lives at each address, the last result, the canvasser and the time. Click the address for the household or a name for the person’s record. When a volunteer writes a note or ticks issues in a survey, they appear under the door here, and in the activity of the person and the household.',
           '**Volunteers**. Review each canvasser’s door and conversation counts. You can also manage assignments, show the join QR code, refresh the doors from the list, review activity or retire the turf. Retiring cannot be undone: the links of its canvassers stop working, and the turf no longer offers canvassers, a join link or a QR code. To knock its doors again, cut new turfs.',
         ],
@@ -923,11 +923,11 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'assign', text: 'Assign volunteers to a turf' },
       {
         kind: 'p',
-        text: '**Add canvassers** opens the turf’s roster. Search for people and add as many as you like at once, because a turf holds a whole group walking it together, not one person. Everyone you add gets their own personal Companion link, **sent to them automatically** by email and text (whichever contacts their [person record](/people) has on file). Links are personal on purpose: each volunteer proves it’s them with a one-time code sent to their own email or mobile, and a brand-new volunteer needs a one-time admin approval on the Volunteer access page before the turf loads. A link works for 30 days, or until the end of the campaign’s last day if that comes first. After that, add the person again to send a new one. Remove someone from the roster and their link stops working immediately, while everyone else keeps walking and the doors they already knocked stay credited to them.',
+        text: '**Add canvassers** opens the turf’s roster. Search for people and add as many as you like at once, because a turf holds a whole group walking it together, not one person. Everyone you add gets their own personal Companion link, **sent to them automatically** by email and text (whichever contacts their [person record](/people) has on file). Links are personal on purpose: each volunteer proves it’s them with a one-time code sent to their own email or mobile, and a brand-new volunteer needs a one-time admin approval on the Approvals page before the turf loads. A link works for 30 days, or until the end of the campaign’s last day if that comes first. After that, add the person again to send a new one. Remove someone from the roster and their link stops working immediately, while everyone else keeps walking and the doors they already knocked stay credited to them.',
       },
       {
         kind: 'p',
-        text: 'By default a canvasser can also pick their own turf. Once they’re on at least one turf in a campaign, the Companion shows them every other turf in that campaign — nearest first if they let the phone share its location — so they can start on an unclaimed one or join a turf someone else is already walking, and switch between turfs mid-shift without you sending anything. If you would rather place every canvasser by hand, set **Which turfs a canvasser can see** to “Only turfs you assign them” under **Workspace → Companion apps**. You can also override it for one person from the Volunteer access page. After the campaign’s last day, volunteers can no longer pick a turf or join one with a code. You can still add them yourself.',
+        text: 'By default a canvasser can also pick their own turf. Once they’re on at least one turf in a campaign, the Companion shows them every other turf in that campaign — nearest first if they let the phone share its location — so they can start on an unclaimed one or join a turf someone else is already walking, and switch between turfs mid-shift without you sending anything. If you would rather place every canvasser by hand, set **Which turfs a canvasser can see** to “Only turfs you assign them” under **Workspace → Companion apps**. You can also override it for one person from the Approvals page. After the campaign’s last day, volunteers can no longer pick a turf or join one with a code. You can still add them yourself.',
       },
       {
         kind: 'callout',
@@ -979,11 +979,11 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'join-qr', text: 'Sign volunteers up on the spot with a QR code' },
       {
         kind: 'p',
-        text: 'Everything above assumes the volunteer is already in your database. For the five people who turned up at the launch and aren’t, use a **join code**. On the [Volunteer access](/volunteer-access) page, **Join by QR** gives you a QR code and an eight-character code to go with it — show it on your phone, project it, or print it on the sign-in sheet. Someone scans it, types their name and one contact, gets a one-time code to prove that contact is theirs, and lands in your approval queue. If they are already in your rolodex we match them rather than making a second copy; if they aren’t, we create them with volunteer status **Prospective** so you can tidy them up later.',
+        text: 'Everything above assumes the volunteer is already in your database. For the five people who turned up at the launch and aren’t, use a **join code**. On the [Approvals](/volunteer-access) page, **Join by QR** gives you a QR code and an eight-character code to go with it — show it on your phone, project it, or print it on the sign-in sheet. Someone scans it, types their name and one contact, gets a one-time code to prove that contact is theirs, and lands in your approval queue. If they are already in your rolodex we match them rather than making a second copy; if they aren’t, we create them with volunteer status **Prospective** so you can tidy them up later.',
       },
       {
         kind: 'p',
-        text: 'Editors can create a join link for a turf too: open the turf and choose **Copy join link**, or **Show join QR** in its ⋯ menu. The Volunteer access page is for admins and owners. Only they can approve the people who sign up, change or turn off a link, or raise its limit.',
+        text: 'Editors can create a join link for a turf too: open the turf and choose **Copy join link**, or **Show join QR** in its ⋯ menu. The Approvals page is for admins and owners. Only they can approve the people who sign up, change or turn off a link, or raise its limit.',
       },
       {
         kind: 'p',
@@ -991,7 +991,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'A turf can have its own QR too — **Show join QR** in a turf’s ⋯ menu. Everyone who scans that one lands on that turf, which is how you get a group walking together off one poster. The campaign-wide code on Volunteer access drops people on the turf picker instead. Either way nobody sees a single door until you approve them: **Rotate code** replaces the code with a new one that accepts 200 volunteers. The old code stops working immediately, including on anything already printed.',
+        text: 'A turf can have its own QR too — **Show join QR** in a turf’s ⋯ menu. Everyone who scans that one lands on that turf, which is how you get a group walking together off one poster. The campaign-wide code on Approvals drops people on the turf picker instead. Either way nobody sees a single door until you approve them: **Rotate code** replaces the code with a new one that accepts 200 volunteers. The old code stops working immediately, including on anything already printed.',
       },
       {
         kind: 'p',
@@ -1026,24 +1026,24 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'You can approve volunteers on the Volunteer access page. If you assigned the turf or created the join link, you can also receive an approval link by text. Check the volunteer’s name and assignment before approving. The link expires in three days. It also stops working if your account is deactivated or you are no longer an administrator. Text alerts are on by default if you’ve entered a **Mobile number** on [your profile](/profile). Turn off **Volunteer waiting for approval** in notification settings to stop texts. You’ll still get email and in-app alerts. If a volunteer or approval page says it couldn’t load, the link is still good: select **Try again**. A link that has expired or been cancelled says so instead.',
+        text: 'You can approve volunteers on the Approvals page. If you assigned the turf or created the join link, you can also receive an approval link by text. Check the volunteer’s name and assignment before approving. The link expires in three days. It also stops working if your account is deactivated or you are no longer an administrator. Text alerts are on by default if you’ve entered a **Mobile number** on [your profile](/profile). Turn off **Volunteer waiting for approval** in notification settings to stop texts. You’ll still get email and in-app alerts. If a volunteer or approval page says it couldn’t load, the link is still good: select **Try again**. A link that has expired or been cancelled says so instead.',
       },
       { kind: 'h2', id: 'companion', text: 'The Canvass Companion' },
       {
         kind: 'p',
-        text: 'The Companion opens in your phone’s browser. After verification, open the assignment and tap **Start walking**, or **Start delivering** on a delivery outing. You can follow the suggested route or visit homes in another order.',
+        text: 'The Companion opens in your phone’s browser. After verification, open the assignment and tap **Start walking**, or **Start delivering** on a delivery outing. That screen says that your campaign sees where you are until you end your shift; the phone asks for your location only after you tap the button. You can follow the suggested route or visit homes in another order.',
       },
       {
         kind: 'list',
         items: [
           '**Find the address.** Each row shows the residents and a headcount. People who share a surname are grouped, for example “Heather & Ross Gagnon”.',
-          '**Record the visit.** Tap a row and choose **Supporter**, **Undecided**, **Non-supporter** or **Nobody home**. If you tapped the wrong one, press **Undo** in the confirmation. A support answer that was already sent has no **Undo**. To record more details, tap **Open this door**. You can add a note, issue, phone number, follow-up or yard sign request without choosing a support level. Use **+ Add someone at this door** for a new resident.',
-          '**Close the door.** If nobody is home, the address is inaccessible, the household refuses or everyone has moved, tap the outcome. You can clear it if needed. Recording one person’s result is enough to move on. Other residents remain available for a later visit.',
+          '**Record the visit.** Tap a row and choose **Supporter**, **Undecided**, **Non-supporter** or **Nobody home**. If you tapped the wrong one, press **Undo** in the confirmation. A support answer is sent a few seconds after you tap it, and has no **Undo** after that. To record more details, tap **Open this door**. You can add a note, issue, phone number, follow-up or yard sign request without choosing a support level. Use **+ Add someone at this door** for a new resident.',
+          '**Close the door.** If nobody is home, the address is inaccessible, the household refuses or everyone has moved out, tap the outcome. You can clear it if needed. Recording one person’s result is enough to move on. Other residents remain available for a later visit.',
         ],
       },
       {
         kind: 'p',
-        text: 'A conversation marks the door **Canvassed**. A result such as “nobody home”, “moved” or “refused” for one person marks it **Visited**. Both count as attempts and remove the address from **Remaining**.',
+        text: 'A conversation marks the door **Canvassed**. A result such as “nobody home”, “moved out” or “refused” for one person marks it **Visited**. Both count as attempts and remove the address from **Remaining**.',
       },
       {
         kind: 'p',
@@ -1163,7 +1163,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         items: [
           '**Positions exist only during a shift.** A shift opens when the Companion starts reporting and closes when the volunteer taps End shift, after 30 minutes with no activity (shown ending at their last activity, not the timeout), or at midnight. Results recorded without signal are credited to the shift once the phone sends them. A closed shift shows an end time and totals, never a position.',
           '**Coordinates are deleted every night.** Only the day’s totals survive: when the shift ran, doors knocked, distance walked.',
-          '**The volunteer always knows.** The Companion shows a “Sharing your location with the campaign” banner for the whole shift, and confirms when sharing stops. A volunteer who declines location still appears on the board — their row says “Location off” and their knocks and door counts work as usual.',
+          '**The volunteer always knows.** The first screen says that the campaign sees where they are, before the phone asks for the location. The Companion shows a “Sharing your location with the campaign” banner for the whole shift, and confirms when sharing stops. A volunteer who declines location still appears on the board — their row says “Location off” and their knocks and door counts work as usual.',
           '**Canvassers never see each other’s positions.** The Live tab, and the matching blocks on the person record and the turf page, are visible to admins and owners only.',
           '**Turf-level mode.** Set **Live location detail** to turf level in Survey settings and the CRM is only ever sent who is on which turf — no dots, no paths.',
         ],

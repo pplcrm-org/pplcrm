@@ -94,7 +94,7 @@ export class FormsService extends AbstractAPIService<'web_forms', AddWebFormType
     const campaignId = read?.allCampaigns ? undefined : await selectedCampaignId(this.campaignContext);
     const scoped = campaignId ? { ...(options ?? {}), campaignId } : options;
     const result = await this.api.webForms.getAllWithCounts.query(scoped, { signal });
-    const rows = (result?.rows ?? []).map((row: any) => this.normalize(row));
+    const rows = (result?.rows ?? []).map((row) => this.normalize(row));
     const count = result?.count != null ? Number(result.count) : rows.length;
     return { rows, count };
   }
@@ -107,7 +107,7 @@ export class FormsService extends AbstractAPIService<'web_forms', AddWebFormType
     const record = await (context
       ? this.api.webForms.getById.query(id, { context })
       : this.api.webForms.getById.query(id));
-    return this.normalize(record);
+    return record && this.normalize(record);
   }
 
   public async getTags(_id: string) {
@@ -183,8 +183,8 @@ export class FormsService extends AbstractAPIService<'web_forms', AddWebFormType
     return Promise.reject(new Error('Export CSV not supported for forms.'));
   }
 
-  private normalize(record: any) {
-    if (!record) return record;
+  private normalize<R extends object>(record: R) {
+    const row = { ...record } as Record<string, unknown>;
     const asDate = (value: unknown) => {
       if (!value) return null;
       if (value instanceof Date) return value;
@@ -193,13 +193,13 @@ export class FormsService extends AbstractAPIService<'web_forms', AddWebFormType
     };
     return {
       ...record,
-      tenant_id: record.tenant_id != null ? String(record.tenant_id) : record.tenant_id,
-      createdby_id: record.createdby_id != null ? String(record.createdby_id) : record.createdby_id,
-      updatedby_id: record.updatedby_id != null ? String(record.updatedby_id) : record.updatedby_id,
-      created_at: asDate(record.created_at) ?? new Date(),
-      updated_at: asDate(record.updated_at) ?? new Date(),
-      target_tags: Array.isArray(record.target_tags) ? record.target_tags : [],
-      target_lists: Array.isArray(record.target_lists) ? record.target_lists : [],
+      tenant_id: row['tenant_id'] != null ? String(row['tenant_id']) : row['tenant_id'],
+      createdby_id: row['createdby_id'] != null ? String(row['createdby_id']) : row['createdby_id'],
+      updatedby_id: row['updatedby_id'] != null ? String(row['updatedby_id']) : row['updatedby_id'],
+      created_at: asDate(row['created_at']) ?? new Date(),
+      updated_at: asDate(row['updated_at']) ?? new Date(),
+      target_tags: Array.isArray(row['target_tags']) ? row['target_tags'] : [],
+      target_lists: Array.isArray(row['target_lists']) ? row['target_lists'] : [],
     };
   }
 }

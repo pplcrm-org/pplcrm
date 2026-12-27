@@ -3,9 +3,9 @@
        do next. The primary action starts the delivery cut directly — a non-technical user
        never has to know which other tab "cutting" lives on. -->
   <div class="flex flex-wrap items-center gap-3">
-    <p class="min-w-0 flex-1 text-sm text-base-content/60">
+    <p class="min-w-0 flex-1 basis-60 text-xs text-base-content/65">
       Yard-sign and flyer requests land here. Approve the ones you want served, then turn the approved ones into
-      delivery outings — batches of doors a volunteer drives with the same phone app canvassers use.
+      delivery outings: groups of doors that a volunteer drives to with the same phone app canvassers use.
     </p>
     <div *pcCanWrite class="flex items-center gap-2">
       <button type="button" class="btn btn-outline btn-primary btn-sm" (click)="addFromListOpen.set(true)">
@@ -14,11 +14,11 @@
       <span
         class="tooltip-left"
         [class.tooltip]="readyCount() === 0"
-        [attr.data-tip]="readyCount() === 0 ? 'Approve some requests first — only approved, located requests can go out' : null"
+        [attr.data-tip]="readyCount() === 0 ? 'Approve some requests first. Only approved requests with a map position can go out.' : null"
       >
         <button type="button" class="btn btn-primary btn-sm" [disabled]="readyCount() === 0" (click)="cutOutings()">
           <pc-icon name="map-pin" [size]="4"></pc-icon>
-          Cut into outings · <span class="tabular-nums">{{ readyCount() }}</span> ready
+          Cut into outings · <span class="tabular-nums">{{ readyCount() | pcNumber }}</span> ready
         </button>
       </span>
     </div>
@@ -29,10 +29,10 @@
 
   @if (serverTotal() > rows().length) {
   <!-- The load is capped; without this line the tab read as complete while requests were missing. -->
-  <p class="text-warning text-xs tabular-nums">
-    Only the first {{ rows().length }} of {{ serverTotal() }} requests on this tab are shown — the tab counts above
-    cover all of them.
-  </p>
+  <pc-notice tone="warning">
+    Only the first {{ rows().length | pcNumber }} of {{ serverTotal() | pcNumber }} requests on this tab are shown. The
+    numbers on the tabs cover all of them.
+  </pc-notice>
   }
 
   <!-- Bulk selection bar -->
@@ -41,20 +41,20 @@
     class="animate-down flex flex-wrap items-center gap-3 rounded-xl border border-base-300 bg-base-200/60 px-4 py-2.5"
   >
     <span class="text-sm text-base-content/70">
-      <span class="font-semibold tabular-nums">{{ selectedCount() }}</span>
-      of {{ rows().length }} rows on this page selected
+      <span class="font-semibold tabular-nums">{{ selectedCount() | pcNumber }}</span>
+      of {{ countOf(rows().length, 'row') }} on this page selected
     </span>
     @if (newInView() > selectedCount()) {
     <button type="button" class="btn btn-ghost btn-xs" (click)="selectAllNew()">
-      Select all {{ newInView() }} new
+      Select all {{ newInView() | pcNumber }} new
     </button>
     }
     <div class="ml-auto flex items-center gap-2">
       <button type="button" class="btn btn-primary btn-sm" (click)="approveSelected()">
-        Approve {{ selectedCount() }} request{{ selectedCount() === 1 ? '' : 's' }}
+        Approve {{ countOf(selectedCount(), 'request') }}
       </button>
-      <button type="button" class="btn btn-ghost btn-sm text-error hover:bg-error/10" (click)="declineSelected()">
-        Decline {{ selectedCount() }} request{{ selectedCount() === 1 ? '' : 's' }}
+      <button type="button" class="btn btn-outline btn-error btn-sm" (click)="declineSelected()">
+        Decline {{ countOf(selectedCount(), 'request') }}
       </button>
       <button type="button" class="btn btn-ghost btn-sm" (click)="clearSelection()" aria-label="Clear selection">
         <pc-icon name="x-mark" [size]="4"></pc-icon>
@@ -95,7 +95,7 @@
         @if (readyCount() > 0) {
         <pc-empty-state icon="map-pin" [bordered]="false" title="No delivery requests in this view yet">
           <button *pcCanWrite type="button" class="btn btn-primary btn-sm" (click)="cutOutings()">
-            Cut into outings · <span class="tabular-nums">{{ readyCount() }}</span> ready
+            Cut into outings · <span class="tabular-nums">{{ readyCount() | pcNumber }}</span> ready
           </button>
         </pc-empty-state>
         } @else {
@@ -103,7 +103,7 @@
           icon="map-pin"
           [bordered]="false"
           title="No delivery requests in this view yet"
-          hint="Requests appear here as neighbours ask for a sign — a canvasser tapping “wants a yard sign” in the Canvass Companion creates one, and so does a web form or a teammate adding one by hand. You can also add many at once with “Add from list”. Once some are approved and located, cut them into delivery outings."
+          hint="Requests come from canvassers at the door, from web forms and from your team. You can also add many at once with “Add from list”."
         />
         }
       </td>

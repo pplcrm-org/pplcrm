@@ -11,13 +11,30 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { FormField, email, form, pattern, required, validate } from '@angular/forms/signals';
+import { PageTitle } from '@uxcommon/components/page-title/page-title';
+import {
+  email,
+  form,
+  pattern,
+  required,
+  validate,
+  type FieldTree,
+  type PathKind,
+  type SchemaPath,
+  type SchemaPathRules,
+} from '@angular/forms/signals';
 import { Router, RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
 import { PcIconNameType } from '@icons/icons.index';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { BreadcrumbsService } from '@uxcommon/components/breadcrumbs/breadcrumbs.service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { Input } from '@uxcommon/components/input/input';
+import { Notice } from '@uxcommon/components/notice/notice';
+import { Select } from '@uxcommon/components/select/select';
+import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
+import { Textarea } from '@uxcommon/components/textarea/textarea';
+import { Toggle } from '@uxcommon/components/toggle/toggle';
 
 import {
   IAuthUserDetail,
@@ -57,6 +74,7 @@ import {
   WORKSPACE_NAV_GROUPS,
 } from './settings.config';
 import { StorageSettingsComponent } from './storage/storage-settings';
+import { PlanNotice } from '../../shared/components/plan-notice';
 import { PcDatePipe } from '../../shared/pipes/pc-date.pipe';
 import { getUserErrorMessage, loadFailureReason } from '../../services/api/user-message';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
@@ -71,8 +89,8 @@ interface SectionFieldState {
 interface SectionState {
   config: SettingsSectionConfig;
   fields: SectionFieldState[];
-  form: any;
-  payload: WritableSignal<Record<string, any>>;
+  form: FieldTree<Record<string, unknown>>;
+  payload: WritableSignal<Record<string, unknown>>;
   /** What the fields were last filled with from the server. */
   stored: WritableSignal<Record<string, unknown>>;
 }
@@ -94,25 +112,32 @@ interface NavGroup {
 @Component({
   selector: 'pc-settings-page',
   imports: [
-    LoadFailed,
-    LoadingBlock,
-    FormField,
-    Icon,
-    RouterLink,
-    MsSyncSettings,
-    GoogleSyncSettings,
+    AccountSettingsComponent,
+    ApiKeysSettingsComponent,
     BillingSettingsComponent,
     BoundariesSettingsComponent,
     CampaignsSettingsComponent,
-    ModulesSettings,
     DomainSettingsComponent,
     DonationsSettingsComponent,
-    AccountSettingsComponent,
-    ApiKeysSettingsComponent,
-    StorageSettingsComponent,
-    PhoneVerification,
     EmptyState,
+    GoogleSyncSettings,
+    Icon,
+    Input,
+    LoadFailed,
+    LoadingBlock,
+    ModulesSettings,
+    PageTitle,
+    MsSyncSettings,
+    Notice,
     PcDatePipe,
+    PhoneVerification,
+    PlanNotice,
+    RouterLink,
+    Select,
+    StatusBadge,
+    StorageSettingsComponent,
+    Textarea,
+    Toggle,
   ],
   templateUrl: './settings-page.html',
 })
@@ -248,8 +273,8 @@ export class SettingsPage implements OnInit {
     return groups.filter((g) => g.items.length > 0);
   }
 
-  /** Custom sections whose actions the demo guard blocks; they render an explaining banner
-   *  and their controls are disabled instead of failing server-side. Billing is one of them:
+  /** Custom sections whose actions the demo guard blocks; they render the reason in place of
+   *  controls that would fail server-side. Billing is one of them:
    *  a demo workspace gates as the top tier, so there is nothing to buy, and every billing
    *  mutation is refused until the demo data is removed. */
   protected isDemoLocked(sectionId: string): boolean {
@@ -484,6 +509,19 @@ export class SettingsPage implements OnInit {
     return this.parseDays(section.payload()[controlName]).has(day);
   }
 
+  /** The fields come from the settings list, so the type of one is known only from its `config.type`. */
+  protected textField(section: SectionState, controlName: string): FieldTree<string, string> {
+    return section.form[controlName] as FieldTree<string, string>;
+  }
+
+  protected toggleField(section: SectionState, controlName: string): FieldTree<boolean, string> {
+    return section.form[controlName] as FieldTree<boolean, string>;
+  }
+
+  protected numberField(section: SectionState, controlName: string): FieldTree<number | null, string> {
+    return section.form[controlName] as FieldTree<number | null, string>;
+  }
+
   protected toggleDay(section: SectionState, controlName: string, day: number): void {
     const days = this.parseDays(section.payload()[controlName]);
     if (days.has(day)) days.delete(day);
@@ -493,7 +531,7 @@ export class SettingsPage implements OnInit {
       .filter((d) => days.has(d))
       .join(',');
     section.payload.update((p) => ({ ...p, [controlName]: ordered }));
-    section.form[controlName]().markAsDirty();
+    section.form[controlName]?.().markAsDirty();
   }
 
   protected isEmailVerified(email: string | null | undefined): boolean {
@@ -510,16 +548,8 @@ export class SettingsPage implements OnInit {
     return section.fields.some((field) => this.isFieldEdited(section, field));
   }
 
-  /**
-   * Angular's form library reads a date or time field again when it first appears, and marks it as
-   * dirty although nobody touched it. Such a field is edited only when it differs from what is
-   * stored, or when what is in it cannot be read as a date or time.
-   */
   private isFieldEdited(section: SectionState, field: SectionFieldState): boolean {
-    const state = section.form[field.controlName]();
-    if (!state.dirty()) return false;
-    if (field.config.type !== 'date' && field.config.type !== 'time') return true;
-    return state.invalid() || state.value() !== section.stored()[field.controlName];
+    return section.form[field.controlName]?.().dirty() ?? false;
   }
 
   protected isSelected(sectionId: string) {
@@ -578,7 +608,7 @@ export class SettingsPage implements OnInit {
         purpose: 'turn-off-workspace-two-factor',
         title: 'Confirm it’s you',
         message:
-          'You are turning off the MFA requirement. Users who have not turned on two-factor authentication themselves will sign in on a new device with only their password.',
+          'You are turning off the requirement for two-factor authentication. Users who have not turned on two-factor authentication themselves will sign in on a new device with only their password.',
         confirmText: 'Turn off requirement',
       },
       (proof) => this.settingsSvc.upsert(entries, proof),
@@ -603,8 +633,8 @@ export class SettingsPage implements OnInit {
 
     const entries: SettingsEntryType[] = [];
     for (const field of section.fields) {
-      if (!this.isFieldEdited(section, field)) continue;
-      const fieldSignal = (section.form as any)[field.controlName]();
+      const fieldSignal = section.form[field.controlName]?.();
+      if (!fieldSignal || !this.isFieldEdited(section, field)) continue;
 
       const value = this.prepareOutgoingValue(field.config, fieldSignal.value());
       entries.push({ key: field.config.key, value });
@@ -672,7 +702,7 @@ export class SettingsPage implements OnInit {
       // Clear only after success — on failure the user keeps their input to retry.
       this.senderEmailInput.set('');
       this.alerts.showSuccess(
-        `Verification email sent to ${email}. Please check your inbox (and spam folder) and click the verification link.`,
+        `Verification email sent to ${email}. Check your inbox, including the spam folder, and open the link in it.`,
       );
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t send the verification email. Try again.'));
@@ -752,7 +782,7 @@ export class SettingsPage implements OnInit {
   }
 
   private buildSectionState(section: SettingsSectionConfig): SectionState {
-    const initialPayload: Record<string, any> = {};
+    const initialPayload: Record<string, unknown> = {};
     const fieldStates: SectionFieldState[] = [];
 
     for (const field of section.fields) {
@@ -767,19 +797,20 @@ export class SettingsPage implements OnInit {
     const payload = signal(initialPayload);
     const formSignal = form(payload, (p) => {
       for (const field of section.fields) {
-        const controlName = this.controlNameFor(field.key);
+        // The rules below are for text fields only, and those hold a string.
+        const path = p[this.controlNameFor(field.key)] as SchemaPath<string, SchemaPathRules.Supported, PathKind.Child>;
         if (field.type === 'email') {
-          email(p[controlName]);
+          email(path);
         }
         if (field.type === 'url') {
-          pattern(p[controlName], /^https?:\/\//i);
+          pattern(path, /^https?:\/\//i);
         }
         if (field.type === 'time') {
-          required(p[controlName], { message: 'Enter a time.' });
+          required(path, { message: 'Enter a time.' });
         }
         if (field.key === 'communications.default_from_email' || field.key === 'communications.reply_to') {
-          validate(p[controlName], (ctx) => {
-            const val = ((ctx.value() as string) || '').toLowerCase().trim();
+          validate(path, (ctx) => {
+            const val = (ctx.value() || '').toLowerCase().trim();
             if (!val) return null;
             // The pplCRM address is supplied by the server, not verified by the tenant. It can be a
             // From address but never a reply-to.

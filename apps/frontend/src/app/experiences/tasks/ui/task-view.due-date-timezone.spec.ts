@@ -81,9 +81,9 @@ describe('TaskView due date in a time zone west of UTC (America/Toronto)', () =>
   });
 
   it('control: a due date with a midday time shows that calendar day', async () => {
-    await openTask('2026-12-31T17:00:00.000Z');
+    await openTask('2031-12-31T17:00:00.000Z');
 
-    expect(fixture.nativeElement.textContent).toContain('Dec 31, 2026');
+    expect(fixture.nativeElement.textContent).toContain('Dec 31, 2031');
   });
 
   it('control: a task with no due date says so', async () => {
@@ -93,7 +93,7 @@ describe('TaskView due date in a time zone west of UTC (America/Toronto)', () =>
   });
 
   it('control: choosing a date in the picker saves exactly the chosen date-only text', async () => {
-    await openTask('2026-12-31');
+    await openTask('2031-12-31');
 
     (fixture.componentInstance as any).onDueDateChange({ target: { value: '2027-01-15' } });
 
@@ -101,17 +101,17 @@ describe('TaskView due date in a time zone west of UTC (America/Toronto)', () =>
   });
 
   // Regression: FLD-2 (REVIEW8.md / REVIEW10.md).
-  it('shows a date-only due date (2026-12-31) as Dec 31, 2026', async () => {
-    await openTask('2026-12-31');
+  it('shows a date-only due date (2031-12-31) as Dec 31, 2031', async () => {
+    await openTask('2031-12-31');
 
-    expect(fixture.nativeElement.textContent).toContain('Dec 31, 2026');
+    expect(fixture.nativeElement.textContent).toContain('Dec 31, 2031');
   });
 
   // Regression: FLD-2 (REVIEW8.md / REVIEW10.md).
-  it('shows a UTC-midnight due date (2026-12-31T00:00:00.000Z) as Dec 31, 2026', async () => {
-    await openTask('2026-12-31T00:00:00.000Z');
+  it('shows a UTC-midnight due date (2031-12-31T00:00:00.000Z) as Dec 31, 2031', async () => {
+    await openTask('2031-12-31T00:00:00.000Z');
 
-    expect(fixture.nativeElement.textContent).toContain('Dec 31, 2026');
+    expect(fixture.nativeElement.textContent).toContain('Dec 31, 2031');
   });
 
   const button = (text: string) =>
@@ -119,8 +119,8 @@ describe('TaskView due date in a time zone west of UTC (America/Toronto)', () =>
 
   // C6:CORE-1: the page had no control for this.
   it('removes the due date from the date picker, and closes the picker', async () => {
-    await openTask('2026-12-31');
-    button('Dec 31, 2026')?.click();
+    await openTask('2031-12-31');
+    button('Dec 31, 2031')?.click();
     fixture.detectChanges();
     button('Remove due date')?.click();
     await fixture.whenStable();
@@ -131,9 +131,9 @@ describe('TaskView due date in a time zone west of UTC (America/Toronto)', () =>
   });
 
   it('keeps the date and the picker when the removal was not saved', async () => {
-    await openTask('2026-12-31');
+    await openTask('2031-12-31');
     tasksSvc.update.mockRejectedValue(new Error('offline'));
-    button('Dec 31, 2026')?.click();
+    button('Dec 31, 2031')?.click();
     fixture.detectChanges();
     button('Remove due date')?.click();
     await fixture.whenStable();
@@ -142,7 +142,7 @@ describe('TaskView due date in a time zone west of UTC (America/Toronto)', () =>
     expect(fixture.nativeElement.querySelector('calendar-date')).not.toBeNull();
     button('Close')?.click();
     fixture.detectChanges();
-    expect(button('Dec 31, 2026')).toBeDefined();
+    expect(button('Dec 31, 2031')).toBeDefined();
   });
 
   it('offers no removal when there is no due date', async () => {

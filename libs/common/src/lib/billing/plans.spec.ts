@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { HELP_ARTICLES } from '../help/help-content';
 import type { GatedFeature } from './plans';
 import {
   annualPriceForQuantity,
@@ -11,6 +12,7 @@ import {
   effectivePlanKey,
   emailCapForQuantity,
   getPlanDef,
+  INBOX_PURGE_DELAY_DAYS,
   maxQuantity,
   planAllowsCompanyLookup,
   planAllowsFeature,
@@ -20,6 +22,7 @@ import {
   priceLabelAt,
   subscriberCapForQuantity,
   FEATURE_MATRIX,
+  GB,
   GATED_FEATURES,
   PLANS_BY_KEY,
   PURCHASABLE_PLAN_KEYS,
@@ -411,5 +414,21 @@ describe('planAllowsCompanyLookup', () => {
     expect(planAllowsCompanyLookup('enterprise')).toBe(true);
     expect(planAllowsCompanyLookup(null)).toBe(false);
     expect(planAllowsCompanyLookup('mystery-tier')).toBe(false);
+  });
+});
+
+describe('the limits that are enforced', () => {
+  it('are the file storage and the staff seats that the plan comparison states', () => {
+    const rows = FEATURE_MATRIX.flatMap((group) => group.rows);
+    const stated = (label: string) => rows.find((row) => row.label === label)?.values;
+    for (const key of ['free', 'grassroots', 'movement'] as const) {
+      const plan = PLANS_BY_KEY[key];
+      expect(`${Number(plan.storageBytes) / GB} GB`, key).toBe(stated('File storage')?.[key]);
+      expect(plan.seats === null ? 'Unlimited' : String(plan.seats), key).toBe(stated('Staff seats')?.[key]);
+    }
+  });
+
+  it('keep synced mail after a downgrade for as long as the Help Center states', () => {
+    expect(JSON.stringify(HELP_ARTICLES)).toContain(`deletion ${INBOX_PURGE_DELAY_DAYS} days after the downgrade`);
   });
 });

@@ -2,9 +2,12 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Router, RouterModule } from '@angular/router';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-header';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { createLoadingGate } from '@uxcommon/loading-gate';
+import { countOf, formatNumber } from '@uxcommon/number-text';
+import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { CanWriteDirective } from '@uxcommon/write-access';
 import type { QueryBuilderGroupNode } from '@common';
 import { createCachedPageLoader } from '../../../routing/cached-page-loader';
@@ -42,7 +45,7 @@ const QUIET = { skipErrorHandler: true };
 // toggle, the one-line recipe sentence, RUNS 30D and a LAST RUN that narrates failures inline.
 @Component({
   selector: 'pc-workflows-grid',
-  imports: [CanWriteDirective, RouterModule, Icon, GridHeaderComponent, LoadFailed],
+  imports: [CanWriteDirective, RouterModule, Icon, EmptyState, GridHeaderComponent, LoadFailed, PcNumberPipe],
   templateUrl: './workflows-grid.html',
 })
 export class WorkflowsGridComponent implements OnInit {
@@ -77,12 +80,11 @@ export class WorkflowsGridComponent implements OnInit {
     onError: (err) => this.loading.fail(loadFailureReason(err)),
   });
 
-  // Spec copy: "6 automations · 4 active · 1,847 runs in the last 30 days".
+  /** "6 automations · 4 running · 1,847 runs in the last 30 days" */
   protected readonly summarySentence = computed<string | null>(() => {
     if (!this.loading.loaded()) return null;
     const s = this.summary();
-    const runs = s.runs30d.toLocaleString();
-    return `${plural(s.total, 'automation')} · ${s.active} active · ${runs} runs in the last 30 days`;
+    return `${countOf(s.total, 'automation')} · ${formatNumber(s.active)} running · ${countOf(s.runs30d, 'run')} in the last 30 days`;
   });
 
   public ngOnInit(): void {
@@ -142,10 +144,6 @@ export class WorkflowsGridComponent implements OnInit {
   protected load(): Promise<void> {
     return this.loader.load();
   }
-}
-
-function plural(n: number, word: string): string {
-  return `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
 }
 
 function asConditions(value: unknown): QueryBuilderGroupNode | null {

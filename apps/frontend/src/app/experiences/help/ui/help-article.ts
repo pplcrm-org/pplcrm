@@ -15,6 +15,7 @@ import {
 import { HelpBlocks } from './help-blocks';
 
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
+import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import type { HelpArticle, HelpBlock } from '@common/help';
 
 interface TocEntry {
@@ -25,7 +26,7 @@ interface TocEntry {
 /** One help article: header, typed content blocks, on-page TOC, related reading. */
 @Component({
   selector: 'pc-help-article',
-  imports: [HelpBlocks, Icon, RouterLink],
+  imports: [EmptyState, HelpBlocks, Icon, RouterLink],
   templateUrl: './help-article.html',
 })
 export class HelpArticlePage {

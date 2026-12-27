@@ -1,13 +1,16 @@
+import type { RouterOutputs } from '../../../services/api/trpc-types';
 import { ElementRef, Component, computed, effect, inject, input, signal, untracked, OnInit } from '@angular/core';
 import { FormField, form, validateStandardSchema } from '@angular/forms/signals';
 import { Router, RouterModule } from '@angular/router';
-import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Card as PcCard } from '@uxcommon/components/card/card';
 import { DetailHeader as PcDetailHeader } from '@uxcommon/components/detail-header/detail-header';
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { Input as PcInput } from '@uxcommon/components/input/input';
+import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
+import { Notice } from '@uxcommon/components/notice/notice';
 import { Textarea as PcTextarea } from '@uxcommon/components/textarea/textarea';
+import { Toggle as PcToggle } from '@uxcommon/components/toggle/toggle';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { FieldsSelector } from '@uxcommon/components/fields-selector/fields-selector';
 import { PublicLinkPanel } from '@uxcommon/components/public-link-panel/public-link-panel';
@@ -42,13 +45,15 @@ function isZeroCapacity(capacity: number | null): boolean {
 @Component({
   selector: 'pc-shift-form',
   imports: [
+    LoadFailed,
     LoadingBlock,
+    Notice,
     TimeZoneLabelPipe,
     FormField,
     PcInput,
     PcTextarea,
+    PcToggle,
     RouterModule,
-    Icon,
     PcDetailHeader,
     PcCard,
     FieldsSelector,
@@ -73,7 +78,7 @@ export class ShiftFormComponent implements OnInit {
     return publicPageUrl(this.auth.getUser()?.tenant_slug, `v/${slug}`);
   });
 
-  protected readonly detail = signal<any>(null);
+  protected readonly detail = signal<RouterOutputs['volunteer']['getById'] | null>(null);
 
   protected readonly crumbs = computed<PcBreadcrumb[]>(() => {
     const shifts: PcBreadcrumb = { label: 'Shifts', route: '/shifts' };
@@ -194,13 +199,6 @@ export class ShiftFormComponent implements OnInit {
     }
   }
 
-  protected copyToClipboard(url: string) {
-    navigator.clipboard
-      .writeText(url)
-      .then(() => this.alerts.showSuccess('Link copied to clipboard'))
-      .catch((err) => console.error('Failed to copy', err));
-  }
-
   protected async deleteEvent() {
     if (!this.id()) return;
     const confirmed = await this.dialogs.confirm({
@@ -239,6 +237,11 @@ export class ShiftFormComponent implements OnInit {
     }
   }
 
+  protected retryLoad(): void {
+    this.error.set(null);
+    void this.loadEvent();
+  }
+
   protected async loadEvent() {
     if (this.isNew()) {
       if (!(await this.prepareTimes())) return;
@@ -265,7 +268,8 @@ export class ShiftFormComponent implements OnInit {
     }
 
     try {
-      const event = (await this.volunteerEventsSvc.getById(this.id()!)) as any;
+      const event = await this.volunteerEventsSvc.getById(this.id()!);
+      if (!event) throw new Error('We couldn’t find this shift. It may have been deleted.');
       const times = this.times.show(event, await this.times.waitForZone());
       this.detail.set(event);
       this.payload.set({
@@ -283,15 +287,15 @@ export class ShiftFormComponent implements OnInit {
         send_volunteer_alert: event.send_volunteer_alert !== false,
       });
 
-      if (Array.isArray((event as any).fields) && (event as any).fields.length > 0) {
-        this.selectedFields.set((event as any).fields);
-        this.savedFields.set((event as any).fields);
+      if (Array.isArray(event.fields) && event.fields.length > 0) {
+        this.selectedFields.set(event.fields);
+        this.savedFields.set(event.fields);
       }
 
       const [start, end] = [this.times.start(), this.times.end()];
       this.stored = start && end ? this.values(start, end) : null;
     } catch (err) {
-      this.error.set(getUserErrorMessage(err, 'We couldn’t load the shift. Refresh the page to try again.'));
+      this.error.set(getUserErrorMessage(err, 'We couldn’t load the shift.'));
       this.alerts.showError(this.error()!);
     }
   }

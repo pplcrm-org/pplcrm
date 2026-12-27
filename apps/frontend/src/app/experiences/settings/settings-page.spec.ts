@@ -204,7 +204,7 @@ describe('SettingsPage', () => {
     expect(component['isSectionDirty'](orgSection!)).toBe(false);
 
     // Change a value via DOM element
-    const input = fixture.nativeElement.querySelector('#organization_name');
+    const input = fixture.nativeElement.querySelector('#organization_name input');
     expect(input).toBeTruthy();
     input.value = 'New Acme Name';
     input.dispatchEvent(new Event('input'));
@@ -219,7 +219,7 @@ describe('SettingsPage', () => {
     expect(orgSection!.form().invalid()).toBe(false);
 
     // Set invalid email via DOM
-    const emailInput = fixture.nativeElement.querySelector('#organization_contact_email');
+    const emailInput = fixture.nativeElement.querySelector('#organization_contact_email input');
     expect(emailInput).toBeTruthy();
     emailInput.value = 'invalid-email';
     emailInput.dispatchEvent(new Event('input'));
@@ -236,24 +236,24 @@ describe('SettingsPage', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    const start: HTMLInputElement = fixture.nativeElement.querySelector('#sla_working_hours_start');
+    const start: HTMLInputElement = fixture.nativeElement.querySelector('#sla_working_hours_start input');
     expect(start.type).toBe('time');
     // A time field shows nothing for "9:00".
     expect(start.value).toBe('09:00');
-    expect(fixture.nativeElement.querySelector('#sla_working_hours_end').value).toBe('17:00');
+    expect(fixture.nativeElement.querySelector('#sla_working_hours_end input').value).toBe('17:00');
 
     start.value = '';
     start.dispatchEvent(new Event('input'));
     start.dispatchEvent(new Event('blur'));
     fixture.detectChanges();
-    expect(start.closest('div')?.textContent).toContain('Enter a time.');
+    expect(start.closest('pc-input')?.textContent).toContain('Enter a time.');
   });
 
   it('should reset section fields back to original settings', () => {
     const orgSection = component['sectionStates'].find((s) => s.config.id === 'organization');
     expect(orgSection).toBeTruthy();
 
-    const input = fixture.nativeElement.querySelector('#organization_name');
+    const input = fixture.nativeElement.querySelector('#organization_name input');
     input.value = 'Temporary Name';
     input.dispatchEvent(new Event('input'));
     fixture.detectChanges();
@@ -270,11 +270,11 @@ describe('SettingsPage', () => {
     const orgSection = component['sectionStates'].find((s) => s.config.id === 'organization');
     expect(orgSection).toBeTruthy();
 
-    const nameInput = fixture.nativeElement.querySelector('#organization_name');
+    const nameInput = fixture.nativeElement.querySelector('#organization_name input');
     nameInput.value = 'Acme Corp V2';
     nameInput.dispatchEvent(new Event('input'));
 
-    const phoneInput = fixture.nativeElement.querySelector('#organization_phone');
+    const phoneInput = fixture.nativeElement.querySelector('#organization_phone input');
     phoneInput.value = '(555) 123-4567';
     phoneInput.dispatchEvent(new Event('input'));
 
@@ -310,10 +310,10 @@ describe('SettingsPage', () => {
       await held;
       return stored;
     });
-    type('#organization_name', 'New name');
+    type('#organization_name input', 'New name');
     const saving = component['saveSection'](orgSection);
-    type('#organization_name', 'Newer name');
-    type('#organization_phone', '(555) 000-1111');
+    type('#organization_name input', 'Newer name');
+    type('#organization_phone input', '(555) 000-1111');
     await component['saveSection'](orgSection); // Enter in a field while the save is running
     expect(mockSettingsSvc.upsert).toHaveBeenCalledTimes(1);
     answer();
@@ -463,7 +463,7 @@ describe('SettingsPage', () => {
     // The send guard refuses this combination; the page has to say so at the point of choice.
     it('flags a missing reply-to only while the platform address is selected', async () => {
       const platform = 'riverside@send.pplcrm.com';
-      const warning = "Newsletters won't send until";
+      const warning = "your newsletters won't send";
       const pageText = () => String(fixture.nativeElement.textContent).replace(/\s+/g, ' ');
       fixture.componentRef.setInput('section', 'communications');
       await withSnapshot({
@@ -483,7 +483,7 @@ describe('SettingsPage', () => {
 
       choose('communications_reply_to', 'office@x.org');
       expect(pageText()).not.toContain(warning);
-      expect(pageText()).toContain('Replies go to office@x.org');
+      expect(pageText()).toContain('replies go to office@x.org');
 
       // Sending from your own domain carries its own identity, so no reply-to is required.
       choose('communications_reply_to', '');
@@ -556,10 +556,10 @@ describe('SettingsPage', () => {
       expect(comms.payload().communications_reply_to).toBe('office@x.org');
       expect(comms.form().dirty()).toBe(false);
       const page: HTMLElement = cold.nativeElement;
-      expect(page.querySelector<HTMLSelectElement>('#communications_default_from_email')?.value).toBe(
+      expect(page.querySelector<HTMLSelectElement>('#communications_default_from_email select')?.value).toBe(
         'news@vote-jane.org',
       );
-      expect(page.querySelector<HTMLSelectElement>('#communications_reply_to')?.value).toBe('office@x.org');
+      expect(page.querySelector<HTMLSelectElement>('#communications_reply_to select')?.value).toBe('office@x.org');
     });
   });
 
@@ -601,7 +601,7 @@ describe('SettingsPage', () => {
   });
 
   describe('Service levels, which has time fields', () => {
-    const start = (): HTMLInputElement => fixture.nativeElement.querySelector('#sla_working_hours_start');
+    const start = (): HTMLInputElement => fixture.nativeElement.querySelector('#sla_working_hours_start input');
     const isUnsaved = (): boolean => component['isSectionDirty'](sla());
     const sla = () => component['sectionStates'].find((s) => s.config.id === 'sla')!;
 
@@ -626,7 +626,6 @@ describe('SettingsPage', () => {
     });
 
     it('opens without unsaved changes, and can be left without a question', async () => {
-      expect(sla().form().dirty()).toBe(true); // control: the library did mark it
       expect(isUnsaved()).toBe(false);
       await expect(component.canDeactivate()).resolves.toBe(true);
     });

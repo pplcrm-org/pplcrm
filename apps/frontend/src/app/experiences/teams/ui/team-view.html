@@ -26,26 +26,29 @@
       <pc-section title="Details">
         <pc-detail-item label="Team captain" [value]="captainName()"></pc-detail-item>
         <pc-detail-item label="Team lead" [value]="leadName()"></pc-detail-item>
-        <pc-detail-item label="Active tasks" [value]="'' + (activeTasksCount() ?? '—')"></pc-detail-item>
+        <pc-detail-item
+          label="Active tasks"
+          [value]="activeTasksCount() == null ? '—' : (activeTasksCount() | pcNumber)"
+        ></pc-detail-item>
       </pc-section>
-      @if (team().description) {
+      @if (team()!.description) {
       <pc-section title="Description">
-        <p class="whitespace-pre-line text-xs text-base-content">{{ team().description }}</p>
+        <p class="whitespace-pre-line text-xs text-base-content">{{ team()!.description }}</p>
       </pc-section>
       }
       <pc-section>
         <pc-system-metadata
           [createdAt]="getCreatedAt() | pcDate: 'compact'"
-          [createdBy]="getUserName(team().createdby_id)"
+          [createdBy]="team()!.created_by_name ?? '?'"
           [updatedAt]="getUpdatedAt() | pcDate: 'compact'"
-          [updatedBy]="getUserName(team().updatedby_id)"
+          [updatedBy]="team()!.updated_by_name ?? '?'"
         ></pc-system-metadata>
       </pc-section>
     </div>
 
     <pc-tabs [tabs]="teamTabs()" [activeTab]="tabs.tab()" (activeTabChange)="tabs.open($event)">
       <pc-tab-panel id="activity" [activeTab]="tabs.tab()">
-        <pc-record-activities entity="teams" [entityId]="team().id"></pc-record-activities>
+        <pc-record-activities entity="teams" [entityId]="team()!.id"></pc-record-activities>
       </pc-tab-panel>
 
       <pc-tab-panel id="volunteers" [activeTab]="tabs.tab()">
@@ -54,23 +57,11 @@
           <pc-empty-state
             icon="user-group"
             [bordered]="false"
-            title="No volunteers assigned to this team yet"
+            title="No volunteers on this team yet"
             hint="Use Edit team to assign volunteers."
           />
           } @else {
-          <ul class="divide-y divide-line">
-            @for (volunteer of volunteers(); track volunteer.id) {
-            <li class="flex items-center justify-between py-2.5">
-              <div>
-                <p class="font-medium text-base-content">{{ volunteer.first_name }} {{ volunteer.last_name }}</p>
-                @if (volunteer.email) {
-                <p class="text-xs text-base-content/50">{{ volunteer.email }}</p>
-                }
-              </div>
-              <a [routerLink]="['/people', volunteer.id]" class="btn btn-xs btn-ghost text-primary">View profile</a>
-            </li>
-            }
-          </ul>
+          <pc-people-list [people]="volunteerRows()" />
           }
         </div>
       </pc-tab-panel>
@@ -81,17 +72,17 @@
           <pc-empty-state
             icon="queue-list"
             [bordered]="false"
-            title="No target constituent lists assigned yet"
+            title="No target lists yet"
             hint="Use Edit team to assign the lists this team contacts."
           />
           } @else {
           <ul class="divide-y divide-line">
-            @for (list of team().lists; track list.id) {
+            @for (list of team()!.lists; track list.id) {
             <li class="flex items-center justify-between py-2.5">
               <div>
                 <p class="font-medium text-base-content">{{ list.name }}</p>
                 <p class="text-xs text-base-content/50">
-                  {{ list.is_dynamic ? 'Dynamic' : 'Static' }} • Target: {{ list.object }}
+                  {{ list.is_dynamic ? 'Smart list' : 'Static list' }} of {{ list.object }}
                 </p>
               </div>
               <a [routerLink]="['/lists', list.id]" class="btn btn-xs btn-ghost text-primary">Open list</a>
@@ -99,9 +90,9 @@
             }
           </ul>
           @if (otherCampaignListCount(); as count) {
-          <p class="text-sm text-base-content/60">
-            {{ count === 1 ? '1 list from another campaign' : count + ' lists from other campaigns' }}. You can’t open
-            {{ count === 1 ? 'it' : 'them' }}.
+          <p class="text-xs text-base-content/65">
+            {{ countOf(count, 'list from another campaign', 'lists from other campaigns') }}. You can’t open {{ count
+            === 1 ? 'it' : 'them' }}.
           </p>
           } }
         </div>
@@ -123,7 +114,7 @@
           <pc-empty-state
             icon="task"
             [bordered]="false"
-            title="No tasks assigned to this team yet"
+            title="No tasks for this team yet"
             hint="Use Edit team to add tasks for this team."
           />
           } @else {
@@ -149,7 +140,7 @@
                     <pc-task-priority-badge [priority]="task.priority" />
                   </td>
                   <td>
-                    <pc-status-badge [type]="getStatusType(task.status)">
+                    <pc-status-badge [type]="taskStatusType(task.status)">
                       {{ (task.status || 'todo') | sentenceLabel }}
                     </pc-status-badge>
                   </td>

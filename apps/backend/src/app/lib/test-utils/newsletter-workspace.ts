@@ -192,11 +192,8 @@ export function newsletterRow(w: NewsletterWorkspace, id: string): Promise<any> 
 /** The first names of the people the send job would mail, in order. */
 export async function recipientsOf(w: NewsletterWorkspace, id: string): Promise<string[]> {
   const query = await new NewslettersController().buildRecipientQuery(w.tenantId, await newsletterRow(w, id));
-  const rows: { first_name: string }[] = await query
-    .select('persons.first_name')
-    .orderBy('persons.first_name')
-    .execute();
-  return rows.map((row) => row.first_name);
+  const rows = await query.select('persons.first_name').orderBy('persons.first_name').execute();
+  return rows.map((row) => row.first_name ?? '');
 }
 
 export async function removeNewsletterWorkspace(w: NewsletterWorkspace): Promise<void> {
@@ -204,6 +201,8 @@ export async function removeNewsletterWorkspace(w: NewsletterWorkspace): Promise
     'background_jobs',
     'user_activity',
     'newsletter_events',
+    'person_newsletter_engagements',
+    'email_suppressions',
     'newsletters',
     'map_peoples_tags',
     'tags',
