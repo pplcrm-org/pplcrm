@@ -4,6 +4,7 @@ import type { AlertService } from '@uxcommon/components/alerts/alert-service';
 import type { loadingGate } from '@uxcommon/loading-gate';
 
 import { downloadCsv } from '../../../csv-download';
+import { getUserErrorMessage } from '../../../../services/api/user-message';
 import { DataGridConfig, deleteConfirmTitleFor, deleteSuccessMessageFor } from '../datagrid.tokens';
 import type { GridRow } from '../types';
 
@@ -74,7 +75,15 @@ export class DataGridActionsService {
     using _ = ctx._loading.begin();
 
     const ids = deletableRows.map((r) => r.id);
-    const ok2 = await ctx.gridSvc.deleteMany(ids);
+    let ok2: boolean;
+    try {
+      ok2 = await ctx.gridSvc.deleteMany(ids);
+    } catch (err: unknown) {
+      // Records without a bulk delete are deleted one by one, so some may be gone when one is refused.
+      // True makes the grid read the list again, so that it shows what the server still has.
+      ctx.alertSvc.showError(getUserErrorMessage(err, messages.deleteFailed));
+      return true;
+    }
     if (!ok2) {
       ctx.alertSvc.showError(messages.deleteFailed);
       return true;
