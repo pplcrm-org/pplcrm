@@ -1,9 +1,8 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-import { AudienceMenu } from './audience-menu';
 import { AuthHint } from './auth-hint';
-import { FeatureMenu } from './feature-menu';
+import { NavMenu } from './nav-menu';
 import { AUDIENCE_NAV, DASHBOARD_URL, FEATURE_NAV, LOGIN_URL, PRIMARY_NAV, SIGNUP_URL } from './site-nav';
 import { SiteLogo } from './site-logo';
 
@@ -19,7 +18,7 @@ type HeaderVariant = 'over-hero' | 'solid';
  */
 @Component({
   selector: 'pc-site-header',
-  imports: [RouterLink, SiteLogo, AudienceMenu, FeatureMenu],
+  imports: [RouterLink, SiteLogo, NavMenu],
   template: `
     <header [class]="barClass()">
       <div class="site-wrap flex items-center justify-between gap-4 px-5 py-3.5 sm:px-8">
@@ -29,8 +28,8 @@ type HeaderVariant = 'over-hero' | 'solid';
 
         <!-- Desktop nav -->
         <nav class="hidden items-center gap-5 text-[13.5px] font-medium lg:flex xl:gap-6">
-          <pc-feature-menu />
-          <pc-audience-menu />
+          <pc-nav-menu label="Features" [items]="featurePages" />
+          <pc-nav-menu label="Who it's for" [items]="audiences" />
           @for (link of nav; track link.path) {
             <a [routerLink]="link.path" class="text-base-content hover:text-primary">{{ link.label }}</a>
           }

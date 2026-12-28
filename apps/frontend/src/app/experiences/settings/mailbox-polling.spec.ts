@@ -5,8 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CampaignContextService } from '../../services/campaign-context.service';
 import { ConfirmDialogService } from '../../services/shared-dialog.service';
-import { GoogleSyncSettings } from './google-sync/google-sync-settings';
-import { MsSyncSettings } from './ms-sync/ms-sync-settings';
+import { MailboxSyncSettings } from './mailbox-sync/mailbox-sync-settings';
 
 const SYNCING = {
   connected: true,
@@ -19,9 +18,9 @@ const ONE_MINUTE = 60_000;
 
 /** Both pages ask for the state of a running sync every few seconds. That must end when the page is left. */
 describe.each([
-  { component: GoogleSyncSettings, router: 'googleSync' },
-  { component: MsSyncSettings, router: 'msSync' },
-])('$router status requests', ({ component, router }) => {
+  { provider: 'Google', router: 'googleSync' },
+  { provider: 'Microsoft', router: 'msSync' },
+])('$router status requests', ({ provider, router }) => {
   const query = vi.fn();
   const alerts = { showSuccess: vi.fn(), showError: vi.fn() };
 
@@ -30,7 +29,7 @@ describe.each([
     query.mockReset();
     alerts.showSuccess.mockReset();
     TestBed.configureTestingModule({
-      imports: [component],
+      imports: [MailboxSyncSettings],
       providers: [
         { provide: Router, useValue: {} },
         { provide: AlertService, useValue: alerts },
@@ -47,7 +46,8 @@ describe.each([
   afterEach(() => vi.useRealTimers());
 
   function open() {
-    const fixture = TestBed.createComponent<GoogleSyncSettings | MsSyncSettings>(component);
+    const fixture = TestBed.createComponent(MailboxSyncSettings);
+    fixture.componentRef.setInput('provider', provider);
     Object.defineProperty(fixture.componentInstance, 'api', {
       value: { [router]: { getConnectionStatus: { query } } },
     });

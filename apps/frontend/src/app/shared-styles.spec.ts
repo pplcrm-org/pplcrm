@@ -48,6 +48,17 @@ const DEPARTURES: Departure[] = [
     counted: '<ul tabindex="0" class="dropdown-content menu">',
     notCounted: '<ul popover class="dropdown menu">',
   },
+  {
+    what: 'menus with a fill, line or shadow of their own (a black shadow does not show in the dark theme)',
+    instead: 'pc-overlay',
+    allowed: 0,
+    find: (source) =>
+      matches(source, /class="[^"]*"/g).filter(
+        (list) => /[" ]dropdown(-content)?[ "]/.test(list) && /[" ](bg-base-100|shadow(-\S+)?)[ "]/.test(list),
+      ),
+    counted: '<ul popover class="dropdown menu bg-base-100 shadow-lg">',
+    notCounted: '<ul popover class="dropdown pc-overlay menu">',
+  },
 ];
 
 const REPOSITORY = join(import.meta.dirname, '../../../..');

@@ -184,32 +184,28 @@
             ></pc-textarea>
 
             <!-- Secondary fields, disclosed on demand (§2 disclosure over suppression) -->
-            <details class="group border-t border-line pt-3">
-              <summary
-                class="flex cursor-pointer list-none select-none items-center gap-2 py-1 text-sm font-medium text-muted hover:text-base-content"
-              >
-                <pc-icon name="chevron-right" [size]="3" class="transition-transform group-open:rotate-90"></pc-icon>
-                More details
-              </summary>
-              <div class="mt-4 flex flex-col gap-4">
-                <pc-input label="Middle name(s)" placeholder="Optional" [formField]="form.middle_names"></pc-input>
+            <div class="border-t border-line pt-3">
+              <pc-disclosure label="More details">
+                <div class="flex flex-col gap-4">
+                  <pc-input label="Middle name(s)" placeholder="Optional" [formField]="form.middle_names"></pc-input>
 
-                <pc-select label="Contact owner" placeholder="No owner" [formField]="form.assigned_to">
-                  @for (u of users(); track u.id) {
-                  <option [value]="u.id">{{ u.first_name }} {{ u.last_name || '' }}</option>
-                  }
-                </pc-select>
+                  <pc-select label="Contact owner" placeholder="No owner" [formField]="form.assigned_to">
+                    @for (u of users(); track u.id) {
+                    <option [value]="u.id">{{ u.first_name }} {{ u.last_name || '' }}</option>
+                    }
+                  </pc-select>
 
-                <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-                  <pc-input label="LinkedIn" placeholder="Profile URL" [formField]="form.linkedin"></pc-input>
-                  <pc-input label="Twitter / X" placeholder="Profile URL" [formField]="form.twitter"></pc-input>
+                  <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <pc-input label="LinkedIn" placeholder="Profile URL" [formField]="form.linkedin"></pc-input>
+                    <pc-input label="Twitter / X" placeholder="Profile URL" [formField]="form.twitter"></pc-input>
+                  </div>
+                  <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <pc-input label="Facebook" placeholder="Profile URL" [formField]="form.facebook"></pc-input>
+                    <pc-input label="Instagram" placeholder="Profile URL" [formField]="form.instagram"></pc-input>
+                  </div>
                 </div>
-                <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-                  <pc-input label="Facebook" placeholder="Profile URL" [formField]="form.facebook"></pc-input>
-                  <pc-input label="Instagram" placeholder="Profile URL" [formField]="form.instagram"></pc-input>
-                </div>
-              </div>
-            </details>
+              </pc-disclosure>
+            </div>
           </pc-card>
 
           <!-- Tags & issues -->

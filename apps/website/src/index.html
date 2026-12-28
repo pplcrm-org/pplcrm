@@ -71,8 +71,7 @@
 
   <!-- The page surface is DaisyUI's `[data-theme]` background on <html> above, which the browser
        paints as the viewport canvas. Body deliberately stays transparent: an opaque background
-       here would cover the home page's `.hero-canvas`, the decorative layer that lets the hero's
-       tint run behind the sticky header. -->
+       here would cover artwork that a page places at a negative z-index. -->
   <body class="min-h-full text-base-content">
     <pc-website-root>
       <div class="flex min-h-screen items-center justify-center">

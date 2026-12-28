@@ -1,5 +1,5 @@
 import { loadFailureReason } from '@frontend/services/api/user-message';
-import { Component, OnInit, inject, signal, DestroyRef, effect, input, untracked } from '@angular/core';
+import { Component, OnInit, inject, signal, DestroyRef, computed, effect, input, untracked } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -7,7 +7,7 @@ import { CampaignContextService } from '../../../services/campaign-context.servi
 import { TRPCService } from '../../../services/api/trpc-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { mailboxCampaign } from '../mailbox-campaign';
-import { mailboxConnectErrorMessage } from '../mailbox-connect-error';
+import { mailboxConnectErrorMessage, type MailboxProviderName } from '../mailbox-connect-error';
 import { mailboxReturnAddress } from '../mailbox-return-address';
 import { DateFormatService } from '../../../shared/services/date-format.service';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
@@ -17,16 +17,32 @@ import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { countOf } from '@uxcommon/number-text';
 import { MailboxDisconnectDialog } from '../mailbox-disconnect-dialog';
+import { MailboxProviderLogo } from './mailbox-provider-logo';
 
 /** Failed status checks in a row after which polling stops and the buttons are enabled again. */
 const MAX_POLL_FAILURES = 3;
 
+interface MailboxStatus {
+  /** False when the server has no OAuth credentials for the provider (sync is optional per deployment). */
+  configured?: boolean;
+  connected: boolean;
+  /** The address of the connected mailbox. */
+  email: string | null;
+  syncedAt: Date | string | null;
+  syncing?: boolean;
+  lastSyncError?: string | null;
+  lastSyncErrorAt?: Date | string | null;
+  /** True when the provider refuses the stored permission and the user must connect again. */
+  needsReconnect?: boolean;
+}
+
+/** The connection of one campaign's mailbox with Google or Microsoft: connect, sync, disconnect. */
 @Component({
-  selector: 'pc-ms-sync-settings',
-  imports: [Icon, LoadFailed, LoadingBlock, MailboxDisconnectDialog, Notice, StatusBadge],
-  templateUrl: './ms-sync-settings.html',
+  selector: 'pc-mailbox-sync-settings',
+  imports: [Icon, LoadFailed, LoadingBlock, MailboxDisconnectDialog, MailboxProviderLogo, Notice, StatusBadge],
+  templateUrl: './mailbox-sync-settings.html',
 })
-export class MsSyncSettings extends TRPCService implements OnInit {
+export class MailboxSyncSettings extends TRPCService implements OnInit {
   protected readonly countOf = countOf;
   private readonly dates = inject(DateFormatService);
   private readonly alertSvc = inject(AlertService);
@@ -35,6 +51,9 @@ export class MsSyncSettings extends TRPCService implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly campaignContext = inject(CampaignContextService);
 
+  public readonly provider = input.required<MailboxProviderName>();
+  /** Names the provider in the address after a sign-in, and in the ids of the buttons. */
+  protected readonly prefix = computed(() => (this.provider() === 'Google' ? 'google' : 'ms'));
   /** The campaign named by the link that opened the page, if any. */
   public readonly campaign = input<string>();
   /** Campaigns §15 — a mailbox connection belongs to one campaign: the linked one, else the selected one. */
@@ -42,24 +61,27 @@ export class MsSyncSettings extends TRPCService implements OnInit {
   /** The campaign whose status is on screen. */
   private shownId: string | null = null;
 
+  private get sync() {
+    return this.provider() === 'Google' ? this.api.googleSync : this.api.msSync;
+  }
+
+  private async readStatus(options?: { context: { skipErrorHandler: boolean } }): Promise<MailboxStatus> {
+    const campaignId = this.campaignId();
+    if (this.provider() === 'Google') {
+      const { googleEmail, ...rest } = await this.api.googleSync.getConnectionStatus.query({ campaignId }, options);
+      return { ...rest, email: googleEmail };
+    }
+    const { msEmail, ...rest } = await this.api.msSync.getConnectionStatus.query({ campaignId }, options);
+    return { ...rest, email: msEmail };
+  }
+
   private campaignId(): string {
     const id = this.target()?.id;
     if (!id) throw new Error('Choose a campaign first.');
     return id;
   }
 
-  protected readonly status = signal<{
-    /** False when the server has no Microsoft OAuth credentials (sync is optional per deployment). */
-    configured?: boolean;
-    connected: boolean;
-    msEmail: string | null;
-    syncedAt: Date | string | null;
-    syncing?: boolean;
-    lastSyncError?: string | null;
-    lastSyncErrorAt?: Date | string | null;
-    /** True when the provider refuses the stored permission and the user must connect again. */
-    needsReconnect?: boolean;
-  } | null>(null);
+  protected readonly status = signal<MailboxStatus | null>(null);
   protected readonly isLoading = signal(true);
   /** Reads the status. A status that could not be read is not "not connected". */
   protected readonly statusLoad = createLoadingGate();
@@ -93,14 +115,14 @@ export class MsSyncSettings extends TRPCService implements OnInit {
   }
 
   private async loadOnInit(): Promise<void> {
-    // Handle OAuth redirect result (ms_connected or ms_error query params)
+    // Handle OAuth redirect result (google_connected or google_error query params, or ms_… for Microsoft)
     const params = this.route.snapshot.queryParamMap;
     // The error is read first: the address can still hold an earlier success.
-    if (params.has('ms_error')) {
+    if (params.has(`${this.prefix()}_error`)) {
       // Fixed text only: the code comes from the URL, which anyone can craft.
-      this.connectError.set(mailboxConnectErrorMessage(params.get('ms_error') ?? '', 'Microsoft'));
-    } else if (params.has('ms_connected')) {
-      this.alertSvc.showSuccess('Microsoft account connected.');
+      this.connectError.set(mailboxConnectErrorMessage(params.get(`${this.prefix()}_error`) ?? '', this.provider()));
+    } else if (params.has(`${this.prefix()}_connected`)) {
+      this.alertSvc.showSuccess(`${this.provider()} account connected.`);
     }
 
     await this.loadStatus();
@@ -111,10 +133,10 @@ export class MsSyncSettings extends TRPCService implements OnInit {
     this.connectError.set(null);
     try {
       const returnTo = mailboxReturnAddress();
-      const result = await this.api.msSync.getAuthUrl.query({ campaignId: this.campaignId(), returnTo });
+      const result = await this.sync.getAuthUrl.query({ campaignId: this.campaignId(), returnTo });
       window.location.href = result.url;
     } catch {
-      this.connectError.set('We couldn’t open the Microsoft sign-in page. Try again.');
+      this.connectError.set(`We couldn’t open the ${this.provider()} sign-in page. Try again.`);
       this.isConnecting.set(false);
     }
   }
@@ -123,7 +145,7 @@ export class MsSyncSettings extends TRPCService implements OnInit {
     this.isSyncing.set(true);
     this.lastSyncResult.set(null);
     try {
-      await this.api.msSync.syncNow.mutate({ campaignId: this.campaignId() });
+      await this.sync.syncNow.mutate({ campaignId: this.campaignId() });
       await this.loadStatus();
     } catch {
       this.alertSvc.showError('We couldn’t start the sync. Try again in a few minutes.');
@@ -145,8 +167,8 @@ export class MsSyncSettings extends TRPCService implements OnInit {
     this.lastSyncResult.set(null);
     try {
       const campaignId = this.campaignId();
-      await this.api.msSync.resetSync.mutate({ campaignId });
-      await this.api.msSync.syncNow.mutate({ campaignId });
+      await this.sync.resetSync.mutate({ campaignId });
+      await this.sync.syncNow.mutate({ campaignId });
       await this.loadStatus();
     } catch {
       this.alertSvc.showError('We couldn’t start the re-sync. Try again.');
@@ -156,10 +178,10 @@ export class MsSyncSettings extends TRPCService implements OnInit {
 
   protected async disconnect(deleteEmails: boolean): Promise<void> {
     try {
-      await this.api.msSync.disconnect.mutate({ campaignId: this.campaignId(), removeLocalEmails: deleteEmails });
-      this.status.set({ connected: false, msEmail: null, syncedAt: null });
+      await this.sync.disconnect.mutate({ campaignId: this.campaignId(), removeLocalEmails: deleteEmails });
+      this.status.set({ connected: false, email: null, syncedAt: null });
       this.lastSyncResult.set(null);
-      this.alertSvc.showSuccess('Microsoft account disconnected.');
+      this.alertSvc.showSuccess(`${this.provider()} account disconnected.`);
     } catch {
       this.alertSvc.showError('We couldn’t disconnect the mailbox. Try again.');
     }
@@ -181,7 +203,7 @@ export class MsSyncSettings extends TRPCService implements OnInit {
       await this.campaignContext.ensureLoaded({ silent: true });
       campaignId = this.target()?.id ?? null;
       this.shownId = campaignId;
-      const s = await this.api.msSync.getConnectionStatus.query({ campaignId: this.campaignId() }, { context });
+      const s = await this.readStatus({ context });
       if (this.destroyRef.destroyed) return; // a timer started now would never be stopped
       if (campaignId !== this.shownId) return; // the page shows another campaign by now
       this.status.set(s);
@@ -215,7 +237,7 @@ export class MsSyncSettings extends TRPCService implements OnInit {
   private async pollStep(): Promise<void> {
     const campaignId = this.shownId;
     try {
-      const s = await this.api.msSync.getConnectionStatus.query({ campaignId: this.campaignId() });
+      const s = await this.readStatus();
       if (this.destroyRef.destroyed || campaignId !== this.shownId) return;
       this.pollFailures = 0;
       this.status.set(s);
@@ -224,14 +246,14 @@ export class MsSyncSettings extends TRPCService implements OnInit {
         this.stopPollingStatus();
         if (s?.needsReconnect) {
           this.alertSvc.showError(
-            'Microsoft no longer gives pplCRM access to this mailbox. Reconnect it to receive new email here.',
+            `${this.provider()} no longer gives pplCRM access to this mailbox. Reconnect it to receive new email here.`,
           );
         } else if (s?.lastSyncError) {
           this.alertSvc.showError(
-            'The Microsoft mailbox sync had errors, so some email may be missing. Try again in a few minutes.',
+            `The ${this.provider()} mailbox sync had errors, so some email may be missing. Try again in a few minutes.`,
           );
         } else {
-          this.alertSvc.showSuccess('Microsoft mailbox sync completed.');
+          this.alertSvc.showSuccess(`${this.provider()} mailbox sync completed.`);
         }
       }
     } catch (err) {

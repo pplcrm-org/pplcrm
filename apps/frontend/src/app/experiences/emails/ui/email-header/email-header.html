@@ -30,11 +30,7 @@
             <pc-icon name="reply" [size]="4"></pc-icon>
             <pc-icon name="chevron-down" [size]="3"></pc-icon>
           </button>
-          <ul
-            pcMenu
-            #replyMenu="pcMenu"
-            class="menu dropdown dropdown-end w-44 select-none rounded-2xl border border-line bg-base-100 p-1 shadow-[0_8px_30px_rgba(0,0,0,0.12)]"
-          >
+          <ul pcMenu #replyMenu="pcMenu" class="menu pc-overlay dropdown dropdown-end w-44 select-none rounded-box p-2">
             <li>
               <button
                 type="button"
@@ -120,7 +116,7 @@
         <ul
           pcMenu
           #moreMenu="pcMenu"
-          class="dropdown dropdown-end pc-dropdown-sheet menu bg-base-100 border border-line sm:rounded-2xl shadow-[0_8px_30px_rgba(0,0,0,0.12)] sm:w-48 p-1 select-none"
+          class="dropdown pc-overlay dropdown-end pc-dropdown-sheet menu sm:rounded-box sm:w-48 p-2 select-none"
         >
           <li *pcCanWrite>
             <button
@@ -286,7 +282,7 @@
             popover
             [id]="personCardId"
             [style.position-anchor]="personCardAnchor"
-            class="dropdown dropdown-bottom pc-dropdown-sheet card p-4 shadow-xl bg-base-100 border border-base-300 text-base-content sm:w-96 sm:mt-1 animate-drop"
+            class="dropdown pc-overlay dropdown-bottom pc-dropdown-sheet card p-4 text-base-content sm:w-96 sm:mt-1 animate-drop"
           >
             <div class="space-y-4">
               <div class="flex items-center gap-3">
@@ -454,7 +450,7 @@
             popover
             [id]="recipientsMenuId"
             [style.position-anchor]="recipientsMenuAnchor"
-            class="dropdown pc-dropdown-sheet menu menu-sm sm:mt-1 sm:w-96 sm:rounded-box bg-base-100 p-2 shadow sm:max-h-96 overflow-y-auto"
+            class="dropdown pc-overlay pc-dropdown-sheet menu menu-sm sm:mt-1 sm:w-96 sm:rounded-box p-2 sm:max-h-96 overflow-y-auto"
           >
             <!-- Recipients Section -->
             <li class="menu-title text-xs">Recipients</li>

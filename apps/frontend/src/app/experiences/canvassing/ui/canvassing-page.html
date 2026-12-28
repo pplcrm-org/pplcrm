@@ -163,7 +163,9 @@
           <tr>
             <td>
               <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <a class="font-medium text-primary" [routerLink]="['/canvassing', t.id]">{{ t.name }}</a>
+                <a class="font-medium text-base-content hover:underline" [routerLink]="['/canvassing', t.id]"
+                  >{{ t.name }}</a
+                >
                 <!-- The hint spells the badge out, so the word is never the whole story. -->
                 <span [title]="statusHint[t.status]">
                   <pc-status-badge [type]="statusTone[t.status]" size="sm">{{ statusLabel[t.status] }}</pc-status-badge>

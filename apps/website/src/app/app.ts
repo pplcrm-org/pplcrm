@@ -9,8 +9,7 @@ import { RouterOutlet } from '@angular/router';
  *
  * This wrapper deliberately carries neither `data-theme` nor a background: DaisyUI
  * paints `base-100` onto every `[data-theme]` element, and an opaque surface here
- * would cover the home page's `.hero-canvas`, which sits at a negative z-index so
- * it can pass behind the sticky header. The page surface comes from `<body>`.
+ * would cover artwork that a page places at a negative z-index. The page surface comes from `<body>`.
  */
 @Component({
   selector: 'pc-website-root',

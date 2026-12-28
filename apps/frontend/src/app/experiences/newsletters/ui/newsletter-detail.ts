@@ -83,6 +83,12 @@ const SPAM_RATE_DANGER_PCT = 0.1;
 /** Bounce rows shown inline; the full set goes through the CSV export. */
 const BOUNCE_ROWS_SHOWN = 6;
 
+/**
+ * The font of the preview for text that names none, as in Gmail and Apple Mail. Without it the
+ * browser shows such an email in Times. The email that is sent does not change.
+ */
+const PREVIEW_FONT = '<style>body{font-family:Arial,Helvetica,sans-serif}</style>';
+
 /** For calls whose failure this page shows itself, or that are made again in a moment. */
 const QUIET = { skipErrorHandler: true };
 
@@ -194,7 +200,7 @@ export class NewsletterDetailComponent {
   private readonly sanitizer = inject(DomSanitizer);
   /** The email as it was written. Safe only because it is shown in a fully sandboxed frame, where nothing runs. */
   protected readonly contentPreview = computed<SafeHtml>(() =>
-    this.sanitizer.bypassSecurityTrustHtml(this.email()?.html_content ?? ''),
+    this.sanitizer.bypassSecurityTrustHtml(PREVIEW_FONT + (this.email()?.html_content ?? '')),
   );
 
   // Resend to non-openers: dialog state + the approximate audience it will reach.

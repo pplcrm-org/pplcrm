@@ -28,7 +28,7 @@ providers: [
 ```
 
 Template: `<pc-datagrid title="Teams" [colDefs]="col" [disableDelete]="false" [disableView]="false"
-[addRoute]="'add'" plusIcon="add-group">`. Toolbar features are opt-in/out via inputs —
+[addRoute]="'add'">`. Toolbar features are opt-in/out via inputs —
 `disableDelete`/`disableView`/`disableExport`/`disableImport`/`disableMerge`/`disableRefresh`,
 `allowFilter`, `enableSelection`, `rowCanSelect`, `showToolbar`, `showArchiveIcon`,
 `showColumnsButton` (the toolbar Columns picker; off for fixed-column grids like Donations),
@@ -106,10 +106,6 @@ the desktop toolbar (the mobile toolbar still has its own combined filter dropdo
 
 The query builder edits a draft (`advFilter.draftRoot`). Only Apply copies it into `advFilterRoot`,
 which requests, exports, the selection and the chips read. Do not bind the builder to `advFilterRoot`.
-
-The All/Donors/Volunteers segmented control (`narrowTypeOptions`/`showNarrowTypeFilter`) is still
-a shared capability but is **no longer wired on the People grid** — donor/volunteer are tag
-filters. To re-enable a segmented control on some grid, pass `[narrowTypeOptions]`.
 
 Below 640px the whole row stands behind one "Filters" button that shows the number of active filters,
 and the `doorColumn` stays pinned while scrolling sideways (`PinningController.phone`). Columns move by

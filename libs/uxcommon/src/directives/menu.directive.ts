@@ -8,7 +8,7 @@ let nextMenuId = 0;
  *
  * ```html
  * <button type="button" [pcMenuTrigger]="menu">Actions</button>
- * <ul pcMenu #menu="pcMenu" class="dropdown dropdown-end pc-dropdown-sheet menu sm:w-56 …">
+ * <ul pcMenu #menu="pcMenu" class="dropdown pc-overlay dropdown-end pc-dropdown-sheet menu sm:rounded-box p-2 sm:w-56">
  *   <li><button type="button" (click)="rename()">Rename</button></li>
  * </ul>
  * ```

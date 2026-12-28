@@ -105,7 +105,7 @@ export const AUDIENCE_CONTENT: Record<Audience, AudienceCopy> = {
       sub: 'Assign each case to a staff member. When a resident calls back, see the last reply and who’s due to follow up.',
       url: 'app.pplcrm.com/inbox',
       img: 'assets/site-shots/01-shot.webp',
-      alt: 'Sample inbox showing an assigned email, an overdue first response and the sender’s contact details.',
+      alt: 'Sample inbox showing an assigned email, when the first response is due and the sender’s contact details.',
     },
     features: [
       {
@@ -176,7 +176,7 @@ export const AUDIENCE_CONTENT: Record<Audience, AudienceCopy> = {
       sub: 'Use your voter list to map routes and assign volunteers. Check which doors they’ve visited, review yard sign requests and track campaign donations.',
       url: 'app.pplcrm.com/canvassing',
       img: 'assets/site-shots/02-shot.webp',
-      alt: 'Sample canvassing dashboard with an Ottawa map, turf assignments and counts of doors knocked and conversations.',
+      alt: 'Sample canvassing field report with doors knocked, conversations, coverage by ward and what voters said.',
     },
     features: [
       {
@@ -247,7 +247,7 @@ export const AUDIENCE_CONTENT: Record<Audience, AudienceCopy> = {
       sub: 'See how much a supporter gave and which shifts they worked. Send fundraising emails, collect monthly gifts and prepare year-end receipts.',
       url: 'app.pplcrm.com/people/eleanor-vance',
       img: 'assets/site-shots/03-shot.webp',
-      alt: 'Sample donor profile showing two monthly gifts, the payment method and receipt status.',
+      alt: 'Sample donor profile showing two monthly gifts, the payment method and receipt numbers.',
     },
     features: [
       {

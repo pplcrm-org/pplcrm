@@ -9,7 +9,10 @@ import { MANY_LISTS, answerWithManyLists } from '@frontend/testing/many-lists';
 import { FormsService } from '@experiences/forms/services/forms-service';
 import { SettingsService } from '@experiences/settings/services/settings-service';
 import { AuthService } from '../../../auth/auth-service';
+import { DonationsService } from '../../../services/api/donations-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
+import { TagOptionsService } from '@frontend/shared/components/datagrid/services/tag-options.service';
+import { TagPaletteService } from '@experiences/tags/ui/tag-palette.service';
 import { FundraisingFormComponent } from './fundraising-form';
 
 describe('FundraisingFormComponent', () => {
@@ -71,6 +74,13 @@ describe('FundraisingFormComponent', () => {
         { provide: FormsService, useValue: mockFormsSvc },
         { provide: ListsService, useValue: mockListsSvc },
         { provide: AlertService, useValue: mockAlertSvc },
+        // A real request fails here and reports a late error of its own, so nothing on the page may make one.
+        {
+          provide: DonationsService,
+          useValue: { getResidencyContext: vi.fn().mockRejectedValue(new Error('offline')) },
+        },
+        { provide: TagOptionsService, useValue: { getTagNames: () => Promise.resolve([]) } },
+        { provide: TagPaletteService, useValue: { palette: signal({}), colorFor: () => null } },
         { provide: Router, useValue: mockRouter },
         { provide: ActivatedRoute, useValue: mockActivatedRoute },
         { provide: ConfirmDialogService, useValue: mockConfirmDialogSvc },
@@ -85,9 +95,8 @@ describe('FundraisingFormComponent', () => {
 
   /**
    * `ngOnInit` kicks off two independently-awaited chains (`loadLists` -> `loadPageDetails`
-   * and `loadResidencyContext`), and the component also renders a real `pc-tags` child that
-   * fires its own (unmocked, failing) tRPC call. A single `whenStable()` only drains the
-   * first microtask hop; give the nested awaits an extra tick to fully settle.
+   * and `loadResidencyContext`). A single `whenStable()` only drains the first microtask hop;
+   * give the nested awaits an extra tick to fully settle.
    */
   async function flush() {
     await fixture.whenStable();

@@ -26,9 +26,6 @@ export class FilterChipsController {
 
   public removeFilterChip(chip: GridFilterChip): void {
     switch (chip.kind) {
-      case 'narrow':
-        this.grid.selectNarrowType(null);
-        break;
       case 'tag':
         // One chip represents all OR-ed tags — clear them together.
         this.grid.clearTagsFilter();
@@ -57,7 +54,6 @@ export class FilterChipsController {
 
   /** Reset every filter domain at once, then reload from the first page. */
   public clearAllFilters(): void {
-    this.grid.selectedNarrowType.set(null);
     this.grid.selectedTags.set([]);
     this.grid.selectedIssues.set([]);
     this.grid.selectedListId.set(null);
