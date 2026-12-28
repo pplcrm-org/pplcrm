@@ -52,7 +52,7 @@ import { Icon } from '../icons/icon';
     <ul
       pcMenu
       #menu="pcMenu"
-      class="dropdown dropdown-end pc-dropdown-sheet menu sm:w-56 sm:rounded-box border border-base-300 bg-base-100 p-1 shadow-lg"
+      class="dropdown pc-overlay dropdown-end pc-dropdown-sheet menu sm:w-56 sm:rounded-box p-2"
     >
       <ng-content></ng-content>
     </ul>

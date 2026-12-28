@@ -48,7 +48,7 @@ let nextFieldId = 0;
       <ul
         role="listbox"
         aria-label="People"
-        class="absolute inset-x-0 top-full z-30 mt-1 overflow-hidden rounded-box border border-base-300 bg-base-100 py-1 text-xs shadow"
+        class="absolute inset-x-0 top-full z-30 mt-1 overflow-hidden rounded-box pc-overlay p-2 text-xs"
         [id]="listId"
       >
         @for (person of suggestions(); track person.email; let i = $index) {

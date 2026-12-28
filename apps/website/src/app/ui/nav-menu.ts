@@ -28,7 +28,7 @@ import { Menu, MenuTrigger } from '@uxcommon/directives/menu.directive';
         <path d="m6 9 6 6 6-6" stroke-linecap="round" stroke-linejoin="round" />
       </svg>
     </button>
-    <ul pcMenu #menu="pcMenu" class="dropdown menu mt-2 w-56 rounded-box border border-line bg-base-100 p-2 shadow-lg">
+    <ul pcMenu #menu="pcMenu" class="dropdown pc-overlay menu mt-2 w-56 rounded-box p-2">
       @for (item of items(); track item.path) {
         <li>
           <a [routerLink]="item.path" class="text-[13.5px]">{{ item.label }}</a>

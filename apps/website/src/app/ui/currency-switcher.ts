@@ -48,11 +48,7 @@ import { CurrencyService } from './currency.service';
         <path d="m6 9 6 6 6-6" stroke-linecap="round" stroke-linejoin="round" />
       </svg>
     </button>
-    <ul
-      pcMenu
-      #menu="pcMenu"
-      class="dropdown dropdown-end menu mt-2 w-52 rounded-box border border-line bg-base-100 p-2 shadow-lg"
-    >
+    <ul pcMenu #menu="pcMenu" class="dropdown pc-overlay dropdown-end menu mt-2 w-52 rounded-box p-2">
       @for (opt of options; track opt.code) {
         <li>
           <button

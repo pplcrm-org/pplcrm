@@ -10,6 +10,9 @@
    line #e7e5e4, base-200 #f8f8f8, base-50 #fbfbfc, warning/success chips). */
 @import '../../../libs/uxcommon/src/styles/themes.css';
 
+/* Readable text, label and field-border colours, shared with the CRM. */
+@import '../../../libs/uxcommon/src/styles/readable.css';
+
 /* The one marketing-only color: the dark navy used for the closing CTA bands
    and the phone/device mocks. Registered as a Tailwind theme color so
    `bg-navy` / `text-navy` (and opacity modifiers) are generated. */
@@ -44,7 +47,7 @@ body {
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: color-mix(in srgb, var(--color-base-content) 45%, transparent);
+  color: color-mix(in srgb, var(--color-base-content) var(--muted-text-strong), transparent);
 }
 
 /* The home page's daylight canvas — a bright, open surface rather than a dark
