@@ -3,6 +3,7 @@ import type { Kysely } from 'kysely';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { purgeUnreferencedFiles } from '../../lib/file-references';
 import { CRON_JOBS } from '../../lib/jobs/cron-registry';
+import { throwIfWorkspacesFailed } from '../../lib/jobs/failed-workspaces';
 import { DAY_MS, scheduleNextRun } from '../../lib/jobs/reschedule';
 import { StorageService } from '../../lib/storage.service';
 import { runWithTenant } from '../../lib/tenant-context';
@@ -46,8 +47,12 @@ export async function sweepNewsletterImagesForTenant(
   return freedFileIds.length;
 }
 
-/** Nightly: run the sweep above for every workspace holding a candidate. */
+/**
+ * Nightly: run the sweep above for every workspace holding a candidate. A failing workspace is logged
+ * and the run goes on; after the last one the job throws if any failed, so it is tried again and reported.
+ */
 export async function handleSweepNewsletterImages(db: Kysely<Models>): Promise<void> {
+  const failedTenantIds: string[] = [];
   try {
     const now = new Date();
     const cutoff = new Date(now.getTime() - NEWSLETTER_IMAGE_UNUSED_GRACE_DAYS * DAY_MS);
@@ -58,9 +63,11 @@ export async function handleSweepNewsletterImages(db: Kysely<Models>): Promise<v
         removed += await runWithTenant(tenantId, () => sweepNewsletterImagesForTenant(db, tenantId, now));
       } catch (err) {
         logger.error({ err, tenantId }, 'Newsletter image sweep failed for one workspace; continuing');
+        failedTenantIds.push(tenantId);
       }
     }
     if (removed > 0) logger.info({ workspaces: tenantIds.length, removed }, 'Unused newsletter images removed');
+    throwIfWorkspacesFailed('Removing unused newsletter images', failedTenantIds);
   } finally {
     // In a finally so a run that dies mid-loop still seeds its successor.
     await scheduleNextRun(db, 'sweep_newsletter_images', CRON_JOBS.sweep_newsletter_images);

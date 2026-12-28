@@ -9,7 +9,8 @@ import { pinnedCampaignId } from './tenant-context';
 /**
  * A list follows the campaign of the caller (Campaigns §15), also where it is only named: as a filter
  * on people or households, or in an automation. For a caller who belongs to one campaign the list must
- * be a list of that campaign, as on the Lists page. Administrators and owners are not limited. A
+ * be a list of that campaign, as on the Lists page. The same holds for a form, an event or a campaign
+ * that an automation names. Administrators and owners are not limited. A
  * background job has no caller: it either runs the read inside `runWithTenant` with the campaign of
  * the person it works for, or the lists were checked when its instructions were saved.
  */
@@ -47,18 +48,38 @@ export function listMemberIds(
  * name no list are ignored. NOT_FOUND, as for a list that does not exist, so the answer does not
  * confirm that another campaign has the list.
  */
-export async function assertListsInCallersCampaign(
+export function assertListsInCallersCampaign(
   db: Kysely<Models>,
+  input: { tenant_id: string; ids: string[] },
+): Promise<void> {
+  return assertRecordsInCallersCampaign(db, 'lists', input);
+}
+
+/** The tables whose records an automation names and that belong to one campaign. */
+export type CampaignRecordTable = 'lists' | 'web_forms' | 'events';
+
+/** `assertListsInCallersCampaign` for the records of any of these tables. */
+export async function assertRecordsInCallersCampaign(
+  db: Kysely<Models>,
+  table: CampaignRecordTable,
   input: { tenant_id: string; ids: string[] },
 ): Promise<void> {
   const pin = pinnedCampaignId();
   if (pin === null || input.ids.length === 0) return;
   const outside = await db
-    .selectFrom('lists')
+    .selectFrom(table)
     .select(({ fn }) => [fn.countAll<string>().as('count')])
     .where('tenant_id', '=', input.tenant_id)
     .where('id', 'in', input.ids)
     .where('campaign_id', '!=', pin)
     .executeTakeFirst();
   if (Number(outside?.count ?? 0) > 0) throw new NotFoundError(OUTSIDE_CAMPAIGN_MESSAGE);
+}
+
+/**
+ * Refuse the request when it names a campaign other than the caller's. NOT_FOUND, as above.
+ */
+export function assertCampaignsAreCallers(ids: readonly string[]): void {
+  const pin = pinnedCampaignId();
+  if (pin !== null && ids.some((id) => id !== pin)) throw new NotFoundError(OUTSIDE_CAMPAIGN_MESSAGE);
 }

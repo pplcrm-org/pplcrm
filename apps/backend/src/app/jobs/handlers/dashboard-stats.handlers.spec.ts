@@ -65,7 +65,7 @@ describe('handleRefreshDashboardStats', () => {
     await db.deleteFrom('tenants').where('id', 'in', all).execute();
   });
 
-  it('stores the numbers of every open workspace, also after one of them failed', async () => {
+  it('stores the numbers of every other open workspace when one failed, then ends as failed', async () => {
     const { writeDashboardSnapshot: writeReally } = await vi.importActual<typeof DashboardStatsModule>(
       '../../modules/dashboard/dashboard-stats.service',
     );
@@ -78,7 +78,9 @@ describe('handleRefreshDashboardStats', () => {
     });
     vi.spyOn(logger, 'error').mockImplementation(() => undefined);
 
-    await handleRefreshDashboardStats(onlyWorkspaces(db, all));
+    await expect(handleRefreshDashboardStats(onlyWorkspaces(db, all))).rejects.toThrow(
+      /^Refreshing the dashboard statistics failed for 1 workspace\(s\): \d+$/,
+    );
 
     const stored = await db
       .selectFrom('dashboard_stats_snapshots')

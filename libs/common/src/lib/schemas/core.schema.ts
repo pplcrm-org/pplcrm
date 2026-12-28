@@ -203,6 +203,18 @@ export function refinePageSpan(value: { startRow?: number; endRow?: number }, ct
   }
 }
 
+/** Digits in the largest Postgres bigint (9223372036854775807). */
+export const MAX_DB_ID_DIGITS = 19;
+export const dbIdSchema = z.string().max(MAX_DB_ID_DIGITS, 'Invalid ID format').regex(/^\d+$/, 'Invalid ID format');
+export const uuidSchema = z.string().uuid('Invalid UUID format');
+export const idSchema = dbIdSchema;
+
+/**
+ * An id among the options of a list page. The database compares it with a number column, so anything
+ * but digits is refused here as wrong input. The "" that a page sends for "none chosen" means no id.
+ */
+const optionIdSchema = idSchema.or(z.literal('').transform(() => undefined)).optional();
+
 export const getAllOptions = z
   .object({
     searchStr: z.string().max(MAX_SEARCH_LENGTH, `Search for at most ${MAX_SEARCH_LENGTH} characters.`).optional(),
@@ -223,13 +235,13 @@ export const getAllOptions = z
     tags: z.array(z.string()).optional(),
     issues: z.array(z.string()).optional(),
     type: z.enum(['tag', 'issue']).optional(),
-    userId: z.string().optional(),
+    userId: optionIdSchema,
     entity: z.string().optional(),
     activity: z.string().optional(),
     advancedFilterModel: queryBuilderNodeSchema.or(oldAdvancedFilterModelSchema).optional(),
-    listId: z.string().optional(),
+    listId: optionIdSchema,
     /** Campaigns §15 — the active context; scopes campaign-specific columns/rows (e.g. support level). */
-    campaignId: z.string().optional(),
+    campaignId: optionIdSchema,
     /**
      * Volunteer/staff status filters (§15) — first-class replacements for the
      * old `tags: ['volunteer']` filter. Plain string arrays here to avoid a
@@ -312,12 +324,6 @@ export const dataExportRecord = z.object({
     .nullable()
     .optional(),
 });
-
-/** Digits in the largest Postgres bigint (9223372036854775807). */
-export const MAX_DB_ID_DIGITS = 19;
-export const dbIdSchema = z.string().max(MAX_DB_ID_DIGITS, 'Invalid ID format').regex(/^\d+$/, 'Invalid ID format');
-export const uuidSchema = z.string().uuid('Invalid UUID format');
-export const idSchema = dbIdSchema;
 
 /**
  * An optional reference to another record: the assignee of a task, the captain of a team. The "" that a

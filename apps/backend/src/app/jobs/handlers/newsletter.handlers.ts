@@ -25,6 +25,7 @@ import {
 } from '../../lib/statement-timeout';
 import { UserActivityRepo } from '../../lib/user-activity.repo';
 import { CRON_JOBS } from '../../lib/jobs/cron-registry';
+import { throwIfWorkspacesFailed } from '../../lib/jobs/failed-workspaces';
 import type { JobFailureHook } from '../../lib/jobs/job-failure-hook';
 import type { JobPayloadOf } from '../../lib/jobs/job-payloads';
 import type { JobClaim, NewsletterSendProgress } from '../../lib/jobs/newsletter-send-state';
@@ -550,8 +551,12 @@ export async function handleSendNewsletter(
 const SEND_LOG_RETENTION_DAYS = 32;
 
 export async function handlePruneNewsletterEvents(db: Kysely<Models>): Promise<void> {
-  await pruneNewsletterEvents(db);
-  await scheduleNextRun(db, 'prune_newsletter_events', CRON_JOBS.prune_newsletter_events);
+  try {
+    await pruneNewsletterEvents(db);
+  } finally {
+    // In a finally so a failing run still seeds its successor.
+    await scheduleNextRun(db, 'prune_newsletter_events', CRON_JOBS.prune_newsletter_events);
+  }
 }
 
 /**
@@ -630,6 +635,7 @@ async function pruneNewsletterEvents(db: Kysely<Models>): Promise<void> {
     .selectFrom('tenants')
     .select(['id', 'subscription_plan'])
     .execute();
+  const failedTenantIds: string[] = [];
 
   for (const tenant of tenants) {
     try {
@@ -661,8 +667,12 @@ async function pruneNewsletterEvents(db: Kysely<Models>): Promise<void> {
       } while (removed === EVENTS_PER_FOLD);
     } catch (err) {
       logger.error({ err }, `[prune_newsletter_events] Failed for tenant ${tenant.id}`);
+      failedTenantIds.push(String(tenant.id));
     }
   }
+  // Thrown after the last workspace, so the job is tried again and reported. A retry finds
+  // nothing left to remove in the workspaces that were pruned.
+  throwIfWorkspacesFailed('Removing old newsletter events', failedTenantIds);
 }
 
 /**

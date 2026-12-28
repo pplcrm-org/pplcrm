@@ -449,8 +449,17 @@ describe('activity-history rule fields (engagement-stats laterals + numeric oper
     expect(await matchingPersonIds('last_shift_days', 'lte', '3650', s.campaignB)).toEqual([s.personActive]);
   });
 
-  it('an unparseable numeric value drops the rule (matches everyone) instead of erroring', async () => {
-    expect(await matchingPersonIds('last_donation_days', 'lte', 'abc')).toEqual([s.personActive, s.personQuiet].sort());
+  it.each(['lte', 'equals'])('a value that is not a number is refused as a wrong input (%s)', async (op) => {
+    // It used to be left out, so that the list held everybody.
+    await expect(matchingPersonIds('last_donation_days', op, 'abc')).rejects.toMatchObject({
+      status: 400,
+      message:
+        'A rule that compares with a number has a value that is not a number. Open the rules and enter a number.',
+    });
+  });
+
+  it('control: a number typed with spaces around it is read as that number', async () => {
+    expect(await matchingPersonIds('last_donation_days', 'lte', ' 3650 ')).toEqual([s.personActive]);
   });
 
   it('household lists get knock recency too', async () => {

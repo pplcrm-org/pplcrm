@@ -20,8 +20,12 @@ export async function handleCheckUsageLimits(
 
 export async function handleCheckAllUsageLimits(db: Kysely<Models>): Promise<void> {
   const { checkAllUsageLimits } = await import('../../modules/billing/usage-limits');
-  await checkAllUsageLimits(db);
-  await scheduleNextRun(db, 'check_all_usage_limits', CRON_JOBS.check_all_usage_limits);
+  try {
+    await checkAllUsageLimits(db);
+  } finally {
+    // In a finally so a failing run still seeds its successor.
+    await scheduleNextRun(db, 'check_all_usage_limits', CRON_JOBS.check_all_usage_limits);
+  }
 }
 
 export async function handleAssociateFreeTierDomains(

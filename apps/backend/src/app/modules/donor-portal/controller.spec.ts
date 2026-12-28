@@ -1123,6 +1123,46 @@ describe('DonorPortalController (integration)', () => {
         expect(await storedCardPage()).toEqual({ id: 'cs_card_2', created: 1_700_086_400_000 });
       });
 
+      describe('two card pages that Stripe created in the same second', () => {
+        const SAME_SECOND = 1_700_000_000;
+        const REFUSED =
+          'Two card updates for this gift were started at the same moment, so this one was not applied. ' +
+          'Choose Update card and add the card again.';
+        beforeEach(() => {
+          platform.sessionRetrieve.mockImplementation((id: string) =>
+            Promise.resolve(
+              cardPage({ created: SAME_SECOND, setup_intent: id === 'cs_card_1' ? 'seti_first' : 'seti_second' }),
+            ),
+          );
+          platform.setupIntentRetrieve.mockImplementation((id: string) =>
+            Promise.resolve({ payment_method: id === 'seti_first' ? 'pm_first' : 'pm_second' }),
+          );
+        });
+
+        it('the one confirmed second is refused with a reason, and the first card stays', async () => {
+          expect(await controller.confirmCardUpdate(link, 'cs_card_1')).toEqual({ status: 'ok' });
+          platform.subscriptionUpdate.mockClear();
+          platform.customerUpdate.mockClear();
+          const mailsBefore = await cardMails();
+
+          const refusal = await controller.confirmCardUpdate(link, 'cs_card_2').catch((err: unknown) => err);
+
+          expect(refusal).toMatchObject({ message: REFUSED, status: 412 });
+          expect(platform.subscriptionUpdate).not.toHaveBeenCalled();
+          expect(platform.customerUpdate).not.toHaveBeenCalled();
+          expect(await storedCardPage()).toEqual({ id: 'cs_card_1', created: SAME_SECOND * 1000 });
+          expect(await cardMails()).toBe(mailsBefore);
+        });
+
+        it('control: the one confirmed first, opened again, is still the card in use', async () => {
+          await controller.confirmCardUpdate(link, 'cs_card_1');
+          await controller.confirmCardUpdate(link, 'cs_card_2').catch(() => undefined);
+          expect(await controller.confirmCardUpdate(link, 'cs_card_1')).toEqual({ status: 'ok' });
+          expect(cardInUse()).toEqual({ default_payment_method: 'pm_first' });
+          expect(platform.subscriptionUpdate).toHaveBeenCalledTimes(1);
+        });
+      });
+
       describe('when two confirmations arrive together', () => {
         /** Long enough for a request that does not wait for the other one to finish. */
         const NOT_WAITING_MS = 400;

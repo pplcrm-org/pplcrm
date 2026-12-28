@@ -20,6 +20,7 @@ import { purgeUnreferencedFiles } from '../../lib/file-references';
 import { LONG_STATEMENT_TIMEOUT_MS, withStatementTimeout } from '../../lib/statement-timeout';
 import { StorageService } from '../../lib/storage.service';
 import { CRON_JOBS } from '../../lib/jobs/cron-registry';
+import { throwIfWorkspacesFailed } from '../../lib/jobs/failed-workspaces';
 import { JobPostponedError, OutsideServiceError } from '../../lib/jobs/job-errors';
 import type { JobFailureHook } from '../../lib/jobs/job-failure-hook';
 import type { JobPayloadOf } from '../../lib/jobs/job-payloads';
@@ -701,18 +702,26 @@ async function databaseNow(db: Kysely<Models>): Promise<Date> {
 
 export async function handleRecomputeAllDuplicates(db: Kysely<Models>): Promise<void> {
   const maintenanceSvc = new DuplicateMaintenanceService();
+  const failedTenantIds: string[] = [];
 
-  for (const tenantId of await findTenantsToCheckForDuplicates(db)) {
-    try {
-      const startedAt = await databaseNow(db);
-      await maintenanceSvc.recomputeAllDuplicates(tenantId);
-      await db.updateTable('tenants').set({ duplicates_checked_at: startedAt }).where('id', '=', tenantId).execute();
-    } catch (tenantErr) {
-      logger.error({ err: tenantErr }, `Failed to recompute duplicates for tenant ${tenantId}`);
+  try {
+    for (const tenantId of await findTenantsToCheckForDuplicates(db)) {
+      try {
+        const startedAt = await databaseNow(db);
+        await maintenanceSvc.recomputeAllDuplicates(tenantId);
+        await db.updateTable('tenants').set({ duplicates_checked_at: startedAt }).where('id', '=', tenantId).execute();
+      } catch (tenantErr) {
+        logger.error({ err: tenantErr }, `Failed to recompute duplicates for tenant ${tenantId}`);
+        failedTenantIds.push(tenantId);
+      }
     }
+    // Thrown after the last workspace, so the job is tried again and reported. A retry visits only
+    // the workspaces that are still unchecked.
+    throwIfWorkspacesFailed('The duplicate check', failedTenantIds);
+  } finally {
+    // In a finally so a failing run still seeds its successor.
+    await scheduleNextRun(db, 'recompute_all_duplicates', CRON_JOBS.recompute_all_duplicates);
   }
-
-  await scheduleNextRun(db, 'recompute_all_duplicates', CRON_JOBS.recompute_all_duplicates);
 }
 
 export async function handleRecomputeAddressFingerprints(
@@ -729,17 +738,25 @@ export async function handleRecomputeAddressFingerprints(
     }
   }
 
-  for (const tenantId of tenantIds) {
-    try {
-      await recomputeTenantAddressFingerprints(tenantId, db);
-    } catch (tenantErr) {
-      logger.error({ err: tenantErr }, `Failed to recompute address fingerprints for tenant ${tenantId}`);
+  const failedTenantIds: string[] = [];
+  try {
+    for (const tenantId of tenantIds) {
+      try {
+        await recomputeTenantAddressFingerprints(tenantId, db);
+      } catch (tenantErr) {
+        logger.error({ err: tenantErr }, `Failed to recompute address fingerprints for tenant ${tenantId}`);
+        failedTenantIds.push(tenantId);
+      }
     }
-  }
-
-  // Schedule next run if periodic/cron-like (no tenant_id)
-  if (!payload.tenant_id) {
-    await scheduleNextRun(db, 'recompute_address_fingerprints', CRON_JOBS.recompute_address_fingerprints);
+    // Thrown after the last workspace, so the job is tried again and reported. Computing the
+    // fingerprints of a workspace twice gives the same result.
+    throwIfWorkspacesFailed('Recomputing the address fingerprints', failedTenantIds);
+  } finally {
+    // Schedule next run if periodic/cron-like (no tenant_id). In a finally so a failing run still
+    // seeds its successor.
+    if (!payload.tenant_id) {
+      await scheduleNextRun(db, 'recompute_address_fingerprints', CRON_JOBS.recompute_address_fingerprints);
+    }
   }
 }
 

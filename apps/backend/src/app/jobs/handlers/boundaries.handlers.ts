@@ -20,6 +20,7 @@ import {
   requiredSetIdsForTenant,
 } from '../../lib/gis/boundary-match';
 import { CRON_JOBS } from '../../lib/jobs/cron-registry';
+import { throwIfWorkspacesFailed } from '../../lib/jobs/failed-workspaces';
 import type { JobPayloadOf } from '../../lib/jobs/job-payloads';
 import { scheduleNextRun } from '../../lib/jobs/reschedule';
 
@@ -332,17 +333,25 @@ export async function handleSweepUnmatchedBoundaries(db: Kysely<Models>): Promis
     .execute();
 
   let queued = 0;
-  for (const row of tenants) {
-    const tenantId = String(row.tenant_id);
-    try {
-      await enqueueBoundaryMatch(db, tenantId, null, 'unmatched');
-      queued++;
-    } catch (err) {
-      logger.error({ err, correlationId, tenantId }, 'Failed to queue nightly boundary match for tenant');
+  const failedTenantIds: string[] = [];
+  try {
+    for (const row of tenants) {
+      const tenantId = String(row.tenant_id);
+      try {
+        await enqueueBoundaryMatch(db, tenantId, null, 'unmatched');
+        queued++;
+      } catch (err) {
+        logger.error({ err, correlationId, tenantId }, 'Failed to queue nightly boundary match for tenant');
+        failedTenantIds.push(tenantId);
+      }
     }
+
+    logger.info({ correlationId, tenants: tenants.length, queued }, 'Unmatched-boundary sweep queued');
+    // Thrown after the last workspace, so the job is tried again and reported. A retry queues
+    // nothing twice: a workspace keeps one waiting match job of this kind.
+    throwIfWorkspacesFailed('Queuing the nightly boundary match', failedTenantIds);
+  } finally {
+    // In a finally so a failing run still seeds its successor.
+    await scheduleNextRun(db, 'sweep_unmatched_boundaries', CRON_JOBS.sweep_unmatched_boundaries);
   }
-
-  logger.info({ correlationId, tenants: tenants.length, queued }, 'Unmatched-boundary sweep queued');
-
-  await scheduleNextRun(db, 'sweep_unmatched_boundaries', CRON_JOBS.sweep_unmatched_boundaries);
 }
