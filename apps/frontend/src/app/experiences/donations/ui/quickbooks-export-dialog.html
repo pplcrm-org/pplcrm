@@ -1,0 +1,82 @@
+<pc-modal-shell #dlg title="Export to QuickBooks" icon="arrow-down-tray" boxClass="max-w-lg">
+  <form id="quickbooks-export-form" class="flex flex-col gap-4" (submit)="$event.preventDefault(); submit()" novalidate>
+    <p class="text-sm text-muted">
+      Makes a file of journal entries for QuickBooks Online: every gift, refund and chargeback in these days. Filters on
+      the page do not apply.
+    </p>
+
+    <div class="grid grid-cols-2 gap-3">
+      <div class="flex flex-col gap-1.5">
+        <label class="text-sm font-semibold text-base-content/80" for="qb-from">First day</label>
+        <input
+          id="qb-from"
+          type="date"
+          class="input w-full text-sm"
+          [class.input-error]="settingsForm.from().touched() && settingsForm.from().invalid()"
+          [formField]="settingsForm.from"
+        />
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <label class="text-sm font-semibold text-base-content/80" for="qb-to">Last day</label>
+        <input
+          id="qb-to"
+          type="date"
+          class="input w-full text-sm"
+          [class.input-error]="settingsForm.to().touched() && settingsForm.to().invalid()"
+          [formField]="settingsForm.to"
+        />
+      </div>
+      @for (field of [settingsForm.from, settingsForm.to]; track $index) { @if (field().touched() && field().invalid())
+      {
+      <p class="col-span-2 flex items-center gap-1 text-xs text-error">
+        <pc-icon name="exclamation-triangle" [size]="3"></pc-icon>
+        {{ field().errors()[0]?.message }}
+      </p>
+      } }
+    </div>
+
+    @for (account of accounts; track account.id) {
+    <div class="flex flex-col gap-1.5">
+      <label class="text-sm font-semibold text-base-content/80" [for]="account.id">{{ account.label }}</label>
+      <input
+        [id]="account.id"
+        type="text"
+        class="input w-full text-sm"
+        [class.input-error]="account.field().touched() && account.field().invalid()"
+        [formField]="account.field"
+      />
+      @if (account.field().touched() && account.field().invalid()) {
+      <p class="flex items-center gap-1 text-xs text-error">
+        <pc-icon name="exclamation-triangle" [size]="3"></pc-icon>
+        {{ account.field().errors()[0]?.message }}
+      </p>
+      }
+    </div>
+    }
+    <p class="text-xs text-muted">
+      Each account must already be in your QuickBooks chart of accounts, spelled the same way. Stripe’s fees are not in
+      the file.
+    </p>
+
+    <div class="flex flex-col gap-1.5">
+      <label class="text-sm font-semibold text-base-content/80" for="qb-date-format">Date format</label>
+      <select id="qb-date-format" class="select w-full text-sm" [formField]="settingsForm.dateFormat">
+        @for (format of dateFormats; track format) {
+        <option [value]="format">{{ format }}</option>
+        }
+      </select>
+      <p class="text-xs text-muted">Choose the same format when QuickBooks asks for it during the import.</p>
+    </div>
+  </form>
+
+  <div pc-modal-footer class="flex flex-wrap justify-end gap-2">
+    <button type="button" class="btn btn-outline btn-accent" (click)="dlg.requestClose()" [disabled]="submitting()">
+      Cancel
+    </button>
+    <button type="submit" form="quickbooks-export-form" class="btn btn-primary" [disabled]="submitting()">
+      @if (submitting()) {
+      <span class="loading loading-spinner loading-sm"></span>
+      } Create file
+    </button>
+  </div>
+</pc-modal-shell>

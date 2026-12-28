@@ -433,8 +433,13 @@ export class ImportsPage {
 
   /** "1,204 people": what a finished export holds. */
   protected exportContents(job: DataExportRecordType): string {
-    const what = this.sourceLabel(job.entity).replace(/_/g, ' ').toLowerCase();
+    const what = this.exportLabel(job.entity);
     return job.row_count == null ? what : `${formatNumber(job.row_count)} ${what}`;
+  }
+
+  private exportLabel(entity: string): string {
+    if (entity === 'donations_quickbooks') return 'QuickBooks journal lines';
+    return this.sourceLabel(entity).replace(/_/g, ' ').toLowerCase();
   }
 
   protected formatExportDate(dateStr: string) {

@@ -27,6 +27,9 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       'maximum',
       'security check',
       'turnstile',
+      'quickbooks',
+      'accounting',
+      'journal entries',
     ],
     related: ['donation-receipts', 'person-profile', 'forms', 'export', 'grid-basics'],
     blocks: [
@@ -79,6 +82,41 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       {
         kind: 'p',
         text: 'Each row has the date received, the donor’s name, email and address, the amount given, refunded and kept, the currency, the method, whether the gift is one-time or monthly, the campaign, and the receipt status and number. The columns are the same whatever the list shows. Amounts are plain numbers, such as 50.00. Gifts that were refunded in full or are disputed are not in the list, so they are not in the file. Viewers cannot export, and a person who works in one campaign gets only the gifts of that campaign.',
+      },
+      { kind: 'h2', id: 'quickbooks', text: 'Export to QuickBooks Online' },
+      {
+        kind: 'p',
+        text: 'Select **QuickBooks export** at the top of any Donations page to make a file of journal entries. It holds every gift received in the days you choose and every refund and chargeback made in those days, whatever the list shows. A refund is entered on its own date, even when the gift is from an earlier month.',
+      },
+      {
+        kind: 'steps',
+        items: [
+          {
+            title: 'Create the accounts',
+            detail:
+              'The file names three accounts: one for card gifts, one for cash, checks and bank transfers, and one for donation income. Each must already be in your QuickBooks chart of accounts, spelled the same way. For a subaccount, write the parent, a colon and the name.',
+          },
+          {
+            title: 'Make the file',
+            detail:
+              'Choose the first and last day, the date format and the accounts. pplCRM starts with last month and remembers your accounts in this browser. Download the file from **Import / export → Exports** when it is ready.',
+          },
+          {
+            title: 'Import it',
+            detail:
+              'In QuickBooks, open **Settings**, select **Import data**, then **Journal entries**, and upload the file. Match the columns and choose the date format you used here. Not every QuickBooks plan may offer this import.',
+          },
+        ],
+      },
+      {
+        kind: 'list',
+        items: [
+          'Use a separate account, such as **Stripe Clearing**, for card gifts. Stripe’s fees and the pplCRM platform fee are not in the file. Enter them, and each payout to your bank, against that account.',
+          'Import each period once. An entry keeps the same number in every export: **G-** and the gift’s ID, or **R-** for a refund. If you import a period again, for example after you entered a late check, import only the numbers that are new.',
+          'A chargeback is entered when it opens and entered back if you win it. A refund that failed is entered back too.',
+          'pplCRM did not store the dates of partial refunds made before this export was added. They are dated by the last change to the gift, so check older ones against Stripe.',
+          'If you take gifts in more than one currency, check how your QuickBooks company handles the **Currency** column before you import.',
+        ],
       },
       { kind: 'h2', id: 'processor', text: 'Set up Stripe' },
       {

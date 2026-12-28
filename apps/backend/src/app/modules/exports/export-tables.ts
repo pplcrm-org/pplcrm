@@ -31,7 +31,22 @@ export const EXPORT_ENTITY_TABLE: Record<string, keyof Models> = {
   forms: 'web_forms',
   workflows: 'workflows',
   donations: 'donations',
+  donations_quickbooks: 'donations',
 };
+
+/** The export that writes gifts and refunds as journal entries. It has columns and a query of its own. */
+export const QUICKBOOKS_EXPORT_ENTITY = 'donations_quickbooks';
+
+/** The headings QuickBooks Online asks for when it imports journal entries, in its order. */
+export const QUICKBOOKS_JOURNAL_COLUMNS = [
+  'Journal No',
+  'Journal Date',
+  'Account Name',
+  'Debits',
+  'Credits',
+  'Description',
+  'Currency',
+] as const;
 
 /**
  * Columns each export table may put in a CSV, keyed by TABLE (not entity), because the table name

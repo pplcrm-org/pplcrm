@@ -6,6 +6,7 @@ import { TabBar } from '@uxcommon/components/tabs/tabs';
 import { CanWriteDirective } from '@uxcommon/write-access';
 
 import { DONATION_TABS } from './donation-tabs';
+import { QuickBooksExportDialog } from './quickbooks-export-dialog';
 import { RecordDonationDialog } from './record-donation-dialog';
 
 /**
@@ -14,7 +15,15 @@ import { RecordDonationDialog } from './record-donation-dialog';
  */
 @Component({
   selector: 'pc-donations-header',
-  imports: [CanWriteDirective, GridHeaderComponent, Icon, RecordDonationDialog, RouterLink, TabBar],
+  imports: [
+    CanWriteDirective,
+    GridHeaderComponent,
+    Icon,
+    QuickBooksExportDialog,
+    RecordDonationDialog,
+    RouterLink,
+    TabBar,
+  ],
   host: { class: 'block' },
   template: `
     <pc-grid-header
@@ -23,6 +32,16 @@ import { RecordDonationDialog } from './record-donation-dialog';
       [helpArticle]="helpArticle()"
       [totalSentence]="sentence()"
     >
+      <button
+        *pcCanWrite
+        id="quickbooks-export-btn"
+        type="button"
+        class="btn btn-outline btn-accent btn-sm"
+        (click)="quickBooksDialog().open()"
+      >
+        <pc-icon name="arrow-down-tray" [size]="4"></pc-icon>
+        QuickBooks export
+      </button>
       <button
         *pcCanWrite
         id="record-donation-btn"
@@ -46,6 +65,7 @@ import { RecordDonationDialog } from './record-donation-dialog';
     <pc-tab-bar class="mb-4" [tabs]="tabs" variant="underline" label="Donations" />
     <!-- A gift recorded here ticks DonationsChangedService, which reloads the pages that show gifts. -->
     <pc-record-donation-dialog />
+    <pc-quickbooks-export-dialog />
   `,
 })
 export class DonationsHeader {
@@ -55,6 +75,7 @@ export class DonationsHeader {
   public readonly sentence = input<string | null>(null);
 
   protected readonly tabs = DONATION_TABS;
+  protected readonly quickBooksDialog = viewChild.required(QuickBooksExportDialog);
   private readonly dialog = viewChild.required(RecordDonationDialog);
 
   public openRecordDonation(): void {

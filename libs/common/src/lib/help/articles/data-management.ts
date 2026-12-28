@@ -126,7 +126,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'An export of [Donations](/donations) is always prepared in the background and has a fixed set of columns for bookkeeping. See **Export gifts for bookkeeping** in [Donations and pledges](/help/donations).',
+        text: 'An export of [Donations](/donations) is always prepared in the background and has a fixed set of columns for bookkeeping. See **Export gifts for bookkeeping** in [Donations and pledges](/help/donations). The same article explains the file for QuickBooks.',
       },
       { kind: 'h2', id: 'exports-page', text: 'The Exports tab' },
       {

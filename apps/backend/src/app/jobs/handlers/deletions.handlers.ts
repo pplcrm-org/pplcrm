@@ -69,6 +69,7 @@ export const TENANT_SCOPED_TABLES = [
   'donation_receipts',
   'receipt_counters',
   'receipt_statement_runs',
+  'donation_returns',
   'donations',
   'donor_portal_links',
   'email_attachments',
