@@ -2,6 +2,7 @@ import { Service } from '@angular/core';
 import {
   AddWorkflowType,
   UpdateWorkflowType,
+  WorkflowTestEmailType,
   getAllOptionsType,
   ExportCsvInputType,
   ExportCsvResponseType,
@@ -127,6 +128,11 @@ export class WorkflowsService extends AbstractAPIService<'workflows', UpdateWork
 
   public async cancelEnrollment(enrollmentId: string) {
     return this.api.workflows.cancelEnrollment.mutate({ enrollmentId });
+  }
+
+  /** Sends the email of one step to the signed-in user. The page shows a failure itself. */
+  public sendTestEmail(email: WorkflowTestEmailType) {
+    return this.api.newsletters.sendAutomationTest.mutate(email, { context: { skipErrorHandler: true } });
   }
 
   public async getTags(_id: string) {

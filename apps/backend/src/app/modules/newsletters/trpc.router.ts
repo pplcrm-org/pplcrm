@@ -4,6 +4,7 @@ import {
   RunPreflightObj,
   UpdateMarketingEmailObj,
   UpdateNewsletterTemplateObj,
+  WorkflowTestEmailObj,
   idSchema,
 } from '../../../../../../libs/common/src';
 import { z } from 'zod';
@@ -12,6 +13,7 @@ import { authProcedure, router } from '../../../trpc';
 import { NewslettersController } from './controller';
 import { NewsletterTemplatesController } from './templates.controller';
 import { createCrudRouter } from '../../lib/crud-router';
+import { planFeatureGate } from '../../lib/plan-gate';
 import { NewsletterImagesService } from './services/newsletter-images.service';
 
 const newsletters = new NewslettersController();
@@ -96,6 +98,12 @@ export const NewslettersRouter = router({
   sendTest: authProcedure
     .input(sendTestSchema)
     .mutation(async ({ input, ctx }) => newsletters.sendTestEmail(ctx.auth, input)),
+
+  // The email of one automation step. Always to the caller's own address, so the input has no recipient.
+  sendAutomationTest: authProcedure
+    .use(planFeatureGate('automations'))
+    .input(WorkflowTestEmailObj)
+    .mutation(({ input, ctx }) => newsletters.sendAutomationTestEmail(ctx.auth, input)),
 
   runPreflight: authProcedure
     .input(RunPreflightObj)

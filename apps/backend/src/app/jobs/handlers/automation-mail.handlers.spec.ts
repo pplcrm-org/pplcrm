@@ -6,7 +6,8 @@ vi.mock('../../../env', () => ({
 
 import { AUTOMATION_EMAIL_FAILED_MESSAGE } from '../../lib/failure-text';
 import { NewsletterEmailService, NewsletterSendError } from '../../lib/mail/newsletter-mail.service';
-import { buildAutomationFooter, handleSendAutomationEmail } from './automation-mail.handlers';
+import { buildAutomationFooter } from '../../lib/mail/automation-render';
+import { handleSendAutomationEmail } from './automation-mail.handlers';
 
 describe('buildAutomationFooter', () => {
   const url = 'https://api.test/api/unsubscribe/tok';

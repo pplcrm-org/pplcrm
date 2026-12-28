@@ -808,6 +808,8 @@ export {
   WORKFLOW_MAX_TASK_DUE_DAYS,
   WORKFLOW_MAX_WAIT,
   workflowStepProblem,
+  WorkflowTestEmailObj,
+  type WorkflowTestEmailType,
   lockedMessageClassForTrigger,
   parseDateArrivesConfig,
   resolveWorkflowMessageClass,

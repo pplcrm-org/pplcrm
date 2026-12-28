@@ -891,6 +891,40 @@ export class WorkflowFormComponent implements OnInit {
     return stepKindMeta(kind);
   }
 
+  // ── Test email ─────────────────────────────────────────────────────────────
+  /** Which step's email is being sent as a test, by its `uid`. */
+  protected readonly sendingTestOf = signal<string | null>(null);
+  protected readonly isDemo = computed(() => !!this.currentUser()?.tenant_demo_mode_at);
+
+  /** Sends the email as it is on the page, saved or not, to the signed-in user. */
+  protected async sendTestEmail(index: number): Promise<void> {
+    const step = this.steps()[index];
+    if (!step || this.sendingTestOf() !== null || this.saysImageIsUploading()) return;
+    const problem = workflowStepProblem(step);
+    if (problem !== null) {
+      this.alertSvc.showError(`This email is not finished. ${problem}`);
+      return;
+    }
+    this.sendingTestOf.set(step.uid);
+    try {
+      const { to, hasFromAddress } = await this.workflowsSvc.sendTestEmail({
+        subject: step.subject,
+        preview_text: step.preview_text,
+        html_content: step.html_content,
+        plain_text_content: step.plain_text_content,
+      });
+      this.alertSvc.showSuccess(
+        hasFromAddress
+          ? `Sent a test to ${to}`
+          : `Sent a test to ${to}. It came from a pplCRM address. Choose your own under Workspace → Communications, or the automation cannot send this email.`,
+      );
+    } catch (err) {
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t send the test email. Try again.'));
+    } finally {
+      this.sendingTestOf.set(null);
+    }
+  }
+
   // ── Email designer modal ───────────────────────────────────────────────────
   protected openEmailDesigner(index: number): void {
     this.editingEmailStepIndex.set(index);

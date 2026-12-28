@@ -618,6 +618,10 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
+        text: '**Send test email** on an email step, or in the email designer, sends the email to your own account address with your name filled in. It sends what is on the page, also when you have not saved it. Its unsubscribe link unsubscribes nobody. A workspace can send 20 test emails an hour, newsletters included.',
+      },
+      {
+        kind: 'p',
         text: '**Recent runs** on the automation’s page shows each step that ran, for whom and when, and the full reason if it failed. Select a name to open that person.',
       },
       {
