@@ -1,7 +1,8 @@
 import { Component, computed, input, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import type { HelpArticleId } from '@common/help-index';
 import { Icon } from '@icons/icon';
 import { CountSentence } from '../count-sentence/count-sentence';
+import { HelpLink } from '../../directives/help-link.directive';
 import { PageTitle } from '../page-title/page-title';
 
 /**
@@ -11,7 +12,7 @@ import { PageTitle } from '../page-title/page-title';
  */
 @Component({
   selector: 'pc-grid-header',
-  imports: [CountSentence, Icon, PageTitle, RouterLink],
+  imports: [CountSentence, HelpLink, Icon, PageTitle],
   template: `
     <header class="mb-3 flex min-h-8 flex-wrap items-center justify-between gap-3">
       <div class="min-w-0">
@@ -42,7 +43,7 @@ import { PageTitle } from '../page-title/page-title';
           <p class="mt-1 max-w-2xl text-xs leading-relaxed text-muted">
             {{ description() }}
             @if (helpArticle(); as article) {
-              <a class="link link-primary whitespace-nowrap" [routerLink]="['/help', article]"> Read the full guide </a>
+              <a class="link link-primary whitespace-nowrap" [pcHelpLink]="article"> Read the full guide </a>
             }
           </p>
         }
@@ -63,10 +64,10 @@ export class GridHeaderComponent {
 
   /**
    * Help Center article id for this page. When set, the ⓘ panel ends with a link
-   * into `/help/:id` — the door from a section to the guide that explains it, so
+   * to that article on the website — the door from a section to the guide that explains it, so
    * a first-time user is never left guessing what the page's vocabulary means.
    */
-  public readonly helpArticle = input<string>('');
+  public readonly helpArticle = input<HelpArticleId | ''>('');
 
   /** Initial expanded state of the description; the ⓘ button toggles it afterwards. */
   public readonly open = input<boolean>(false);

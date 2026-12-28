@@ -41,7 +41,7 @@ describe('CommandPalette help results', () => {
   });
 
   it(
-    'does not load the help articles until something is typed, then lists the matches',
+    'loads the list of help articles when something is typed, and opens a match on the website',
     { timeout: 15_000 },
     async () => {
       expect(component['searchHelp']()).toBeUndefined();
@@ -49,10 +49,17 @@ describe('CommandPalette help results', () => {
       component['onInput']('newsletter');
       fixture.detectChanges();
 
-      // Loading the articles takes more than waitFor's default second when all test files run at once.
+      // Loading the list takes more than waitFor's default second when all test files run at once.
       await vi.waitFor(() => expect(component['results']().some((r) => r.kind === 'Help')).toBe(true), {
         timeout: 10_000,
       });
+
+      const open = vi.spyOn(window, 'open').mockReturnValue(null);
+      component['results']()
+        .find((r) => r.label === 'Create and send a newsletter')
+        ?.run();
+      expect(open).toHaveBeenCalledExactlyOnceWith('https://pplcrm.com/docs/newsletters', '_blank', 'noopener');
+      open.mockRestore();
     },
   );
 });

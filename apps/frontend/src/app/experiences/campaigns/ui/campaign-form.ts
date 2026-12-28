@@ -40,6 +40,7 @@ import { OrgModeService } from '../../../services/org-mode.service';
 import { CampaignDetail, CampaignsService } from '../services/campaigns-service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
+import { HelpLink } from '@uxcommon/directives/help-link.directive';
 
 /**
  * The office fields whose blank value means "not answered", plus the two dates.
@@ -167,6 +168,7 @@ function areasKey(areas: readonly SeatArea[]): string {
     PcInput,
     PcSelect,
     PcTextarea,
+    HelpLink,
     RouterModule,
   ],
   templateUrl: './campaign-form.html',

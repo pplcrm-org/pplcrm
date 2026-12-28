@@ -20,6 +20,7 @@ export const PUBLIC_ROUTE_PREFIXES = [
   '/cancel-deletion',
   '/resume-account',
   '/volunteer',
+  '/help',
   '/f/',
   '/e/',
   '/v/',

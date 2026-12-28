@@ -7,9 +7,8 @@ import { DocsRichText } from './docs-rich-text';
 import type { HelpBlock } from '@common/help';
 
 /**
- * Renders an article's typed content blocks on the public docs site. Mirrors
- * the CRM's `pc-help-blocks` (the same six block kinds), but uses the website's
- * `pc-site-icon` for callouts and `pc-docs-rich-text` for inline markup.
+ * Renders an article's typed content blocks: `pc-site-icon` for callouts and
+ * `pc-docs-rich-text` for inline markup.
  */
 @Component({
   selector: 'pc-docs-blocks',

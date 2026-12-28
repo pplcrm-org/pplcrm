@@ -1,7 +1,7 @@
 import type { ElementRef } from '@angular/core';
 import { Component, computed, effect, inject, linkedSignal, signal, untracked, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
-import { TASK_OPEN_FIRST_SORT } from '@common';
+import { TASK_OPEN_FIRST_SORT, helpUrl } from '@common';
 import { Icon } from '@icons/icon';
 import { createModalDialog } from '@uxcommon/components/modal-shell/modal-dialog';
 
@@ -35,13 +35,7 @@ interface RecordSource {
 
 type RecordHits = Partial<Record<RecordKind, RecordHit[]>>;
 
-type SearchHelp = typeof import('@common/help').searchHelp;
-
-interface HelpHit {
-  id: string;
-  title: string;
-  summary: string;
-}
+type SearchHelpIndex = typeof import('@common/help-index').searchHelpIndex;
 
 type ResultKind = 'Action' | RecordKind | 'Help' | 'Search';
 
@@ -260,16 +254,14 @@ export class CommandPalette {
     }));
   });
 
-  /** Undefined until the first search: the articles are downloaded then, not with the app. */
-  private readonly searchHelp = signal<SearchHelp | undefined>(undefined);
+  /** Undefined until the first search: the list of article titles is downloaded then, not with the app. */
+  private readonly searchHelp = signal<SearchHelpIndex | undefined>(undefined);
 
-  private readonly helpHits = computed<HelpHit[]>(() => {
+  private readonly helpHits = computed(() => {
     const q = this.query().trim();
     const searchHelp = this.searchHelp();
     if (!q || !searchHelp) return [];
-    return searchHelp(q)
-      .slice(0, HELP_LIMIT)
-      .map((r) => ({ id: r.article.id, title: r.article.title, summary: r.article.summary }));
+    return searchHelp(q).slice(0, HELP_LIMIT);
   });
 
   protected readonly results = computed<PaletteResult[]>(() => {
@@ -297,7 +289,7 @@ export class CommandPalette {
           label: a.title,
           sublabel: a.summary,
           icon: 'question-mark-circle',
-          run: () => this.runAndClose(() => void this.router.navigateByUrl(`/help/${a.id}`)),
+          run: () => this.runAndClose(() => void window.open(helpUrl(a.id), '_blank', 'noopener')),
         });
       }
       rows.push({
@@ -320,7 +312,7 @@ export class CommandPalette {
       else this.modal.returnFocus();
     });
 
-    // The first search downloads the help articles; their matches appear once they arrive.
+    // The first search downloads the list of help articles; their matches appear once they arrive.
     effect(() => {
       if (this.query().trim() && !untracked(this.searchHelp)) void this.loadHelpSearch();
     });
@@ -413,8 +405,8 @@ export class CommandPalette {
 
   private async loadHelpSearch(): Promise<void> {
     try {
-      const { searchHelp } = await import('@common/help');
-      this.searchHelp.set(searchHelp);
+      const { searchHelpIndex } = await import('@common/help-index');
+      this.searchHelp.set(searchHelpIndex);
     } catch {
       // Offline, or the file is gone after a deploy. The other results still work, and the next
       // change to the query tries again.

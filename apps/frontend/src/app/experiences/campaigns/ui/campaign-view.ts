@@ -33,6 +33,7 @@ import { RecordColumns } from '@uxcommon/components/record-columns/record-column
 import { Section } from '@uxcommon/components/section/section';
 import { DetailItem } from '@uxcommon/components/detail-item/detail-item';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
+import { HelpLink } from '@uxcommon/directives/help-link.directive';
 
 /** How many scheduled newsletters the archive confirmation names before it only counts the rest. */
 const MAX_NAMED_NEWSLETTERS = 5;
@@ -76,6 +77,7 @@ function archiveMessage(scheduled: readonly string[]): string {
     PcDayPipe,
     RecordActivities,
     RecordColumns,
+    HelpLink,
     RouterModule,
     Section,
     Select,

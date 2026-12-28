@@ -56,6 +56,7 @@ import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 import { CAN_WRITE } from '@uxcommon/write-access';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { DateFormatService } from '../../services/date-format.service';
+import type { HelpArticleId } from '@common/help-index';
 import { injectHelpDoor } from '../../help-doors';
 
 import { ListsService } from '@experiences/lists/services/lists-service';
@@ -606,7 +607,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
 
   private readonly sectionHelp = injectHelpDoor();
   /** Explicit article id wins; otherwise the section's guide, resolved from the URL. */
-  protected readonly helpDoor = computed<string>(() => this.helpArticle() ?? this.sectionHelp());
+  protected readonly helpDoor = computed<HelpArticleId | ''>(() => this.helpArticle() ?? this.sectionHelp());
 
   // Select-all-across-results state
   public readonly allSelected = this.store?.allSelected ?? signal(false);
@@ -785,7 +786,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
    * Help Center article behind the header's ⓘ. Left unset it resolves from the route,
    * so every grid page offers its own guide for free; pass '' to suppress the door.
    */
-  public helpArticle = input<string | null>(null);
+  public helpArticle = input<HelpArticleId | '' | null>(null);
 
   /**
    * The page's own words for its total, e.g. "1,890 households across 8 wards".

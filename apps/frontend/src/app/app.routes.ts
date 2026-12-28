@@ -2,6 +2,7 @@ import type { Routes } from '@angular/router';
 
 import { authGuard } from './auth/auth-guard';
 import { loginGuard } from './auth/login/login-guard';
+import { helpRedirect } from './routing/help-redirect';
 import { publicDomainNotFoundRoute } from './routing/public-domain-route';
 
 export const appRoutes = [
@@ -98,6 +99,9 @@ export const appRoutes = [
     title: 'Resume your account',
     loadComponent: () => import('./auth/resume-account-page/resume-account-page').then((m) => m.ResumeAccountPage),
   },
+
+  { path: 'help', pathMatch: 'full', canActivate: [helpRedirect], children: [] },
+  { path: 'help/:id', canActivate: [helpRedirect], children: [] },
 
   // Main dashboard shell + children (protected)
   {

@@ -41,7 +41,7 @@ const RULES = [
   },
   {
     match: (p) => /^libs\/common\/src\/lib\/help\/articles\/[^/]+\.ts$/.test(p),
-    say: 'Run `npx nx test common` — the help-content spec catches broken slugs and links, though not stale prose, so re-read what you changed.',
+    say: 'Run `npx nx run common:generate-help-index` if a title, summary, keyword or article changed, then `npx nx test common` — the help-content spec catches broken slugs and links, though not stale prose, so re-read what you changed.',
   },
   {
     match: (p) => /^apps\/backend\/src\/app\/_migrations\/.+\.ts$/.test(p),

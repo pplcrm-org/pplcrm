@@ -73,6 +73,7 @@ import { initialsOf } from '@uxcommon/components/user-avatar/user-avatar';
 import { countOf, formatNumber } from '@uxcommon/number-text';
 import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
+import { HelpLink } from '@uxcommon/directives/help-link.directive';
 
 type TurfStatus = TurfDetail['status'];
 type DoorStatus = TurfDoor['status'];
@@ -135,6 +136,7 @@ const MAX_PIN_LABEL = 99;
     PcDatePipe,
     Icon,
     PcMap,
+    HelpLink,
     RouterLink,
     StatusBadge,
     RecordActivities,

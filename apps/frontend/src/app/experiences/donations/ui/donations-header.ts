@@ -1,3 +1,4 @@
+import type { HelpArticleId } from '@common/help-index';
 import { Component, input, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
@@ -70,7 +71,7 @@ import { RecordDonationDialog } from './record-donation-dialog';
 })
 export class DonationsHeader {
   public readonly description = input.required<string>();
-  public readonly helpArticle = input<string>('donations');
+  public readonly helpArticle = input<HelpArticleId | ''>('donations');
   /** The count of this tab, such as "3 active pledges"; null until it is known. */
   public readonly sentence = input<string | null>(null);
 

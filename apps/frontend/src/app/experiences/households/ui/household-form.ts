@@ -2,7 +2,7 @@ import { Disclosure } from '@uxcommon/components/disclosure/disclosure';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { form, validateStandardSchema } from '@angular/forms/signals';
-import { Router, RouterModule } from '@angular/router';
+import { Router } from '@angular/router';
 import { UpdateHouseholdsType, UpdateHouseholdsObj } from '../../../../../../../libs/common/src';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
@@ -44,6 +44,7 @@ import { getUserErrorMessage, loadFailureReason } from '@frontend/services/api/u
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
 import { Notice } from '@uxcommon/components/notice/notice';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
+import { HelpLink } from '@uxcommon/directives/help-link.directive';
 
 const EMPTY_FORM = { ...EMPTY_ADDRESS, home_phone: '', notes: '' };
 
@@ -61,7 +62,7 @@ const ADDRESS_GROUP = [['apt', ...LOCATION_FIELDS, 'formatted_address', 'type', 
     AddressAutocomplete,
     Tags,
     Icon,
-    RouterModule,
+    HelpLink,
     PcDetailHeader,
     PcCard,
     PcAddressFormGroup,

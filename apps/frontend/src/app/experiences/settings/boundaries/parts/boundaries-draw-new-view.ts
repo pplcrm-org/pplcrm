@@ -1,11 +1,11 @@
 import { Component, inject, input } from '@angular/core';
 import type { FieldTree } from '@angular/forms/signals';
-import { RouterLink } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Card } from '@uxcommon/components/card/card';
 import { Input } from '@uxcommon/components/input/input';
 import { Notice } from '@uxcommon/components/notice/notice';
 import { Select } from '@uxcommon/components/select/select';
+import { HelpLink } from '@uxcommon/directives/help-link.directive';
 
 import { getUserErrorMessage } from '../../../../services/api/user-message';
 import type { SetFormValue } from '../boundaries-settings.model';
@@ -25,7 +25,7 @@ import { BoundariesService } from '../services/boundaries-service';
  */
 @Component({
   selector: 'pc-boundaries-draw-new-view',
-  imports: [Card, Input, Notice, RouterLink, Select],
+  imports: [Card, Input, Notice, HelpLink, Select],
   templateUrl: './boundaries-draw-new-view.html',
   host: { class: 'block space-y-5' },
 })

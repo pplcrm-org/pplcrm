@@ -284,15 +284,6 @@ apps/
             go-live-page.html
             go-live-page.ts
             go-live.service.ts
-          help/
-            ui/
-              help-article.html
-              help-article.ts
-              help-blocks.html
-              help-blocks.ts
-              help-home.html
-              help-home.ts
-              help-rich-text.ts
           households/
             services/
               household-address-fields.ts
@@ -626,6 +617,7 @@ apps/
         routing/
           cached-page-loader.ts
           cached-page-shown.service.ts
+          help-redirect.ts
           preload-when-signed-in.ts
           public-domain-route.ts
           public-routes.ts

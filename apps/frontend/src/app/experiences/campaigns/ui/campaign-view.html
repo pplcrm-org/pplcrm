@@ -157,7 +157,7 @@
             No office recorded yet. Tell this campaign its country, level of government and seat, and every screen
             starts using your area's own word for it: riding, ward, constituency or congressional district.
           </ng-container>
-          <a routerLink="/help/campaign-jurisdictions" class="link text-primary" i18n>How this works</a>.
+          <a pcHelpLink="campaign-jurisdictions" class="link text-primary" i18n>How this works</a>.
         </p>
         @if (!isArchived()) {
         <a [routerLink]="['/workspace/campaigns', id(), 'edit']" class="btn btn-outline btn-primary btn-sm mt-3 gap-1">

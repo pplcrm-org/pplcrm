@@ -19,11 +19,11 @@ describe('classifyHelpRoute', () => {
     expect(classifyHelpRoute('/deliveries/plan')).toEqual({ kind: 'app', path: '/deliveries/plan' });
   });
 
-  it('treats the bare /help route as an app route (no article id)', () => {
-    expect(classifyHelpRoute('/help')).toEqual({ kind: 'app', path: '/help' });
+  it('sends the bare /help route to the list of articles', () => {
+    expect(classifyHelpRoute('/help')).toEqual({ kind: 'help-home' });
   });
 
-  it('treats /help/ with an empty id as an app route', () => {
-    expect(classifyHelpRoute('/help/')).toEqual({ kind: 'app', path: '/help/' });
+  it('sends /help/ with an empty id there too', () => {
+    expect(classifyHelpRoute('/help/')).toEqual({ kind: 'help-home' });
   });
 });
