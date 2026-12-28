@@ -331,6 +331,9 @@ export const CreateFormObj = z.object({
   campaign_id: idSchema.optional(),
 });
 
+/** Asks which fields a draft of this template would start with, for the preview before it is created. */
+export const TemplateFieldsObj = CreateFormObj.pick({ type: true, campaign_id: true });
+
 /** Live-edit patch for the new Forms editor. Every field is optional (debounced partial saves). */
 export const UpdateFormObj = z.object({
   name: nameSchema('Form name', 100).optional(),
