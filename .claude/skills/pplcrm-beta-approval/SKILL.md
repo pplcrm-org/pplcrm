@@ -38,6 +38,10 @@ hole, and nothing else in the stack will catch it. Grep for `createTokens` and m
 caller that starts a new session is covered (session _rotation_ in `renewAuthToken` is not: an
 unapproved tenant can never have obtained the session being rotated).
 
+A new path also needs `assertNotHeldForOwners(tenantId, userId, db)` (`modules/billing/staff-seats.ts`),
+before it changes the account. When a paid plan has ended (`unpaid` or cancelled in Stripe) and the
+workspace has more users than Free includes, only owners may sign in. `renewAuthToken` checks it too.
+
 ## Letting someone in
 
 Normally ops clicks **Approve** in the signup email. The link is single-use and the token is

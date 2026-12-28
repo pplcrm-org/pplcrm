@@ -118,20 +118,16 @@ describe('restoring an account whose deletion is scheduled', () => {
     expect(await sessions()).toBe(1);
   });
 
-  it('password sign-in: an account erased meanwhile is not restored', async () => {
-    await expectNothingRestored(await eraseDuring(signIn));
-  });
-
-  it('two-factor sign-in: an account erased meanwhile is not restored', async () => {
+  async function signInWithCode() {
     await db
       .updateTable('authusers')
       .set({ two_factor_code: hashToken(OTP), two_factor_expires_at: new Date(Date.now() + 300_000) })
       .where('id', '=', userId)
       .execute();
-    await expectNothingRestored(await eraseDuring(() => new AuthController().verify2FA(email, OTP)));
-  });
+    return () => new AuthController().verify2FA(email, OTP);
+  }
 
-  it('passkey sign-in: an account erased meanwhile gets no session', async () => {
+  async function signInWithPasskey() {
     const credential_id = `cred-${userId}`;
     await db
       .insertInto('passkeys')
@@ -153,9 +149,48 @@ describe('restoring an account whose deletion is scheduled', () => {
       clientExtensionResults: {},
       type: 'public-key',
     } as AuthenticationResponseJSON;
-    await expectNothingRestored(
-      await eraseDuring(() => new PasskeyController().verifyAuthentication(assertion, `nonce-${userId}`)),
-    );
+    return () => new PasskeyController().verifyAuthentication(assertion, `nonce-${userId}`);
+  }
+
+  it('password sign-in: an account erased meanwhile is not restored', async () => {
+    await expectNothingRestored(await eraseDuring(signIn));
+  });
+
+  it('two-factor sign-in: an account erased meanwhile is not restored', async () => {
+    await expectNothingRestored(await eraseDuring(await signInWithCode()));
+  });
+
+  it('passkey sign-in: an account erased meanwhile gets no session', async () => {
+    await expectNothingRestored(await eraseDuring(await signInWithPasskey()));
+  });
+
+  // The password path and the other cases are in billing/unpaid-subscription.spec.ts.
+  it.each([
+    ['a code', signInWithCode],
+    ['a passkey', signInWithPasskey],
+  ])('signing in with %s is refused while only owners may, and restores nothing', async (_name, prepare) => {
+    await db
+      .updateTable('tenants')
+      .set({ subscription_plan: 'free', subscription_status: 'unpaid' })
+      .where('id', '=', tenantId)
+      .execute();
+    const colleague = {
+      tenant_id: tenantId,
+      password: 'x',
+      first_name: 'Co',
+      createdby_id: ownerId,
+      updatedby_id: ownerId,
+    };
+    const id = rand();
+    await db
+      .insertInto('authusers')
+      .values({ ...colleague, id, email: `co-${id}@example.com`, role: 'user', verified: true })
+      .execute();
+
+    const attempt = await prepare();
+    await expect(attempt()).rejects.toMatchObject({ status: 403 });
+    expect((await user()).deletion_scheduled_at).not.toBeNull();
+    expect(await sessions()).toBe(0);
   });
 
   it('cancelling the deletion: an account erased meanwhile is not reported as restored', async () => {

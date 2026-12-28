@@ -101,7 +101,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'The summary shows active and invited users and how many staff seats you’re using. Check **Status** for **Active**, **Invited** (hasn’t signed in yet), **Confirming new email** (has an account, but hasn’t confirmed a changed email address) or **Deactivated**. **Two-factor** shows who uses two-factor authentication. **Last active** reflects sign-in sessions.',
+        text: 'The summary shows active and invited users and how many staff seats you’re using. Sample teammates in the demo data don’t use a seat. Check **Status** for **Active**, **Invited** (hasn’t signed in yet), **Confirming new email** (has an account, but hasn’t confirmed a changed email address) or **Deactivated**. **Two-factor** shows who uses two-factor authentication. **Last active** reflects sign-in sessions.',
       },
       {
         kind: 'p',
@@ -240,7 +240,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Moving between the paid tiers (Grassroots ↔ Movement) happens right on the plan cards too: click the other tier’s button and confirm. The change applies immediately to your existing subscription — an upgrade charges the prorated difference for the rest of the current period and unlocks the new features right away; a downgrade turns the higher tier’s features off immediately and credits the unused amount toward future invoices. The confirmation dialog lists exactly which features turn off before you commit. Your billing interval stays the same: annual billing stays annual and monthly stays monthly. To change the interval at the same time, select the other one in the Monthly/Annual toggle first; the dialog then says that your billing interval changes too. Moving to **Free** is different — it is a cancellation; see **Canceling a paid plan (moving to Free)** below.',
+        text: 'Moving between the paid tiers (Grassroots ↔ Movement) happens right on the plan cards too: click the other tier’s button and confirm. The change applies immediately to your existing subscription — an upgrade charges the prorated difference for the rest of the current period and unlocks the new features right away; a downgrade turns the higher tier’s features off immediately and credits the unused amount toward future invoices. The confirmation dialog lists exactly which features turn off before you commit. Your billing interval stays the same: annual billing stays annual and monthly stays monthly. To change the interval at the same time, select the other one in the Monthly/Annual toggle first; the dialog then says that your billing interval changes too. If you have more users than the smaller plan includes, deactivate or delete the extra users first. Moving to **Free** is different — it is a cancellation; see **Canceling a paid plan (moving to Free)** below.',
       },
       {
         kind: 'p',
@@ -260,10 +260,14 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
         kind: 'p',
         text: 'If Stripe stops trying, Billing shows **Subscription unpaid** and your workspace moves to the Free plan, with the same effects as canceling a paid plan, described below. We email the workspace owner. To restore your paid plan, open **Invoices & payment method** and pay the latest invoice. You can also choose a plan again, or choose Free.',
       },
+      {
+        kind: 'p',
+        text: 'If you have more users than Free includes (**2**, counting pending invitations) when that happens, only owners can sign in, and everyone else is signed out. To let people back in, restore your paid plan, or deactivate or delete the extra users on the [Users](/users) page. You can’t make anyone else an owner until then.',
+      },
       { kind: 'h2', id: 'cancel-downgrade', text: 'Canceling a paid plan (moving to Free)' },
       {
         kind: 'p',
-        text: 'On [Billing](/workspace/billing), choose **Downgrade to Free** beside your current plan or on the Free plan card. Review the changes before confirming. Your paid plan continues until the end of the billing period. You can select **Resume subscription** before that date.',
+        text: 'On [Billing](/workspace/billing), choose **Downgrade to Free** beside your current plan or on the Free plan card. If you have more users than Free includes (**2**, counting pending invitations), deactivate or delete the extra users on the [Users](/users) page first. Review the changes before confirming. Your paid plan continues until the end of the billing period. You can select **Resume subscription** before that date. Until you do, you can’t invite or reactivate anyone beyond the Free limit.',
       },
       {
         kind: 'p',

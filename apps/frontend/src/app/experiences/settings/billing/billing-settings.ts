@@ -12,6 +12,7 @@ import {
   GATED_FEATURES,
   INBOX_PURGE_DELAY_DAYS,
   PLANS,
+  PLANS_BY_KEY,
   PURCHASABLE_PLAN_KEYS,
   annualPriceForQuantity,
   bracketIndexForSubscribers,
@@ -45,6 +46,9 @@ const DEFAULT_BILLING_INTERVAL: BillingInterval = 'month';
 /** Stripe statuses that mean the latest invoice was not paid. */
 const PAYMENT_PROBLEM_STATUSES: ReadonlySet<string> = new Set(['past_due', 'unpaid']);
 
+/** Mirrors the server's rule for who may sign in (staff-seats.ts, `countUsersBeyondFree`). */
+const PLAN_ENDED_STATUSES: ReadonlySet<string> = new Set(['unpaid', 'canceled', 'incomplete_expired']);
+
 export interface BillingDetailsSnapshot {
   plan: string;
   status: string;
@@ -71,6 +75,8 @@ export interface BillingUsageSnapshot {
   monthlyPrice: number;
   interval: BillingInterval;
   tierMax: number;
+  /** Users who take a staff seat, pending invitations included. */
+  staffSeats: number;
 }
 
 /** Discrete slider stops for "how many subscribers do you have" — mirrors the website pricing
@@ -159,6 +165,13 @@ export class BillingSettingsComponent extends TRPCService implements OnInit {
   /** Stripe has given up on the last payment: the workspace is on Free until it is paid. */
   protected readonly paymentGivenUp = computed(() => this.details()?.status === 'unpaid');
 
+  /** The paid plan ended with more users than Free includes: the server lets only owners sign in. */
+  protected readonly onlyOwnersSignIn = computed(() => {
+    const details = this.details();
+    if (details?.plan !== 'free' || !PLAN_ENDED_STATUSES.has(details.status)) return null;
+    return this.tooManyUsersFor(PLANS_BY_KEY.free);
+  });
+
   /** The Free tier's hard subscriber ceiling, read from the ladder rather than restated. */
   protected readonly freeSubscriberCap = subscriberCapForQuantity('free', 1);
 
@@ -223,7 +236,7 @@ export class BillingSettingsComponent extends TRPCService implements OnInit {
   /** Why a tier can't be picked right now, in the user's terms. `null` = it can. */
   protected blockedReason(plan: PlanDef): string | null {
     if (this.isCurrentPlan(plan)) return null;
-    if (plan.key !== 'free') return null;
+    if (plan.key !== 'free') return this.tooManyUsersFor(plan);
     if (this.outgrewFree()) {
       return `Your list is past the ${this.formatCount(this.freeSubscriberCap)}-subscriber Free limit.`;
     }
@@ -235,7 +248,20 @@ export class BillingSettingsComponent extends TRPCService implements OnInit {
         ? `Already scheduled. This workspace moves to Free on ${this.dates.format(endsAt, 'compact')}.`
         : 'Already scheduled. This workspace moves to Free at the end of the paid period.';
     }
-    return null;
+    return this.tooManyUsersFor(plan);
+  }
+
+  /**
+   * What to do when the workspace has more users than a plan includes. The server refuses the move
+   * too. `null` when they fit.
+   */
+  private tooManyUsersFor(plan: PlanDef): string | null {
+    const used = this.usage()?.staffSeats ?? 0;
+    if (plan.seats === null || used <= plan.seats) return null;
+    return (
+      `You have ${countOf(used, 'user')}, including pending invitations, and ${plan.name} includes ` +
+      `${this.formatCount(plan.seats)}. Deactivate or delete ${countOf(used - plan.seats, 'user')} on the Users page first.`
+    );
   }
 
   protected ctaLabel(plan: PlanDef): string {
@@ -705,6 +731,19 @@ export class BillingSettingsComponent extends TRPCService implements OnInit {
    * and can resume any time before it.
    */
   protected async startCancelFlow(): Promise<void> {
+    const tooManyUsers = this.tooManyUsersFor(PLANS_BY_KEY.free);
+    if (tooManyUsers) {
+      const openUsers = await this.dialogs.confirm({
+        title: 'Too many users for the Free plan',
+        message: tooManyUsers,
+        variant: 'warning',
+        confirmText: 'Open Users',
+        cancelText: 'Keep my plan',
+      });
+      if (openUsers) await this.router.navigate(['/users']);
+      return;
+    }
+
     const warning = await this.downgradeWarning();
     const endsAt = this.details()?.endsAt;
     const endsClause = endsAt

@@ -338,6 +338,7 @@ apps/
             controller.ts
             inbox-purge.ts
             paid-quantity.ts
+            staff-seats.ts
             subscriber-count.ts
             subscription-sync.ts
             trpc.router.ts

@@ -17,6 +17,7 @@ import {
 import { verifyPasswordConstantTime } from '../../../lib/password-hash';
 import { assertSignInAttemptsRemaining, clearSignInAttempts, recordFailedSignIn } from '../../../lib/signin-attempts';
 import { generateToken, hashToken } from '../../../lib/token-hash';
+import { assertNotHeldForOwners, isHeldForOwners } from '../../billing/staff-seats';
 import { assertTenantApprovedForSignIn } from '../tenant-approval';
 import type { ActiveSessionRow } from '../repositories/sessions.repo';
 import {
@@ -110,6 +111,12 @@ export class AuthSessionService extends AuthServiceBase {
       // suspendTenant deletes the sessions, but a renewal that read its session row just before
       // that would otherwise write a new one just after.
       await assertTenantApprovedForSignIn(String(session.tenant_id));
+
+      // UNAUTHORIZED, unlike at sign-in: this session is over, and the client then opens the sign-in
+      // page, where signing in gives the reason.
+      if (await isHeldForOwners(String(session.tenant_id), String(session.user_id), this.getRepo().db)) {
+        throw new UnauthorizedError();
+      }
 
       // Rotate: mint a new session/refresh pair (preserving the original absolute expiry). The old
       // session is marked rotated rather than deleted: the auth gates stop accepting it
@@ -225,6 +232,9 @@ export class AuthSessionService extends AuthServiceBase {
 
       return { requires2FA: true, email: user.email };
     }
+
+    // Before the account is restored: a refused sign-in must not cancel a scheduled deletion.
+    await assertNotHeldForOwners(String(user.tenant_id), String(user.id), this.getRepo().db);
 
     if (!(await this.restoreScheduledAccount(user))) throw new UnauthorizedError();
 
@@ -384,6 +394,8 @@ export class AuthSessionService extends AuthServiceBase {
       code_hash: storedCode,
     });
     if (!consumed) throw new BadRequestError('That code is not correct. Check it and try again.');
+
+    await assertNotHeldForOwners(String(user.tenant_id), String(user.id), this.getRepo().db);
 
     if (!(await this.restoreScheduledAccount(user)))
       throw new BadRequestError('That code is not correct. Check it and try again.');

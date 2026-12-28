@@ -157,6 +157,8 @@ export interface MovedToFreeInput {
   unpaid: boolean;
   /** Set when the list is too large for Free to send to. */
   overCap: { subscribers: number; cap: number } | null;
+  /** Set when the workspace has more users than Free includes, so only owners can sign in. */
+  tooManyUsers: { users: number; toRemove: number } | null;
   /** The day synced mail is deleted, or null when there is none. */
   inboxDeletedOn: string | null;
   publishedForms: number;
@@ -170,8 +172,10 @@ export interface MovedToFreeInput {
  * stopped and what they will lose (decision 2026-08-01).
  */
 export function movedToFreeEmail(input: MovedToFreeInput): EmailContent {
-  const { overCap, inboxDeletedOn } = input;
+  const { overCap, inboxDeletedOn, tooManyUsers } = input;
   const changes = [
+    tooManyUsers &&
+      `Only owners can sign in. You have ${plural(tooManyUsers.users, 'user')}, including pending invitations, and the Free plan allows ${count(tooManyUsers.users - tooManyUsers.toRemove)}. To let everyone else sign in, restore your paid plan. Or deactivate or delete ${plural(tooManyUsers.toRemove, 'user')}, and those who remain can sign in.`,
     inboxDeletedOn &&
       `The shared inbox is closed. We'll delete the email synced from your mailbox on ${inboxDeletedOn}, and it can't be recovered after that. Upgrade before then to keep it.`,
     overCap &&

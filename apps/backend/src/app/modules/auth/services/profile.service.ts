@@ -35,6 +35,7 @@ import {
   NotFoundError,
   UnauthorizedError,
 } from '../../../errors/app-errors';
+import { countUsersBeyondFree } from '../../billing/staff-seats';
 import type { QueryParams } from '../../../lib/base.repo';
 import { deleteFileRowIfUnreferenced } from '../../../lib/file-references';
 import { parseProfilePreferences } from '../../../lib/profile-preferences';
@@ -346,6 +347,14 @@ export class AuthProfileService extends AuthServiceBase {
           throw new ForbiddenError('Admins cannot promote a non-owner to an owner.');
         }
       }
+    }
+
+    // Otherwise making everybody an owner would let them all sign in.
+    if (isRoleChange && data.role === 'owner' && (await countUsersBeyondFree(auth.tenant_id, this.getRepo().db)) > 0) {
+      throw new ForbiddenError(
+        'You can’t make anyone an owner while the workspace has more users than the Free plan includes. ' +
+          'Restore the paid plan or remove users first.',
+      );
     }
 
     if (data.verified !== undefined && Boolean(data.verified) !== Boolean(existingUser.verified)) {

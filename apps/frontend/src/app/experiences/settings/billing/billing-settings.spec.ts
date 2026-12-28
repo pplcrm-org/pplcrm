@@ -55,6 +55,7 @@ describe('BillingSettingsComponent', () => {
     monthlyPrice: 89,
     interval: 'month',
     tierMax: 200_000,
+    staffSeats: 1,
     ...over,
   });
 
@@ -333,6 +334,21 @@ describe('BillingSettingsComponent', () => {
       expect(pageText()).toContain('open Invoices & payment method and pay the latest invoice');
     });
 
+    it.each(['unpaid', 'canceled'])(
+      'says that only owners can sign in when too many users remain (%s)',
+      async (status) => {
+        const details = { plan: 'free', status, hasActiveSubscription: false, canModifySubscription: false };
+        await render({ details, usage: { staffSeats: 4 } });
+        expect(pageText()).toContain('Only owners can sign in to this workspace. You have 4 users');
+        expect(pageText()).toContain('Deactivate or delete 2 users');
+      },
+    );
+
+    it('does not say so when the users fit Free', async () => {
+      await render({ details: { plan: 'free', status: 'unpaid' }, usage: { staffSeats: 2 } });
+      expect(pageText()).not.toContain('Only owners can sign in');
+    });
+
     it('says neither for a subscription in good standing', async () => {
       await render();
       expect(pageText()).not.toContain('Payment failed');
@@ -477,6 +493,34 @@ describe('BillingSettingsComponent', () => {
       expect(component['outgrewFree']()).toBe(true);
       expect(component['blockedReason'](freePlan())).toContain(`${FREE_CAP.toLocaleString('en-US')}-subscriber Free`);
       expect(component['ctaDisabled'](freePlan())).toBe(true);
+    });
+
+    it('blocks a smaller plan until the users fit it, and says how many to remove', async () => {
+      await render({ details: { plan: 'movement' }, usage: { staffSeats: 7 } });
+      const card = (key: string): PlanDef => component['plans'].find((p) => p.key === key) as PlanDef;
+
+      expect(component['blockedReason'](card('free'))).toContain('Deactivate or delete 5 users');
+      expect(component['blockedReason'](card('grassroots'))).toContain('Deactivate or delete 2 users');
+      expect(component['ctaDisabled'](card('free'))).toBe(true);
+      expect(component['ctaDisabled'](card('grassroots'))).toBe(true);
+    });
+
+    it('allows Free with exactly as many users as it includes', async () => {
+      await render({ usage: { staffSeats: 2 } });
+      expect(component['blockedReason'](freePlan())).toBeNull();
+    });
+
+    it('sends the Downgrade button to the Users page instead of canceling when there are too many users', async () => {
+      await render({ usage: { staffSeats: 4 } });
+      mockDialogs.confirm.mockResolvedValue(true);
+
+      await component['startCancelFlow']();
+
+      expect(mockDialogs.confirm).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ message: expect.stringContaining('Deactivate or delete 2 users') }),
+      );
+      expect(mockRouter.navigate).toHaveBeenCalledWith(['/users']);
+      expect(mockApi.billing.cancelSubscription.mutate).not.toHaveBeenCalled();
     });
 
     it('refuses to act on a blocked card even if the click gets through', async () => {

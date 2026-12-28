@@ -16,6 +16,7 @@ import { exceededSubscriberCap } from '../../newsletters/send-guards';
 import { queueFreeTierDomainAssociation } from '../../settings/free-tier-domains';
 import { syncInboxPurgeSchedule } from '../inbox-purge';
 import { NOTHING_PAID_BEYOND, paidColumnsAfterChange } from '../paid-quantity';
+import { countStaffSeats, countUsersBeyondFree, endSessionsHeldForOwners } from '../staff-seats';
 import { syncSubscriptionQuantity } from '../subscription-sync';
 import { countEmailableSubscribers, getPlanLimits } from '../usage-limits';
 import {
@@ -590,6 +591,12 @@ export class BillingWebhookService {
     } catch (err) {
       logger.error({ err }, `Failed to sync inbox purge schedule for tenant ${tenantId}`);
     }
+    try {
+      await endSessionsHeldForOwners(tenantId, tenantsRepo.db);
+    } catch (err) {
+      // They are signed out within the life of their access token anyway: a renewal checks the same.
+      logger.error({ err }, `Failed to sign out the users of tenant ${tenantId} beyond the Free plan`);
+    }
     // A landing on Free: link verified sending domains to the shared subuser that will send its mail.
     await queueFreeTierDomainAssociation(tenantsRepo.db, tenantId);
     // Same for addresses saved on a plan without geocoding: an upgrade to Movement looks them up.
@@ -656,6 +663,8 @@ export class BillingWebhookService {
       ? purgeAt.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
       : null;
 
+    const usersToRemove = await countUsersBeyondFree(tenantId, db);
+
     const mailService = new TransactionalEmailService({ defaultAudience: 'account' });
     await mailService.sendMail({
       to: admin.email,
@@ -663,6 +672,8 @@ export class BillingWebhookService {
         firstName: admin.first_name,
         unpaid: isUnpaid,
         overCap: overCap == null ? null : { subscribers, cap: overCap },
+        tooManyUsers:
+          usersToRemove === 0 ? null : { users: await countStaffSeats(tenantId, db), toRemove: usersToRemove },
         inboxDeletedOn: purgeDateLabel,
         publishedForms: impact.publishedForms,
         apiKeys: impact.apiKeys,

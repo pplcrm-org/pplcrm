@@ -19,6 +19,7 @@ import { createTokens } from './auth-tokens';
 import { assertReauthenticated } from './reauth';
 import { AuthUsersRepo } from './repositories/authusers.repo';
 import { PasskeysRepo } from './repositories/passkeys.repo';
+import { assertNotHeldForOwners } from '../billing/staff-seats';
 import { assertTenantApprovedForSignIn } from './tenant-approval';
 import { checkPasskeyResponse, getExpectedOrigins, rpID, rpName } from './webauthn';
 
@@ -164,6 +165,7 @@ export class PasskeyController {
     // Suspension and closed beta: passkeys are a third way to mint a session, so the gate has to be
     // here too or a refused workspace could walk in with one.
     await assertTenantApprovedForSignIn(tenantId);
+    await assertNotHeldForOwners(tenantId, userId, this.usersRepo.db);
 
     // Signing in cancels a scheduled deletion of the account, as the deletion email promises.
     if (user.deletion_scheduled_at) {

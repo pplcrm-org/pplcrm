@@ -20,6 +20,7 @@ import { allowanceQuantity, NOTHING_PAID_BEYOND, paidColumnsAfterChange } from '
 import { restorePaidQuantity, syncSubscriptionQuantity } from './subscription-sync';
 import { queueFreeTierDomainAssociation } from '../settings/free-tier-domains';
 import { syncInboxPurgeSchedule } from './inbox-purge';
+import { assertStaffFitPlan, countStaffSeats, endSessionsHeldForOwners } from './staff-seats';
 import { countEmailableSubscribers, getPlanLimits } from './usage-limits';
 import {
   asBillingInterval,
@@ -130,6 +131,7 @@ export class BillingController {
    * dialog BEFORE calling this — which the Stripe portal cannot do — and the workspace keeps
    * what it paid for until the period ends. The `customer.subscription.deleted` webhook then
    * lands the tenant on Free, schedules the synced-inbox purge and sends the education email.
+   * Refused while the workspace has more users than Free includes (staff-seats.ts).
    * Mock mode has no billing period, so it downgrades immediately via the mock cancel path.
    */
   public async cancelSubscription(auth: { tenant_id: string }): Promise<{ endsAt: string | null; immediate: boolean }> {
@@ -150,6 +152,7 @@ export class BillingController {
     ) {
       throw new BadRequestError('There is no active paid subscription to cancel.');
     }
+    await assertStaffFitPlan(auth.tenant_id, 'free', tenantsRepo.db);
 
     const subscription = await getStripe().subscriptions.update(String(tenant.stripe_subscription_id), {
       cancel_at_period_end: true,
@@ -187,6 +190,7 @@ export class BillingController {
     monthlyPrice: number;
     interval: BillingInterval;
     tierMax: number;
+    staffSeats: number;
   }> {
     const tenant = asTenantBillingRow(
       await tenantsRepo.getOneBy('id', {
@@ -202,6 +206,7 @@ export class BillingController {
     // The size paid for in this period. The next renewal can charge a lower one (paid-quantity.ts).
     const billedQuantity = allowanceQuantity(tenant, new Date());
     const subscribers = await countEmailableSubscribers(auth.tenant_id, tenantsRepo.db);
+    const staffSeats = await countStaffSeats(auth.tenant_id, tenantsRepo.db);
     const limits = getPlanLimits(plan.key, billedQuantity);
 
     return {
@@ -214,6 +219,7 @@ export class BillingController {
       monthlyPrice: plan.pricing ? priceForQuantity(plan.key, billedQuantity) : 0,
       interval: tenant.subscription_interval,
       tierMax: plan.pricing ? maxQuantity(plan.key) : Number.POSITIVE_INFINITY,
+      staffSeats,
     };
   }
 
@@ -230,6 +236,8 @@ export class BillingController {
     if (!tenant) {
       throw new NotFoundError('We couldn’t find this workspace.');
     }
+
+    await assertStaffFitPlan(auth.tenant_id, plan, tenantsRepo.db);
 
     const frontendUrl = this.getFrontendUrl();
 
@@ -350,6 +358,7 @@ export class BillingController {
     if (tenant.subscription_plan === plan && tenant.subscription_interval === interval) {
       throw new BadRequestError('You are already on this plan and billing interval.');
     }
+    if (tenant.subscription_plan !== plan) await assertStaffFitPlan(auth.tenant_id, plan, tenantsRepo.db);
 
     // The billed quantity is the app-managed subscriber bracket — recompute it for the target
     // plan's ladder from the real list, and refuse a tier the list has outgrown.
@@ -488,6 +497,7 @@ export class BillingController {
       await tenantsRepo.update({ tenant_id: tenant.id, id: tenant.id, row: UNPAID_PLAN_COLUMNS });
       logger.info(`[syncSubscriptionFromStripe] Subscription is unpaid — tenant ${tenant.id} set to free`);
       await syncInboxPurgeSchedule(tenantsRepo.db, tenant.id);
+      await endSessionsHeldForOwners(tenant.id, tenantsRepo.db);
       await queueFreeTierDomainAssociation(tenantsRepo.db, tenant.id);
       return { synced: true, plan: 'free' };
     }
@@ -515,6 +525,7 @@ export class BillingController {
       });
       logger.info(`[syncSubscriptionFromStripe] No live subscription — tenant ${tenant.id} set to free`);
       await syncInboxPurgeSchedule(tenantsRepo.db, tenant.id);
+      await endSessionsHeldForOwners(tenant.id, tenantsRepo.db);
       await queueFreeTierDomainAssociation(tenantsRepo.db, tenant.id);
       return { synced: true, plan: 'free' };
     }
@@ -675,6 +686,7 @@ export class BillingController {
     if (tenant.subscription_plan === 'free' && tenant.subscription_status === 'active') {
       return { success: true, plan: 'free' };
     }
+    await assertStaffFitPlan(auth.tenant_id, 'free', tenantsRepo.db);
 
     // An unpaid subscription still exists in Stripe. Stop it, or it keeps writing invoices and a later
     // payment would put the workspace back on the paid plan.
@@ -759,6 +771,7 @@ export class BillingController {
 
   public async cancelMockPlan(auth: { tenant_id: string }) {
     assertMockModeAllowed();
+    await assertStaffFitPlan(auth.tenant_id, 'free', tenantsRepo.db);
 
     await tenantsRepo.update({
       tenant_id: auth.tenant_id,

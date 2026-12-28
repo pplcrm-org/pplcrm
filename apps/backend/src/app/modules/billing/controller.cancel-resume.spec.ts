@@ -40,6 +40,7 @@ vi.mock('stripe', () => ({
 }));
 
 import { BillingController } from './controller';
+import { assertSeatAvailable, countStaffSeats } from './staff-seats';
 import { BaseRepository } from '../../lib/base.repo';
 import { BadRequestError, NotFoundError } from '../../errors/app-errors';
 
@@ -96,6 +97,8 @@ describe('BillingController cancel/resume (live Stripe mode)', () => {
   afterEach(async () => {
     while (createdTenants.length > 0) {
       const id = createdTenants.pop();
+      await db.deleteFrom('settings').where('tenant_id', '=', id).execute();
+      await db.deleteFrom('authusers').where('tenant_id', '=', id).execute();
       await db.deleteFrom('tenants').where('id', '=', id).execute();
     }
   });
@@ -202,6 +205,80 @@ describe('BillingController cancel/resume (live Stripe mode)', () => {
       const other = await tenantRow(b.tenantId);
       expect(other.stripe_subscription_id).toBe(b.subId);
       expect(other.subscription_status).toBe('active');
+    });
+  });
+
+  describe('users beyond what the smaller plan includes', () => {
+    async function addUsers(tenantId: string, count: number, row: Record<string, unknown> = {}): Promise<string[]> {
+      const users = Array.from({ length: count }, () => ({
+        tenant_id: tenantId,
+        email: `seat-${rand()}-${rand()}@example.com`,
+        password: 'not-a-real-hash',
+        ...row,
+      }));
+      const added = await db.insertInto('authusers').values(users).returning('id').execute();
+      return added.map((u: { id: string }) => String(u.id));
+    }
+
+    it('refuses to cancel with 4 users, and allows it once 2 are deactivated', async () => {
+      const { tenantId } = await seed();
+      const ids = await addUsers(tenantId, 4);
+
+      await expect(controller.cancelSubscription({ tenant_id: tenantId })).rejects.toThrow(
+        'Deactivate or delete 2 users on the Users page first.',
+      );
+      expect(stripeSubscriptionsUpdate).not.toHaveBeenCalled();
+
+      await db.updateTable('authusers').set({ deactivated_at: new Date() }).where('id', 'in', ids.slice(2)).execute();
+      await controller.cancelSubscription({ tenant_id: tenantId });
+      expect(stripeSubscriptionsUpdate).toHaveBeenCalledOnce();
+    });
+
+    it('refuses to choose Free, and keeps the unpaid subscription', async () => {
+      const { tenantId, subId } = await seed({ subscription_plan: 'free', subscription_status: 'unpaid' });
+      await addUsers(tenantId, 3);
+
+      await expect(controller.selectFreePlan({ tenant_id: tenantId })).rejects.toThrow(
+        'Deactivate or delete 1 user on',
+      );
+      expect(stripeSubscriptionsCancel).not.toHaveBeenCalled();
+      expect((await tenantRow(tenantId)).stripe_subscription_id).toBe(subId);
+    });
+
+    it('refuses Movement to Grassroots with 6 users, by switching or by a new purchase', async () => {
+      const live = await seed({ subscription_plan: 'movement' });
+      await addUsers(live.tenantId, 6);
+      const auth = { tenant_id: live.tenantId, user_id: '1' };
+      await expect(controller.switchPlan(auth, 'grassroots')).rejects.toThrow('Grassroots plan includes 5');
+      expect(stripeSubscriptionsUpdate).not.toHaveBeenCalled();
+      await expect(controller.createCheckoutSession(auth, 'grassroots')).rejects.toThrow('Grassroots plan includes 5');
+    });
+
+    it('does not count the sample teammates of the demo data', async () => {
+      const { tenantId } = await seed();
+      const [owner, ...samples] = await addUsers(tenantId, 3);
+      await db
+        .insertInto('settings')
+        .values({
+          tenant_id: tenantId,
+          key: 'demo_seed_manifest',
+          value: JSON.stringify({ version: 1, users: samples }),
+          createdby_id: owner,
+          updatedby_id: owner,
+        })
+        .execute();
+      expect(await countStaffSeats(tenantId, db)).toBe(1);
+    });
+
+    it('applies the Free seats to invitations as soon as a cancellation is planned', async () => {
+      const { tenantId } = await seed();
+      await addUsers(tenantId, 2);
+      await expect(assertSeatAvailable(tenantId, 'inviting another', db)).rejects.toThrow(
+        'set to move to the Free plan',
+      );
+
+      stripeSubscriptionsRetrieve.mockResolvedValue({ cancel_at_period_end: false, cancel_at: null });
+      await expect(assertSeatAvailable(tenantId, 'inviting another', db)).resolves.toBeUndefined();
     });
   });
 

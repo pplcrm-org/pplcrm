@@ -27,6 +27,7 @@ import { logger } from '../../logger';
 import { throwIfWorkspacesFailed } from '../../lib/jobs/failed-workspaces';
 import { SettingsRepo } from '../settings/repositories/settings.repo';
 import { sendWindow } from '../newsletters/send-guards';
+import { countStaffSeats } from './staff-seats';
 import { countEmailableSubscribers } from './subscriber-count';
 import { allowanceQuantity } from './paid-quantity';
 import { lowerQuantityBeforeRenewal, syncSubscriptionQuantity } from './subscription-sync';
@@ -137,15 +138,7 @@ export async function checkTenantUsage(tenantId: string, db: Kysely<Models>): Pr
   const currentSubscribers = await countEmailableSubscribers(tenantId, db);
 
   // 2. Count Active User Seats
-  const seatsCountRow = await db
-    .selectFrom('authusers')
-    .select(db.fn.countAll().as('cnt'))
-    .where('tenant_id', '=', tenantId)
-    .where('deletion_scheduled_at', 'is', null)
-    .where('deactivated_at', 'is', null)
-    .where('deleted_at', 'is', null)
-    .executeTakeFirst();
-  const currentSeats = Number(seatsCountRow?.cnt || 0);
+  const currentSeats = await countStaffSeats(tenantId, db);
 
   // 3. Count Outbound Emails within Current Billing Cycle
   const endsAt = tenant['subscription_ends_at']

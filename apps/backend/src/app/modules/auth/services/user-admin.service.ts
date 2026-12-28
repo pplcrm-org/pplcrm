@@ -21,6 +21,7 @@ import {
   NotFoundError,
   UnauthorizedError,
 } from '../../../errors/app-errors';
+import { assertSeatAvailable, countStaffSeats } from '../../billing/staff-seats';
 import { getPlanLimits } from '../../billing/usage-limits';
 import { hashPassword } from '../../../lib/password-hash';
 import { tombstoneAuthUser } from '../../../lib/tombstone-user';
@@ -120,7 +121,7 @@ export class AuthUserAdminService extends AuthServiceBase {
       throw new BadRequestError('This account is already active.');
     }
     // A deactivated account holds no seat, so bringing it back takes one, like an invitation.
-    await this.assertSeatAvailable(auth.tenant_id, 'reactivating this one');
+    await assertSeatAvailable(auth.tenant_id, 'reactivating this one', this.getRepo().db);
 
     await repo.transaction().execute(async (trx) => {
       const reactivated = await trx
@@ -448,31 +449,6 @@ export class AuthUserAdminService extends AuthServiceBase {
     };
   }
 
-  /** Refuses when every staff seat of the plan is taken. `action` ends the sentence shown to the user. */
-  private async assertSeatAvailable(tenantId: string, action: string): Promise<void> {
-    const tenant = await this.getRepo()
-      .db.selectFrom('tenants')
-      .select(['subscription_plan', 'subscription_quantity'])
-      .where('id', '=', tenantId)
-      .executeTakeFirst();
-    const seatLimit = getPlanLimits(tenant?.subscription_plan ?? null, tenant?.subscription_quantity ?? 1).seats;
-    if (!Number.isFinite(seatLimit)) return;
-
-    const seatRow = await this.getRepo()
-      .db.selectFrom('authusers')
-      .select((eb) => eb.fn.countAll().as('cnt'))
-      .where('tenant_id', '=', tenantId)
-      .where('deletion_scheduled_at', 'is', null)
-      .where('deactivated_at', 'is', null)
-      .executeTakeFirst();
-    if (Number(seatRow?.cnt ?? 0) >= seatLimit) {
-      throw new ForbiddenError(
-        `Your plan includes ${seatLimit} staff seat${seatLimit === 1 ? '' : 's'}, all of which are in use. ` +
-          `Upgrade your plan or deactivate a user before ${action}.`,
-      );
-    }
-  }
-
   /** Seat usage for the invite/users UI: plan name, seat limit, and seats consumed (invited counts too). */
   public async getSeatUsage(auth: IAuthKeyPayload) {
     const db = this.getRepo().db;
@@ -487,17 +463,7 @@ export class AuthUserAdminService extends AuthServiceBase {
     const plan = (tenant.subscription_plan as string | null) || 'free';
     const limits = getPlanLimits(plan, tenant.subscription_quantity ?? 1);
 
-    // Matches the billing usage check: every non-deactivated login (including pending invites) holds a seat.
-    const seatRow = await db
-      .selectFrom('authusers')
-      .select((eb) => eb.fn.countAll().as('cnt'))
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('deletion_scheduled_at', 'is', null)
-      .where('deactivated_at', 'is', null)
-      .where('deleted_at', 'is', null)
-      .executeTakeFirst();
-
-    return { plan, seatLimit: limits.seats, seatsUsed: Number(seatRow?.cnt ?? 0) };
+    return { plan, seatLimit: limits.seats, seatsUsed: await countStaffSeats(auth.tenant_id, db) };
   }
 
   /**
@@ -557,7 +523,7 @@ export class AuthUserAdminService extends AuthServiceBase {
     // including still-pending invites, holds a seat (matches getSeatUsage and the billing usage
     // check), so a full workspace must free or buy a seat before adding another — otherwise the
     // limit is only ever measured after the fact by the async usage job.
-    await this.assertSeatAvailable(auth.tenant_id, 'inviting another');
+    await assertSeatAvailable(auth.tenant_id, 'inviting another', this.getRepo().db);
 
     // Fall back to the tenant's configured default invite role when the caller didn't specify
     // one, and to the least-privileged working role when the tenant has not configured one.

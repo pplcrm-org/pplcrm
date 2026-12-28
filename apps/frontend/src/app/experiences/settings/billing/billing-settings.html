@@ -47,6 +47,11 @@
         plan. To restore your paid plan, open Invoices &amp; payment method and pay the latest invoice. You can also
         choose a plan below.
       </p>
+      } @if (onlyOwnersSignIn(); as tooManyUsers) {
+      <p class="max-w-2xl text-xs font-medium text-error">
+        Only owners can sign in to this workspace. {{ tooManyUsers }} Restoring your paid plan also lets everyone back
+        in.
+      </p>
       } @if (paymentRetrying() || paymentGivenUp()) { @if (paymentRetrying() && details()?.cancelAtPeriodEnd &&
       details()?.endsAt) {
       <p class="text-xs font-medium text-warning">

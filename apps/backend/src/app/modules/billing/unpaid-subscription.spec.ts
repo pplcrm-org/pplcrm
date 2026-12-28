@@ -37,6 +37,8 @@ vi.mock('stripe', () => ({
 import { PreconditionFailedError } from '../../errors/app-errors';
 import { BaseRepository } from '../../lib/base.repo';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
+import { hashPassword } from '../../lib/password-hash';
+import { AuthController } from '../auth/controller';
 import { BillingController } from './controller';
 import { assertPlanFeature } from '../../lib/plan-gate';
 
@@ -190,6 +192,129 @@ describe('a subscription whose payment fails', () => {
 
     expect(await tenant()).toMatchObject({ subscription_status: 'canceled', stripe_subscription_id: null });
     expect(sendMail).toHaveBeenCalledTimes(1);
+  });
+
+  describe('with more users than Free includes', () => {
+    const PASSWORD = 'Correct-Horse-Battery-42!';
+    const auth = new AuthController();
+    let ownerId: string;
+    let staff: { id: string; email: string }[];
+
+    const signIn = (email: string) => auth.signIn({ email, password: PASSWORD });
+    const emailOf = async (id: string): Promise<string> =>
+      (await db.selectFrom('authusers').select('email').where('id', '=', id).executeTakeFirstOrThrow()).email;
+    const signedIn = async (): Promise<string[]> =>
+      (await db.selectFrom('sessions').select('user_id').where('tenant_id', '=', tenantId).execute()).map(
+        (row: { user_id: string }) => String(row.user_id),
+      );
+    const asOwner = () =>
+      ({ user_id: ownerId, tenant_id: tenantId, session_id: 's', role: 'owner', name: 'O' }) as never;
+
+    beforeEach(async () => {
+      const password = await hashPassword(PASSWORD);
+      ownerId = String((await tenant()).admin_id);
+      await db.updateTable('tenants').set({ approval_status: 'approved' }).where('id', '=', tenantId).execute();
+      await db.updateTable('authusers').set({ role: 'owner', password }).where('id', '=', ownerId).execute();
+      staff = ['admin', 'user', 'viewer'].map((role) => {
+        const id = rand();
+        return { id, email: `${role}-${id}@example.com`, role };
+      });
+      await db
+        .insertInto('authusers')
+        .values(
+          staff.map((user) => ({
+            ...user,
+            tenant_id: tenantId,
+            password,
+            first_name: 'Staff',
+            verified: true,
+            createdby_id: ownerId,
+            updatedby_id: ownerId,
+          })),
+        )
+        .execute();
+    });
+
+    afterEach(async () => {
+      await db.deleteFrom('sessions').where('tenant_id', '=', tenantId).execute();
+      await db.deleteFrom('user_activity').where('tenant_id', '=', tenantId).execute();
+    });
+
+    it('signs out and refuses everybody but the owner, and says so in the email', async () => {
+      await signIn(await emailOf(ownerId));
+      await signIn(staff[0].email);
+
+      await stripeSays('unpaid');
+
+      expect(await signedIn()).toEqual([ownerId]);
+      for (const user of staff) await expect(signIn(user.email)).rejects.toMatchObject({ status: 403 });
+      expect(await signIn(await emailOf(ownerId))).toHaveProperty('auth_token');
+      const mail = sendMail.mock.calls.at(-1)?.[0] as { text: string };
+      expect(mail.text).toContain('Only owners can sign in. You have 4 users');
+      expect(mail.text).toContain('deactivate or delete 2 users');
+    });
+
+    it('signs them out when the billing page finds the unpaid subscription first', async () => {
+      await signIn(staff[0].email);
+      stripeSubscriptionsList.mockResolvedValue({ data: [subscription('unpaid')] });
+      await controller.syncSubscriptionFromStripe({ tenant_id: tenantId });
+      expect(await signedIn()).toEqual([]);
+    });
+
+    it('holds them back after Stripe cancels the subscription instead', async () => {
+      await stripeSays('canceled');
+      await expect(signIn(staff[0].email)).rejects.toMatchObject({ status: 403 });
+    });
+
+    it('does not renew a session that is still there', async () => {
+      const tokens = (await signIn(staff[0].email)) as { refresh_token: string };
+      await db
+        .updateTable('tenants')
+        .set({ subscription_plan: 'free', subscription_status: 'unpaid' })
+        .where('id', '=', tenantId)
+        .execute();
+      await expect(auth.renewAuthToken(tokens.refresh_token)).rejects.toMatchObject({
+        status: 401,
+      });
+    });
+
+    it('lets everybody in again once the invoice is paid', async () => {
+      await stripeSays('unpaid');
+      await stripeSays('active');
+      expect(await signIn(staff[0].email)).toHaveProperty('auth_token');
+    });
+
+    it('lets those who remain sign in once the users fit Free', async () => {
+      await stripeSays('unpaid');
+      await db
+        .updateTable('authusers')
+        .set({ deactivated_at: new Date() })
+        .where('id', 'in', [staff[0].id, staff[1].id])
+        .execute();
+      expect(await signIn(staff[2].email)).toHaveProperty('auth_token');
+    });
+
+    it('does not keep an account that is due for deletion when its sign-in is refused', async () => {
+      await db.updateTable('authusers').set({ deactivated_at: new Date() }).where('id', '=', staff[0].id).execute();
+      const due = new Date(Date.now() + 86_400_000);
+      await db.updateTable('authusers').set({ deletion_scheduled_at: due }).where('id', '=', staff[1].id).execute();
+      await stripeSays('unpaid');
+
+      await expect(signIn(staff[1].email)).rejects.toMatchObject({ status: 403 });
+      const row = await db
+        .selectFrom('authusers')
+        .select('deletion_scheduled_at')
+        .where('id', '=', staff[1].id)
+        .executeTakeFirstOrThrow();
+      expect(row.deletion_scheduled_at).not.toBeNull();
+    });
+
+    it('does not let the owner make the others owners', async () => {
+      await stripeSays('unpaid');
+      await expect(auth.updateUser(asOwner(), staff[0].id, { role: 'owner' } as never)).rejects.toThrow(
+        'can’t make anyone an owner',
+      );
+    });
   });
 
   describe('when the owner chooses Free', () => {

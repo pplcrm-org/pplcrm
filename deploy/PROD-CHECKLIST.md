@@ -272,6 +272,9 @@ Dashboard, **live checkout-session creation fails**. One-time setup in the platf
       not a bug.
 - [ ] Billing Portal configuration: allow customers to **update billing address** (keeps the
       renewal-invoice tax location current) — Settings → Billing → Customer portal.
+- [ ] Billing Portal configuration: turn **off** "Cancel subscriptions" and "Switch plans". Both are done on
+      the app's Billing page, which refuses a smaller plan while the workspace has more users than it
+      includes. The portal cannot check that. Same page as above, in test mode and in live mode.
 - [ ] Ongoing (operations, not launch): watch Dashboard → Tax → **Thresholds** and add
       registrations as economic-nexus thresholds are crossed.
 - [ ] Donations are intentionally **excluded** from Stripe Tax — the campaign is merchant of
