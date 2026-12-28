@@ -52,6 +52,7 @@
             "input": "apps/website/src/assets",
             "output": "assets"
           },
+          { "glob": "*.svg", "input": "libs/uxcommon/src/assets/social", "output": "assets/social" },
           {
             "glob": "**/*",
             "input": "apps/frontend/src/assets/icons",

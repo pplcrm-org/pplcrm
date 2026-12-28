@@ -61,8 +61,8 @@ import { ModulesSettings } from './modules/modules-settings';
 import { DomainSettingsComponent } from './domains/domains-settings';
 import { PhoneVerification } from './phone/phone-verification';
 import { DonationsSettingsComponent } from './donations/donations-settings';
-import { GoogleSyncSettings } from './google-sync/google-sync-settings';
-import { MsSyncSettings } from './ms-sync/ms-sync-settings';
+import { MailboxProviderLogo } from './mailbox-sync/mailbox-provider-logo';
+import { MailboxSyncSettings } from './mailbox-sync/mailbox-sync-settings';
 import { SettingsService, TenantSettingsSnapshot } from './services/settings-service';
 import {
   CUSTOM_SECTIONS,
@@ -120,14 +120,14 @@ interface NavGroup {
     DomainSettingsComponent,
     DonationsSettingsComponent,
     EmptyState,
-    GoogleSyncSettings,
+    MailboxProviderLogo,
+    MailboxSyncSettings,
     Icon,
     Input,
     LoadFailed,
     LoadingBlock,
     ModulesSettings,
     PageTitle,
-    MsSyncSettings,
     Notice,
     PcDatePipe,
     PhoneVerification,

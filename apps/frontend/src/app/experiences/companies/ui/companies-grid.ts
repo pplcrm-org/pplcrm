@@ -38,8 +38,6 @@ import { CompaniesService } from '../services/companies-service';
         [totalSentence]="totalSentence()"
         (importCSV)="openImportWizard()"
         (reloading)="reloadTotals()"
-        plusIcon="add-company"
-        i18n-plusIcon
       >
         <div pcGridBelowHeader>
           <pc-grain-tabs />

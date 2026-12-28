@@ -5,8 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CampaignContextService } from '../../services/campaign-context.service';
 import { ConfirmDialogService } from '../../services/shared-dialog.service';
-import { GoogleSyncSettings } from './google-sync/google-sync-settings';
-import { MsSyncSettings } from './ms-sync/ms-sync-settings';
+import { MailboxSyncSettings } from './mailbox-sync/mailbox-sync-settings';
 
 const REFUSED = 'sign-in was cancelled, or access was not granted';
 
@@ -15,9 +14,9 @@ const REFUSED = 'sign-in was cancelled, or access was not granted';
  * the result of an earlier sign-in (G4-3).
  */
 describe.each([
-  { component: GoogleSyncSettings, router: 'googleSync', prefix: 'google' },
-  { component: MsSyncSettings, router: 'msSync', prefix: 'ms' },
-])('$router: result of a mailbox sign-in', ({ component, router, prefix }) => {
+  { provider: 'Google', router: 'googleSync', prefix: 'google' },
+  { provider: 'Microsoft', router: 'msSync', prefix: 'ms' },
+])('$router: result of a mailbox sign-in', ({ provider, router, prefix }) => {
   const alerts = { showSuccess: vi.fn(), showError: vi.fn() };
   const getAuthUrl = vi.fn();
 
@@ -25,7 +24,7 @@ describe.each([
 
   async function open(params: Record<string, string>) {
     TestBed.configureTestingModule({
-      imports: [component],
+      imports: [MailboxSyncSettings],
       providers: [
         { provide: Router, useValue: {} },
         { provide: AlertService, useValue: alerts },
@@ -37,7 +36,8 @@ describe.each([
         },
       ],
     });
-    const fixture = TestBed.createComponent<GoogleSyncSettings | MsSyncSettings>(component);
+    const fixture = TestBed.createComponent(MailboxSyncSettings);
+    fixture.componentRef.setInput('provider', provider);
     const getConnectionStatus = { query: () => Promise.resolve({ configured: true, connected: false }) };
     Object.assign(fixture.componentInstance, {
       api: { [router]: { getConnectionStatus, getAuthUrl: { query: getAuthUrl } } },

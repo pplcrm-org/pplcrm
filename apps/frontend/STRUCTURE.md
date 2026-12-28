@@ -450,15 +450,13 @@ apps/
               donations-settings.model.ts
               donations-settings.state.ts
               donations-settings.ts
-            google-sync/
-              google-sync-settings.html
-              google-sync-settings.ts
+            mailbox-sync/
+              mailbox-provider-logo.ts
+              mailbox-sync-settings.html
+              mailbox-sync-settings.ts
             modules/
               modules-settings.html
               modules-settings.ts
-            ms-sync/
-              ms-sync-settings.html
-              ms-sync-settings.ts
             personal-settings-dialog/
               personal-settings-dialog.html
               personal-settings-dialog.ts

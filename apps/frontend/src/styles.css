@@ -107,27 +107,28 @@ body {
   line-height: var(--text-xs--line-height);
 }
 
-/* The signed-out pages: the marketing home page's blue and teal wash with its fine dot grid
-   (.hero-canvas in apps/website/src/styles.css), so a visitor moving from pplcrm.com to
-   sign-up sees one brand. Always used inside data-theme="light" (auth-layout.ts). */
+/* The signed-out pages: the navy and the network artwork of the marketing home page
+   (.network-hero in apps/website/src/app/home/home-page.css), so a visitor moving from pplcrm.com
+   to sign-up sees one brand. The still artwork: nothing moves behind a form. Always used inside
+   data-theme="light" (auth-layout.ts). */
 .pc-auth-canvas {
-  background-color: var(--color-base-100);
-  background-image:
-    radial-gradient(circle, color-mix(in srgb, var(--color-base-content) 9%, transparent) 1px, transparent 1px),
-    radial-gradient(
-      ellipse 62rem 30rem at 50% 12%,
-      color-mix(in srgb, var(--color-primary) 22%, transparent),
-      transparent 70%
-    ),
-    radial-gradient(
-      ellipse 44rem 26rem at 92% 30%,
-      color-mix(in srgb, var(--color-secondary) 18%, transparent),
-      transparent 72%
-    );
-  background-size:
-    24px 24px,
-    auto,
-    auto;
+  background-color: #102d49;
+  background-image: url('../../../libs/uxcommon/src/assets/social/top-still.svg');
+  background-position: top center;
+  background-size: 100% auto;
+  background-repeat: no-repeat;
+}
+
+@media (width >= 48rem) {
+  .pc-auth-canvas {
+    background-image:
+      url('../../../libs/uxcommon/src/assets/social/left-still.svg'),
+      url('../../../libs/uxcommon/src/assets/social/right-still.svg');
+    background-position:
+      left center,
+      right center;
+    background-size: clamp(8rem, calc((100vw - 34rem) / 2), 26rem) auto;
+  }
 }
 
 .pc-auth-card {
@@ -541,15 +542,6 @@ body {
   line-height: var(--text-xs--line-height);
   font-weight: 600;
   color: color-mix(in oklab, var(--color-base-content) 70%, transparent);
-}
-
-/* The one small label above a group of values or fields: 12px, medium weight, muted, written like
-   a sentence and never in capitals. Pair with a margin utility only (`class="pc-eyebrow mb-2"`). */
-@utility pc-eyebrow {
-  font-size: var(--text-2xs);
-  line-height: 1.4;
-  font-weight: 500;
-  color: color-mix(in srgb, var(--color-base-content) 68%, transparent); /* 5.2:1 on white */
 }
 
 /* Bottom sheet below sm (UX-GUIDELINES §4: touch pickers = bottom sheet, 44px

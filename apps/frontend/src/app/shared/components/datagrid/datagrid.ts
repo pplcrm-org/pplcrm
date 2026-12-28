@@ -761,7 +761,6 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   public rowCanSelect = input<(row: GridRow) => boolean>(() => true);
   public limitToTags = input<string[]>([]);
   public limitToIssues = input<string[]>([]);
-  public plusIcon = input<PcIconNameType>('plus');
 
   public showToolbar = input<boolean>(true);
   /** Per-column sort/filter/hide dropdown in the header. Off for read-only "reference table" grids. */

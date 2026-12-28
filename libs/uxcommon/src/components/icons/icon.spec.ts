@@ -49,6 +49,18 @@ describe('Icon Component', () => {
     expect(shown()).toBe('drawing of home');
   });
 
+  it('has its full size before its drawing arrives, so nothing beside it moves', () => {
+    fixture.componentRef.setInput('name', 'bell');
+    fixture.componentRef.setInput('size', 4);
+    fixture.detectChanges();
+    const host: HTMLElement = fixture.nativeElement;
+    expect(host.querySelector('svg.w-4.h-4')?.childElementCount).toBe(0);
+
+    fixture.componentRef.setInput('name', 'none');
+    fixture.detectChanges();
+    expect(host.querySelector('.w-4')).toBeNull();
+  });
+
   it('is an image with a name when it has a label, and hidden from screen readers when it has none', () => {
     const host: HTMLElement = fixture.nativeElement;
     fixture.componentRef.setInput('name', 'home');

@@ -10,7 +10,7 @@
     [enabled]="grid.canAdd()"
     [hidden]="!grid.canEditRows()"
     [tip]="addLabel()"
-    [icon]="grid.plusIcon()"
+    icon="plus"
     (action)="onAdd()"
   />
   <pc-grid-tool-btn
@@ -181,9 +181,7 @@
       <!-- Phone-only rows: the collapsed toolbar actions -->
       @if (grid.canAdd()) {
       <li class="sm:hidden">
-        <button type="button" (click)="onAdd()">
-          <pc-icon [name]="grid.plusIcon()" [size]="4"></pc-icon> {{ addLabel() }}
-        </button>
+        <button type="button" (click)="onAdd()"><pc-icon name="plus" [size]="4"></pc-icon> {{ addLabel() }}</button>
       </li>
       } @if (grid.canEditRows()) {
       <li
@@ -434,7 +432,7 @@
   <!-- + Add — a solid-primary button outside the group (spec §5). -->
   @if (grid.canAdd()) {
   <button type="button" class="btn btn-primary btn-sm gap-1.5" (click)="onAdd()">
-    <pc-icon [name]="grid.plusIcon()" [size]="4"></pc-icon>
+    <pc-icon name="plus" [size]="4"></pc-icon>
     <span>{{ addLabel() }}</span>
   </button>
   }

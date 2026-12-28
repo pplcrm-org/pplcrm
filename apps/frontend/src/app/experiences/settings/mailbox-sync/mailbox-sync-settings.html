@@ -8,7 +8,7 @@
   } @else if (!status() && statusLoad.failed()) {
   <!-- Not "not connected": offering Connect here would replace a connection that may well work. -->
   <pc-load-failed
-    message="We couldn’t check the Microsoft connection."
+    [message]="'We couldn’t check the ' + provider() + ' connection.'"
     [compact]="true"
     [reason]="statusLoad.failedReason()"
     [busy]="statusLoad.active()"
@@ -17,11 +17,11 @@
   } @else if (status()?.connected && status()?.needsReconnect) {
   <!-- The provider refuses the stored permission: syncing is stopped until the user connects again -->
   <pc-notice tone="warning" heading="Reconnect this mailbox">
-    <p class="truncate">{{ status()?.msEmail }}</p>
+    <p class="truncate">{{ status()?.email }}</p>
     <p class="mt-1">
-      Microsoft no longer gives pplCRM access to this mailbox, so syncing has stopped. This can happen after a password
-      change or when access is removed. Email already in your inbox here is kept. When you connect again, the last 48
-      hours of mail come in and syncing starts again.
+      {{ provider() }} no longer gives pplCRM access to this mailbox, so syncing has stopped. This can happen after a
+      password change or when access is removed. Email already in your inbox here is kept. When you connect again, the
+      last 48 hours of mail come in and syncing starts again.
     </p>
     @if (status()?.syncedAt) {
     <p class="mt-1 text-muted">Last synced: {{ formatDate(status()!.syncedAt) }}</p>
@@ -29,7 +29,13 @@
   </pc-notice>
 
   <div class="flex flex-wrap gap-3">
-    <button id="ms-reconnect-btn" type="button" class="btn btn-primary" [disabled]="isConnecting()" (click)="connect()">
+    <button
+      [id]="prefix() + '-reconnect-btn'"
+      type="button"
+      class="btn btn-primary"
+      [disabled]="isConnecting()"
+      (click)="connect()"
+    >
       @if (isConnecting()) {
       <span class="loading loading-spinner loading-xs mr-2"></span>
       } Reconnect
@@ -50,7 +56,7 @@
   <!-- Connected state -->
   <div class="space-y-1">
     <pc-status-badge type="success">Connected</pc-status-badge>
-    <p class="truncate text-xs">{{ status()?.msEmail }}</p>
+    <p class="truncate text-xs">{{ status()?.email }}</p>
     @if (status()?.syncedAt) {
     <p class="text-xs text-muted">Last synced: {{ formatDate(status()!.syncedAt) }}</p>
     }
@@ -66,7 +72,13 @@
   }
 
   <div class="flex flex-wrap gap-3">
-    <button id="ms-sync-now-btn" type="button" class="btn btn-primary" [disabled]="isSyncing()" (click)="syncNow()">
+    <button
+      [id]="prefix() + '-sync-now-btn'"
+      type="button"
+      class="btn btn-primary"
+      [disabled]="isSyncing()"
+      (click)="syncNow()"
+    >
       @if (isSyncing()) {
       <span class="loading loading-spinner loading-xs mr-2"></span>
       Syncing… } @else {
@@ -80,7 +92,7 @@
     </button>
 
     <button
-      id="ms-disconnect-btn"
+      [id]="prefix() + '-disconnect-btn'"
       type="button"
       class="btn btn-outline btn-error"
       [disabled]="isSyncing()"
@@ -94,16 +106,17 @@
   @if (lastSyncResult()) {
   <p class="text-xs text-muted">Sync complete: {{ countOf(lastSyncResult()!.inserted, 'new email') }}.</p>
   } } @else if (status()?.configured === false) {
-  <!-- Server has no Microsoft OAuth credentials: a Connect button would mislead (§2), so explain instead -->
+  <!-- Server has no OAuth credentials for the provider: a Connect button would mislead (§2), so explain instead -->
   <p class="text-xs text-base-content/70">
-    Microsoft email sync isn't set up on this server, so Microsoft mailboxes can't be connected. Ask whoever runs your
-    pplCRM deployment to set it up.
+    {{ provider() }} email sync isn't set up on this server, so {{ provider() === 'Google' ? 'Gmail' : 'Microsoft' }}
+    mailboxes can't be connected. Ask whoever runs your pplCRM deployment to set it up.
   </p>
   } @else {
   <!-- Disconnected state -->
   <div>
     <p class="text-xs text-base-content/70">
-      Connect your Microsoft account to automatically sync incoming emails into your pplCRM inbox.
+      Connect your {{ provider() }} account to automatically sync incoming{{ provider() === 'Google' ? ' and outgoing' :
+      '' }} emails into your pplCRM inbox.
     </p>
     <p class="text-xs text-muted mt-2">
       Syncing starts with the last 48 hours, so your inbox here stays a working queue rather than a copy of your mail
@@ -112,7 +125,7 @@
   </div>
 
   <button
-    id="ms-connect-btn"
+    [id]="prefix() + '-connect-btn'"
     type="button"
     class="btn btn-primary gap-2"
     [disabled]="isConnecting()"
@@ -121,14 +134,8 @@
     @if (isConnecting()) {
     <span class="loading loading-spinner loading-xs"></span>
     } @else {
-    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 23 23" fill="none">
-      <path fill="#f3f3f3" d="M1 1h10v10H1z" />
-      <path fill="#f35325" d="M1 1h10v10H1z" opacity=".9" />
-      <path fill="#81bc06" d="M12 1h10v10H12z" />
-      <path fill="#05a6f0" d="M1 12h10v10H1z" />
-      <path fill="#ffba08" d="M12 12h10v10H12z" />
-    </svg>
-    } Connect Microsoft account
+    <pc-mailbox-provider-logo [provider]="provider()" />
+    } Connect {{ provider() }} account
   </button>
 
   @if (connectError()) {
@@ -140,8 +147,8 @@
 
   <pc-mailbox-disconnect-dialog
     #disconnectDialog
-    provider="Microsoft"
-    [address]="status()?.msEmail"
+    [provider]="provider()"
+    [address]="status()?.email"
     (confirmed)="disconnect($event.deleteEmails)"
   />
 </div>

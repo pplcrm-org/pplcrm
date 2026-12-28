@@ -207,7 +207,7 @@ layers a workspace's households are matched against.
   `getByFolderWithAttachmentFlag`, the `/api/emails/send` REST route's `campaignId` form field).
   The child email tables (`email_bodies`, `email_recipients`, `email_headers`, `email_attachments`,
   `email_read_states`, `email_comments`, `email_trash`) inherit context via `emails.id`. Switching
-  context switches both the connect UI (settings/ms-sync, settings/google-sync) and the visible mail.
+  context switches both the connect UI (settings/mailbox-sync) and the visible mail.
 - Backend writes: `CampaignsRepo.resolveForWrite({tenant_id, campaign_id?})` — validates an
   explicit id (exists, tenant-owned, ACTIVE) or falls back to the office. Campaign-scoped fact
   writes go through `assertWritable` (archived → BadRequestError). One deliberate exception:

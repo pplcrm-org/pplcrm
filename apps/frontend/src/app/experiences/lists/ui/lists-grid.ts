@@ -53,8 +53,6 @@ function escapeHtml(value: string): string {
         [enableSelection]="false"
         [showToolbar]="false"
         [showColumnMenus]="false"
-        plusIcon="add-list"
-        i18n-plusIcon
         addRoute="add"
         i18n-addRoute
         (reloading)="loadCounts()"

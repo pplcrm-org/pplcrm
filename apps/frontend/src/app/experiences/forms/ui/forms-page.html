@@ -165,14 +165,14 @@
     [totalSentence]="countSentence()"
   >
     <button *pcCanWrite class="btn btn-primary btn-sm gap-1.5" (click)="openNewForm()" type="button">
-      <pc-icon name="add-form" [size]="4"></pc-icon>
+      <pc-icon name="plus" [size]="4"></pc-icon>
       New form
     </button>
   </pc-grid-header>
   } @if (loaded() && forms().length === 0) {
   <pc-empty-state icon="clipboard-document-list" [title]="noFormsText()">
     <button *pcCanWrite class="btn btn-primary btn-sm gap-1.5" (click)="openNewForm()" type="button">
-      <pc-icon name="add-form" [size]="4"></pc-icon>
+      <pc-icon name="plus" [size]="4"></pc-icon>
       New form
     </button>
   </pc-empty-state>

@@ -6,8 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { CampaignContextService } from '../../services/campaign-context.service';
 import { ConfirmDialogService } from '../../services/shared-dialog.service';
-import { GoogleSyncSettings } from './google-sync/google-sync-settings';
-import { MsSyncSettings } from './ms-sync/ms-sync-settings';
+import { MailboxSyncSettings } from './mailbox-sync/mailbox-sync-settings';
 
 const OFFICE = { id: '1', name: 'Riverside office' };
 const ELECTION = { id: '2', name: 'Spring election' };
@@ -17,14 +16,14 @@ const ELECTION = { id: '2', name: 'Spring election' };
  * that is not the selected one, so its link names that campaign, and the page says which one it changes.
  */
 describe.each([
-  { component: GoogleSyncSettings, router: 'googleSync' },
-  { component: MsSyncSettings, router: 'msSync' },
-])('$router settings: the campaign of the mailbox', ({ component, router }) => {
+  { provider: 'Google', router: 'googleSync' },
+  { provider: 'Microsoft', router: 'msSync' },
+])('$router settings: the campaign of the mailbox', ({ provider, router }) => {
   async function render(opts: { linked?: string; campaigns?: { id: string; name: string }[] } = {}) {
     const getAuthUrl = vi.fn().mockRejectedValue(new Error('stop before leaving the page'));
     const address = 'election@example.com';
     TestBed.configureTestingModule({
-      imports: [component],
+      imports: [MailboxSyncSettings],
       providers: [
         { provide: Router, useValue: {} },
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } },
@@ -40,7 +39,8 @@ describe.each([
         },
       ],
     });
-    const fixture = TestBed.createComponent<GoogleSyncSettings | MsSyncSettings>(component);
+    const fixture = TestBed.createComponent(MailboxSyncSettings);
+    fixture.componentRef.setInput('provider', provider);
     if (opts.linked) fixture.componentRef.setInput('campaign', opts.linked);
     Object.assign(fixture.componentInstance, {
       api: {

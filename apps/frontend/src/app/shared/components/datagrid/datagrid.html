@@ -724,7 +724,7 @@
       <pc-empty-state [bordered]="false" icon="inbox" [title]="emptyStateTitle()" [hint]="emptyStateHint()">
         @if (canAdd() && !listId()) {
         <button type="button" class="btn btn-primary btn-sm mt-1 gap-1.5" (click)="doAdd()">
-          <pc-icon [name]="plusIcon()" [size]="4"></pc-icon>
+          <pc-icon name="plus" [size]="4"></pc-icon>
           <span>{{ addLabel() }}</span>
         </button>
         } @if (canImport() && !listId()) {
