@@ -5,7 +5,9 @@ import {
   LAPSED_MIN_DAYS,
   isAllowedLapsedDays,
   parseDateArrivesConfig,
+  planAllowsFeature,
   resolveWorkflowMessageClass,
+  workflowStepProblem,
 } from '@common';
 import { BaseController } from '../../lib/base.controller';
 import {
@@ -25,9 +27,6 @@ import { TRPCError } from '@trpc/server';
 import { AppError, BadRequestError, PreconditionFailedError } from '../../errors/app-errors';
 import { logger } from '../../logger';
 import { automationEmailProblemQuick, type AutomationEmailContent } from '../../lib/mail/automation-email-check';
-
-/** The subject stored for an email step that was saved without one. */
-const DEFAULT_EMAIL_SUBJECT = 'Automated message';
 
 const NUMERIC_ID = /^\d+$/;
 /** The id of a form, which is a UUID. The other records an automation names have a number. */
@@ -78,6 +77,12 @@ function stepListId(step: { kind: string; config?: unknown }): string | null {
   }
   const listId = (config as { list_id?: unknown } | null | undefined)?.list_id;
   return listId == null || listId === '' ? null : String(listId);
+}
+
+function noStepsError(): PreconditionFailedError {
+  return new PreconditionFailedError(
+    'An automation that is on needs at least one step. Add a step, or save it as a draft or paused.',
+  );
 }
 
 function alreadyEnrolledError(): TRPCError {
@@ -245,7 +250,7 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
     userId: string,
   ): Promise<{ id: string }> {
     const tenantId = String(row.tenant_id);
-    if (row.status === 'active') await this.assertStepsSendable(tenantId, steps);
+    if (row.status === 'active') await this.assertStepsReady(tenantId, steps);
     return this.getRepo()
       .transaction()
       .execute(async (trx) => {
@@ -270,12 +275,14 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
     const status =
       input.row.status ??
       (await this.getRepo().findTriggerAndStatus({ tenant_id: input.tenant_id, id: input.id }))?.status;
-    if (status === 'active') await this.assertStepsSendable(input.tenant_id, steps);
+    if (status === 'active' && steps.length > 0) await this.assertStepsReady(input.tenant_id, steps);
     await this.getRepo()
       .transaction()
       .execute(async (trx) => {
         // Refuses an automation that does not exist, so the update below always has a row.
         await this.replaceSteps(input.tenant_id, input.id, steps, userId, options, trx);
+        // After it, because it says more about an empty list that was sent by mistake.
+        if (status === 'active' && steps.length === 0) throw noStepsError();
         await super.update(input, {}, trx);
       });
     return { success: true };
@@ -307,13 +314,30 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
     }
   }
 
+  /**
+   * Refuses to turn on an automation that would do nothing or fail for everybody: one without steps, or
+   * with a step that is not filled in. Then checks its emails.
+   */
+  private async assertStepsReady(tenantId: string, steps: readonly SequenceStepInput[]): Promise<void> {
+    if (steps.length === 0) throw noStepsError();
+    for (const [index, step] of steps.entries()) {
+      const problem = workflowStepProblem(step);
+      if (problem !== null) {
+        throw new PreconditionFailedError(
+          `Step ${index + 1} is not finished. ${problem} You can save it unfinished while the automation is a draft or paused.`,
+        );
+      }
+    }
+    await this.assertStepsSendable(tenantId, steps);
+  }
+
   /** assertEmailStepsSendable for steps not stored yet: checks the same values replaceSteps stores. */
   private assertStepsSendable(tenantId: string, steps: readonly SequenceStepInput[]): Promise<void> {
     return this.assertEmailStepsSendable(
       tenantId,
       steps.map((step) => ({
         kind: step.kind,
-        subject: step.subject || DEFAULT_EMAIL_SUBJECT,
+        subject: step.subject || null,
         html_content: step.html_content || null,
         plain_text_content: step.plain_text_content || null,
       })),
@@ -412,7 +436,7 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
           config: step.config ? JSON.stringify(step.config) : null,
           delay_days: isWait ? Number(step.delay_days || 0) : 0,
           delay_unit: isWait ? step.delay_unit || 'days' : 'days',
-          subject: isEmail ? step.subject || DEFAULT_EMAIL_SUBJECT : null,
+          subject: isEmail ? step.subject || null : null,
           preview_text: isEmail ? step.preview_text || null : null,
           html_content: isEmail ? step.html_content || null : null,
           plain_text_content: isEmail ? step.plain_text_content || null : null,
@@ -754,6 +778,10 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
       logger.warn(`triggerWorkflow: skipping automation for tenant ${tenantId} — admin_id not configured.`);
       return;
     }
+    // Automations do not run on this plan. Somebody enrolled now would wait until the workspace upgrades,
+    // and then get a welcome or a thank-you months late. A workspace that tries out the demo data still
+    // enrolls: it sees who enters, and they wait until that data is removed.
+    if (!planAllowsFeature(tenantRow.subscription_plan, 'automations') && tenantRow.demo_mode_at == null) return;
     const creatorId = String(tenantRow.admin_id);
 
     const failures: unknown[] = [];
@@ -870,10 +898,16 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
   // enrollments already mid-sequence.
   public async setStatus(tenantId: string, workflowId: string, status: 'active' | 'paused', userId: string) {
     if (status === 'active') {
-      await this.assertEmailStepsSendable(
-        tenantId,
-        await this.stepsRepo.findStepsForWorkflow({ tenant_id: tenantId, workflow_id: workflowId }),
-      );
+      // Before the steps are judged: an automation that is gone has none, and must be reported as gone.
+      const current = await this.getRepo().findTriggerAndStatus({ tenant_id: tenantId, id: workflowId });
+      if (current) {
+        WorkflowsController.assertDateArrivesConfig(current.trigger_type, status, current.trigger_event_id);
+        const steps = await this.stepsRepo.findStepsForWorkflow({ tenant_id: tenantId, workflow_id: workflowId });
+        await this.assertStepsReady(
+          tenantId,
+          steps.map((step) => ({ ...step, config: asConfig(step.config) })),
+        );
+      }
     }
     return this.getRepo()
       .transaction()
@@ -1031,7 +1065,7 @@ export const REMOVE_ALL_STEPS_REFUSED_MESSAGE =
 //
 // The normalization below must stay identical to the one the insert in saveSteps applies
 // (email columns nulled for non-email kinds, delay columns zeroed for non-wait kinds, empty
-// subject defaulted) — the incoming payload and the row read back from Postgres are compared
+// text stored as null) — the incoming payload and the row read back from Postgres are compared
 // against each other, so a difference on either side means nothing ever matches.
 function stepContentSignature(step: StepContentFields): string {
   const isWait = step.kind === 'wait';
@@ -1041,7 +1075,7 @@ function stepContentSignature(step: StepContentFields): string {
     config: step.config ?? null,
     delay_days: isWait ? Number(step.delay_days || 0) : 0,
     delay_unit: isWait ? step.delay_unit || 'days' : 'days',
-    subject: isEmail ? step.subject || DEFAULT_EMAIL_SUBJECT : null,
+    subject: isEmail ? step.subject || null : null,
     preview_text: isEmail ? step.preview_text || null : null,
     html_content: isEmail ? step.html_content || null : null,
     plain_text_content: isEmail ? step.plain_text_content || null : null,
@@ -1070,6 +1104,10 @@ function canonicalJson(value: unknown): string {
   const entries: [string, unknown][] = Object.entries(value);
   entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(',')}}`;
+}
+
+function asConfig(config: unknown): Record<string, unknown> | null {
+  return typeof config === 'object' && config !== null ? (config as Record<string, unknown>) : null;
 }
 
 export interface SequenceStepInput {
@@ -1143,8 +1181,9 @@ function evaluateRule(node: unknown, person: Record<string, unknown>): boolean {
   if (!(rule.field in person)) return true; // unresolvable field — don't block.
 
   const actual = person[rule.field];
-  const actualStr = actual == null ? '' : String(actual).toLowerCase();
-  const expected = rule.value == null ? '' : String(rule.value).toLowerCase();
+  // A space before or after is not something the author can see, on either side.
+  const actualStr = actual == null ? '' : String(actual).trim().toLowerCase();
+  const expected = rule.value == null ? '' : String(rule.value).trim().toLowerCase();
 
   switch (rule.op) {
     case 'is':

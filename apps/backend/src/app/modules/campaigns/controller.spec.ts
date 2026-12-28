@@ -21,7 +21,10 @@ async function createTestSeed(db: any) {
   const userId = rand();
   const officeId = rand();
 
-  await db.insertInto('tenants').values({ id: tenantId, name: 'Test Tenant' }).execute();
+  await db
+    .insertInto('tenants')
+    .values({ id: tenantId, name: 'Test Tenant', subscription_plan: 'grassroots' })
+    .execute();
 
   await db
     .insertInto('authusers')

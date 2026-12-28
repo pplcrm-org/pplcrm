@@ -16,6 +16,8 @@ import {
   lockedMessageClassForTrigger,
   parseDateArrivesConfig,
   resolveWorkflowMessageClass,
+  WORKFLOW_EMAIL_PLACEHOLDER,
+  workflowStepProblem,
 } from './workflows.schema';
 
 describe('date_arrives config codec', () => {
@@ -185,5 +187,57 @@ describe('the days of the supporter_lapsed trigger', () => {
     for (const ok of ['7', '90', '730']) expect(isAllowedLapsedDays(ok), ok).toBe(true);
     for (const bad of ['', '6', '731', '-7', '30.5', '7 days', '1e2'])
       expect(isAllowedLapsedDays(bad), bad).toBe(false);
+  });
+});
+
+describe('what an unfinished step still needs', () => {
+  const email = { kind: 'send_email', subject: 'Welcome', html_content: '<p>Hello</p>', plain_text_content: 'Hello' };
+
+  it.each([
+    ['no subject', { ...email, subject: '  ' }, /subject/],
+    ['no message', { ...email, html_content: '', plain_text_content: '' }, /message/],
+    [
+      'the text a new step opens with',
+      {
+        ...email,
+        html_content: WORKFLOW_EMAIL_PLACEHOLDER.html,
+        plain_text_content: WORKFLOW_EMAIL_PLACEHOLDER.text,
+      },
+      /message/,
+    ],
+    [
+      'that text in another size',
+      {
+        ...email,
+        html_content:
+          '<html><head><title>Newsletter</title><style>p { margin: 0; }</style></head><body style="margin: 0"><!-- Main --><p style="font-size: 14px">Hi there,</p>\n<p>…</p></body></html>',
+      },
+      /message/,
+    ],
+    ['no tag', { kind: 'add_tag', config: { tag_id: null } }, /tag/],
+    ['no list', { kind: 'add_to_list', config: null }, /list/],
+  ])('names it for a step with %s', (_what, step, problem) => {
+    expect(workflowStepProblem(step as Parameters<typeof workflowStepProblem>[0])).toMatch(problem);
+  });
+
+  it.each([
+    ['an email', email],
+    ['an email that is one picture', { ...email, html_content: '<img src="a.png" alt="Poster">' }],
+    ['a wait', { kind: 'wait' }],
+    ['a task without details', { kind: 'create_task', config: null }],
+    ['a notification without a message', { kind: 'notify_team', config: null }],
+  ])('has nothing to say about %s', (_what, step) => {
+    expect(workflowStepProblem(step as Parameters<typeof workflowStepProblem>[0])).toBeNull();
+  });
+
+  it.each([
+    ['days', 365],
+    ['hours', 8760],
+  ])('refuses a wait of more than a year in %s', (delay_unit, longest) => {
+    for (const steps of [SaveWorkflowStepsObj.shape.steps, AddWorkflowWithStepsObj.shape.steps]) {
+      const wait = (delay_days: number) => steps.safeParse([{ kind: 'wait', delay_days, delay_unit }]);
+      expect(wait(longest).success).toBe(true);
+      expect(wait(longest + 1).error?.issues[0]?.message).toBe('A wait can be at most 365 days (8760 hours).');
+    }
   });
 });

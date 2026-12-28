@@ -43,7 +43,7 @@ describe('addresses are matched whatever their capitals', () => {
     const householdId = rand();
     await db
       .insertInto('tenants')
-      .values({ id: tenantId, name: 'Case Tenant', slug: `case-${tenantId}` })
+      .values({ id: tenantId, name: 'Case Tenant', subscription_plan: 'grassroots', slug: `case-${tenantId}` })
       .execute();
     await db
       .insertInto('authusers')

@@ -15,6 +15,7 @@ import {
   seedAutomationWorkspace,
 } from '../../lib/test-utils/automation-workspace';
 import { DB_TEST_LOCKS, useExclusiveDbLock } from '../../lib/test-utils/exclusive-db-lock';
+import { NewsletterPreflightService } from '../../modules/newsletters/preflight.service';
 import { handleProcessDripWorkflows } from './workflows.handlers';
 
 /**
@@ -101,6 +102,37 @@ describe('people who wait in an automation that does not run', () => {
     await handleProcessDripWorkflows(db);
 
     expect(await stillDue(large)).toBe(0);
+  });
+
+  it('serves another workspace in the next run when a full run of people cannot be handled', async () => {
+    await enroll(large, ONE_RUN, LONG_DUE);
+    await db
+      .updateTable('workflow_steps')
+      .set({ kind: 'send_email' })
+      .where('tenant_id', '=', large.tenantId)
+      .execute();
+    await enroll(small, 1, DUE);
+    const check = vi
+      .spyOn(NewsletterPreflightService.prototype, 'automationEmailProblem')
+      .mockRejectedValue(new Error('The check does not answer'));
+
+    try {
+      await handleProcessDripWorkflows(db);
+      expect(await stillDue(small)).toBe(1);
+      await handleProcessDripWorkflows(db);
+    } finally {
+      check.mockRestore();
+    }
+
+    expect(await stillDue(small)).toBe(0);
+    const waiting = await db
+      .selectFrom('workflow_enrollments')
+      .select('id')
+      .where('tenant_id', '=', large.tenantId)
+      .where('status', '=', 'active')
+      .where('next_run_at', '>', new Date())
+      .execute();
+    expect(waiting).toHaveLength(ONE_RUN);
   });
 
   it('postpones everyone of a workspace without automations in its plan in one go', async () => {

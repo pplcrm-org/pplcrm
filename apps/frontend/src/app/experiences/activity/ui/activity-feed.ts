@@ -272,6 +272,7 @@ export class ActivityFeed implements OnInit {
       case 'merge':
         return ' merged a duplicate into ';
       case 'assign':
+        if (act.entity === 'workflows') return ` enrolled ${meta['person_name'] || 'a contact'} in `;
         return connectionText(meta) ? ' connected ' : ' assigned ';
       case 'unassign':
         return connectionText(meta) ? ' removed the connection of ' : ' unassigned ';
@@ -371,7 +372,7 @@ export class ActivityFeed implements OnInit {
     if (act.entity === REGISTRATION) return ` ${registrationText(act.activity, meta).after}`;
     const connection = connectionText(meta);
     if (connection) return ` to ${connection}`;
-    if (act.activity === 'assign') {
+    if (act.activity === 'assign' && act.entity !== 'workflows') {
       const assignee =
         meta['assigned_to_name'] ?? meta['person_name'] ?? (meta['volunteer_person_id'] ? 'a volunteer' : 'someone');
       return ` to ${assignee}`;

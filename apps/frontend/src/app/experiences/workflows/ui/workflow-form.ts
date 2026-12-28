@@ -22,12 +22,16 @@ import {
   LAPSED_DEFAULT_DAYS,
   LAPSED_MAX_DAYS,
   LAPSED_MIN_DAYS,
+  WORKFLOW_EMAIL_PLACEHOLDER,
+  WORKFLOW_MAX_TASK_DUE_DAYS,
+  WORKFLOW_MAX_WAIT,
   defaultMessageClassForTrigger,
   encodeDateArrivesConfig,
   isPrivilegedRole,
   lapsedSupporterDays,
   lockedMessageClassForTrigger,
   parseDateArrivesConfig,
+  workflowStepProblem,
 } from '@common';
 import type {
   QueryBuilderGroupNode,
@@ -121,6 +125,7 @@ interface RunRow {
   opened_at: string | Date | null;
   clicked_at: string | Date | null;
   created_at: string | Date;
+  person_id: string | number | null;
   person_first_name: string | null;
   person_last_name: string | null;
 }
@@ -144,6 +149,7 @@ type WorkflowLoadState = 'loading' | 'loaded' | 'missing' | 'error';
 
 interface EnrollmentRow {
   id: string;
+  person_id: string;
   status: string;
   current_step_number: number;
   enrolled_at: string | Date;
@@ -339,6 +345,8 @@ export class WorkflowFormComponent implements OnInit {
   protected readonly dateArrivesListId = signal<string>('');
   protected readonly dateArrivesMaxDays = DATE_ARRIVES_MAX_DAYS_BEFORE;
 
+  protected readonly maxWait = WORKFLOW_MAX_WAIT;
+  protected readonly maxTaskDueDays = WORKFLOW_MAX_TASK_DUE_DAYS;
   protected readonly lapsedMinDays = LAPSED_MIN_DAYS;
   protected readonly lapsedMaxDays = LAPSED_MAX_DAYS;
 
@@ -671,8 +679,13 @@ export class WorkflowFormComponent implements OnInit {
   }
 
   // ── date_arrives config ────────────────────────────────────────────────────
-  protected setDateArrivesDays(value: string): void {
-    this.dateArrivesDaysBefore.set(Number(value));
+  /** Puts the typed number into the allowed range, on the page as well, so the number shown is the one that runs. */
+  protected setDateArrivesDays(event: Event): void {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement)) return;
+    const days = wholeNumberIn(input.value, 0, DATE_ARRIVES_MAX_DAYS_BEFORE) ?? 0;
+    input.value = String(days);
+    this.dateArrivesDaysBefore.set(days);
     this.syncDateArrivesConfig();
   }
 
@@ -691,11 +704,13 @@ export class WorkflowFormComponent implements OnInit {
   private syncDateArrivesConfig(): void {
     const campaignId = this.dateArrivesCampaignId();
     const listId = this.dateArrivesListId();
-    const raw = Math.floor(this.dateArrivesDaysBefore());
-    const days = Math.min(DATE_ARRIVES_MAX_DAYS_BEFORE, Math.max(0, Number.isFinite(raw) ? raw : 0));
     const encoded =
       campaignId && listId
-        ? encodeDateArrivesConfig({ days_before: days, campaign_id: campaignId, list_id: listId })
+        ? encodeDateArrivesConfig({
+            days_before: this.dateArrivesDaysBefore(),
+            campaign_id: campaignId,
+            list_id: listId,
+          })
         : '';
     this.payload.update((p) => ({ ...p, trigger_event_id: encoded }));
   }
@@ -762,13 +777,21 @@ export class WorkflowFormComponent implements OnInit {
     return `step ${index + 1}, ${stepKindMeta(step.kind).label}`;
   }
 
-  protected setStepDelay(index: number, value: string): void {
-    const n = Math.max(0, Math.floor(Number(value) || 0));
-    this.updateStep(index, { delay_days: n });
+  /** On `change`, not on each key: a number that is still being typed must not be corrected. */
+  protected setStepDelay(index: number, event: Event): void {
+    const input = event.target;
+    const step = this.steps()[index];
+    if (!step || !(input instanceof HTMLInputElement)) return;
+    const delay = wholeNumberIn(input.value, 0, WORKFLOW_MAX_WAIT[step.delay_unit]) ?? 0;
+    input.value = String(delay);
+    this.updateStep(index, { delay_days: delay });
   }
 
   protected setStepDelayUnit(index: number, unit: 'days' | 'hours'): void {
-    this.updateStep(index, { delay_unit: unit });
+    const step = this.steps()[index];
+    if (!step) return;
+    // A number that is allowed in hours can be too long in days.
+    this.updateStep(index, { delay_unit: unit, delay_days: Math.min(step.delay_days, WORKFLOW_MAX_WAIT[unit]) });
   }
 
   protected setStepTag(index: number, tagId: string): void {
@@ -789,6 +812,40 @@ export class WorkflowFormComponent implements OnInit {
     const step = this.steps()[index];
     if (!step) return;
     this.updateStep(index, { config: { ...step.config, task_title: title } });
+  }
+
+  protected setStepTaskAssignee(index: number, userId: string): void {
+    const step = this.steps()[index];
+    if (!step) return;
+    const member = this.teamMembers().find((m) => m.id === userId);
+    this.updateStep(index, {
+      config: { ...step.config, task_assignee_id: userId || null, task_assignee_name: member?.name ?? null },
+    });
+  }
+
+  /** An empty field means no due date; 0 means the day the step runs. */
+  protected setStepTaskDueDays(index: number, event: Event): void {
+    const input = event.target;
+    const step = this.steps()[index];
+    if (!step || !(input instanceof HTMLInputElement)) return;
+    const days = wholeNumberIn(input.value, 0, WORKFLOW_MAX_TASK_DUE_DAYS);
+    input.value = days === null ? '' : String(days);
+    this.updateStep(index, { config: { ...step.config, task_due_days: days } });
+  }
+
+  protected setStepNotifyMessage(index: number, message: string): void {
+    const step = this.steps()[index];
+    if (!step) return;
+    this.updateStep(index, { config: { ...step.config, notify_message: message || null } });
+  }
+
+  protected setStepPreviewText(index: number, preview: string): void {
+    this.updateStep(index, { preview_text: preview || null });
+  }
+
+  /** What is still missing from a step. The server refuses to turn on an automation with such a step. */
+  protected stepProblem(step: SequenceStep): string | null {
+    return workflowStepProblem(step);
   }
 
   protected setStepNotifyMember(index: number, userId: string): void {
@@ -953,7 +1010,9 @@ export class WorkflowFormComponent implements OnInit {
     }
     this.form().markAsTouched();
     if (!this.form().valid()) {
-      this.alertSvc.showError('Enter a name for the automation.');
+      this.alertSvc.showError(
+        this.payload().name.trim() ? 'The name can have at most 100 characters.' : 'Enter a name for the automation.',
+      );
       focusFirstInvalidField(this.host.nativeElement);
       return false;
     }
@@ -1064,6 +1123,16 @@ export class WorkflowFormComponent implements OnInit {
       return false;
     }
     const before = this.payload().status;
+    if (this.steps().length === 0) {
+      this.alertSvc.showError('Add at least one step before you activate the automation.');
+      return false;
+    }
+    const unfinished = this.steps().findIndex((step) => workflowStepProblem(step) !== null);
+    const step = this.steps()[unfinished];
+    if (step) {
+      this.alertSvc.showError(`Step ${unfinished + 1} is not finished. ${workflowStepProblem(step)}`);
+      return false;
+    }
     this.setStatus('active');
     const saved = await this.save();
     if (!saved) {
@@ -1166,6 +1235,13 @@ export class WorkflowFormComponent implements OnInit {
     if (row.status !== 'active') return `Stopped at step ${row.current_step_number}`;
     const total = this.steps().length;
     return total > 0 ? `Step ${row.current_step_number} of ${total}` : `Step ${row.current_step_number}`;
+  }
+
+  /** What a run did: "Step 2, Send email". A run that ended the sequence early belongs to no step. */
+  protected runStepLabel(run: RunRow): string | null {
+    const meta = STEP_KINDS.find((kind) => kind.kind === run.step_kind);
+    if (!meta) return null;
+    return run.step_number === null ? meta.label : `Step ${run.step_number}, ${meta.label}`;
   }
 
   protected runContact(run: RunRow): string {
@@ -1370,10 +1446,10 @@ export class WorkflowFormComponent implements OnInit {
       config: {},
       delay_days: kind === 'wait' ? 1 : 0,
       delay_unit: 'days',
-      subject: kind === 'send_email' ? 'Your message' : null,
+      subject: null,
       preview_text: null,
-      html_content: kind === 'send_email' ? '<p>Hi there,</p><p>…</p>' : null,
-      plain_text_content: kind === 'send_email' ? 'Hi there,\n\n…' : null,
+      html_content: kind === 'send_email' ? WORKFLOW_EMAIL_PLACEHOLDER.html : null,
+      plain_text_content: kind === 'send_email' ? WORKFLOW_EMAIL_PLACEHOLDER.text : null,
     };
   }
 
@@ -1422,6 +1498,13 @@ export class WorkflowFormComponent implements OnInit {
       plain_text_content: (r['plain_text_content'] as string) ?? null,
     };
   }
+}
+
+/** The typed text as a whole number within the range, or null when it holds no number. */
+function wholeNumberIn(typed: string, min: number, max: number): number | null {
+  const parsed = Math.floor(Number(typed));
+  if (typed.trim() === '' || !Number.isFinite(parsed)) return null;
+  return Math.min(max, Math.max(min, parsed));
 }
 
 const CONDITION_OPS = [

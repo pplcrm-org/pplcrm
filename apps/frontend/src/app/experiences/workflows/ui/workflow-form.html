@@ -221,7 +221,7 @@
                   [max]="dateArrivesMaxDays"
                   class="input input-sm w-20 text-center"
                   [value]="dateArrivesDaysBefore()"
-                  (change)="setDateArrivesDays($any($event.target).value)"
+                  (change)="setDateArrivesDays($event)"
                 />
                 <span class="text-base-content/70">days before the end date of</span>
               </div>
@@ -316,9 +316,10 @@
               aria-label="Time to wait"
               type="number"
               min="0"
-              class="input input-xs w-14 text-center"
+              [max]="maxWait[step.delay_unit]"
+              class="input input-xs w-16 text-center"
               [value]="step.delay_days"
-              (input)="setStepDelay(i, $any($event.target).value)"
+              (change)="setStepDelay(i, $event)"
             />
             <select
               aria-label="Unit of time"
@@ -387,7 +388,7 @@
 
             <!-- Inline value input per kind -->
             <div class="mt-3">
-              <fieldset pcWriteFields class="mb-5 block min-w-0 border-b border-line pb-5">
+              <fieldset pcWriteFields class="block min-w-0">
                 @switch (step.kind) { @case ('send_email') {
                 <input
                   aria-label="Email subject"
@@ -396,6 +397,15 @@
                   placeholder="Email subject"
                   [value]="step.subject ?? ''"
                   (input)="setStepEmailSubject(i, $any($event.target).value)"
+                />
+                <input
+                  aria-label="Preview text"
+                  type="text"
+                  class="input input-sm mt-2 w-full text-xs"
+                  placeholder="Preview text (optional)"
+                  title="Shown after the subject in most inboxes"
+                  [value]="step.preview_text ?? ''"
+                  (input)="setStepPreviewText(i, $any($event.target).value)"
                 />
                 @if (hasEarlierEmailStep(i)) {
                 <select
@@ -450,10 +460,39 @@
                   aria-label="Task title"
                   type="text"
                   class="input input-sm w-full text-xs"
-                  placeholder="Task title"
+                  placeholder="Task title, such as Call this person"
                   [value]="step.config.task_title ?? ''"
                   (input)="setStepTaskTitle(i, $any($event.target).value)"
                 />
+                <select
+                  aria-label="Who gets the task"
+                  class="select select-sm mt-2 w-full text-xs"
+                  (change)="setStepTaskAssignee(i, $any($event.target).value)"
+                >
+                  <option value="" [selected]="!step.config.task_assignee_id">Not assigned to anyone</option>
+                  @if (isUnknownChoice(step.config.task_assignee_id, teamMembers())) {
+                  <option [value]="step.config.task_assignee_id" [selected]="true">
+                    {{ unknownChoiceLabel('team members') }}
+                  </option>
+                  } @for (member of teamMembers(); track member.id) {
+                  <option [value]="member.id" [selected]="member.id === step.config.task_assignee_id">
+                    {{ member.name }}
+                  </option>
+                  }
+                </select>
+                <label class="mt-2 flex items-center gap-2 text-xs text-base-content/70">
+                  Due in
+                  <input
+                    type="number"
+                    min="0"
+                    [max]="maxTaskDueDays"
+                    class="input input-sm w-20 text-center"
+                    placeholder="None"
+                    [value]="step.config.task_due_days ?? ''"
+                    (change)="setStepTaskDueDays(i, $event)"
+                  />
+                  days
+                </label>
                 } @case ('notify_team') {
                 <select
                   aria-label="Who to notify"
@@ -471,17 +510,28 @@
                   </option>
                   }
                 </select>
+                <textarea
+                  aria-label="Message"
+                  rows="2"
+                  class="textarea textarea-sm mt-2 w-full text-xs"
+                  placeholder="Message (optional)"
+                  [value]="step.config.notify_message ?? ''"
+                  (input)="setStepNotifyMessage(i, $any($event.target).value)"
+                ></textarea>
+                <p class="mt-1 text-xs text-faint">The notification names the contact and opens their record.</p>
                 } @default never; }
               </fieldset>
               @if (step.kind === 'send_email') {
               <button
                 type="button"
-                class="btn btn-outline btn-primary btn-xs mt-2 gap-1"
+                class="btn btn-outline btn-primary btn-xs mt-3 gap-1"
                 (click)="openEmailDesigner(i)"
               >
                 <pc-icon [name]="canWrite() ? 'pencil-square' : 'eye'" [size]="4"></pc-icon>
                 {{ canWrite() ? 'Design email' : 'View email' }}
               </button>
+              } @if (canWrite() && stepProblem(step); as problem) {
+              <p class="mt-2 text-xs text-muted" data-testid="step-problem">Not finished. {{ problem }}</p>
               }
             </div>
           </div>
@@ -549,8 +599,9 @@
                   } @else {
                   <p class="text-xs font-semibold">{{ runState() }}</p>
                   <p class="mt-1 text-xs leading-relaxed text-faint">
-                    @if (storedStatus() === 'paused') { Nothing runs or queues until it is activated again. } @else {
-                    Nobody is enrolled and nothing is sent until it is activated. }
+                    @if (storedStatus() === 'paused') { Nobody enters it. People who are part-way through stay at their
+                    step until it is activated again. } @else { Nobody is enrolled and nothing is sent until it is
+                    activated. }
                   </p>
                   }
                 </div>
@@ -626,7 +677,9 @@
                   </span>
                 </label>
                 } @if (exitConditions().length === 0) {
-                <p class="text-xs text-faint">None chosen. Everyone gets every step unless they unsubscribe.</p>
+                <p class="text-xs text-faint">
+                  None chosen. Everyone goes through every step. People who unsubscribe get no more emails.
+                </p>
                 }
               </div>
             </section>
@@ -670,7 +723,7 @@
             } @else {
             <ul class="mt-3 flex flex-col gap-2">
               @for (run of runs(); track run.id) {
-              <li class="flex items-center justify-between gap-2 text-xs">
+              <li class="flex flex-col gap-0.5 border-b border-line pb-2 text-xs last:border-b-0">
                 <div class="flex min-w-0 items-center gap-2">
                   <!-- 'Queued' is an email that has been handed to the delivery queue but not yet
                        sent; it settles to Success, Skipped or Failed once the delivery job runs. -->
@@ -688,17 +741,26 @@
                     {{ run.step_kind === 'exit' ? 'Goal met' : run.status === 'success' ? 'Success' : run.status ===
                     'skipped' ? 'Skipped' : run.status === 'pending' ? 'Queued' : 'Failed' }}
                   </pc-status-badge>
-                  <span class="truncate text-base-content/70">{{ runContact(run) }}</span>
-                  @if (run.clicked_at) {
+                  @if (run.person_id && (run.person_first_name || run.person_last_name)) {
+                  <a class="link link-hover min-w-0 truncate" [routerLink]="['/people', run.person_id]"
+                    >{{ runContact(run) }}</a
+                  >
+                  } @else {
+                  <span class="min-w-0 truncate text-base-content/70">{{ runContact(run) }}</span>
+                  } @if (run.clicked_at) {
                   <span class="badge badge-ghost badge-xs">Clicked</span>
                   } @else if (run.opened_at) {
                   <span class="badge badge-ghost badge-xs">Opened</span>
                   }
                 </div>
+                <span class="text-2xs text-faint">
+                  @if (runStepLabel(run); as label) { {{ label }} · } {{ run.created_at | pcDate: 'compact' }}, {{
+                  run.created_at | pcDate: 'time' }}
+                </span>
                 @if (run.status === 'failed' && run.error) {
-                <span class="truncate text-2xs text-error" [title]="run.error">{{ run.error }}</span>
+                <span class="text-2xs wrap-anywhere text-error">{{ run.error }}</span>
                 } @else if (run.error && (run.status === 'skipped' || run.step_kind === 'exit')) {
-                <span class="truncate text-2xs text-muted" [title]="run.error">{{ run.error }}</span>
+                <span class="text-2xs wrap-anywhere text-muted">{{ run.error }}</span>
                 }
               </li>
               }
@@ -747,7 +809,9 @@
             <tbody>
               @for (en of enrollments(); track en.id) {
               <tr>
-                <td class="text-xs font-semibold">{{ contactName(en) }}</td>
+                <td class="text-xs font-semibold">
+                  <a class="link link-hover" [routerLink]="['/people', en.person_id]">{{ contactName(en) }}</a>
+                </td>
                 <td class="text-xs text-muted">{{ en.enrolled_at | pcDate: 'compact' }}</td>
                 <td class="text-xs text-base-content/70">{{ stepPositionLabel(en) }}</td>
                 <td>

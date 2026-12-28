@@ -124,6 +124,13 @@ describe('RecordActivities', () => {
     );
   });
 
+  // Read "assigned this automation to someone".
+  it('says who entered an automation', () => {
+    const row = (metadata: object) => activityRow('a1', 'assign', { entity: 'workflows', metadata });
+    expect(component['getActivityLabel'](row({ person_name: 'Ada Ray' }))).toBe('enrolled Ada Ray in this automation');
+    expect(component['getActivityLabel'](row({ person_name: '' }))).toBe('enrolled a contact in this automation');
+  });
+
   it('should describe an update activity including its field-level changes', () => {
     const act = activityRow('a2', 'update', {
       metadata: { changes: { first_name: { from: 'Jane', to: 'Janet' } } },

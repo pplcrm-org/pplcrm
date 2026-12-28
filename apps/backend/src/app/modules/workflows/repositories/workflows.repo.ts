@@ -254,13 +254,17 @@ export class WorkflowsRepo extends BaseRepository<'workflows'> {
       .execute();
   }
 
-  /** The tenant's admin user id (`tenants.admin_id`). */
+  /** The tenant's admin user id (`tenants.admin_id`), and what decides whether its automations run. */
   public findTenantAdminId(
     tenant_id: string,
     trx?: Transaction<Models> | Kysely<Models>,
-  ): Promise<Pick<Selectable<Models['tenants']>, 'admin_id'> | undefined> {
+  ): Promise<Pick<Selectable<Models['tenants']>, 'admin_id' | 'subscription_plan' | 'demo_mode_at'> | undefined> {
     const db = trx || this.db;
-    return db.selectFrom('tenants').select('admin_id').where('id', '=', tenant_id).executeTakeFirst();
+    return db
+      .selectFrom('tenants')
+      .select(['admin_id', 'subscription_plan', 'demo_mode_at'])
+      .where('id', '=', tenant_id)
+      .executeTakeFirst();
   }
 
   /** Every workflow of the tenant with the columns the automations list shows, newest first. */

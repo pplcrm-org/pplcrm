@@ -43,7 +43,10 @@ describe('handleDetectLapsedSupporters', () => {
     campaignId = rand();
     householdId = rand();
     audit = { createdby_id: userId, updatedby_id: userId };
-    await trx.insertInto('tenants').values({ id: tenantId, name: 'Lapsed scan' }).execute();
+    await trx
+      .insertInto('tenants')
+      .values({ id: tenantId, name: 'Lapsed scan', subscription_plan: 'grassroots' })
+      .execute();
     await trx
       .insertInto('authusers')
       .values({
@@ -140,6 +143,20 @@ describe('handleDetectLapsedSupporters', () => {
       .execute();
     return rows.map((r: { person_id: unknown }) => String(r.person_id));
   }
+
+  it('enrolls nobody while automations do not run in the workspace', async () => {
+    const [pat] = await addQuietPeople('Pat', 1);
+    const workflowId = await addWorkflow(null);
+    const setTenant = (values: object) => trx.updateTable('tenants').set(values).where('id', '=', tenantId).execute();
+
+    await setTenant({ subscription_plan: 'free' });
+    await handleDetectLapsedSupporters(ctx.trx);
+    expect(await enrolledIn(workflowId)).toEqual([]);
+
+    await setTenant({ subscription_plan: 'grassroots' });
+    await handleDetectLapsedSupporters(ctx.trx);
+    expect(await enrolledIn(workflowId)).toEqual([pat]);
+  });
 
   it('goes on with the next automation when one cannot be scanned', async () => {
     const [pat] = await addQuietPeople('Pat', 1);

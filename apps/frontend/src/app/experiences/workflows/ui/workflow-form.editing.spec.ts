@@ -18,6 +18,7 @@ import { TRIGGER_CARDS } from '../models/automations.model';
 import { WorkflowsService } from '../services/workflows-service';
 import { WorkflowFormComponent } from './workflow-form';
 import { NO_ADDRESS_PARAMS } from '@frontend/testing/no-address-params';
+import { typedInto } from '@frontend/testing/typed-into';
 
 interface EnrollmentStub {
   id: string;
@@ -75,7 +76,14 @@ describe('WorkflowFormComponent, editing an existing automation', () => {
   }
 
   function email(subject: string, config: object | null): Record<string, unknown> {
-    return { kind: 'send_email', config, delay_days: 0, delay_unit: 'days', subject };
+    return {
+      kind: 'send_email',
+      config,
+      delay_days: 0,
+      delay_unit: 'days',
+      subject,
+      html_content: '<p>Written by the author</p>',
+    };
   }
 
   async function open(): Promise<void> {
@@ -709,17 +717,49 @@ describe('WorkflowFormComponent, editing an existing automation', () => {
     it('starts so many days before the end of a campaign, for a list, once all three are chosen', async () => {
       wfSvc.getById.mockResolvedValue(stored({ trigger_type: 'date_arrives', trigger_event_id: null }));
       await open();
-      component['setDateArrivesDays']('400');
+      component['setDateArrivesDays'](typedInto('400'));
       component['setDateArrivesCampaign']('3');
       await component['save']();
       expect(settings().trigger_event_id).toBeNull();
       component['setDateArrivesList']('1');
       await component['save']();
       expect(JSON.parse(settings().trigger_event_id)).toEqual({ days_before: 365, campaign_id: '3', list_id: '1' });
-      component['setDateArrivesDays']('5');
+      component['setDateArrivesDays'](typedInto('5'));
       await component['save']();
       expect(JSON.parse(settings().trigger_event_id)).toEqual({ days_before: 5, campaign_id: '3', list_id: '1' });
     });
+  });
+
+  it('keeps a wait within a year, also when the unit is changed', async () => {
+    wfSvc.getSteps.mockResolvedValue([{ kind: 'wait', config: null, delay_days: 1, delay_unit: 'hours' }]);
+    await open();
+    component['setStepDelay'](0, typedInto('9000'));
+    expect(component['steps']()[0]?.delay_days).toBe(8760);
+    component['setStepDelayUnit'](0, 'days');
+    expect(component['steps']()[0]?.delay_days).toBe(365);
+  });
+
+  it('saves who gets a task, when it is due, and what a notification says', async () => {
+    wfSvc.getSteps.mockResolvedValue([
+      { kind: 'create_task', config: { task_title: 'Call' }, delay_days: 0, delay_unit: 'days' },
+      { kind: 'notify_team', config: { notify_message: 'Old text' }, delay_days: 0, delay_unit: 'days' },
+    ]);
+    await open();
+    component['teamMembers'].set([{ id: '8', name: 'Sam Staff' }]);
+    await settle();
+    expect(page().querySelector('textarea[aria-label="Message"]')).toHaveProperty('value', 'Old text');
+
+    component['setStepTaskAssignee'](0, '8');
+    component['setStepTaskDueDays'](0, typedInto('900'));
+    component['setStepNotifyMessage'](1, 'Say hello');
+    const [task, notification] = await savedSteps();
+    expect(task?.config).toEqual({
+      task_title: 'Call',
+      task_assignee_id: '8',
+      task_assignee_name: 'Sam Staff',
+      task_due_days: 365,
+    });
+    expect(notification?.config).toEqual({ notify_message: 'Say hello' });
   });
 
   /** "Is at least" compares numbers, so the server counts it as not met for a name or an email. */
@@ -900,6 +940,7 @@ describe('WorkflowFormComponent, editing an existing automation', () => {
       routeId = null;
       await open();
       component['selectTrigger']('contact_created');
+      component['steps'].set([{ ...component['makeStep']('wait') }]);
       await settle();
       await press(button);
       expect(wfSvc.addWithSteps.mock.calls[0][0].status).toBe(status);
@@ -924,6 +965,37 @@ describe('WorkflowFormComponent, editing an existing automation', () => {
       await press('Save draft');
       expect(statusSent()).toBeUndefined();
       expect(runState()).toBe('Draft, not running yet');
+    });
+
+    it.each([
+      ['without steps', [], 'Add at least one step before you activate the automation.'],
+      [
+        'with a tag step that has no tag',
+        [{ kind: 'add_tag', config: null, delay_days: 0, delay_unit: 'days' }],
+        'Step 1 is not finished. Choose the tag to add.',
+      ],
+    ])('does not send an automation %s to be activated', async (_what, steps, message) => {
+      wfSvc.getSteps.mockResolvedValue(steps);
+      await open();
+      await press('Save and activate');
+      expect(alertSvc.showError).toHaveBeenCalledWith(message);
+      expect(wfSvc.updateWithSteps).not.toHaveBeenCalled();
+      expect(component['payload']().status).toBe('draft');
+    });
+
+    it('says on the step what is missing, until it is filled in', async () => {
+      wfSvc.getSteps.mockResolvedValue([]);
+      await open();
+      component['steps'].set([component['makeStep']('send_email')]);
+      const problem = () => page().querySelector('[data-testid="step-problem"]')?.textContent;
+      await settle();
+      expect(problem()).toContain('Enter a subject');
+      component['setStepEmailSubject'](0, 'Welcome');
+      await settle();
+      expect(problem()).toContain('Write the message');
+      component['updateStep'](0, { html_content: '<p>Thank you for joining.</p>' });
+      await settle();
+      expect(problem()).toBeUndefined();
     });
 
     it('does not activate an automation without a name', async () => {

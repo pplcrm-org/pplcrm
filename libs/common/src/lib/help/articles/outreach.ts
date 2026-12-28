@@ -546,7 +546,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
     id: 'automations',
     category: 'outreach',
     title: 'Automations',
-    summary: 'Run a series of actions manually or start them automatically when someone signs up for an event.',
+    summary: 'Run a series of emails and actions automatically when somebody signs up, donates or takes a shift.',
     keywords: ['automation', 'workflow', 'trigger', 'steps', 'follow up', 'drip', 'automatic'],
     related: ['newsletters', 'events-shifts', 'tasks'],
     blocks: [
@@ -572,13 +572,13 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          '**Trigger** determines when a person enters the automation. Options include manual enrolment, form submission, contact creation, a new tag or list membership, a donation, a billing event, a shift status change, an event registration, a newsletter sign-up or opt-out, or a campaign date. You can limit registrations to one event. **Invoice for your plan** is about your own pplCRM plan: it runs when an invoice is paid or its payment fails, and enrolls the contact who has the same email address as your workspace owner. **Person created** runs for every new contact: from a form, an event or volunteer sign-up, an import, a manual add, a volunteer who adds them at the door, or a volunteer link. Somebody who was already in your database does not count as new. A delivery enrols the person who requested the sign. **List joined** works with lists you add people to by hand; smart lists and lists of households are not offered. A shift can start an automation when it is marked attended, no-show or cancelled. **Supporter goes quiet** uses the number of days since the last open or click of a newsletter or an automation email, from 7 to 730. Opens and clicks of automation emails are kept for 90 days. For a task that passes its resolution target, the linked person can enter at most once a week. Tasks created by automations don’t count.',
+          '**Trigger** determines when a person enters the automation. Options include form submission, contact creation, a new tag or list membership, a donation, a billing event, a shift status change, an event registration, a newsletter sign-up or opt-out, or a campaign date. You can limit registrations to one event. **Invoice for your plan** is about your own pplCRM plan: it runs when an invoice is paid or its payment fails, and enrolls the contact who has the same email address as your workspace owner. **Person created** runs for every new contact: from a form, an event or volunteer sign-up, an import, a manual add, a volunteer who adds them at the door, or a volunteer link. Somebody who was already in your database does not count as new. A delivery enrols the person who requested the sign. **List joined** works with lists you add people to by hand; smart lists and lists of households are not offered. A shift can start an automation when it is marked attended, no-show or cancelled. **Supporter goes quiet** uses the number of days since the last open or click of a newsletter or an automation email, from 7 to 730. Opens and clicks of automation emails are kept for 90 days. For a task that passes its resolution target, the linked person can enter at most once a week. Tasks created by automations don’t count.',
           '**Campaign date arrives** enrolls everyone on a list of your choosing a set number of days before a campaign’s end date — countdown reminders, election-day sends. It needs all three parts (the campaign, the days-before number, the list) before it can be activated, and it reads the campaign’s end date again every hour, so moving the date moves the send with no edit here. Each person on the list is enrolled once, on that day, from 8:00 AM in your workspace’s time zone. If the automation could not run that day, or you activated it a day or two late, it still enrolls them up to two days later. It never enrolls anyone after the campaign’s end date has passed.',
-          '**Steps**: what happens, in order. Add a **Wait**, **Send email**, **Add tag**, **Add to list** (a static list — smart lists compute their own members), **Create task**, or **Notify team** at any insertion point; waits and actions can be mixed in any order. **Notify team** alerts one person in your workspace: whoever you choose, or the automation’s owner (the person who created it). If that person’s account is deactivated, the step fails and **Recent runs** says so. A contact an automation adds to a static list also fires any **List joined** automations watching that list. A tag an automation adds also starts the **Tag added** automations for that tag, but only if the contact did not have the tag yet. An automation never starts itself again with a tag it adds.',
+          '**Steps**: what happens, in order. Add a **Wait**, **Send email**, **Add tag**, **Add to list** (a static list — smart lists compute their own members), **Create task**, or **Notify team** at any insertion point; waits and actions can be mixed in any order. A wait can be at most 365 days. **Notify team** alerts one person in your workspace: whoever you choose, or the automation’s owner (the person who created it). The notification names the contact and opens their page; you can add a message of your own. If that person’s account is deactivated, the step fails and **Recent runs** says so. **Create task** can assign the task to a colleague, who is notified, and set how many days later it is due. If that colleague’s account is deactivated, the task is created without an assignee and says so. A contact an automation adds to a static list also fires any **List joined** automations watching that list. A tag an automation adds also starts the **Tag added** automations for that tag, but only if the contact did not have the tag yet. An automation never starts itself again with a tag it adds.',
           '**Email conditions**: from the second email on, a Send email step can be gated on what the person did with the previous email in the sequence, for example **Only if they didn’t open the previous email**. Put a Wait before a conditioned email so people have time to engage; a skipped step shows as a neutral **Skipped** with the reason.',
           '**End early when** sets sequence goals on the right rail: end the sequence the moment they donate, open any email in it, or click any email in it. Someone who converts stops getting the rest of the asks. A gift counts from the moment it is entered in pplCRM, so a cheque dated last week and entered today also ends the sequence.',
           '**Only enroll if** sets optional conditions, on the right. Select **All of these** if a person must match every condition, or **Any of these** if one is enough. With no conditions, everyone the trigger applies to enters.',
-          '**Status** is shown beside the name. **Draft, not running yet** means the automation has never been switched on. **Running** means it runs every time the trigger fires. **Paused** means it was switched off: no new runs start, and nothing queues. To pause a running automation, turn off its switch in the settings on the right and save, or use the switch in the list.',
+          '**Status** is shown beside the name. **Draft, not running yet** means the automation has never been switched on. **Running** means it runs every time the trigger fires. **Paused** means it was switched off: nobody new enters. People who are part-way stay where they are and continue when you turn it on again. To pause a running automation, turn off its switch in the settings on the right and save, or use the switch in the list.',
         ],
       },
       {
@@ -599,12 +599,12 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
           {
             title: 'Build the sequence',
             detail:
-              'Use the + between steps to add a wait, an email, a tag, a task, or a team notification. To reorder a step, drag it by its handle or use its **Move up** and **Move down** buttons. Steps run top to bottom.',
+              'Use the + between steps to add a wait, an email, a tag, a task, or a team notification. To reorder a step, drag it by its handle or use its **Move up** and **Move down** buttons. Steps run top to bottom. The first step runs within about 10 minutes of the trigger, and the same is true for the step after a wait.',
           },
           {
             title: 'Name it, then select Save and activate',
             detail:
-              'The name is how the list and the Activity log refer to it. Once it is running, it watches for the trigger. To finish later, select **Save draft**: a draft does nothing until you open it and select **Save and activate**. If something is missing, such as a part of a campaign date trigger, a message says what, and nothing is saved.',
+              'The name is how the list and the Activity log refer to it. Once it is running, it watches for the trigger. To finish later, select **Save draft**: a draft does nothing until you open it and select **Save and activate**. An automation needs at least one step, and every step must be finished: an email needs a subject and a message, and a tag or list step needs its tag or list. A step that is not finished says what is missing. If something is missing when you activate, a message says what, and nothing is saved.',
           },
         ],
       },
@@ -614,7 +614,11 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: '**Design email** on an email step opens the email over the whole page. **Done** closes it and keeps your changes; save the automation to store them. The Escape key also closes it. If you changed the email, you are asked first, and **Discard changes** puts the email back as it was.',
+        text: '**Design email** on an email step opens the email over the whole page. **Done** closes it and keeps your changes; save the automation to store them. The Escape key also closes it. If you changed the email, you are asked first, and **Discard changes** puts the email back as it was. **Preview text** is the line many inboxes show after the subject.',
+      },
+      {
+        kind: 'p',
+        text: '**Recent runs** on the automation’s page shows each step that ran, for whom and when, and the full reason if it failed. Select a name to open that person.',
       },
       {
         kind: 'p',
