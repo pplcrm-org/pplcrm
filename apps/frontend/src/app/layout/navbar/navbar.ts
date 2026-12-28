@@ -12,6 +12,7 @@ import {
 import { Icon } from '@icons/icon';
 import { Breadcrumbs } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { BreadcrumbsService } from '@uxcommon/components/breadcrumbs/breadcrumbs.service';
+import { Swap } from '@uxcommon/components/swap/swap';
 import { UserAvatarComponent } from '@uxcommon/components/user-avatar/user-avatar';
 import { Menu, MenuTrigger } from '@uxcommon/directives/menu.directive';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -57,6 +58,7 @@ type NotificationItem = {
   selector: 'pc-navbar',
   imports: [
     Icon,
+    Swap,
     Menu,
     MenuTrigger,
     RouterLink,

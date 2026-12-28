@@ -87,7 +87,14 @@
       [attr.data-tip]="themeSwitch().label"
       (click)="toggleTheme()"
     >
-      <pc-icon class="text-base-content/70" [name]="themeSwitch().icon" [size]="5"></pc-icon>
+      <pc-swap
+        class="flex text-base-content/70"
+        swapOnIcon="sun"
+        swapOffIcon="moon"
+        [decorative]="true"
+        [checked]="themeSwitch().icon === 'sun'"
+        [size]="5"
+      ></pc-swap>
     </button>
 
     <!-- email sending status indicator -->
