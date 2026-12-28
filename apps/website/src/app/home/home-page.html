@@ -39,11 +39,12 @@
     <figure class="relative mt-10">
       <pc-browser-frame [url]="hero.url" [imageSrc]="hero.img" [imageAlt]="hero.alt" />
       <figcaption class="mt-4 text-sm text-base-content/75">
-        {{ caption }} Menus and fields vary by organization.
+        {{ caption }} @if (copy) { Menus and fields vary by organization. }
       </figcaption>
     </figure>
   </section>
 
+  @if (copy) {
   <section id="features" class="scroll-mt-16 border-y border-line bg-base-100 px-5 py-12 sm:px-8">
     <div class="site-wrap">
       <h2 class="text-center text-3xl font-bold">{{ featureHeading }}</h2>
@@ -67,7 +68,6 @@
       </div>
     </div>
   </section>
-  @if(copy) {
   <section class="bg-base-200 px-5 py-12 sm:px-8">
     <div class="site-wrap">
       <h2 class="text-center text-3xl font-bold">{{ copy.workflow }}</h2>
@@ -82,7 +82,6 @@
       </ol>
     </div>
   </section>
-  }
   <section class="border-y border-line bg-base-50 px-5 py-12 sm:px-8">
     <div class="site-wrap grid gap-10 md:grid-cols-2">
       <div>
@@ -164,13 +163,14 @@
     </div>
   </section>
   <section class="bg-navy px-5 py-14 text-center text-white sm:px-8">
-    <h2 class="text-2xl font-bold">{{ copy?.closing?.h2 ?? 'Try pplCRM with sample contacts' }}</h2>
-    @if(copy){
+    <h2 class="text-2xl font-bold">{{ copy.closing.h2 }}</h2>
     <p class="mt-3 text-white/80">{{ copy.closing.body }}</p>
-    }
     <a [href]="signup" [attr.data-audience]="aud" class="btn btn-primary mt-6 rounded-field px-6"
       >Get started for free</a
     >
   </section>
+  } @else {
+  <pc-home-story [signupUrl]="signup" />
+  }
 </main>
 <pc-site-footer [signupUrl]="signup" />
