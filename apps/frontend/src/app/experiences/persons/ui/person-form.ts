@@ -16,6 +16,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { Disclosure } from '@uxcommon/components/disclosure/disclosure';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { form, validateStandardSchema } from '@angular/forms/signals';
 import { Router, RouterModule } from '@angular/router';
@@ -85,6 +86,7 @@ const EMPTY_FORM = {
 @Component({
   selector: 'pc-person-form',
   imports: [
+    Disclosure,
     EmptyState,
     LoadFailed,
     LoadingBlock,

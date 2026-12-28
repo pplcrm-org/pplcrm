@@ -88,14 +88,16 @@ const PHONE_NAME_WIDTH_PX = 150;
 
 /** One removable chip in the active-filters row above the grid. */
 export interface GridFilterChip {
-  kind: 'narrow' | 'tag' | 'issue' | 'list' | 'column' | 'advanced' | 'search';
+  kind: 'tag' | 'issue' | 'list' | 'column' | 'advanced' | 'search';
   key: string;
   label: string;
 }
 // Header and inline filters rendered inline in template now
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import DOMPurify from 'dompurify';
+import { CountSentence } from '@uxcommon/components/count-sentence/count-sentence';
 import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-header';
+import { PageTitle } from '@uxcommon/components/page-title/page-title';
 import { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { BulkActionsController } from './controllers/bulk-actions.controller';
 import { ColumnWidthController } from './controllers/column-width.controller';
@@ -127,7 +129,9 @@ import { UndoManager } from './undo-redo-mgr';
     EditableCellDirective,
     HeaderResizeDirective,
     QueryBuilderComponent,
+    CountSentence,
     GridHeaderComponent,
+    PageTitle,
     DataGridFilterChipsComponent,
     DataGridBulkBarComponent,
     ModalShell,
@@ -297,9 +301,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   );
 
   /** True when a filter other than the search is narrowing the results. */
-  private readonly hasOtherFilters = computed(
-    () => this.hasActiveFilters() || this.selectedListId() !== null || this.selectedNarrowType() !== null,
-  );
+  private readonly hasOtherFilters = computed(() => this.hasActiveFilters() || this.selectedListId() !== null);
 
   /**
    * True when anything the user chose — a search, a filter or a list — is narrowing the results. The
@@ -318,17 +320,10 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
       chips.push({ kind: 'search', key: 'search', label: `Search: "${search}"` });
     }
 
-    const narrow = this.selectedNarrowType();
-    if (narrow !== null) {
-      const option = this.narrowTypeOptions().find((o) => o.value === narrow);
-      chips.push({ kind: 'narrow', key: narrow, label: `Type: ${option?.label ?? narrow}` });
-    } else {
-      // Tags chosen via a narrow-type preset are represented by the narrow chip alone.
-      // Selected tags combine with OR and land as a single removable chip (§2).
-      const tags = this.selectedTags();
-      if (tags.length) {
-        chips.push({ kind: 'tag', key: 'tags', label: `Tags: any of ${tags.join(', ')}` });
-      }
+    // Selected tags combine with OR and land as a single removable chip (§2).
+    const tags = this.selectedTags();
+    if (tags.length) {
+      chips.push({ kind: 'tag', key: 'tags', label: `Tags: any of ${tags.join(', ')}` });
     }
 
     // Selected issues combine with OR and land as a single removable chip (§2).
@@ -766,7 +761,6 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   public rowCanSelect = input<(row: GridRow) => boolean>(() => true);
   public limitToTags = input<string[]>([]);
   public limitToIssues = input<string[]>([]);
-  public narrowTypeOptions = input<Array<{ label: string; value: string | null; tags: string[]; count?: number }>>([]);
 
   public showToolbar = input<boolean>(true);
   /** Per-column sort/filter/hide dropdown in the header. Off for read-only "reference table" grids. */
@@ -794,16 +788,16 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   public helpArticle = input<string | null>(null);
 
   /**
-   * Grain-specific total sentence rendered under the title (spec §5), e.g.
-   * "5,012 people total" / "1,890 households across 8 wards" / "611 people in 214 companies".
-   * When filters are active the header prefixes it: "43 match your filters · {sentence}".
+   * The page's own words for its total, e.g. "1,890 households across 8 wards".
+   * Under the title, an active filter puts the matched count before it: "43 match your filters · {sentence}".
+   * In the filter row of a `grainLayout` page, the matched count replaces it.
    */
   public totalSentence = input<string | null>(null);
 
   /**
    * Grain-tab layout (People/Households/Companies grids, spec §5 + owner screenshot):
-   * the grain tabs and toolbar share one band. The count sentence stands above the tabs,
-   * as on every other list page.
+   * the grain tabs and toolbar share one band. The tabs state the totals, so the count sentence
+   * stands at the right end of the filter row and takes no row of its own.
    */
   public grainLayout = input<boolean>(false);
 
@@ -855,36 +849,10 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     return defs.some((col) => col.field === 'issues' || col.field === 'issue');
   });
 
-  public readonly showNarrowTypeFilter = computed(() => this.narrowTypeOptions().length > 0);
-  public readonly selectedNarrowType = signal<string | null>(null);
-  public readonly displayTitle = computed(() => {
-    const selected = this.selectedNarrowType();
-    if (selected !== null) {
-      const option = this.narrowTypeOptions().find((o) => o.value === selected);
-      if (option) return option.label;
-    }
-    return this.title() ?? null;
-  });
-
-  public selectNarrowType(value: string | null): void {
-    // Already on this view — nothing to fetch.
-    if (this.selectedNarrowType() === value) return;
-    this.selectedNarrowType.set(value);
-    const option = this.narrowTypeOptions().find((o) => o.value === value);
-    const tags = option?.tags ?? [];
-    this.tagFilter.selectedTags.set([...tags]);
-    // A view is a server-side tag filter, so fetch page 1 of the new set — but via
-    // the normal loading gate, not doRefresh()'s forced 1s spinner (that's for the
-    // manual Refresh button). Feels like filtering, not a hard reload.
-    void this.loadPage(0);
-  }
-
   public toggleTagFilter(tag: string, checked: boolean) {
-    this.selectedNarrowType.set(null);
     this.tagFilter.toggleTagFilter(tag, checked);
   }
   public clearTagsFilter() {
-    this.selectedNarrowType.set(null);
     this.tagFilter.clearTagsFilter();
   }
   public selectAllTags() {

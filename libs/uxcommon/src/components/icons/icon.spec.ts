@@ -54,8 +54,7 @@ describe('Icon Component', () => {
     fixture.componentRef.setInput('size', 4);
     fixture.detectChanges();
     const host: HTMLElement = fixture.nativeElement;
-    expect(host.querySelector('svg')).toBeNull();
-    expect(host.querySelector('.w-4.h-4')).not.toBeNull();
+    expect(host.querySelector('svg.w-4.h-4')?.childElementCount).toBe(0);
 
     fixture.componentRef.setInput('name', 'none');
     fixture.detectChanges();

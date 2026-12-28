@@ -163,7 +163,11 @@ const MOBILE_ACTIONS_QUERY = '(max-width: 639.98px)';
                   <pc-icon name="ellipsis-vertical" [size]="5"></pc-icon>
                 </button>
               }
-              <div pcMenu #menu="pcMenu" class="dropdown dropdown-end pc-dropdown-sheet sm:mt-1 p-1 sm:w-56">
+              <div
+                pcMenu
+                #menu="pcMenu"
+                class="dropdown pc-overlay dropdown-end pc-dropdown-sheet sm:mt-1 p-2 sm:w-56 sm:rounded-box"
+              >
                 @if (isMobile()) {
                   <!-- The inline action cluster, restacked as full-width rows. The div[…] rules
                          unroll pages' own row wrappers (e.g. <div pc-actions-suffix class="flex …">).

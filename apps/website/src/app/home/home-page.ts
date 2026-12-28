@@ -17,7 +17,7 @@ const GENERAL_HERO: Hero = {
   sub: 'When someone calls, see their emails, notes and open tasks on their contact record. You can also track donations, register guests and schedule volunteers.',
   url: 'app.pplcrm.com/households',
   img: 'assets/site-shots/04-shot.webp',
-  alt: 'Households in a sample workspace, showing each address, its members and the last contact.',
+  alt: 'Households in a sample workspace, showing the members at each address, their ward and the date of last contact.',
 };
 
 @Component({

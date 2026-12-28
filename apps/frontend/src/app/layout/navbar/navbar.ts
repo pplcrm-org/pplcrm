@@ -195,7 +195,13 @@ export class Navbar implements OnDestroy {
 
   /** The text in the search box. It follows the search service, because the list can clear the search too. */
   protected readonly searchStr = linkedSignal(() => this.searchSvc.typedText());
-  protected readonly themeSvc = inject(ThemeService);
+  private readonly themeSvc = inject(ThemeService);
+  /** The theme a click switches to, for the button in the top bar and the account menu on a phone. */
+  protected readonly themeSwitch = computed(() =>
+    this.themeSvc.getTheme() === 'light'
+      ? ({ icon: 'moon', label: 'Dark theme' } as const)
+      : ({ icon: 'sun', label: 'Light theme' } as const),
+  );
 
   public readonly searchInputRef = viewChild<ElementRef<HTMLInputElement>>('searchInput');
 

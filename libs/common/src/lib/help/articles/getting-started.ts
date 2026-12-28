@@ -285,7 +285,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          'Open the avatar menu in the top bar and choose **Dark theme** or **Light theme**, or pick Light, Dark or System in **Settings** (avatar menu → Settings). Administrators set the starting theme for everyone under **Workspace → Organization**; once you pick your own, it stays yours.',
+          'Choose the moon or sun button in the top bar to switch between the dark and light themes. On a phone, open the avatar menu and choose **Dark theme** or **Light theme**. You can also pick Light, Dark or System in **Settings** (avatar menu → Settings). Administrators set the starting theme for everyone under **Workspace → Organization**; once you pick your own, it stays yours.',
           'Choose **Full screen** in the avatar menu when you want a table to use the whole screen. Choose it again, or press `Esc`, to leave.',
         ],
       },

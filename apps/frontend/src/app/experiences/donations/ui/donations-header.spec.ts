@@ -23,7 +23,7 @@ describe('DonationsHeader', () => {
 
   it('shows the count above the links to the five Donations pages', () => {
     const page = render(true);
-    const count = Array.from(page.querySelectorAll('p')).find((p) => p.textContent?.includes('3 active pledges'));
+    const count = page.querySelector('pc-count-sentence');
     const tabs = Array.from(page.querySelectorAll<HTMLAnchorElement>('pc-tab-bar a'));
     expect(tabs.map((tab) => tab.getAttribute('href'))).toEqual([
       '/donations',
@@ -32,6 +32,7 @@ describe('DonationsHeader', () => {
       '/donations/pages',
       '/donations/receipts',
     ]);
+    expect(count?.textContent).toContain('3 active pledges');
     expect(count && tabs[0] && count.compareDocumentPosition(tabs[0])).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 

@@ -42,8 +42,7 @@
   />
 
   <!-- Combined filter panel -->
-  @if (grid.allowFilter() || grid.showNarrowTypeFilter() || grid.showTagFilter() || grid.showIssueFilter() ||
-  grid.showListFilter()) {
+  @if (grid.allowFilter() || grid.showTagFilter() || grid.showIssueFilter() || grid.showListFilter()) {
   <pc-grid-tool-btn
     #filtersBtn
     [touch]="true"
@@ -54,7 +53,6 @@
     [hideCaret]="true"
     [dropdownEnd]="false"
     [active]="
-      grid.selectedNarrowType() !== null ||
       grid.selectedTags().length > 0 ||
       grid.selectedIssues().length > 0 ||
       grid.selectedListId() !== null ||
@@ -65,7 +63,7 @@
     <!-- Bottom sheet on touch via pc-dropdown-sheet (grab handle included);
          reverts to an anchored dropdown card on sm+ (§4 touch pickers). -->
     <div
-      class="dropdown-content pc-dropdown-sheet pc-overlay z-[50] flex max-h-[80vh] flex-col gap-0 overflow-y-auto p-3 text-left sm:static sm:w-72 sm:rounded-box sm:pb-3"
+      class="dropdown-content pc-overlay pc-dropdown-sheet z-[50] flex max-h-[80vh] flex-col gap-0 overflow-y-auto p-3 text-left sm:static sm:w-72 sm:rounded-box sm:pb-3"
     >
       <h3 class="pc-eyebrow mb-2 px-1 sm:hidden">Filters</h3>
       <!-- Hidden on phones: the dashed chip-row pills (Tags / Issues / Lists)
@@ -178,7 +176,7 @@
   >
     <ul
       (click)="moreBtn.closeDropdown()"
-      class="dropdown-content pc-dropdown-sheet menu pc-overlay sm:rounded-box z-[50] sm:w-52 p-1"
+      class="dropdown-content pc-overlay pc-dropdown-sheet menu sm:rounded-box z-[50] sm:w-52 p-2"
     >
       <!-- Phone-only rows: the collapsed toolbar actions -->
       @if (grid.canAdd()) {
@@ -294,8 +292,7 @@
       }
 
       <!-- Phone-only rows: the collapsed picker panels, then Delete demoted last (§4) -->
-      @if (grid.allowFilter() || grid.showNarrowTypeFilter() || grid.showTagFilter() || grid.showIssueFilter() ||
-      grid.showListFilter()) {
+      @if (grid.allowFilter() || grid.showTagFilter() || grid.showIssueFilter() || grid.showListFilter()) {
       <div class="divider my-0 sm:hidden"></div>
       <li class="sm:hidden">
         <!-- stopPropagation: the bubbled click would reach the picker button's
@@ -349,7 +346,7 @@
 <!-- Desktop toolbar: a row of icon buttons and a separate solid-primary Add button (spec §5).
      Tags / Issues / Lists left the toolbar: they are buttons in the filter row. -->
 <div class="hidden lg:flex items-center gap-3">
-  <ul class="menu menu-horizontal relative z-30 flex-row items-center gap-0.5 p-0 text-base-content/70">
+  <ul class="menu menu-horizontal relative z-40 flex-row items-center gap-0.5 p-0 text-base-content/70">
     <!-- Delete / Merge / Clone live in the bulk action bar (shown on selection), not the toolbar (§2). -->
     <pc-grid-tool-btn
       [enabled]="!grid.disableRefresh() && !grid.isRefreshing()"
@@ -372,7 +369,7 @@
       [hideCaret]="true"
       [hidden]="!grid.canImport() && !grid.canExport()"
     >
-      <ul class="dropdown-content pc-dropdown-sheet menu pc-overlay sm:rounded-box z-[50] sm:w-72 gap-1 p-1">
+      <ul class="dropdown-content pc-overlay pc-dropdown-sheet menu sm:rounded-box z-[50] sm:w-72 gap-1 p-2">
         @if (grid.canImport()) {
         <li>
           <button type="button" class="flex items-start gap-3 py-2" (click)="onImportCsv()">

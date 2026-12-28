@@ -442,11 +442,9 @@ export class HouseholdsGrid implements OnInit {
       // spec when the campaign declares no jurisdiction.
       const areaWord =
         areas === 1 ? this.campaignCtx.seatLabel().toLowerCase() : this.campaignCtx.seatLabelPlural().toLowerCase();
-      // A workspace with no boundary map yet has no areas to count, so the sentence drops that
-      // clause rather than claiming zero.
-      this.totalSentence.set(
-        areas > 0 ? `${households} across ${fmt.format(areas)} ${areaWord}` : `${households} total`,
-      );
+      // A workspace with no boundary map yet has no areas to count. The Households tab already
+      // states the total, so there is no sentence then.
+      this.totalSentence.set(areas > 0 ? `${households} across ${fmt.format(areas)} ${areaWord}` : null);
     } catch (err) {
       console.error('Failed to load household grain counts', err);
     }

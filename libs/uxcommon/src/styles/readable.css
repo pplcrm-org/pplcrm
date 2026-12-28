@@ -1,8 +1,8 @@
 /*
- * Colour rules that keep text and field borders readable, for the CRM and the companion app.
+ * Colour rules that keep text and field borders readable, for the CRM, the companion app and the website.
  * Import this after `tailwindcss` and themes.css: it corrects classes that Tailwind and DaisyUI
  * generate. The amounts and shades are per-theme tokens in themes.css, and readable.spec.ts
- * calculates their contrast. The website does not import it.
+ * calculates their contrast.
  */
 
 .input::placeholder,
@@ -134,7 +134,7 @@ label.select pc-icon {
   }
 }
 
-/* ── Notices ── */
+/* ── Notices ─────────────────────────────────────────────────────────────── */
 @layer utilities {
   /* A notice is a pale tint with a line round it, never a solid block of colour. */
   .alert:is(.alert-info, .alert-success, .alert-warning, .alert-error) {

@@ -24,7 +24,11 @@
         {{ sortOrder() === 'newest' ? 'Newest' : 'Oldest' }}
         <pc-icon name="chevron-down" [size]="3"></pc-icon>
       </button>
-      <ul pcMenu #sortMenu="pcMenu" class="dropdown dropdown-end pc-dropdown-sheet menu p-1 sm:w-28 text-xs">
+      <ul
+        pcMenu
+        #sortMenu="pcMenu"
+        class="dropdown pc-overlay dropdown-end pc-dropdown-sheet menu p-2 sm:rounded-box sm:w-28 text-xs"
+      >
         <li>
           <button type="button" (click)="setSortOrder('newest')" [class.active]="sortOrder() === 'newest'">
             Newest first

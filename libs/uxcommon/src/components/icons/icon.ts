@@ -14,9 +14,9 @@ import { PcIconNameType, loadIconSvg } from './icons.index';
   template: `
     <div [class]="class()" (mouseenter)="hovering.set(true)" (mouseleave)="hovering.set(false)">
       @if (!hover() || !hovering()) {
-        <div [class]="box()" [innerHTML]="svgHtml() | bypassHtmlSanitizer"></div>
+        <div [innerHTML]="svgHtml() | bypassHtmlSanitizer"></div>
       } @else {
-        <div [class]="box()" [innerHTML]="hoverSvgHtml() | bypassHtmlSanitizer"></div>
+        <div [innerHTML]="hoverSvgHtml() | bypassHtmlSanitizer"></div>
       }
     </div>
   `,
@@ -28,7 +28,7 @@ export class Icon {
 
   public class = input<string>('');
   public hover = input<PcIconNameType | null>();
-  public hoverSvgHtml = this._hoverSvgHtml.asReadonly();
+  public hoverSvgHtml = computed(() => this._hoverSvgHtml() || this.emptySvg());
   public hovering = signal(false);
 
   /** What the icon means, for screen readers. Set it only when no text beside the icon says the same. */
@@ -37,10 +37,12 @@ export class Icon {
   public name = input.required<PcIconNameType>();
 
   public size = input<number>(6);
-  public svgHtml = this._svgHtml.asReadonly();
+  public svgHtml = computed(() => this._svgHtml() || this.emptySvg());
 
-  /** Holds the icon's place while its drawing is read, so that nothing beside it moves. */
-  protected readonly box = computed(() => (this.name() === 'none' ? '' : `w-${this.size()} h-${this.size()}`));
+  /** Holds the icon's place while its file loads, so the text beside it does not move when it appears. */
+  private emptySvg = computed(() =>
+    this.name() === 'none' ? '' : `<svg class="w-${this.size()} h-${this.size()}"></svg>`,
+  );
 
   constructor() {
     // Re-load whenever name or size changes

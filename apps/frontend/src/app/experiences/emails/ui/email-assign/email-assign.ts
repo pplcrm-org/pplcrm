@@ -28,7 +28,7 @@ import { EmailsStore } from '../../services/store/emailstore';
       <span><pc-icon name="chevron-down" [size]="4"></pc-icon></span>
     </button>
 
-    <ul pcMenu #menu="pcMenu" class="dropdown pc-dropdown-sheet menu p-1 sm:w-44">
+    <ul pcMenu #menu="pcMenu" class="dropdown pc-overlay pc-dropdown-sheet menu sm:rounded-box sm:w-44 p-2">
       @for (user of assignable(); track user.id) {
         <li>
           <button type="button" (click)="assign(user.id)">{{ isMe(user.id) ? 'Me' : user.first_name }}</button>

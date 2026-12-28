@@ -8,7 +8,7 @@ let nextMenuId = 0;
  *
  * ```html
  * <button type="button" [pcMenuTrigger]="menu">Actions</button>
- * <ul pcMenu #menu="pcMenu" class="dropdown dropdown-end pc-dropdown-sheet menu sm:w-56 …">
+ * <ul pcMenu #menu="pcMenu" class="dropdown pc-overlay dropdown-end pc-dropdown-sheet menu sm:rounded-box p-2 sm:w-56">
  *   <li><button type="button" (click)="rename()">Rename</button></li>
  * </ul>
  * ```
@@ -18,7 +18,6 @@ let nextMenuId = 0;
  * A DaisyUI `.dropdown` that is open while it holds the focus does none of this in Safari, where a
  * clicked button gets no focus.
  *
- * The surface (`pc-overlay`) and the corners come from here: do not add a border, background or shadow.
  * Do not put a `flex`, `grid` or `block` utility on the panel itself: it would show while closed.
  */
 @Directive({
@@ -27,8 +26,7 @@ let nextMenuId = 0;
   host: {
     popover: 'auto',
     // When there is no room below the button, or beside it, the browser tries the other side.
-    // Every menu has the same raised surface and corners. The call site gives only width and padding.
-    class: 'pc-overlay rounded-box [position-try-fallbacks:flip-block,flip-inline,flip-block_flip-inline]',
+    class: '[position-try-fallbacks:flip-block,flip-inline,flip-block_flip-inline]',
     '[id]': 'id',
     '[style.position-anchor]': 'anchorName',
   },

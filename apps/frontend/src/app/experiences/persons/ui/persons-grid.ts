@@ -28,7 +28,6 @@ import {
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 import { createLoadingGate } from '@uxcommon/loading-gate';
-import { createRequestGuard } from '@uxcommon/request-guard';
 import { keepSetup } from '../../../layout/setup-return-bar';
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
 import { PartialBulkError } from '../../../services/api/api-error';
@@ -79,9 +78,8 @@ export class PersonsGrid implements OnInit {
 
   public readonly onConfirmDeleteBind = (selected: GridRow[]) => this.confirmDelete(selected);
 
-  /** The grid loads its rows again: read the total sentence and the grain-tab totals again too. */
+  /** The grid loads its rows again: read the grain-tab totals again too. */
   protected reloadTotals(): void {
-    void this.loadTotalCount();
     this.grainTabs()?.reloadCounts();
   }
 
@@ -343,8 +341,6 @@ export class PersonsGrid implements OnInit {
   });
 
   /** Grain total sentence for the header (spec §5): "{n} people total". */
-  protected readonly totalSentence = signal<string | null>(null);
-  private readonly totalGuard = createRequestGuard();
 
   public ngOnInit() {
     // Mute every column except the bold "Name" door, so the door reads as the way in.
@@ -450,25 +446,7 @@ export class PersonsGrid implements OnInit {
       console.error('Failed to load boundary maps for person area columns', err);
     }
     this.columnsReady.set(true);
-    void this.loadTotalCount();
     await Promise.all([this.loadTagOptions(), this.loadIssueOptions()]);
-  }
-
-  /**
-   * Total people count for the grain header sentence (spec §5): "{n} people total".
-   * The All/Donors/Volunteers segmented control was removed per the owner screenshot —
-   * donor is derived from donations and volunteer/staff are first-class person
-   * status (§15), not grid segments — so only the overall total is fetched.
-   */
-  private async loadTotalCount(): Promise<void> {
-    const isCurrent = this.totalGuard.begin();
-    try {
-      const total = await this.personsService.count();
-      if (!isCurrent()) return;
-      this.totalSentence.set(total === 1 ? '1 person total' : `${new Intl.NumberFormat().format(total)} people total`);
-    } catch (err) {
-      console.error('Failed to load total count', err);
-    }
   }
 
   private async loadTagOptions() {

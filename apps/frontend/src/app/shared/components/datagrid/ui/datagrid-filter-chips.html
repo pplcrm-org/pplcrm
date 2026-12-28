@@ -13,229 +13,233 @@
   <span class="badge badge-primary badge-sm tabular-nums">{{ active }}</span>
   }
 </button>
-<div class="flex flex-wrap items-center gap-2 text-xs max-sm:mt-2" [class.max-sm:hidden]="!openOnPhone()">
-  @for (chip of grid.filterChips(); track chip.kind + ':' + chip.key) {
-  <span class="inline-flex h-8 items-center gap-1 rounded-lg bg-primary/10 pl-2.5 pr-1 text-primary">
-    @if (chip.kind === 'advanced') {
-    <button type="button" class="hover:underline" (click)="grid.openAdvancedFilterBuilder()">{{ chip.label }}</button>
-    } @else {
-    <span>{{ chip.label }}</span>
-    }
+<div class="gap-x-4 gap-y-2 sm:flex sm:flex-wrap sm:items-center sm:justify-between">
+  <div class="flex flex-wrap items-center gap-2 text-xs max-sm:mt-2" [class.max-sm:hidden]="!openOnPhone()">
+    @for (chip of grid.filterChips(); track chip.kind + ':' + chip.key) {
+    <span class="inline-flex h-8 items-center gap-1 rounded-lg bg-primary/10 pl-2.5 pr-1 text-primary">
+      @if (chip.kind === 'advanced') {
+      <button type="button" class="hover:underline" (click)="grid.openAdvancedFilterBuilder()">{{ chip.label }}</button>
+      } @else {
+      <span>{{ chip.label }}</span>
+      }
+      <button
+        type="button"
+        class="grid h-6 w-6 place-items-center rounded-md hover:bg-primary/15"
+        [attr.aria-label]="'Remove filter: ' + chip.label"
+        (click)="grid.removeFilterChip(chip)"
+      >
+        <pc-icon name="x-mark" [size]="3"></pc-icon>
+      </button>
+    </span>
+    } @if (grid.filterChips().length) {
     <button
       type="button"
-      class="grid h-6 w-6 place-items-center rounded-md hover:bg-primary/15"
-      [attr.aria-label]="'Remove filter: ' + chip.label"
-      (click)="grid.removeFilterChip(chip)"
+      class="h-6 text-primary underline-offset-[3px] hover:underline"
+      (click)="grid.clearAllFilters()"
+      i18n="Datagrid|Button clearing every active filter@@datagrid.chips.clearAll"
     >
-      <pc-icon name="x-mark" [size]="3"></pc-icon>
+      Clear all
     </button>
-  </span>
-  } @if (grid.filterChips().length) {
-  <button
-    type="button"
-    class="h-6 text-primary underline-offset-[3px] hover:underline"
-    (click)="grid.clearAllFilters()"
-    i18n="Datagrid|Button clearing every active filter@@datagrid.chips.clearAll"
-  >
-    Clear all
-  </button>
-  } @if (grid.canSaveAsSmartList()) {
-  <button
-    type="button"
-    class="h-6 text-primary underline-offset-[3px] hover:underline"
-    (click)="grid.onSaveAsSmartList()"
-    i18n="Datagrid|Button making a smart list from the filters@@datagrid.chips.saveAsSmartList"
-  >
-    Save as smart list
-  </button>
-  }
+    } @if (grid.canSaveAsSmartList()) {
+    <button
+      type="button"
+      class="h-6 text-primary underline-offset-[3px] hover:underline"
+      (click)="grid.onSaveAsSmartList()"
+      i18n="Datagrid|Button making a smart list from the filters@@datagrid.chips.saveAsSmartList"
+    >
+      Save as smart list
+    </button>
+    }
 
-  <!-- + Add filter: quick single field → operator → value chip entry -->
-  @if (grid.allowFilter()) {
-  <details class="dropdown" name="pc-dg-dropdown" #addFilterDd>
-    <summary class="pc-filter-btn">
-      <pc-icon name="plus" [size]="4"></pc-icon>
-      <span i18n="Datagrid|Add-filter pill label@@datagrid.pills.addFilter">Add filter</span>
-    </summary>
-    <div class="dropdown-content z-[60] mt-1 flex w-64 flex-col gap-2 rounded-box pc-overlay p-3">
-      <select
-        class="select select-xs w-full"
-        aria-label="Field"
-        i18n-aria-label="@@datagrid.pills.addFilter.fieldAria"
-        (change)="grid.selectAddFilterField($any($event.target).value)"
-      >
-        <option
-          value=""
-          disabled
-          [selected]="!grid.addFilterField()"
-          i18n="Datagrid|Add-filter field placeholder@@datagrid.pills.addFilter.field"
+    <!-- + Add filter: quick single field → operator → value chip entry -->
+    @if (grid.allowFilter()) {
+    <details class="dropdown" name="pc-dg-dropdown" #addFilterDd>
+      <summary class="pc-filter-btn">
+        <pc-icon name="plus" [size]="4"></pc-icon>
+        <span i18n="Datagrid|Add-filter pill label@@datagrid.pills.addFilter">Add filter</span>
+      </summary>
+      <div class="dropdown-content z-[60] mt-1 flex w-64 flex-col gap-2 rounded-box pc-overlay p-3">
+        <select
+          class="select select-xs w-full"
+          aria-label="Field"
+          i18n-aria-label="@@datagrid.pills.addFilter.fieldAria"
+          (change)="grid.selectAddFilterField($any($event.target).value)"
         >
-          Choose field…
-        </option>
-        @for (f of grid.addFilterFields(); track f.field) {
-        <option [value]="f.field" [selected]="f.field === grid.addFilterField()">{{ f.label }}</option>
-        }
-      </select>
-      <select
-        class="select select-xs w-full"
-        aria-label="Condition"
-        i18n-aria-label="@@datagrid.pills.addFilter.opAria"
-        (change)="grid.addFilterOp.set($any($event.target).value)"
-      >
-        @for (op of grid.addFilterOperators(); track op.value) {
-        <option [value]="op.value" [selected]="op.value === grid.addFilterOp()">{{ op.label }}</option>
-        }
-      </select>
-      @if (grid.addFilterNeedsValue()) { @if (grid.addFilterChoices(); as choices) {
-      <select
-        class="select select-xs w-full"
-        aria-label="Value"
-        i18n-aria-label="Datagrid|Add-filter value select@@datagrid.pills.addFilter.valueChoice"
-        (change)="grid.addFilterValue.set($any($event.target).value)"
-      >
-        <option
-          value=""
-          disabled
-          [selected]="!grid.addFilterValue()"
-          i18n="Datagrid|Add-filter value select placeholder@@datagrid.pills.addFilter.chooseValue"
+          <option
+            value=""
+            disabled
+            [selected]="!grid.addFilterField()"
+            i18n="Datagrid|Add-filter field placeholder@@datagrid.pills.addFilter.field"
+          >
+            Choose field…
+          </option>
+          @for (f of grid.addFilterFields(); track f.field) {
+          <option [value]="f.field" [selected]="f.field === grid.addFilterField()">{{ f.label }}</option>
+          }
+        </select>
+        <select
+          class="select select-xs w-full"
+          aria-label="Condition"
+          i18n-aria-label="@@datagrid.pills.addFilter.opAria"
+          (change)="grid.addFilterOp.set($any($event.target).value)"
         >
-          Choose value…
-        </option>
-        @for (choice of choices; track choice.value) {
-        <option [value]="choice.value" [selected]="choice.value === grid.addFilterValue()">{{ choice.label }}</option>
-        }
-      </select>
-      } @else {
-      <input
-        [type]="grid.filterInputTypeFor(grid.addFilterField())"
-        min="0"
-        step="1"
-        class="input input-xs w-full"
-        placeholder="Value"
-        aria-label="Value"
-        i18n-aria-label="@@datagrid.pills.addFilter.valueAria"
-        i18n-placeholder="Datagrid|Add-filter value placeholder@@datagrid.pills.addFilter.value"
-        [value]="grid.addFilterValue()"
-        (input)="grid.addFilterValue.set($any($event.target).value)"
-        (keydown.enter)="grid.applyAddFilter(); addFilterDd.removeAttribute('open')"
-      />
-      } }
-      <div class="flex justify-end gap-2 pt-1">
-        <button
-          type="button"
-          class="btn btn-outline btn-accent btn-xs"
-          (click)="addFilterDd.removeAttribute('open')"
-          i18n="Datagrid|Cancel add-filter@@datagrid.pills.addFilter.cancel"
+          @for (op of grid.addFilterOperators(); track op.value) {
+          <option [value]="op.value" [selected]="op.value === grid.addFilterOp()">{{ op.label }}</option>
+          }
+        </select>
+        @if (grid.addFilterNeedsValue()) { @if (grid.addFilterChoices(); as choices) {
+        <select
+          class="select select-xs w-full"
+          aria-label="Value"
+          i18n-aria-label="Datagrid|Add-filter value select@@datagrid.pills.addFilter.valueChoice"
+          (change)="grid.addFilterValue.set($any($event.target).value)"
         >
-          Cancel
-        </button>
-        <button
-          type="button"
-          class="btn btn-primary btn-xs"
-          [disabled]="!grid.addFilterReady()"
-          (click)="grid.applyAddFilter(); addFilterDd.removeAttribute('open')"
-          i18n="Datagrid|Apply add-filter@@datagrid.pills.addFilter.apply"
-        >
-          Apply
-        </button>
+          <option
+            value=""
+            disabled
+            [selected]="!grid.addFilterValue()"
+            i18n="Datagrid|Add-filter value select placeholder@@datagrid.pills.addFilter.chooseValue"
+          >
+            Choose value…
+          </option>
+          @for (choice of choices; track choice.value) {
+          <option [value]="choice.value" [selected]="choice.value === grid.addFilterValue()">{{ choice.label }}</option>
+          }
+        </select>
+        } @else {
+        <input
+          [type]="grid.filterInputTypeFor(grid.addFilterField())"
+          min="0"
+          step="1"
+          class="input input-xs w-full"
+          placeholder="Value"
+          aria-label="Value"
+          i18n-aria-label="@@datagrid.pills.addFilter.valueAria"
+          i18n-placeholder="Datagrid|Add-filter value placeholder@@datagrid.pills.addFilter.value"
+          [value]="grid.addFilterValue()"
+          (input)="grid.addFilterValue.set($any($event.target).value)"
+          (keydown.enter)="grid.applyAddFilter(); addFilterDd.removeAttribute('open')"
+        />
+        } }
+        <div class="flex justify-end gap-2 pt-1">
+          <button
+            type="button"
+            class="btn btn-outline btn-accent btn-xs"
+            (click)="addFilterDd.removeAttribute('open')"
+            i18n="Datagrid|Cancel add-filter@@datagrid.pills.addFilter.cancel"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            class="btn btn-primary btn-xs"
+            [disabled]="!grid.addFilterReady()"
+            (click)="grid.applyAddFilter(); addFilterDd.removeAttribute('open')"
+            i18n="Datagrid|Apply add-filter@@datagrid.pills.addFilter.apply"
+          >
+            Apply
+          </button>
+        </div>
       </div>
-    </div>
-  </details>
-  }
+    </details>
+    }
 
-  <!-- Tags button — opens the checkbox picker -->
-  @if (grid.showTagFilter()) {
-  <details class="dropdown" name="pc-dg-dropdown">
-    <summary class="pc-filter-btn" [class.pc-filter-btn-on]="grid.selectedTags().length > 0">
-      <pc-icon name="label" [size]="4"></pc-icon>
-      <span i18n="Datagrid|Tags filter pill label@@datagrid.pills.tags">Tags</span>
-      @if (grid.selectedTags().length) {
-      <span class="tabular-nums">({{ grid.selectedTags().length }})</span>
-      }
-    </summary>
-    <pc-dg-filter-dropdown
-      [title]="'Filter by Tags'"
-      [active]="grid.selectedTags().length > 0"
-      (clear)="grid.clearTagsFilter()"
-    >
-      <pc-multiselect-filter
-        label="Tags"
-        [options]="grid.filteredAvailableTags()"
-        [selected]="grid.selectedTags()"
-        [searchQuery]="grid.tagSearchQuery()"
-        (searchQueryChange)="grid.tagSearchQuery.set($event)"
-        [maxHeight]="14"
-        (selectAll)="grid.selectAllTags()"
-        (clearVisible)="grid.clearAllTagsVisible()"
-        (optionToggle)="grid.toggleTagFilter($event.value, $event.checked)"
-      />
-      <p
-        class="mt-1 border-t border-line px-1 pt-1.5 text-xs leading-snug text-faint"
-        i18n="Datagrid|Explainer that a row with any of the checked tags is shown@@datagrid.tags.orFooter"
+    <!-- Tags button — opens the checkbox picker -->
+    @if (grid.showTagFilter()) {
+    <details class="dropdown" name="pc-dg-dropdown">
+      <summary class="pc-filter-btn" [class.pc-filter-btn-on]="grid.selectedTags().length > 0">
+        <pc-icon name="label" [size]="4"></pc-icon>
+        <span i18n="Datagrid|Tags filter pill label@@datagrid.pills.tags">Tags</span>
+        @if (grid.selectedTags().length) {
+        <span class="tabular-nums">({{ grid.selectedTags().length }})</span>
+        }
+      </summary>
+      <pc-dg-filter-dropdown
+        [title]="'Filter by Tags'"
+        [active]="grid.selectedTags().length > 0"
+        (clear)="grid.clearTagsFilter()"
       >
-        Shows everything that has at least one of the checked tags.
-      </p>
-    </pc-dg-filter-dropdown>
-  </details>
-  }
+        <pc-multiselect-filter
+          label="Tags"
+          [options]="grid.filteredAvailableTags()"
+          [selected]="grid.selectedTags()"
+          [searchQuery]="grid.tagSearchQuery()"
+          (searchQueryChange)="grid.tagSearchQuery.set($event)"
+          [maxHeight]="14"
+          (selectAll)="grid.selectAllTags()"
+          (clearVisible)="grid.clearAllTagsVisible()"
+          (optionToggle)="grid.toggleTagFilter($event.value, $event.checked)"
+        />
+        <p
+          class="mt-1 border-t border-line px-1 pt-1.5 text-xs leading-snug text-faint"
+          i18n="Datagrid|Explainer that a row with any of the checked tags is shown@@datagrid.tags.orFooter"
+        >
+          Shows everything that has at least one of the checked tags.
+        </p>
+      </pc-dg-filter-dropdown>
+    </details>
+    }
 
-  <!-- Issues button -->
-  @if (grid.showIssueFilter()) {
-  <details class="dropdown" name="pc-dg-dropdown">
-    <summary class="pc-filter-btn" [class.pc-filter-btn-on]="grid.selectedIssues().length > 0">
-      <pc-icon name="shield-exclamation" [size]="4"></pc-icon>
-      <span i18n="Datagrid|Issues filter pill label@@datagrid.pills.issues">Issues</span>
-      @if (grid.selectedIssues().length) {
-      <span class="tabular-nums">({{ grid.selectedIssues().length }})</span>
-      }
-    </summary>
-    <pc-dg-filter-dropdown
-      [title]="'Filter by Issues'"
-      [active]="grid.selectedIssues().length > 0"
-      (clear)="grid.clearIssuesFilter()"
-    >
-      <pc-multiselect-filter
-        label="Issues"
-        [options]="grid.filteredAvailableIssues()"
-        [selected]="grid.selectedIssues()"
-        [searchQuery]="grid.issueSearchQuery()"
-        (searchQueryChange)="grid.issueSearchQuery.set($event)"
-        [maxHeight]="14"
-        (selectAll)="grid.selectAllIssues()"
-        (clearVisible)="grid.clearAllIssuesVisible()"
-        (optionToggle)="grid.toggleIssueFilter($event.value, $event.checked)"
-      />
-      <p
-        class="mt-1 border-t border-line px-1 pt-1.5 text-xs leading-snug text-faint"
-        i18n="Datagrid|Explainer that a row with any of the checked issues is shown@@datagrid.issues.orFooter"
+    <!-- Issues button -->
+    @if (grid.showIssueFilter()) {
+    <details class="dropdown" name="pc-dg-dropdown">
+      <summary class="pc-filter-btn" [class.pc-filter-btn-on]="grid.selectedIssues().length > 0">
+        <pc-icon name="shield-exclamation" [size]="4"></pc-icon>
+        <span i18n="Datagrid|Issues filter pill label@@datagrid.pills.issues">Issues</span>
+        @if (grid.selectedIssues().length) {
+        <span class="tabular-nums">({{ grid.selectedIssues().length }})</span>
+        }
+      </summary>
+      <pc-dg-filter-dropdown
+        [title]="'Filter by Issues'"
+        [active]="grid.selectedIssues().length > 0"
+        (clear)="grid.clearIssuesFilter()"
       >
-        Shows everything that has at least one of the checked issues.
-      </p>
-    </pc-dg-filter-dropdown>
-  </details>
-  }
+        <pc-multiselect-filter
+          label="Issues"
+          [options]="grid.filteredAvailableIssues()"
+          [selected]="grid.selectedIssues()"
+          [searchQuery]="grid.issueSearchQuery()"
+          (searchQueryChange)="grid.issueSearchQuery.set($event)"
+          [maxHeight]="14"
+          (selectAll)="grid.selectAllIssues()"
+          (clearVisible)="grid.clearAllIssuesVisible()"
+          (optionToggle)="grid.toggleIssueFilter($event.value, $event.checked)"
+        />
+        <p
+          class="mt-1 border-t border-line px-1 pt-1.5 text-xs leading-snug text-faint"
+          i18n="Datagrid|Explainer that a row with any of the checked issues is shown@@datagrid.issues.orFooter"
+        >
+          Shows everything that has at least one of the checked issues.
+        </p>
+      </pc-dg-filter-dropdown>
+    </details>
+    }
 
-  <!-- Lists button — apply a saved list as a chip -->
-  @if (grid.showListFilter()) {
-  <details class="dropdown" name="pc-dg-dropdown">
-    <summary class="pc-filter-btn" [class.pc-filter-btn-on]="grid.selectedListId() !== null">
-      <pc-icon name="queue-list" [size]="4"></pc-icon>
-      <span i18n="Datagrid|Lists filter pill label@@datagrid.pills.lists">Lists</span>
-    </summary>
-    <pc-dg-filter-dropdown
-      [title]="'Filter by list'"
-      [active]="grid.selectedListId() !== null"
-      (clear)="grid.clearListFilter()"
-    >
-      <pc-singleselect-filter
-        label="List"
-        [options]="grid.listOptions()"
-        [selected]="grid.selectedListId()"
-        radioName="selectedListPill"
-        [maxHeight]="14"
-        (picked)="grid.selectListFilter($event)"
-      />
-    </pc-dg-filter-dropdown>
-  </details>
-  }
+    <!-- Lists button — apply a saved list as a chip -->
+    @if (grid.showListFilter()) {
+    <details class="dropdown" name="pc-dg-dropdown">
+      <summary class="pc-filter-btn" [class.pc-filter-btn-on]="grid.selectedListId() !== null">
+        <pc-icon name="queue-list" [size]="4"></pc-icon>
+        <span i18n="Datagrid|Lists filter pill label@@datagrid.pills.lists">Lists</span>
+      </summary>
+      <pc-dg-filter-dropdown
+        [title]="'Filter by list'"
+        [active]="grid.selectedListId() !== null"
+        (clear)="grid.clearListFilter()"
+      >
+        <pc-singleselect-filter
+          label="List"
+          [options]="grid.listOptions()"
+          [selected]="grid.selectedListId()"
+          radioName="selectedListPill"
+          [maxHeight]="14"
+          (picked)="grid.selectListFilter($event)"
+        />
+      </pc-dg-filter-dropdown>
+    </details>
+    }
+  </div>
+  <!-- Text for the right end of the row. On a phone it stays visible while the filters are closed. -->
+  <ng-content />
 </div>

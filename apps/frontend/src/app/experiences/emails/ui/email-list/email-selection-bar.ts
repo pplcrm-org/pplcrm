@@ -44,7 +44,7 @@ import { EmailStateStore } from '../../services/store/email-state.store';
       >
         <pc-icon name="user-plus" [size]="4"></pc-icon><span class="hidden @[22rem]:inline">Assign</span>
       </button>
-      <ul pcMenu #menu="pcMenu" class="dropdown pc-dropdown-sheet menu p-1 sm:w-44">
+      <ul pcMenu #menu="pcMenu" class="dropdown pc-overlay pc-dropdown-sheet menu p-2 sm:w-44 sm:rounded-box">
         @for (user of assignable(); track user.id) {
           <li>
             <button type="button" (click)="assign(user)">{{ isMe(user) ? 'Me' : user.first_name }}</button>

@@ -825,7 +825,11 @@
       >
         <pc-icon name="plus" [size]="4"></pc-icon>
       </button>
-      <ul pcMenu #addStepMenu="pcMenu" class="menu dropdown dropdown-center pc-dropdown-sheet sm:my-1 sm:w-64 p-1">
+      <ul
+        pcMenu
+        #addStepMenu="pcMenu"
+        class="menu pc-overlay dropdown dropdown-center pc-dropdown-sheet sm:my-1 sm:w-64 sm:rounded-box p-2"
+      >
         <li class="menu-title text-2xs">Add a step</li>
         @for (sk of stepKinds; track sk.kind) {
         <li>

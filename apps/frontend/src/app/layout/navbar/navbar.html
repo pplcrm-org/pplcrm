@@ -79,6 +79,17 @@
     <!-- Favourite/bookmark current page (moves it under Bookmarks in the sidebar) -->
     <pc-favourite-toggle class="max-sm:hidden"></pc-favourite-toggle>
 
+    <!-- Light or dark theme. A phone has no room for it here, so there it stands in the account menu. -->
+    <button
+      type="button"
+      class="btn btn-square btn-ghost btn-sm tooltip tooltip-bottom max-sm:hidden"
+      [attr.aria-label]="themeSwitch().label"
+      [attr.data-tip]="themeSwitch().label"
+      (click)="toggleTheme()"
+    >
+      <pc-icon class="text-base-content/70" [name]="themeSwitch().icon" [size]="5"></pc-icon>
+    </button>
+
     <!-- email sending status indicator -->
     @if (emailActions.sendingCount() > 0) {
     <div
@@ -112,7 +123,7 @@
         #notificationsMenu="pcMenu"
         [closeOnChoice]="false"
         (toggle)="onNotificationsToggle($event)"
-        class="dropdown dropdown-end sm:mt-3 card w-80 text-base-content max-sm:[position-area:none] max-sm:inset-0 max-sm:h-dvh max-sm:w-full max-sm:rounded-none max-sm:border-0 max-sm:bg-base-100"
+        class="dropdown dropdown-end sm:mt-3 card w-80 text-base-content pc-overlay rounded-xl max-sm:[position-area:none] max-sm:inset-0 max-sm:h-dvh max-sm:w-full max-sm:rounded-none max-sm:border-0 max-sm:bg-base-100"
       >
         <div class="card-body p-0 max-sm:min-h-0">
           <div class="flex items-center justify-between px-4 py-3 border-b border-line">
@@ -224,7 +235,7 @@
       <ul
         pcMenu
         #profileMenu="pcMenu"
-        class="dropdown dropdown-end pc-dropdown-sheet menu menu-md sm:mt-3 sm:w-56 cursor-pointer px-0 mx-0"
+        class="dropdown pc-overlay dropdown-end pc-dropdown-sheet menu menu-md sm:rounded-box sm:mt-3 sm:w-56 cursor-pointer px-0 mx-0"
       >
         <!-- Which kind of organization this workspace is set up as. Admins get the link to
              the switch; everyone else gets the fact as a `menu-title` row, because
@@ -269,18 +280,11 @@
             <ng-container i18n="Navbar|User settings menu item@@navbar.profile.menu.settings">Settings</ng-container>
           </button>
         </li>
-        <li>
+        <!-- On a wider screen the top bar has a button for this. -->
+        <li class="sm:hidden">
           <button type="button" (click)="toggleTheme()">
-            <pc-icon [name]="themeSvc.getTheme() === 'light' ? 'moon' : 'sun'"></pc-icon>
-            @if (themeSvc.getTheme() === 'light') {
-            <ng-container i18n="Navbar|Switch to the dark theme@@navbar.profile.menu.darkTheme"
-              >Dark theme</ng-container
-            >
-            } @else {
-            <ng-container i18n="Navbar|Switch to the light theme@@navbar.profile.menu.lightTheme"
-              >Light theme</ng-container
-            >
-            }
+            <pc-icon [name]="themeSwitch().icon"></pc-icon>
+            {{ themeSwitch().label }}
           </button>
         </li>
         <!-- No use on a phone: its browser has no full screen for a page. -->

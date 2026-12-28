@@ -55,9 +55,11 @@ wizard (`/imports/new?type=people|companies|households|tasks`, spec §17) — th
 modal importer (`pc-csv-importer`) was deleted; the per-entity mapping heuristics now live in
 `experiences/imports/import-entity-config.ts`.
 
-Two Wave-0 additions: `totalSentence` (string input, e.g. "5,012 people total") replaces the
-header's default "{n} total" wording and composes with the filtered count ("43 match your
-filters · 5,012 people total"); and a `[pcGridBelowHeader]` content-projection slot renders
+`totalSentence` (string input, e.g. "1,890 households across 8 wards") replaces the default "{n} total"
+wording. `pc-count-sentence` (uxcommon) builds the text and stands in one of two places: inside
+`pc-grid-header` ("43 match your filters · {sentence}"), or, with `grainLayout`, at the right end of the
+filter row, where the matched count replaces the sentence. People passes no sentence, because its tab
+states the total. A `[pcGridBelowHeader]` content-projection slot renders
 between the header and the toolbar — the People grain tabs (`pc-grain-tabs` in
 `shared/components/grain-tabs/`, switching /people ↔ /households ↔ /companies) project there
 on all three People-grain grids.
@@ -104,10 +106,6 @@ the desktop toolbar (the mobile toolbar still has its own combined filter dropdo
 
 The query builder edits a draft (`advFilter.draftRoot`). Only Apply copies it into `advFilterRoot`,
 which requests, exports, the selection and the chips read. Do not bind the builder to `advFilterRoot`.
-
-The All/Donors/Volunteers segmented control (`narrowTypeOptions`/`showNarrowTypeFilter`) is still
-a shared capability but is **no longer wired on the People grid** — donor/volunteer are tag
-filters. To re-enable a segmented control on some grid, pass `[narrowTypeOptions]`.
 
 Below 640px the whole row stands behind one "Filters" button that shows the number of active filters,
 and the `doorColumn` stays pinned while scrolling sideways (`PinningController.phone`). Columns move by
@@ -177,7 +175,8 @@ Page, filters, sort, selection, scroll position and undo history stay. While a c
 the reload waits, and an answer that arrives during an edit or after a save is dropped and asked
 for again. Ticked rows that no longer exist (or no longer match) are unticked.
 
-**The page name and the summary sentence** come from `pc-grid-header`. The name is visible on a phone
+**The page name and the summary sentence** come from `pc-grid-header`, except with
+`grainLayout`, where the grid writes the name itself and the sentence stands in the filter row. The name is visible on a phone
 only (`h1[pcPageTitle]`). The messages about a selection ("All 100 rows are selected") are `pc-notice`s
 with one action button.
 

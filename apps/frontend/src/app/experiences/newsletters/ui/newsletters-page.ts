@@ -10,7 +10,6 @@ import { createTableView } from '@uxcommon/components/table/table-view';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { Menu, MenuTrigger } from '@uxcommon/directives/menu.directive';
 import { createLoadingGate } from '@uxcommon/loading-gate';
-import { countOf } from '@uxcommon/number-text';
 import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { Icon } from '@icons/icon';
 
@@ -198,13 +197,11 @@ export class NewslettersPage {
     };
   });
 
+  /** The first tile states how many were sent, so the header only says what is still in progress. */
   protected readonly headerSentence = computed<string | null>(() => {
     if (!this.loaded()) return null;
-    const sent = this.stats().sentCount;
     const inProgress = this.rows().filter((r) => IN_PROGRESS_STATUSES.has(r.status)).length;
-    const parts = [`${countOf(sent, 'newsletter')} sent`];
-    if (inProgress > 0) parts.push(`${this.numberFormatter.format(inProgress)} in progress`);
-    return parts.join(' · ');
+    return inProgress > 0 ? `${this.numberFormatter.format(inProgress)} in progress` : null;
   });
 
   constructor() {

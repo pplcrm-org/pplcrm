@@ -28,7 +28,6 @@
 .pc-rte .pc-rte-btn:hover {
   background-color: var(--color-base-200);
 }
-.pc-rte .pc-rte-btn.btn-active,
 .pc-rte .pc-rte-btn[aria-pressed='true'] {
   background-color: color-mix(in oklab, var(--color-primary) 15%, transparent);
   color: var(--color-primary);

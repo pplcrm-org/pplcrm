@@ -97,11 +97,6 @@ const nameRule: QueryBuilderGroupNode = {
   rules: [{ kind: 'rule', id: 'r1', field: 'name', op: 'contains', value: 'ali' }],
 };
 
-const narrowTypes = [
-  { label: 'All', value: null, tags: [] },
-  { label: 'Donors', value: 'donors', tags: ['donor'] },
-];
-
 // UXC-13 (REVIEW8.md / REVIEW10.md). A selection is either ids ticked by hand (`selectedIdSet`) or
 // the id list that "Select all N rows" fetched once (`allSelected` + `allSelectedIds`). Both were
 // emptied only when a COLUMN filter changed. After a search, tag, issue, list, advanced-filter or
@@ -382,11 +377,6 @@ describe('DataGrid selection when the search or a filter changes', () => {
       name: '"Clear all" with a tag filter active',
       before: () => component.toggleTagFilter('donor', true),
       change: () => internals().clearAllFilters(),
-    },
-    {
-      name: 'view (narrow type) switched',
-      before: () => setInput('narrowTypeOptions', narrowTypes),
-      change: () => component.selectNarrowType('donors'),
     },
     { name: 'archive view switched on', change: () => component.toggleArchiveModePublic() },
     {
