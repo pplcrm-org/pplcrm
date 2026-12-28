@@ -107,6 +107,14 @@ describe('Navbar Component', () => {
     await fixture.whenStable();
   });
 
+  it('switches the theme from the top bar', () => {
+    const button = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      'button[aria-label="Dark theme"]',
+    );
+    button?.click();
+    expect(mockThemeSvc.toggleTheme).toHaveBeenCalledTimes(1);
+  });
+
   it('signs out from a real, focusable button, once per press', () => {
     const host = fixture.nativeElement as HTMLElement;
     const button = Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Sign out');

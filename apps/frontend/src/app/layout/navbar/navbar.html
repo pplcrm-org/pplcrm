@@ -79,6 +79,17 @@
     <!-- Favourite/bookmark current page (moves it under Bookmarks in the sidebar) -->
     <pc-favourite-toggle class="max-sm:hidden"></pc-favourite-toggle>
 
+    <!-- Light or dark theme. A phone has no room for it here, so there it stands in the account menu. -->
+    <button
+      type="button"
+      class="btn btn-square btn-ghost btn-sm tooltip tooltip-bottom max-sm:hidden"
+      [attr.aria-label]="themeSwitch().label"
+      [attr.data-tip]="themeSwitch().label"
+      (click)="toggleTheme()"
+    >
+      <pc-icon class="text-base-content/70" [name]="themeSwitch().icon" [size]="5"></pc-icon>
+    </button>
+
     <!-- email sending status indicator -->
     @if (emailActions.sendingCount() > 0) {
     <div
@@ -269,18 +280,11 @@
             <ng-container i18n="Navbar|User settings menu item@@navbar.profile.menu.settings">Settings</ng-container>
           </button>
         </li>
-        <li>
+        <!-- On a wider screen the top bar has a button for this. -->
+        <li class="sm:hidden">
           <button type="button" (click)="toggleTheme()">
-            <pc-icon [name]="themeSvc.getTheme() === 'light' ? 'moon' : 'sun'"></pc-icon>
-            @if (themeSvc.getTheme() === 'light') {
-            <ng-container i18n="Navbar|Switch to the dark theme@@navbar.profile.menu.darkTheme"
-              >Dark theme</ng-container
-            >
-            } @else {
-            <ng-container i18n="Navbar|Switch to the light theme@@navbar.profile.menu.lightTheme"
-              >Light theme</ng-container
-            >
-            }
+            <pc-icon [name]="themeSwitch().icon"></pc-icon>
+            {{ themeSwitch().label }}
           </button>
         </li>
         <!-- No use on a phone: its browser has no full screen for a page. -->

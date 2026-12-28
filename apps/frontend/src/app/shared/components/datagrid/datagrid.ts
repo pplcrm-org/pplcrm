@@ -95,7 +95,9 @@ export interface GridFilterChip {
 // Header and inline filters rendered inline in template now
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import DOMPurify from 'dompurify';
+import { CountSentence } from '@uxcommon/components/count-sentence/count-sentence';
 import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-header';
+import { PageTitle } from '@uxcommon/components/page-title/page-title';
 import { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { BulkActionsController } from './controllers/bulk-actions.controller';
 import { ColumnWidthController } from './controllers/column-width.controller';
@@ -127,7 +129,9 @@ import { UndoManager } from './undo-redo-mgr';
     EditableCellDirective,
     HeaderResizeDirective,
     QueryBuilderComponent,
+    CountSentence,
     GridHeaderComponent,
+    PageTitle,
     DataGridFilterChipsComponent,
     DataGridBulkBarComponent,
     ModalShell,
@@ -785,16 +789,16 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   public helpArticle = input<string | null>(null);
 
   /**
-   * Grain-specific total sentence rendered under the title (spec §5), e.g.
-   * "5,012 people total" / "1,890 households across 8 wards" / "611 people in 214 companies".
-   * When filters are active the header prefixes it: "43 match your filters · {sentence}".
+   * The page's own words for its total, e.g. "1,890 households across 8 wards".
+   * Under the title, an active filter puts the matched count before it: "43 match your filters · {sentence}".
+   * In the filter row of a `grainLayout` page, the matched count replaces it.
    */
   public totalSentence = input<string | null>(null);
 
   /**
    * Grain-tab layout (People/Households/Companies grids, spec §5 + owner screenshot):
-   * the grain tabs and toolbar share one band. The count sentence stands above the tabs,
-   * as on every other list page.
+   * the grain tabs and toolbar share one band. The tabs state the totals, so the count sentence
+   * stands at the right end of the filter row and takes no row of its own.
    */
   public grainLayout = input<boolean>(false);
 
