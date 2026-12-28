@@ -634,6 +634,8 @@ apps/
               newsletter-service.base.ts
               newsletter-statistics.ts
               subscribe-again.ts
+            automation-sender.ts
+            automation-test-email.ts
             controller.ts
             newsletter-files.ts
             pause-notifications.ts

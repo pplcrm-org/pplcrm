@@ -1,5 +1,6 @@
 import { escapeHtml } from '../html-escape';
 import {
+  NO_CLICK_TRACKING,
   htmlToPlainText,
   isUnsubscribeUrlField,
   mergeFieldValue,
@@ -66,6 +67,14 @@ export function fillTextTokens(content: string, person: MergePerson): string {
   return fillTokens(content, person, singleLine);
 }
 
+/** Used for an email stored without a subject, and for one whose subject is empty once it is filled in. */
+const DEFAULT_SUBJECT = 'Automated message';
+
+/** The subject for one recipient. Never empty, because the mail provider refuses an empty subject. */
+export function automationSubject(subject: string | null, person: MergePerson): string {
+  return fillTextTokens(subject ?? '', person).trim() || DEFAULT_SUBJECT;
+}
+
 /**
  * Clean the author's HTML exactly as a newsletter is cleaned, then fill in the tokens. The order
  * matters: the tokens are placed into markup whose structure is already known.
@@ -103,4 +112,40 @@ export function renderAutomationParts(
     html: html.trim() ? html : escapeHtml(text).replace(/\r?\n/g, '<br>'),
     text: text.trim() ? text : htmlToPlainText(html),
   };
+}
+
+/**
+ * Mandatory automation-email footer, appended server-side so it cannot be omitted: org address,
+ * tenant disclaimer, and the per-recipient unsubscribe link (CAN-SPAM/CASL).
+ */
+export function buildAutomationFooter(
+  unsubscribeUrl: string,
+  address?: string,
+  disclaimer?: string,
+): { html: string; text: string } {
+  const esc = (s: string) =>
+    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+  const htmlParts: string[] = [];
+  const textParts: string[] = [];
+
+  const addr = (address || '').trim();
+  if (addr) {
+    htmlParts.push(`<div>${esc(addr).replace(/\n/g, '<br>')}</div>`);
+    textParts.push(addr);
+  }
+
+  const disc = (disclaimer || '').trim();
+  if (disc) {
+    htmlParts.push(`<div>${esc(disc).replace(/\n/g, '<br>')}</div>`);
+    textParts.push(disc);
+  }
+
+  htmlParts.push(`<div><a ${NO_CLICK_TRACKING} href="${esc(unsubscribeUrl)}">Unsubscribe</a></div>`);
+  textParts.push(`Unsubscribe: ${unsubscribeUrl}`);
+
+  const html = `<hr style="margin-top:24px"><div style="font-size:12px;color:#888;margin-top:8px">${htmlParts.join('')}</div>`;
+  const text = `\n\n----\n${textParts.join('\n')}`;
+
+  return { html, text };
 }

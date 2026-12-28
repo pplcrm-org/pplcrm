@@ -60,6 +60,7 @@ describe('WorkflowFormComponent, editing an existing automation', () => {
       updateWithSteps: vi.fn().mockResolvedValue({ success: true }),
       cancelEnrollment: vi.fn().mockResolvedValue({ success: true }),
       triggerRefresh: vi.fn(),
+      sendTestEmail: vi.fn().mockResolvedValue({ to: 'me@example.com', hasFromAddress: true }),
     };
   });
 
@@ -737,6 +738,49 @@ describe('WorkflowFormComponent, editing an existing automation', () => {
     expect(component['steps']()[0]?.delay_days).toBe(8760);
     component['setStepDelayUnit'](0, 'days');
     expect(component['steps']()[0]?.delay_days).toBe(365);
+  });
+
+  describe('sending a test of an email', () => {
+    async function pressSendTest(): Promise<void> {
+      buttonNamed('Send test email')?.click();
+      await settle();
+    }
+
+    it('sends what is on the page, without saving the automation', async () => {
+      await open();
+      component['setStepEmailSubject'](0, 'Not saved yet');
+      await settle();
+      await pressSendTest();
+      expect(wfSvc.sendTestEmail).toHaveBeenCalledWith(
+        expect.objectContaining({ subject: 'Not saved yet', html_content: '<p>Written by the author</p>' }),
+      );
+      expect(alertSvc.showSuccess).toHaveBeenCalledWith('Sent a test to me@example.com');
+      expect(wfSvc.updateWithSteps).not.toHaveBeenCalled();
+    });
+
+    it('says what is missing instead of sending an unfinished email', async () => {
+      wfSvc.getSteps.mockResolvedValue([email('', null)]);
+      await open();
+      await pressSendTest();
+      expect(alertSvc.showError).toHaveBeenCalledWith('This email is not finished. Enter a subject for the email.');
+      expect(wfSvc.sendTestEmail).not.toHaveBeenCalled();
+    });
+
+    it('says when the real email could not be sent, because there is no From address', async () => {
+      wfSvc.sendTestEmail.mockResolvedValue({ to: 'me@example.com', hasFromAddress: false });
+      await open();
+      await pressSendTest();
+      expect(alertSvc.showSuccess).toHaveBeenCalledWith(expect.stringContaining('Workspace → Communications'));
+    });
+
+    it('can be tried again after a failure', async () => {
+      wfSvc.sendTestEmail.mockRejectedValueOnce(new Error('no answer'));
+      await open();
+      await pressSendTest();
+      expect(alertSvc.showError).toHaveBeenCalledTimes(1);
+      await pressSendTest();
+      expect(alertSvc.showSuccess).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('saves who gets a task, when it is due, and what a notification says', async () => {

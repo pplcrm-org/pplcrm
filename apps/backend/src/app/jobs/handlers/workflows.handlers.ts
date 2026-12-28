@@ -17,7 +17,7 @@ import { emitDomainEvent } from '../../lib/domain-events';
 import { AUTOMATION_STEP_FAILED_MESSAGE, refusalText } from '../../lib/failure-text';
 import { loadTenantTimeZone, localDayAndHourReader } from '../../lib/local-time';
 import { automationEmailHash } from '../../lib/mail/automation-email-check';
-import { fillTextTokens, renderAutomationParts } from '../../lib/mail/automation-render';
+import { automationSubject, renderAutomationParts } from '../../lib/mail/automation-render';
 import { taskAssignedEmail } from '../../lib/mail/messages/staff';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { markNewsletterImagesSent } from '../../lib/newsletter-images';
@@ -44,9 +44,6 @@ import { CRON_JOBS } from '../../lib/jobs/cron-registry';
 import { DAY_MS, HOUR_MS, scheduleNextRun } from '../../lib/jobs/reschedule';
 
 const ENROLLMENT_BATCH_SIZE = 500;
-
-/** The subject of an email step stored without one. An automation with such a step cannot be turned on. */
-const DEFAULT_EMAIL_SUBJECT = 'Automated message';
 
 /** How long a person whose steps could not be run waits for the next attempt. */
 const FAILED_ENROLLMENT_RETRY_MS = 15 * 60 * 1000;
@@ -1342,8 +1339,7 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
             tenantId: ctx.tenantId,
             workflowRunId: String(run.id),
             to: person.email,
-            // A subject made of merge fields only can come out empty, and the mail provider refuses that.
-            subject: fillTextTokens(step.subject ?? '', recipient).trim() || DEFAULT_EMAIL_SUBJECT,
+            subject: automationSubject(step.subject, recipient),
             text,
             html,
             unsubscribeUrl,

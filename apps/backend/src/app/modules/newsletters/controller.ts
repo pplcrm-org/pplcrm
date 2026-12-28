@@ -7,6 +7,7 @@ import type {
   NewsletterReportType,
   PreflightResult,
   RunPreflightType,
+  WorkflowTestEmailType,
 } from '../../../../../../libs/common/src';
 import type { Models, OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
 import type { Transaction } from 'kysely';
@@ -31,6 +32,7 @@ import {
   type SendTestEmailInput,
 } from './services/newsletter-send.service';
 
+import { sendAutomationTestEmail, type AutomationTestEmailResult } from './automation-test-email';
 export type { SendQuota, SendTestEmailInput } from './services/newsletter-send.service';
 
 /**
@@ -495,6 +497,14 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
 
   public getSendQuota(tenant_id: string): Promise<SendQuota> {
     return this.sendService.getSendQuota(tenant_id);
+  }
+
+  /** Sends the email of one automation step to the caller, so that they can read it in a real inbox. */
+  public sendAutomationTestEmail(
+    auth: IAuthKeyPayload,
+    email: WorkflowTestEmailType,
+  ): Promise<AutomationTestEmailResult> {
+    return sendAutomationTestEmail(this.getRepo().db, auth, email);
   }
 
   public sendTestEmail(auth: IAuthKeyPayload, input: SendTestEmailInput): Promise<{ to: string; delivered: number }> {

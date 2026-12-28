@@ -1,15 +1,15 @@
 import type { Kysely } from 'kysely';
 
-import { env } from '../../../env';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { PreconditionFailedError } from '../../errors/app-errors';
 import { AUTOMATION_EMAIL_FAILED_MESSAGE, refusalText } from '../../lib/failure-text';
 import { logger } from '../../logger';
 import type { SendNewsletterOptions } from '../../lib/mail/newsletter-mail.service';
 import { NewsletterEmailService, NewsletterSendError } from '../../lib/mail/newsletter-mail.service';
-import { NO_CLICK_TRACKING } from '../../lib/mail/newsletter-render';
-import { hasPaymentHold, loadSendingTenant, logAutomationSend } from '../../modules/newsletters/send-guards';
+import { hasPaymentHold, logAutomationSend } from '../../modules/newsletters/send-guards';
 import { resolveAutomationSendConsent } from '../../modules/workflows/automation-consent';
+import { buildAutomationFooter } from '../../lib/mail/automation-render';
+import { loadAutomationSender } from '../../modules/newsletters/automation-sender';
 
 const mailService = new NewsletterEmailService();
 
@@ -103,40 +103,10 @@ export async function handleSendAutomationEmail(
 async function deliverAutomationEmail(db: Kysely<Models>, payload: SendAutomationEmailPayload): Promise<void> {
   const { tenantId } = payload;
 
-  const settingsRows = await db
-    .selectFrom('settings')
-    .select(['key', 'value'])
-    .where('tenant_id', '=', tenantId)
-    .where('key', 'in', [
-      'communications.sendgrid_api_key',
-      'communications.sendgrid_subuser_username',
-      'communications.default_from_name',
-      'communications.default_from_email',
-      'communications.reply_to',
-      'communications.footer_disclaimer',
-      'communications.verified_emails',
-      'organization.address',
-    ])
-    .execute();
-
-  const settingsMap: Record<string, string> = {};
-  let verifiedEmails: string[] = [];
-  for (const row of settingsRows) {
-    if (typeof row.value === 'string') {
-      settingsMap[row.key] = row.value;
-    } else if (row.key === 'communications.verified_emails' && Array.isArray(row.value)) {
-      verifiedEmails = (row.value as unknown[]).map((e) => String(e).toLowerCase().trim());
-    }
-  }
-
-  const sendgridApiKey = settingsMap['communications.sendgrid_api_key'];
-  const sendingTenant = await loadSendingTenant(db, tenantId);
-  const freeTierSubuser = sendingTenant.plan === 'free' && !sendgridApiKey ? env.sendgridFreeTierSubuser : undefined;
-  const subuserUsername = settingsMap['communications.sendgrid_subuser_username'] || freeTierSubuser;
-  const fromName = settingsMap['communications.default_from_name'] || 'pplCRM Team';
+  const sender = await loadAutomationSender(db, tenantId);
   // The drip worker's verified-domain gate ran before enqueueing, so a permitted send always
   // has this set; fail loudly rather than send from the platform domain if it was bypassed.
-  const fromEmail = settingsMap['communications.default_from_email'];
+  const { fromEmail } = sender;
   if (!fromEmail) {
     throw new PreconditionFailedError(
       'No From address is set, so this email was not sent. Choose one under Workspace → Communications.',
@@ -148,7 +118,7 @@ async function deliverAutomationEmail(db: Kysely<Models>, payload: SendAutomatio
   // paused/suspended by a tripwire or payment hold in the meantime doesn't keep sending, and a
   // recipient who unsubscribed/bounced/was marked DNC after enqueue isn't emailed anyway. Drop the
   // send (return, don't throw) rather than retry — the block is intentional, not a transient failure.
-  if (sendingTenant.suspended_at || sendingTenant.sending_paused_at || hasPaymentHold(sendingTenant)) {
+  if (sender.tenant.suspended_at || sender.tenant.sending_paused_at || hasPaymentHold(sender.tenant)) {
     logger.warn(
       { tenantId, workflowRunId: payload.workflowRunId },
       'Tenant sending blocked at delivery time — dropping queued automation email',
@@ -230,27 +200,20 @@ async function deliverAutomationEmail(db: Kysely<Models>, payload: SendAutomatio
     return;
   }
 
-  const replyToRaw = (settingsMap['communications.reply_to'] || '').toLowerCase().trim();
-  const replyTo = replyToRaw && verifiedEmails.includes(replyToRaw) ? replyToRaw : undefined;
-
-  const footer = buildAutomationFooter(
-    payload.unsubscribeUrl,
-    settingsMap['organization.address'],
-    settingsMap['communications.footer_disclaimer'],
-  );
+  const footer = buildAutomationFooter(payload.unsubscribeUrl, sender.address, sender.disclaimer);
 
   await settleRun(db, tenantId, payload.workflowRunId, 'failed', DELIVERY_NOT_CONFIRMED);
 
   const message: SendNewsletterOptions = {
-    fromName,
+    fromName: sender.fromName,
     fromEmail,
-    replyTo,
+    replyTo: sender.replyTo,
     recipients: [{ email: payload.to, listUnsubscribeUrl: payload.unsubscribeUrl }],
     subject: payload.subject,
     html: payload.html + footer.html,
     text: payload.text + footer.text,
-    sendgridApiKey,
-    subuserUsername,
+    sendgridApiKey: sender.sendgridApiKey,
+    subuserUsername: sender.subuserUsername,
     tenantId,
     customArgs: { workflow_run_id: payload.workflowRunId },
   };
@@ -294,40 +257,4 @@ async function deliverAutomationEmail(db: Kysely<Models>, payload: SendAutomatio
       'Automation email was sent but its result could not be recorded',
     );
   }
-}
-
-/**
- * Mandatory automation-email footer, appended server-side so it cannot be omitted: org address,
- * tenant disclaimer, and the per-recipient unsubscribe link (CAN-SPAM/CASL).
- */
-export function buildAutomationFooter(
-  unsubscribeUrl: string,
-  address?: string,
-  disclaimer?: string,
-): { html: string; text: string } {
-  const esc = (s: string) =>
-    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-
-  const htmlParts: string[] = [];
-  const textParts: string[] = [];
-
-  const addr = (address || '').trim();
-  if (addr) {
-    htmlParts.push(`<div>${esc(addr).replace(/\n/g, '<br>')}</div>`);
-    textParts.push(addr);
-  }
-
-  const disc = (disclaimer || '').trim();
-  if (disc) {
-    htmlParts.push(`<div>${esc(disc).replace(/\n/g, '<br>')}</div>`);
-    textParts.push(disc);
-  }
-
-  htmlParts.push(`<div><a ${NO_CLICK_TRACKING} href="${esc(unsubscribeUrl)}">Unsubscribe</a></div>`);
-  textParts.push(`Unsubscribe: ${unsubscribeUrl}`);
-
-  const html = `<hr style="margin-top:24px"><div style="font-size:12px;color:#888;margin-top:8px">${htmlParts.join('')}</div>`;
-  const text = `\n\n----\n${textParts.join('\n')}`;
-
-  return { html, text };
 }

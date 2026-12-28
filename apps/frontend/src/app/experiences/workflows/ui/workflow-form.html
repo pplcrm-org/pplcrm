@@ -522,14 +522,18 @@
                 } @default never; }
               </fieldset>
               @if (step.kind === 'send_email') {
-              <button
-                type="button"
-                class="btn btn-outline btn-primary btn-xs mt-3 gap-1"
-                (click)="openEmailDesigner(i)"
-              >
-                <pc-icon [name]="canWrite() ? 'pencil-square' : 'eye'" [size]="4"></pc-icon>
-                {{ canWrite() ? 'Design email' : 'View email' }}
-              </button>
+              <div class="mt-3 flex flex-wrap gap-2">
+                <button type="button" class="btn btn-outline btn-primary btn-xs gap-1" (click)="openEmailDesigner(i)">
+                  <pc-icon [name]="canWrite() ? 'pencil-square' : 'eye'" [size]="4"></pc-icon>
+                  {{ canWrite() ? 'Design email' : 'View email' }}
+                </button>
+                @if (canWrite()) {
+                <ng-container
+                  [ngTemplateOutlet]="testEmailButton"
+                  [ngTemplateOutletContext]="{ index: i }"
+                ></ng-container>
+                }
+              </div>
               } @if (canWrite() && stepProblem(step); as problem) {
               <p class="mt-2 text-xs text-muted" data-testid="step-problem">Not finished. {{ problem }}</p>
               }
@@ -912,6 +916,31 @@
   </div>
 </ng-template>
 
+<!-- SEND TEST EMAIL: on the step and in the designer ---------------------------->
+<ng-template #testEmailButton let-index="index" let-large="large">
+  <span
+    class="tooltip-left"
+    [class.tooltip]="isDemo()"
+    [attr.data-tip]="isDemo() ? 'Remove the demo data before sending emails.' : null"
+  >
+    <button
+      type="button"
+      class="btn btn-outline btn-primary gap-1"
+      [class.btn-xs]="!large"
+      [class.btn-sm]="large"
+      title="Sends this email to your own address"
+      [disabled]="isDemo() || sendingTestOf() !== null"
+      (click)="sendTestEmail(index)"
+    >
+      @if (sendingTestOf() !== null && sendingTestOf() === steps()[index]?.uid) {
+      <span class="loading loading-spinner loading-xs"></span>
+      } @else {
+      <pc-icon name="paper-airplane" [size]="4"></pc-icon>
+      } Send test email
+    </button>
+  </span>
+</ng-template>
+
 <!-- EMAIL DESIGNER: covers the whole page -------------------------------------->
 @if (editingEmailStepIndex() !== null) {
 <dialog
@@ -921,8 +950,8 @@
   (cancel)="onEmailDesignerCancel($event)"
   (keydown)="onEmailDesignerKeydown($event)"
 >
-  <div class="flex items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-6">
-    <div class="flex min-w-0 items-center gap-3">
+  <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-6">
+    <div class="flex min-w-0 grow basis-60 items-center gap-3">
       <pc-icon name="paper-airplane" [size]="5" class="shrink-0 text-primary"></pc-icon>
       <div class="min-w-0">
         <h2 [id]="emailDialogTitleId" class="text-sm font-semibold">
@@ -933,10 +962,18 @@
         }
       </div>
     </div>
-    <button type="button" class="btn btn-primary btn-sm" (click)="closeEmailDesigner()">
-      <pc-icon name="check-circle" [size]="4"></pc-icon>
-      Done
-    </button>
+    <div class="ml-auto flex shrink-0 items-center gap-2">
+      @if (canWrite()) {
+      <ng-container
+        [ngTemplateOutlet]="testEmailButton"
+        [ngTemplateOutletContext]="{ index: editingEmailStepIndex(), large: true }"
+      ></ng-container>
+      }
+      <button type="button" class="btn btn-primary btn-sm" (click)="closeEmailDesigner()">
+        <pc-icon name="check-circle" [size]="4"></pc-icon>
+        Done
+      </button>
+    </div>
   </div>
   <div class="min-h-0 flex-1 overflow-y-auto bg-base-200 p-3 sm:p-6">
     @if (canWrite()) {

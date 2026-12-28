@@ -344,6 +344,7 @@ const SIGNED_IN_MUTATIONS: readonly string[] = [
   'newsletters.resendToNonOpeners',
   'newsletters.runPreflight',
   'newsletters.send',
+  'newsletters.sendAutomationTest',
   'newsletters.sendTest',
   'newsletters.templates.add',
   'newsletters.templates.delete',
@@ -421,6 +422,9 @@ const SIGNED_IN_MUTATIONS: readonly string[] = [
   'workflows.update',
   'workflows.updateWithSteps',
 ];
+
+/** A mutation that belongs to another feature than the rest of its router. */
+const FEATURE_OF_PATH: Record<string, GatedFeature> = { 'newsletters.sendAutomationTest': 'automations' };
 
 /** The plan feature that every mutation of a router needs. A router that is not listed has no plan gate. */
 const FEATURE_OF_ROUTER: Readonly<Record<string, GatedFeature>> = {
@@ -865,7 +869,9 @@ describe('trpcRouter permission matrix', () => {
       async () => {
         const mutations = ALL_PATHS.filter((p) => typeOf(p) === 'mutation' && gateOf(p) !== 'public');
         const featureOf = (path: string): GatedFeature | undefined =>
-          OPEN_ON_EVERY_PLAN.includes(path) ? undefined : FEATURE_OF_ROUTER[path.split('.')[0]];
+          OPEN_ON_EVERY_PLAN.includes(path)
+            ? undefined
+            : (FEATURE_OF_PATH[path] ?? FEATURE_OF_ROUTER[path.split('.')[0]]);
         // A gate that is missing, and a gate on a module that has none.
         const gated = new Set(gatedPaths);
         expect(mutations.filter((p) => gated.has(p) !== (featureOf(p) !== undefined))).toEqual([]);

@@ -319,6 +319,16 @@ export function workflowStepProblem(step: StepToCheck): string | null {
   }
 }
 
+/** Input of `newsletters.sendAutomationTest`: the email of one step as it is on the page, saved or not. */
+export const WorkflowTestEmailObj = AddWorkflowStepObj.pick({
+  subject: true,
+  preview_text: true,
+  html_content: true,
+  plain_text_content: true,
+});
+
+export type WorkflowTestEmailType = z.infer<typeof WorkflowTestEmailObj>;
+
 /**
  * Input of `workflows.saveSteps`. The procedure replaces the automation's whole step list with
  * `steps`, in array order.
