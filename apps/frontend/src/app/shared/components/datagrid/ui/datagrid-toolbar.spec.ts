@@ -37,7 +37,6 @@ function makeGrid(over: Record<string, unknown> = {}) {
     canExport: () => true,
     canImport: () => true,
     canMerge: () => true,
-    plusIcon: () => 'add-home',
     disableRefresh: () => false,
     isRefreshing: () => false,
     hasSelectionState: () => false,

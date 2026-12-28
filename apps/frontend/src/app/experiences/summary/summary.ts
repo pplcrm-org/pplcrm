@@ -543,7 +543,7 @@ export class Summary implements OnInit {
     // Line chart: contacts growth (last 30 days, always live)
     const growth = stats.contactsGrowth || [];
     const maxCount = Math.max(...growth.map((g: { count: number }) => g.count), 1);
-    const width = 600;
+    const width = 700;
     const height = 200;
     const padding = 20;
 

@@ -1,4 +1,4 @@
-import { Component, WritableSignal, effect, input, signal } from '@angular/core';
+import { Component, WritableSignal, computed, effect, input, signal } from '@angular/core';
 import { BypassHtmlSanitizerPipe } from '@uxcommon/pipes/svg-html-pipe';
 
 import { PcIconNameType, loadIconSvg } from './icons.index';
@@ -14,9 +14,9 @@ import { PcIconNameType, loadIconSvg } from './icons.index';
   template: `
     <div [class]="class()" (mouseenter)="hovering.set(true)" (mouseleave)="hovering.set(false)">
       @if (!hover() || !hovering()) {
-        <div [innerHTML]="svgHtml() | bypassHtmlSanitizer"></div>
+        <div [class]="box()" [innerHTML]="svgHtml() | bypassHtmlSanitizer"></div>
       } @else {
-        <div [innerHTML]="hoverSvgHtml() | bypassHtmlSanitizer"></div>
+        <div [class]="box()" [innerHTML]="hoverSvgHtml() | bypassHtmlSanitizer"></div>
       }
     </div>
   `,
@@ -38,6 +38,9 @@ export class Icon {
 
   public size = input<number>(6);
   public svgHtml = this._svgHtml.asReadonly();
+
+  /** Holds the icon's place while its drawing is read, so that nothing beside it moves. */
+  protected readonly box = computed(() => (this.name() === 'none' ? '' : `w-${this.size()} h-${this.size()}`));
 
   constructor() {
     // Re-load whenever name or size changes

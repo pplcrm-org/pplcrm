@@ -7,7 +7,6 @@ import { TagOptionsService } from '@frontend/shared/components/datagrid/services
 import { DataGridUtilsService } from '@frontend/shared/components/datagrid/services/utils.service';
 import { GrainTabs } from '@frontend/shared/components/grain-tabs/grain-tabs';
 import { Icon } from '@icons/icon';
-import { PcIconNameType } from '@icons/icons.index';
 import {
   PEOPLE_FILTER_FIELDS,
   SUPPORT_LEVEL_LABELS,
@@ -486,10 +485,6 @@ export class PersonsGrid implements OnInit {
     } catch {
       this.issueOptionValues = [];
     }
-  }
-
-  protected getPlusIcon(): PcIconNameType {
-    return 'user-plus';
   }
 
   protected confirmOpenEditOnDoubleClick(event: CellParams) {

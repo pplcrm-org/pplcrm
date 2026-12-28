@@ -27,11 +27,7 @@
         <span>{{ inlineFilterLabel()(col!.field!) }}</span>
         <pc-icon name="chevron-down" [size]="3"></pc-icon>
       </button>
-      <ul
-        pcMenu
-        #filterMenu="pcMenu"
-        class="dropdown pc-dropdown-sheet menu bg-base-100 sm:rounded-box sm:w-60 p-2 shadow"
-      >
+      <ul pcMenu #filterMenu="pcMenu" class="dropdown pc-dropdown-sheet menu sm:w-60 p-2">
         @for (opt of getFilterOptionsForCol()(col!)!; track opt) {
         <li>
           <label class="label cursor-pointer justify-start gap-2 px-2 py-1">

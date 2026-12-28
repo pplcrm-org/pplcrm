@@ -49,11 +49,7 @@ import { Icon } from '../icons/icon';
 
     <!-- popover promotes the open menu to the top layer, escaping the table
          shell's scroll box; position-anchor pins it back to the button. -->
-    <ul
-      pcMenu
-      #menu="pcMenu"
-      class="dropdown dropdown-end pc-dropdown-sheet menu sm:w-56 sm:rounded-box border border-base-300 bg-base-100 p-1 shadow-lg"
-    >
+    <ul pcMenu #menu="pcMenu" class="dropdown dropdown-end pc-dropdown-sheet menu sm:w-56 p-1">
       <ng-content></ng-content>
     </ul>
   `,

@@ -2,8 +2,8 @@ import { Component, input } from '@angular/core';
 import { Alerts } from '@uxcommon/components/alerts/alerts';
 
 /**
- * The signed-out shell: a white card on the brand wash (.pc-auth-canvas and .pc-auth-card in
- * styles.css), the same background as the marketing home page.
+ * The signed-out shell: a white card on the navy network artwork of the marketing home page
+ * (.pc-auth-canvas and .pc-auth-card in styles.css).
  *
  * Deliberately pinned to one appearance. `data-theme="light"` is not a theme choice the viewer
  * can change: the auth surface does not follow the app's light/dark toggle. Projected copy uses

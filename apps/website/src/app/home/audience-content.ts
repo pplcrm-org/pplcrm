@@ -105,7 +105,7 @@ export const AUDIENCE_CONTENT: Record<Audience, AudienceCopy> = {
       sub: 'Assign each case to a staff member. When a resident calls back, see the last reply and who’s due to follow up.',
       url: 'app.pplcrm.com/inbox',
       img: 'assets/site-shots/01-shot.webp',
-      alt: 'Sample inbox showing an assigned email, an overdue first response and the sender’s contact details.',
+      alt: 'Sample inbox showing an email assigned to a staff member, the time left to reply and the sender’s details.',
     },
     features: [
       {
@@ -247,7 +247,7 @@ export const AUDIENCE_CONTENT: Record<Audience, AudienceCopy> = {
       sub: 'See how much a supporter gave and which shifts they worked. Send fundraising emails, collect monthly gifts and prepare year-end receipts.',
       url: 'app.pplcrm.com/people/eleanor-vance',
       img: 'assets/site-shots/03-shot.webp',
-      alt: 'Sample donor profile showing two monthly gifts, the payment method and receipt status.',
+      alt: 'Sample donor profile showing two monthly gifts, the payment method and receipt numbers.',
     },
     features: [
       {
@@ -314,7 +314,7 @@ export const AUDIENCE_CONTENT: Record<Audience, AudienceCopy> = {
       sub: 'Find a family’s contact details, arrange a call with a new visitor or check who’s helping at the next service. You can also record gifts and prepare year-end receipts.',
       url: 'app.pplcrm.com/households',
       img: 'assets/site-shots/04-shot.webp',
-      alt: 'Sample directory showing household members, shared addresses and the date of last contact.',
+      alt: 'Sample directory showing each household’s address, members and last contact.',
     },
     features: [
       {

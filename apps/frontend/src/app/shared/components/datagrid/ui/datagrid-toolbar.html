@@ -10,7 +10,7 @@
     [enabled]="grid.canAdd()"
     [hidden]="!grid.canEditRows()"
     [tip]="addLabel()"
-    [icon]="grid.plusIcon()"
+    icon="plus"
     (action)="onAdd()"
   />
   <pc-grid-tool-btn
@@ -65,7 +65,7 @@
     <!-- Bottom sheet on touch via pc-dropdown-sheet (grab handle included);
          reverts to an anchored dropdown card on sm+ (§4 touch pickers). -->
     <div
-      class="dropdown-content pc-dropdown-sheet bg-base-100 border-line z-[50] flex max-h-[80vh] flex-col gap-0 overflow-y-auto border p-3 text-left shadow-lg sm:static sm:w-72 sm:rounded-box sm:pb-3"
+      class="dropdown-content pc-dropdown-sheet pc-overlay z-[50] flex max-h-[80vh] flex-col gap-0 overflow-y-auto p-3 text-left sm:static sm:w-72 sm:rounded-box sm:pb-3"
     >
       <h3 class="pc-eyebrow mb-2 px-1 sm:hidden">Filters</h3>
       <!-- Hidden on phones: the dashed chip-row pills (Tags / Issues / Lists)
@@ -178,14 +178,12 @@
   >
     <ul
       (click)="moreBtn.closeDropdown()"
-      class="dropdown-content pc-dropdown-sheet menu bg-base-100 sm:rounded-box z-[50] sm:w-52 p-2 shadow"
+      class="dropdown-content pc-dropdown-sheet menu pc-overlay sm:rounded-box z-[50] sm:w-52 p-1"
     >
       <!-- Phone-only rows: the collapsed toolbar actions -->
       @if (grid.canAdd()) {
       <li class="sm:hidden">
-        <button type="button" (click)="onAdd()">
-          <pc-icon [name]="grid.plusIcon()" [size]="4"></pc-icon> {{ addLabel() }}
-        </button>
+        <button type="button" (click)="onAdd()"><pc-icon name="plus" [size]="4"></pc-icon> {{ addLabel() }}</button>
       </li>
       } @if (grid.canEditRows()) {
       <li
@@ -374,9 +372,7 @@
       [hideCaret]="true"
       [hidden]="!grid.canImport() && !grid.canExport()"
     >
-      <ul
-        class="dropdown-content pc-dropdown-sheet menu bg-base-100 sm:rounded-box border-line z-[50] sm:w-72 gap-1 border p-2 shadow-lg"
-      >
+      <ul class="dropdown-content pc-dropdown-sheet menu pc-overlay sm:rounded-box z-[50] sm:w-72 gap-1 p-1">
         @if (grid.canImport()) {
         <li>
           <button type="button" class="flex items-start gap-3 py-2" (click)="onImportCsv()">
@@ -439,7 +435,7 @@
   <!-- + Add — a solid-primary button outside the group (spec §5). -->
   @if (grid.canAdd()) {
   <button type="button" class="btn btn-primary btn-sm gap-1.5" (click)="onAdd()">
-    <pc-icon [name]="grid.plusIcon()" [size]="4"></pc-icon>
+    <pc-icon name="plus" [size]="4"></pc-icon>
     <span>{{ addLabel() }}</span>
   </button>
   }

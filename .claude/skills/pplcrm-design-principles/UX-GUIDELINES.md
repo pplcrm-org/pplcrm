@@ -35,14 +35,14 @@ plus the exact geometry for ones it names without pinning.
 | Overflow (⋯) menu contents    | Labeled items with icons, dividers by group. Secondary verbs (Star, Mark as unread, Print) live here, not in the first-class row.                                                                                                                                                                                                                                                                                                                                                         |
 | Related action variants       | One button + menu (Reply ▾ → Reply / Reply all / Forward), never N sibling icons.                                                                                                                                                                                                                                                                                                                                                                                                         |
 | Panel collapse                | Double-chevron ⟪⟫ at panel top; collapses to an icon rail, never to nothing.                                                                                                                                                                                                                                                                                                                                                                                                              |
-| Touch pickers                 | Bottom sheet, 44px rows, confirm repeats scale — implemented by the `pc-dropdown-sheet` utility (`apps/frontend/src/styles.css`). Wear it on any `.dropdown-content` or popover-mode dropdown panel and move desktop geometry behind `sm:` prefixes (`sm:w-56 sm:mt-1 sm:rounded-box`); it supplies the grab handle, scrim, 44px rows, and safe-area padding below `sm`.                                                                                                                  |
+| Touch pickers                 | Bottom sheet, 44px rows, confirm repeats scale — implemented by the `pc-dropdown-sheet` utility (`apps/frontend/src/styles.css`). Wear it on any `.dropdown-content` or popover-mode dropdown panel and move desktop geometry behind `sm:` prefixes (`sm:w-56 sm:mt-1`); it supplies the grab handle, scrim, 44px rows, and safe-area padding below `sm`.                                                                                                                                 |
 
 ## B. Buttons — the vocabulary (one class string per role)
 
 Every action button wears exactly the classes its **role** assigns. No other color/variant
 combinations, no per-button decorations (`shadow-*`, `hover:scale-*`, `font-semibold`,
 `hover:btn-*`), no `rounded-*` utilities on buttons — rounding comes from the `--radius-field`
-token (6px) in both theme blocks of `libs/uxcommon/src/styles/themes.css`. The look of an outlined
+token (8px) in both theme blocks of `libs/uxcommon/src/styles/themes.css`. The look of an outlined
 button (white fill, 45% outline, 6% tint and full outline under the pointer) comes from
 `libs/uxcommon/src/styles/readable.css`; `readable.spec.ts` checks that its label stays readable.
 
@@ -77,23 +77,23 @@ list page (datagrid pages get it automatically; custom pages project their actio
 
 The numeric scale behind SKILL.md §8. Weight is hierarchy — reach for it before size or color.
 
-- **Body/main text is `text-xs` (12px) everywhere** — detail pages, grids, settings panels,
-  activity logs, dialogs. Enforced globally: the `body` rule in `styles.css` sets
-  `font-size: 0.75rem` with the matching line-height, so unsized elements default to 12px and
+- **Body/main text is `text-xs` (13px) everywhere** — detail pages, grids, settings panels,
+  activity logs, dialogs. Enforced globally: the `body` rule in `styles.css` uses
+  `--text-xs` with the matching line-height, so unsized elements default to 13px and
   anything larger is an explicit opt-in — never rely on an element having no `text-*` class to
-  get bigger type. One notch up (`text-sm`, 13–14px) is reserved for the field-value emphasis in
+  get bigger type. One notch up (`text-sm`) is reserved for the field-value emphasis in
   `pc-detail-item` and for section headings paired with weight (`text-sm font-bold`). Never
   `text-base` or an arbitrary `text-[13px]` for body copy. Deliberate exception: the Help Center
   reads like documentation and stays larger.
 - **Micro-labels** (eyebrows, section headers, column headers): the `.pc-eyebrow` utility
-  (`styles.css`) — 11px / 600 / UPPERCASE / .08em / base-content 68%, the pinned canonical of the
-  10–11.5px band. Don't hand-roll `uppercase tracking-*` stacks.
+  (`libs/uxcommon/src/styles/themes.css`): `text-2xs` / 500 / sentence case / base-content 68%, in
+  every app. Never capitals: don't write `uppercase tracking-*`.
 - **Sidebar:** headings 10.5px/500/.09em/68%; items 13px/.03em, active 600 + primary; count
   badges 10.5px/600 tabular-nums pills.
 - **Page titles** 22px/700 (record names on detail pages); list pages use the quiet
-  `pc-grid-header` title instead of a big h1. Card titles 15px/600; table text 12px (`text-xs`);
-  chips, counts, captions and timestamps `text-2xs` (11px, defined in
-  `themes.css`), never a sentence. Do not write one-off pixel sizes such as `text-[10px]`.
+  `pc-grid-header` title instead of a big h1. Card titles 15px/600; table text `text-xs`;
+  chips, counts, captions and timestamps `text-2xs` (12px in the CRM, 11px
+  elsewhere: `themes.css`), never a sentence. Do not write one-off pixel sizes such as `text-[10px]`.
 - Tabular numerals on every count, range, and money value. Touch targets ≥44px: `readable.css` gives
   buttons, fields and tabs that size on touch screens, so do not enlarge them per page.
 - Font is **Inter** at body weight 400, self-hosted via `@fontsource-variable/inter` (imported in

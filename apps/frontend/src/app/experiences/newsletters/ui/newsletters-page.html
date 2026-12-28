@@ -168,11 +168,7 @@
           >
             <pc-icon name="ellipsis-vertical" [size]="4"></pc-icon>
           </button>
-          <ul
-            pcMenu
-            #rowMenu="pcMenu"
-            class="dropdown dropdown-end pc-dropdown-sheet menu border border-line bg-base-100 p-2 text-left shadow-lg sm:w-48 sm:rounded-box"
-          >
+          <ul pcMenu #rowMenu="pcMenu" class="dropdown dropdown-end pc-dropdown-sheet menu p-1 text-left sm:w-48">
             <li *pcCanWrite>
               <button type="button" class="text-error" (click)="deleteDraft(row)">
                 <pc-icon name="trash" [size]="4"></pc-icon>

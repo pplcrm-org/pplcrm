@@ -5,8 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { CampaignContextService } from '../../services/campaign-context.service';
 import { ConfirmDialogService } from '../../services/shared-dialog.service';
-import { GoogleSyncSettings } from './google-sync/google-sync-settings';
-import { MsSyncSettings } from './ms-sync/ms-sync-settings';
+import { MailboxSyncSettings } from './mailbox-sync/mailbox-sync-settings';
 
 const STATUS = {
   configured: true,
@@ -19,12 +18,12 @@ const STATUS = {
 };
 
 describe.each([
-  { component: GoogleSyncSettings, router: 'googleSync' },
-  { component: MsSyncSettings, router: 'msSync' },
-])('$router settings', ({ component, router }) => {
+  { provider: 'Google', router: 'googleSync' },
+  { provider: 'Microsoft', router: 'msSync' },
+])('$router settings', ({ provider, router }) => {
   async function render(readStatus: () => Promise<unknown>): Promise<string> {
     TestBed.configureTestingModule({
-      imports: [component],
+      imports: [MailboxSyncSettings],
       providers: [
         { provide: Router, useValue: {} },
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } },
@@ -40,7 +39,8 @@ describe.each([
         },
       ],
     });
-    const fixture = TestBed.createComponent<GoogleSyncSettings | MsSyncSettings>(component);
+    const fixture = TestBed.createComponent(MailboxSyncSettings);
+    fixture.componentRef.setInput('provider', provider);
     (fixture.componentInstance as any).api = {
       [router]: { getConnectionStatus: { query: vi.fn(readStatus) } },
     };

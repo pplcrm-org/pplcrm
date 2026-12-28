@@ -39,7 +39,7 @@ import { RecordDonationDialog } from './record-donation-dialog';
         class="btn btn-primary btn-sm"
         title="Make a public page that takes card payments and records each gift here"
       >
-        <pc-icon name="document-currency-dollar" [size]="4"></pc-icon>
+        <pc-icon name="plus" [size]="4"></pc-icon>
         New donation page
       </a>
     </pc-grid-header>

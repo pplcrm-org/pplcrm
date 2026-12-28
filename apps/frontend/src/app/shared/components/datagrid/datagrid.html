@@ -222,7 +222,7 @@
                   <pc-icon [name]="isColFiltered(h.column.id) ? 'funnel' : 'ellipsis-vertical'"></pc-icon>
                 </button>
                 @if (openColumnMenu() === h.column.id) {
-                <ul class="dropdown-content menu pc-overlay rounded-box w-60 p-2 font-normal">
+                <ul class="dropdown-content menu pc-overlay rounded-box w-60 p-1 font-normal">
                   @let col = getColDefById(h.column.id); @if (offersFilter(h.column.id, 'columns')) {
                   <li>
                     <details name="pc-dg-column-submenu">
@@ -740,7 +740,7 @@
       <pc-empty-state [bordered]="false" icon="inbox" [title]="emptyStateTitle()" [hint]="emptyStateHint()">
         @if (canAdd() && !listId()) {
         <button type="button" class="btn btn-primary btn-sm mt-1 gap-1.5" (click)="doAdd()">
-          <pc-icon [name]="plusIcon()" [size]="4"></pc-icon>
+          <pc-icon name="plus" [size]="4"></pc-icon>
           <span>{{ addLabel() }}</span>
         </button>
         } @if (canImport() && !listId()) {

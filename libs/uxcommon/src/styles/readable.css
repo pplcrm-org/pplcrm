@@ -134,6 +134,18 @@ label.select pc-icon {
   }
 }
 
+/* ── Notices ── */
+@layer utilities {
+  /* A notice is a pale tint with a line round it, never a solid block of colour. */
+  .alert:is(.alert-info, .alert-success, .alert-warning, .alert-error) {
+    border: 1px solid color-mix(in oklab, var(--alert-color) 35%, transparent);
+    background-color: color-mix(in oklab, var(--alert-color) 10%, transparent);
+    background-image: none;
+    color: var(--color-base-content);
+    box-shadow: none;
+  }
+}
+
 /* ── Room for a finger ─────────────────────────────────────────────────────
    On a touch screen a button reacts in an area of at least 44 by 44 pixels, without looking larger:
    an invisible edge around it belongs to it. Fields and tabs are that high themselves. */

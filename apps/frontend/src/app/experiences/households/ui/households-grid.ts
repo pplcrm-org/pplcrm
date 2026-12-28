@@ -62,8 +62,6 @@ import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
           [totalSentence]="inline() ? null : totalSentence()"
           (importCSV)="openImportWizard()"
           [addRoute]="inline() ? null : 'add'"
-          plusIcon="add-home"
-          i18n-plusIcon
         >
           <div pcGridBelowHeader>
             @if (!inline()) {

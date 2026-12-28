@@ -28,7 +28,7 @@ providers: [
 ```
 
 Template: `<pc-datagrid title="Teams" [colDefs]="col" [disableDelete]="false" [disableView]="false"
-[addRoute]="'add'" plusIcon="add-group">`. Toolbar features are opt-in/out via inputs —
+[addRoute]="'add'">`. Toolbar features are opt-in/out via inputs —
 `disableDelete`/`disableView`/`disableExport`/`disableImport`/`disableMerge`/`disableRefresh`,
 `allowFilter`, `enableSelection`, `rowCanSelect`, `showToolbar`, `showArchiveIcon`,
 `showColumnsButton` (the toolbar Columns picker; off for fixed-column grids like Donations),

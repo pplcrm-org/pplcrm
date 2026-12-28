@@ -38,75 +38,10 @@ body {
   margin-inline: auto;
 }
 
-/* The small uppercase eyebrow label above section headings. */
+/* The small label above a section heading: the app's own label, one step larger for these pages. */
 .eyebrow {
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: color-mix(in srgb, var(--color-base-content) 45%, transparent);
-}
-
-/* The home page's daylight canvas — a bright, open surface rather than a dark
-   band, because the first screen a non-technical visitor sees should feel
-   welcoming, and dark-ink-on-light is what the product itself looks like.
-
-   It is a decorative layer rather than a section background so it can sit
-   *behind the sticky header too*: a white nav bar above a tinted hero cuts a
-   hard line across the top of the page. `z-index: -1` puts it under all page
-   content but above the page background (the home page host is `relative`
-   with no stacking context, so it stays inside the page).
-
-   Every layer fades to transparent rather than to a solid color, so the exact
-   height never shows as an edge — the canvas has simply dissolved by the time
-   the product screenshot starts. Colors are mixed from the shared theme
-   tokens, so the hero follows the palette instead of pinning its own hexes. */
-.hero-canvas {
-  position: absolute;
-  inset-inline: 0;
-  top: 0;
-  z-index: -1;
-  height: 42rem;
-  pointer-events: none;
-  background-image:
-    radial-gradient(
-      ellipse 62rem 26rem at 50% 16%,
-      color-mix(in srgb, var(--color-primary) 22%, transparent),
-      transparent 70%
-    ),
-    radial-gradient(
-      ellipse 44rem 22rem at 88% 22%,
-      color-mix(in srgb, var(--color-secondary) 16%, transparent),
-      transparent 72%
-    ),
-    linear-gradient(
-      to bottom,
-      color-mix(in srgb, var(--color-primary) 9%, transparent),
-      color-mix(in srgb, var(--color-primary) 4%, transparent) 52%,
-      transparent
-    );
-}
-
-@media (min-width: 640px) {
-  .hero-canvas {
-    height: 54rem;
-  }
-}
-
-/* The fine dot grid over that wash — texture near the top of the page, masked
-   away well before the screenshot so the product image sits on clean white. */
-.hero-canvas::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background-image: radial-gradient(
-    circle,
-    color-mix(in srgb, var(--color-base-content) 11%, transparent) 1px,
-    transparent 1px
-  );
-  background-size: 24px 24px;
-  -webkit-mask-image: linear-gradient(to bottom, rgb(0 0 0 / 0.7), transparent 62%);
-  mask-image: linear-gradient(to bottom, rgb(0 0 0 / 0.7), transparent 62%);
+  @apply pc-eyebrow;
+  font-size: 0.8125rem;
 }
 
 /* The home header sits on that canvas, so at the top of the page it is fully
@@ -140,13 +75,4 @@ body {
     background-color: color-mix(in srgb, var(--color-base-100) 72%, transparent);
     backdrop-filter: blur(12px);
   }
-}
-
-/* Same eyebrow on the dark navy bands (white ink instead of base-content). */
-.eyebrow-dark {
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: rgb(255 255 255 / 0.5);
 }

@@ -190,20 +190,136 @@
   />
   }
 
-  <div class="grid grid-cols-1 gap-x-10 gap-y-8" [class.lg:grid-cols-[3fr_2fr]]="showFieldCard()">
-    <pc-your-tasks-card class="min-w-0" #yourTasks />
+  <!-- What to do, and how the list of people grows. On a phone the tasks come first. -->
+  <div class="grid grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-3">
+    <pc-your-tasks-card class="min-w-0" [class.lg:col-span-3]="statsState() === 'failed'" #yourTasks />
 
+    @if (statsState() !== 'failed') {
+    <!-- New contacts line chart -->
+    <div class="min-w-0 lg:order-first lg:col-span-2">
+      <div class="mb-4 flex items-center justify-between">
+        <h2 class="text-sm font-semibold text-base-content">New contacts</h2>
+        <span class="text-xs text-faint"
+          >Last 30 days@if (!isInitialLoading()) { · +{{ activeContactsCount() | pcNumber }}}</span
+        >
+      </div>
+
+      @if (isInitialLoading()) {
+      <div class="skeleton aspect-[7/2] w-full rounded-lg"></div>
+      } @else if (linePoints().length > 0) {
+      <div class="relative aspect-[7/2] w-full">
+        <svg viewBox="0 0 700 200" class="h-full w-full overflow-visible">
+          <defs>
+            <linearGradient id="contactsArea" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="var(--color-primary)" stop-opacity="0.18"></stop>
+              <stop offset="100%" stop-color="var(--color-primary)" stop-opacity="0"></stop>
+            </linearGradient>
+          </defs>
+
+          @for (label of yAxisLabels(); track label.y) {
+          <line
+            x1="20"
+            [attr.y1]="label.y"
+            x2="680"
+            [attr.y2]="label.y"
+            stroke="currentColor"
+            class="text-base-content/10"
+            stroke-dasharray="4"
+          ></line>
+          <text
+            [attr.x]="12"
+            [attr.y]="label.y + 3"
+            text-anchor="end"
+            class="fill-current text-2xs tabular-nums text-faint max-sm:text-[1.25rem]"
+          >
+            {{ label.value }}
+          </text>
+          }
+
+          <path [attr.d]="areaPath()" fill="url(#contactsArea)"></path>
+          <path
+            [attr.d]="linePath()"
+            fill="none"
+            stroke="var(--color-primary)"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          ></path>
+
+          <!-- The latest day has a dot; another day gets one while it is pointed at. -->
+          @for (p of linePoints(); track p.date) { @if ($last || hoveredPoint()?.date === p.date) {
+          <circle
+            [attr.cx]="p.x"
+            [attr.cy]="p.y"
+            r="4"
+            fill="var(--color-base-100)"
+            stroke="var(--color-primary)"
+            stroke-width="2"
+          ></circle>
+          }
+          <circle
+            [attr.cx]="p.x"
+            [attr.cy]="p.y"
+            r="11"
+            fill="transparent"
+            (mouseenter)="hoveredPoint.set(p)"
+            (mouseleave)="hoveredPoint.set(null)"
+          ></circle>
+          } @for (label of xAxisLabels(); track label.x) {
+          <text
+            [attr.x]="label.x"
+            [attr.y]="195"
+            text-anchor="middle"
+            class="fill-current text-2xs text-faint max-sm:translate-y-2 max-sm:text-[1.25rem]"
+          >
+            {{ formatChartDay(label.date) }}
+          </text>
+          }
+        </svg>
+
+        @if (hoveredPoint(); as p) {
+        <div
+          class="pointer-events-none absolute z-10 -mt-3 -translate-x-1/2 -translate-y-full rounded-lg pc-overlay px-3 py-2"
+          [style.left.%]="(p.x / 700) * 100"
+          [style.top.%]="(p.y / 200) * 100"
+        >
+          <div class="pc-eyebrow">{{ formatDate(p.date) }}</div>
+          <div class="mt-0.5 flex items-center gap-1.5 whitespace-nowrap text-sm font-bold text-base-content">
+            <span class="status status-primary"></span>
+            +{{ countOf(p.count, "contact") }}
+          </div>
+        </div>
+        }
+      </div>
+      } @else {
+      <div>
+        <pc-empty-state icon="user-plus" [compact]="true" title="No new contacts in the last 30 days yet">
+          <a routerLink="/imports" class="text-sm font-semibold text-primary underline underline-offset-2"
+            >Import your people</a
+          >
+        </pc-empty-state>
+      </div>
+      }
+    </div>
+    }
+  </div>
+
+  <div class="grid grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-3">
     <!-- Field operations: live knock/turf/sign/volunteer counts, each row a link.
        Rendered only when this workspace's modules and plan allow field ops. -->
     @if (showFieldCard()) {
-    <section class="min-w-0" aria-labelledby="field-operations-title">
+    <section
+      class="min-w-0"
+      [class]="statsState() === 'failed' ? 'lg:col-span-3' : 'lg:col-span-2'"
+      aria-labelledby="field-operations-title"
+    >
       <div class="mb-3 flex items-baseline justify-between gap-3">
         <h2 id="field-operations-title" class="text-sm font-semibold text-base-content">Field operations</h2>
         <a routerLink="/canvassing" class="text-xs font-medium text-primary hover:underline max-md:hidden"
           >Open canvassing</a
         >
       </div>
-      <div class="pc-phone-rows -mx-2 grid grid-cols-2 gap-x-2 gap-y-1">
+      <div class="pc-phone-rows -mx-2 grid grid-cols-2 gap-x-2 gap-y-1 lg:grid-cols-3">
         @if (showCanvassingRows() && statsState() !== 'failed') {
         <a routerLink="/canvassing" class="rounded-lg py-1 hover:bg-base-200">
           <pc-stat-card
@@ -272,6 +388,48 @@
       </div>
       }
     </section>
+    } @if (statsState() !== 'failed') {
+    <!-- Coming up -->
+    <div class="flex min-w-0 flex-col" [class.lg:col-span-3]="!showFieldCard()">
+      <div class="mb-4 flex items-baseline justify-between gap-3">
+        <h2 class="text-sm font-semibold text-base-content">Coming up</h2>
+        <a routerLink="/shifts" class="text-xs font-medium text-primary hover:underline">See all shifts</a>
+      </div>
+
+      @if (upcomingEvents().length > 0) {
+      <ul class="flex flex-col gap-1">
+        @for (ev of upcomingEvents(); track ev.id) {
+        <li>
+          <a
+            [routerLink]="['/shifts', ev.id]"
+            class="-mx-2 flex items-start gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-base-200"
+          >
+            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+              <pc-icon name="user-group" [size]="4" class="text-primary"></pc-icon>
+            </span>
+            <span class="min-w-0">
+              <span class="block truncate text-sm font-medium text-base-content">{{ ev.name }}</span>
+              <span class="block text-xs text-muted">
+                {{ formatEventTime(ev.start_time) }}@if (ev.capacity != null) { · {{ countOf(ev.capacity, "spot") }} }
+              </span>
+            </span>
+          </a>
+        </li>
+        }
+      </ul>
+      } @else if (!isInitialLoading()) {
+      <div class="flex flex-1 flex-col items-center justify-center">
+        <pc-empty-state icon="calendar" [compact]="true" title="Nothing scheduled yet">
+          <a
+            *pcCanWrite
+            routerLink="/shifts/add"
+            class="text-sm font-semibold text-primary underline underline-offset-2"
+            >Schedule a shift</a
+          >
+        </pc-empty-state>
+      </div>
+      }
+    </div>
     }
   </div>
 
@@ -312,146 +470,6 @@
           </ng-container>
         </pc-stat-card>
       </a>
-      }
-    </div>
-  </div>
-
-  <!-- Growth chart (2fr) + Coming up (1fr) -->
-  <div class="grid grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-3">
-    <!-- New contacts line chart -->
-    <div class="min-w-0 lg:col-span-2">
-      <div class="mb-4 flex items-center justify-between">
-        <h2 class="text-sm font-semibold text-base-content">New contacts</h2>
-        <span class="text-xs text-faint"
-          >Last 30 days@if (!isInitialLoading()) { · +{{ activeContactsCount() | pcNumber }}}</span
-        >
-      </div>
-
-      @if (isInitialLoading()) {
-      <div class="skeleton h-50 w-full rounded-lg"></div>
-      } @else if (linePoints().length > 0) {
-      <div class="relative h-50 w-full">
-        <svg viewBox="0 0 600 200" class="h-full w-full overflow-visible">
-          <defs>
-            <linearGradient id="contactsArea" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="var(--color-primary)" stop-opacity="0.18"></stop>
-              <stop offset="100%" stop-color="var(--color-primary)" stop-opacity="0"></stop>
-            </linearGradient>
-          </defs>
-
-          @for (label of yAxisLabels(); track label.y) {
-          <line
-            x1="20"
-            [attr.y1]="label.y"
-            x2="580"
-            [attr.y2]="label.y"
-            stroke="currentColor"
-            class="text-base-content/10"
-            stroke-dasharray="4"
-          ></line>
-          <text
-            [attr.x]="12"
-            [attr.y]="label.y + 3"
-            text-anchor="end"
-            class="fill-current text-2xs tabular-nums text-faint"
-          >
-            {{ label.value }}
-          </text>
-          }
-
-          <path [attr.d]="areaPath()" fill="url(#contactsArea)"></path>
-          <path
-            [attr.d]="linePath()"
-            fill="none"
-            stroke="var(--color-primary)"
-            stroke-width="2.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          ></path>
-
-          @for (p of linePoints(); track p.date) {
-          <circle
-            [attr.cx]="p.x"
-            [attr.cy]="p.y"
-            r="4"
-            fill="var(--color-base-100)"
-            stroke="var(--color-primary)"
-            stroke-width="2"
-            class="cursor-pointer"
-            (mouseenter)="hoveredPoint.set(p)"
-            (mouseleave)="hoveredPoint.set(null)"
-          ></circle>
-          } @for (label of xAxisLabels(); track label.x) {
-          <text [attr.x]="label.x" [attr.y]="195" text-anchor="middle" class="fill-current text-2xs text-faint">
-            {{ formatChartDay(label.date) }}
-          </text>
-          }
-        </svg>
-
-        @if (hoveredPoint(); as p) {
-        <div
-          class="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-lg pc-overlay px-3 py-2"
-          [style.left.%]="(p.x / 600) * 100"
-          [style.top.%]="(p.y / 200) * 100"
-        >
-          <div class="pc-eyebrow">{{ formatDate(p.date) }}</div>
-          <div class="mt-0.5 flex items-center gap-1.5 whitespace-nowrap text-sm font-bold text-base-content">
-            <span class="status status-primary"></span>
-            +{{ countOf(p.count, "contact") }}
-          </div>
-        </div>
-        }
-      </div>
-      } @else {
-      <div>
-        <pc-empty-state icon="user-plus" [compact]="true" title="No new contacts in the last 30 days yet">
-          <a routerLink="/imports" class="text-sm font-semibold text-primary underline underline-offset-2"
-            >Import your people</a
-          >
-        </pc-empty-state>
-      </div>
-      }
-    </div>
-
-    <!-- Coming up -->
-    <div class="flex min-w-0 flex-col">
-      <div class="mb-4 flex items-baseline justify-between gap-3">
-        <h2 class="text-sm font-semibold text-base-content">Coming up</h2>
-        <a routerLink="/shifts" class="text-xs font-medium text-primary hover:underline">See all shifts</a>
-      </div>
-
-      @if (upcomingEvents().length > 0) {
-      <ul class="flex flex-col gap-1">
-        @for (ev of upcomingEvents(); track ev.id) {
-        <li>
-          <a
-            [routerLink]="['/shifts', ev.id]"
-            class="-mx-2 flex items-start gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-base-200"
-          >
-            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10">
-              <pc-icon name="user-group" [size]="4" class="text-primary"></pc-icon>
-            </span>
-            <span class="min-w-0">
-              <span class="block truncate text-sm font-medium text-base-content">{{ ev.name }}</span>
-              <span class="block text-xs text-muted">
-                {{ formatEventTime(ev.start_time) }}@if (ev.capacity != null) { · {{ countOf(ev.capacity, "spot") }} }
-              </span>
-            </span>
-          </a>
-        </li>
-        }
-      </ul>
-      } @else if (!isInitialLoading()) {
-      <div class="flex flex-1 flex-col items-center justify-center">
-        <pc-empty-state icon="calendar" [compact]="true" title="Nothing scheduled yet">
-          <a
-            *pcCanWrite
-            routerLink="/shifts/add"
-            class="text-sm font-semibold text-primary underline underline-offset-2"
-            >Schedule a shift</a
-          >
-        </pc-empty-state>
-      </div>
       }
     </div>
   </div>
