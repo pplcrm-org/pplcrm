@@ -111,6 +111,8 @@ describe('Navbar Component', () => {
     const button = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
       'button[aria-label="Dark theme"]',
     );
+    // Both icons stay in the page, so the change from one to the other can be animated.
+    expect(button?.querySelectorAll('pc-swap pc-icon')).toHaveLength(2);
     button?.click();
     expect(mockThemeSvc.toggleTheme).toHaveBeenCalledTimes(1);
   });
