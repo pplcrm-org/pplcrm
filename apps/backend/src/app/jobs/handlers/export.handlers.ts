@@ -29,6 +29,8 @@ import {
   EXPORT_TABLE_COLUMNS,
   electoralExportColumns,
   isComputedPersonColumn,
+  QUICKBOOKS_EXPORT_ENTITY,
+  QUICKBOOKS_JOURNAL_COLUMNS,
   type ComputedPersonColumn,
   resolveExportColumns,
   type ElectoralExportColumn,
@@ -362,10 +364,14 @@ async function buildExportQuery(
   const tenantId = payload.tenant_id;
   const opts = payload.options;
 
-  // Always read by id (see `readsByIds`), so the page's own query orders the rows. The page shows an
+  // The gift list is always read by id (see `readsByIds`), so the page's own query orders the rows. The page shows an
   // admin the gifts of every campaign, whichever one is open, and so does the file.
   if (table === 'donations') {
     const pinned = await resolveExportCampaignPin(db, tenantId, payload.user_id);
+    if (payload.entity === QUICKBOOKS_EXPORT_ENTITY) {
+      if (!payload.quickbooks) throw new Error('A QuickBooks export needs its settings');
+      return donationsRepo.quickBooksJournal(db, tenantId, pinned, payload.quickbooks);
+    }
     return donationsRepo.exportRows(db, tenantId, pinned).select(csvColumns);
   }
 
@@ -522,7 +528,10 @@ export async function handleExportCsv(payload: JobPayloadOf<'export_csv'>, db: K
     // Postgres, and an explicitly named column (`columns: ['email','password']`) would have been
     // emitted verbatim.
     const requestedCols: string[] = Array.isArray(payload.columns) ? payload.columns : [];
-    const { columns: csvColumns, dropped } = resolveExportColumns(table, requestedCols);
+    const isQuickBooks = payload.entity === QUICKBOOKS_EXPORT_ENTITY;
+    const { columns: csvColumns, dropped } = isQuickBooks
+      ? { columns: [...QUICKBOOKS_JOURNAL_COLUMNS], dropped: [] }
+      : resolveExportColumns(table, requestedCols);
     if (csvColumns.length === 0) throw new Error(`No exportable columns for: ${table}`);
     if (dropped.length > 0) {
       logger.warn({ exportId, table, dropped }, 'Export dropped columns that are not exportable');
@@ -557,8 +566,10 @@ export async function handleExportCsv(payload: JobPayloadOf<'export_csv'>, db: K
     // The activity log has no rows to tick. Refused, because its export would hold the whole log.
     if (selectedIds && table === 'user_activity') throw new Error('The activity log has no selection to export');
     // Donations have one row source: the page's query leaves out reversed gifts, also with no filter set.
+    // A QuickBooks journal is picked by date, and holds reversed gifts too.
     const readsByIds =
-      selectedIds != null || table === 'donations' || (table !== 'user_activity' && hasGridFilters(opts));
+      !isQuickBooks &&
+      (selectedIds != null || table === 'donations' || (table !== 'user_activity' && hasGridFilters(opts)));
     const writeCsv = async (source: Kysely<Models>): Promise<number> => {
       let query = await buildExportQuery(source, payload, table, csvColumns);
       if (readsByIds && !csvColumns.includes('id')) {

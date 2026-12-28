@@ -3,10 +3,11 @@ import type { IAuthKeyPayload } from '../../../../../../libs/common/src/lib/auth
 import type { LogInstantExportInputType, QueueExportInputType } from '../../../../../../libs/common/src';
 import { ExportsRepo } from './repositories/exports.repo';
 import { StorageService } from '../../lib/storage.service';
+import { BadRequestError } from '../../errors/app-errors';
 import { exportFailureText } from '../../lib/failure-text';
 import { logger } from '../../logger';
 import { exportFilterProblem } from './export-filters';
-import { EXPORT_ENTITY_TABLE, PRIVILEGED_EXPORT_TABLES } from './export-tables';
+import { EXPORT_ENTITY_TABLE, PRIVILEGED_EXPORT_TABLES, QUICKBOOKS_EXPORT_ENTITY } from './export-tables';
 import { isPrivilegedRole } from '../../../../../../libs/common/src';
 import { checkDurableRateLimit } from '../../lib/durable-rate-limiter';
 
@@ -91,6 +92,12 @@ export class ExportsController {
       });
     }
 
+    const isQuickBooks = entityKey === QUICKBOOKS_EXPORT_ENTITY;
+    const quickbooks = isQuickBooks ? (input.quickbooks ?? null) : null;
+    if (isQuickBooks && !quickbooks) {
+      throw new BadRequestError('Choose the dates and accounts for QuickBooks.');
+    }
+
     // Refuse here as well as in the job: the Exports page shows a failed job without its reason.
     const filterProblem = await exportFilterProblem(this.repo.db, auth.tenant_id, table, input.options ?? {});
     if (filterProblem) throw new TRPCError({ code: 'BAD_REQUEST', message: filterProblem });
@@ -117,6 +124,7 @@ export class ExportsController {
           table,
           options: input.options ?? {},
           selected_ids: input.selectedIds ?? null,
+          quickbooks,
         },
         trx,
       );

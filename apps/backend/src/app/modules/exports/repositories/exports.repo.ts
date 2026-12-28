@@ -1,6 +1,7 @@
 import { ImportsRepo } from '../../imports/repositories/imports.repo';
 import { sql, type Transaction } from 'kysely';
 
+import type { QuickBooksExportSettings } from '../../../../../../../libs/common/src';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 
 export class ExportsRepo {
@@ -158,6 +159,7 @@ export class ExportsRepo {
       columns: string[] | null;
       file_name: string;
       selected_ids: string[] | null;
+      quickbooks: QuickBooksExportSettings | null;
     },
     trx: Transaction<Models>,
   ): Promise<void> {
@@ -178,6 +180,7 @@ export class ExportsRepo {
           columns: input.columns,
           file_name: input.file_name,
           selected_ids: input.selected_ids,
+          quickbooks: input.quickbooks,
         }),
         run_at: new Date(),
         max_attempts: 3,

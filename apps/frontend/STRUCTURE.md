@@ -156,6 +156,8 @@ apps/
               donor-portal-panel.ts
               pledges-grid.html
               pledges-grid.ts
+              quickbooks-export-dialog.html
+              quickbooks-export-dialog.ts
               record-donation-dialog.html
               record-donation-dialog.ts
           duplicates/

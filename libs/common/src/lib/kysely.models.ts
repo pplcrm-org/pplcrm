@@ -73,6 +73,7 @@ export interface Models {
   donation_pledges: DonationPledges;
   donation_receipts: DonationReceipts;
   donation_receipt_items: DonationReceiptItems;
+  donation_returns: DonationReturns;
   donor_portal_links: DonorPortalLinks;
   receipt_counters: ReceiptCounters;
   receipt_statement_runs: ReceiptStatementRuns;
@@ -1122,6 +1123,19 @@ export interface Donations extends Omit<RecordType, 'createdby_id' | 'updatedby_
   method: Generated<string>;
   /** When the gift was entered. `created_at` holds the date it was received, which can be earlier. */
   recorded_at: Generated<Timestamp>;
+}
+
+/**
+ * Money of a gift that went back to the donor, one row each time. The rows of a gift add up to what the
+ * donor has back now. A negative amount came back to the workspace: a failed refund or a won chargeback.
+ */
+interface DonationReturns {
+  id: Generated<string>;
+  tenant_id: string;
+  donation_id: string;
+  amount: number;
+  kind: 'refund' | 'chargeback';
+  created_at: Generated<Timestamp>;
 }
 
 /**

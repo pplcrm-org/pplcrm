@@ -641,6 +641,8 @@ export {
   countryDisplayName,
   stripeDisconnectBlockedMessage,
 } from './lib/schemas/donations.schema';
+export { QUICKBOOKS_DATE_FORMATS, quickBooksExportSettings } from './lib/schemas/quickbooks-export.schema';
+export type { QuickBooksDateFormat, QuickBooksExportSettings } from './lib/schemas/quickbooks-export.schema';
 export type {
   ReceiptKind,
   ReceiptStatus,

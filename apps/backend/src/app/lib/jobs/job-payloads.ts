@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getAllOptions } from '../../../../../../libs/common/src';
+import { getAllOptions, quickBooksExportSettings } from '../../../../../../libs/common/src';
 import type { ZapierEventType } from '../../modules/zapier/zapier.service';
 
 /**
@@ -501,6 +501,8 @@ export const jobPayloadSchema = z.discriminatedUnion('type', [
     file_name: z.string().nullish(),
     // Rows ticked in a grid. When set, the file holds these rows and no filter picks any.
     selected_ids: z.array(idSchema).min(1).nullish(),
+    // Set for the entity `donations_quickbooks` only.
+    quickbooks: quickBooksExportSettings.nullish(),
   }),
 ]);
 

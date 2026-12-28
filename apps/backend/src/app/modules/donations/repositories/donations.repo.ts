@@ -1,7 +1,11 @@
 import type { Insertable, Kysely, RawBuilder, Selectable, Transaction } from 'kysely';
 import { sql } from 'kysely';
 
-import type { DonationReceiptStatus, GridColumnFilter } from '../../../../../../../libs/common/src';
+import type {
+  DonationReceiptStatus,
+  GridColumnFilter,
+  QuickBooksExportSettings,
+} from '../../../../../../../libs/common/src';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import type { AnyQB, JoinedQueryParams, QueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
@@ -449,6 +453,98 @@ export class DonationsRepo extends BaseRepository<'donations'> {
   }
 
   /**
+   * The gifts and refunds of a period as journal entries for QuickBooks, two lines each: a gift debits
+   * the account the money arrived in and credits income, and a refund does the opposite. Refunds are
+   * listed on their own day, so a gift of an earlier period appears here only with its refund.
+   *
+   * An entry keeps its number in every export, so QuickBooks can recognize one that it already has.
+   * Days are days in Toronto, as on a receipt. Like `exportRows`, this runs outside a request.
+   */
+  public quickBooksJournal(
+    db: Kysely<Models>,
+    tenantId: string,
+    pinnedCampaignId: string | null,
+    settings: QuickBooksExportSettings,
+  ): AnyQB {
+    const { start, endExclusive } = torontoDateRange(settings.from, settings.to);
+    const inPeriod = (column: string): RawBuilder<boolean> =>
+      sql<boolean>`${sql.ref(column)} >= ${start} AND ${sql.ref(column)} < ${endExclusive}`;
+
+    const gifts = db
+      .selectFrom('donations as gift')
+      .select([
+        sql<string>`'G-' || gift.id`.as('number'),
+        'gift.id as donation_id',
+        'gift.created_at as happened_at',
+        'gift.amount as cents',
+        sql<string>`'Donation'`.as('what'),
+      ])
+      .where('gift.tenant_id', '=', tenantId)
+      .where(inPeriod('gift.created_at'));
+    const returns = db
+      .selectFrom('donation_returns as dret')
+      .select([
+        sql<string>`'R-' || dret.id`.as('number'),
+        'dret.donation_id',
+        'dret.created_at as happened_at',
+        sql<number>`-dret.amount`.as('cents'),
+        sql<string>`CASE
+          WHEN dret.kind = 'chargeback' AND dret.amount > 0 THEN 'Chargeback of donation'
+          WHEN dret.kind = 'chargeback' THEN 'Chargeback won for donation'
+          WHEN dret.amount > 0 THEN 'Refund of donation'
+          ELSE 'Failed refund of donation'
+        END`.as('what'),
+      ])
+      .where('dret.tenant_id', '=', tenantId)
+      .where(inPeriod('dret.created_at'));
+
+    const depositAccount = sql`CASE WHEN donations.method = 'card'
+      THEN ${settings.cardAccount}::text ELSE ${settings.otherAccount}::text END`;
+    // One line of an entry. `debitedBy` is 1 for the account a gift debits and -1 for the one it credits.
+    const amountWhen = (sign: 1 | -1): RawBuilder<string | null> =>
+      sql<string | null>`CASE WHEN entry.cents * line.debited_by * ${sql.lit(sign)} > 0
+        THEN to_char(abs(entry.cents) / 100.0, 'FM999999990.00') END`;
+
+    return (
+      db
+        .selectFrom(gifts.unionAll(returns).as('entry'))
+        .innerJoin('donations', 'donations.id', 'entry.donation_id')
+        .leftJoin('persons', (join) =>
+          join.onRef('persons.id', '=', 'donations.person_id').onRef('persons.tenant_id', '=', 'donations.tenant_id'),
+        )
+        .innerJoin(
+          sql<{ position: number; debited_by: number }>`(VALUES (1, 1), (2, -1))`.as<'line'>(
+            sql`line(position, debited_by)`,
+          ),
+          (join) => join.onTrue(),
+        )
+        .select([
+          'entry.number as Journal No',
+          sql<string>`to_char(entry.happened_at AT TIME ZONE ${DONATION_TIME_ZONE}, ${settings.dateFormat}::text)`.as(
+            'Journal Date',
+          ),
+          sql<string>`CASE WHEN line.position = 1 THEN ${depositAccount} ELSE ${settings.incomeAccount}::text END`.as(
+            'Account Name',
+          ),
+          amountWhen(1).as('Debits'),
+          amountWhen(-1).as('Credits'),
+          sql<string>`entry.what || ' ' || donations.id || COALESCE(' - ' || NULLIF(${sql.raw(DONOR_NAME_SQL)}, ''), '')`.as(
+            'Description',
+          ),
+          'donations.currency as Currency',
+        ])
+        .where('donations.tenant_id', '=', tenantId)
+        // 'pending' is money that has not arrived.
+        .where('donations.status', 'in', ['succeeded', 'refunded', 'disputed'])
+        .where('entry.cents', '<>', 0)
+        .$if(pinnedCampaignId != null, (b) => b.where('donations.campaign_id', '=', String(pinnedCampaignId)))
+        .orderBy('entry.happened_at')
+        .orderBy('entry.number')
+        .orderBy('line.position')
+    );
+  }
+
+  /**
    * The header tiles of the donations page in one place, computed in SQL so the page no longer
    * needs every donation row client-side. Months are calendar months in Toronto, the zone
    * every donation date is read in (donation-time.ts).
@@ -792,6 +888,35 @@ export class DonationsRepo extends BaseRepository<'donations'> {
       })
       .where('tenant_id', '=', input.tenant_id)
       .where('id', '=', input.id)
+      .execute();
+  }
+
+  /** What the donor has back of a gift now, by the history of its returns. */
+  public async sumReturns(trx: Transaction<Models>, tenantId: string, donationId: string): Promise<number> {
+    const row = await trx
+      .selectFrom('donation_returns')
+      .select(({ fn }) => fn.sum<string>('amount').as('total'))
+      .where('tenant_id', '=', tenantId)
+      .where('donation_id', '=', donationId)
+      .executeTakeFirst();
+    return Number(row?.total ?? 0);
+  }
+
+  /**
+   * Add what changed to the history of returns, so that it ends at `totalCents`. Nothing is added when it
+   * already does, such as when a chargeback that was entered at its opening is lost. Call it with the
+   * gift's row locked.
+   */
+  public async recordReturnsUpTo(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; donation_id: string; totalCents: number; kind: 'refund' | 'chargeback' },
+  ): Promise<void> {
+    const { totalCents, ...row } = input;
+    const amount = totalCents - (await this.sumReturns(trx, input.tenant_id, input.donation_id));
+    if (amount === 0) return;
+    await trx
+      .insertInto('donation_returns')
+      .values({ ...row, amount })
       .execute();
   }
 

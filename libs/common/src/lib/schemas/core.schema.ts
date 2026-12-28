@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { quickBooksExportSettings } from './quickbooks-export.schema';
+
 export const sortModelItem = z.object({
   colId: z.string(),
   sort: z.enum(['asc', 'desc']),
@@ -289,6 +291,8 @@ export const exportEntitySchema = z.enum([
   'forms',
   'workflows',
   'donations',
+  // The same gifts and their refunds as journal entries. Needs `quickbooks` settings.
+  'donations_quickbooks',
 ]);
 
 /** Logs an export that already downloaded straight to the browser (small/displayed-rows path)
@@ -348,6 +352,8 @@ export const queueExportInput = z.object({
     .min(1, 'At least one ID is required')
     .max(MAX_SELECT_ALL_IDS, 'Too many rows selected for one export')
     .optional(),
+  /** Required for `donations_quickbooks`, and read by no other export. */
+  quickbooks: quickBooksExportSettings.optional(),
 });
 
 /**

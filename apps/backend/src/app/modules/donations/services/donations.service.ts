@@ -40,6 +40,8 @@ const DONATION_STATUS = {
   disputed: 'disputed',
 } as const;
 export type ReversedStatus = typeof DONATION_STATUS.refunded | typeof DONATION_STATUS.disputed;
+/** Why money went back to a donor, as the history of returns stores it. */
+type ReturnKind = 'refund' | 'chargeback';
 
 /** A chargeback as Stripe reports it. `amountCents` is null when the event does not give a usable amount. */
 export interface DisputeReport {
@@ -992,12 +994,20 @@ export class DonationsService {
     donation: Selectable<Models['donations']>,
     status: ReversedStatus,
     disputedPart?: number,
+    returnKind: ReturnKind = status === DONATION_STATUS.disputed ? 'chargeback' : 'refund',
   ): Promise<void> {
     await this.getRepo().setStatusAndRefundedAt(trx, {
       tenant_id: tenantId,
       id: donation.id,
       status,
       refunded_at: new Date(),
+    });
+    await this.getRepo().recordReturnsUpTo(trx, {
+      tenant_id: tenantId,
+      donation_id: donation.id,
+      // The bank holds a disputed amount from the day the chargeback is opened.
+      totalCents: disputedPart === undefined ? donation.amount : donation.refunded_amount + disputedPart,
+      kind: returnKind,
     });
 
     const verb = status === DONATION_STATUS.refunded ? 'refunded' : 'disputed (chargeback)';
@@ -1039,10 +1049,22 @@ export class DonationsService {
     donation: Selectable<Models['donations']>,
     change: { returnedCents: number; status: 'succeeded' | 'disputed'; cause: KeptAmountChange; activity: string },
   ): Promise<void> {
+    const returnKind = change.cause === 'partly charged back' ? 'chargeback' : 'refund';
     if (change.returnedCents >= donation.amount) {
-      await this.reverseLockedGift(trx, tenantId, userId, donation, DONATION_STATUS.refunded);
+      await this.reverseLockedGift(trx, tenantId, userId, donation, DONATION_STATUS.refunded, undefined, returnKind);
       return;
     }
+    // While a chargeback is open, the history also holds the disputed amount, which is not in `returnedCents`.
+    const heldCents =
+      change.status === DONATION_STATUS.disputed
+        ? (await this.getRepo().sumReturns(trx, tenantId, donation.id)) - donation.refunded_amount
+        : 0;
+    await this.getRepo().recordReturnsUpTo(trx, {
+      tenant_id: tenantId,
+      donation_id: donation.id,
+      totalCents: Math.min(donation.amount, change.returnedCents + heldCents),
+      kind: returnKind,
+    });
     await this.getRepo().setReturnedAmount(trx, {
       tenant_id: tenantId,
       id: donation.id,
@@ -1216,6 +1238,12 @@ export class DonationsService {
           id: donation.id,
           status: DONATION_STATUS.succeeded,
           refunded_at: null,
+        });
+        await this.getRepo().recordReturnsUpTo(trx, {
+          tenant_id: tenantId,
+          donation_id: donation.id,
+          totalCents: locked.refunded_amount,
+          kind: 'chargeback',
         });
 
         // Deliberately NO automatic receipt reissue on a won chargeback: the cancelled receipt's

@@ -5,6 +5,7 @@ import type {
   ExportCsvInputType,
   ExportCsvResponseType,
   QueueExportInputType,
+  QuickBooksExportSettings,
   getAllOptionsType,
 } from '../../../../../../libs/common/src';
 import { CampaignContextService, selectedCampaignId } from '../campaign-context.service';
@@ -58,6 +59,16 @@ export class DonationsService extends AbstractAPIService<'donations', Record<str
   /** The gifts of this tab. The file has columns of its own, so the ones on the page are not sent. */
   public override queueExport(input: QueueExportInputType): Promise<DataExportRecordType> {
     return super.queueExport({ ...input, options: this.inScope(input.options), columns: undefined });
+  }
+
+  /** Gifts and refunds of a period as journal entries. No filter of the page applies to them. */
+  public queueQuickBooksExport(quickbooks: QuickBooksExportSettings): Promise<DataExportRecordType> {
+    return super.queueExport({
+      entity: 'donations_quickbooks',
+      options: {},
+      fileName: `quickbooks-journal-${quickbooks.from}-to-${quickbooks.to}.csv`,
+      quickbooks,
+    });
   }
 
   /** Donations have no archive concept — the grid never shows the archive toggle. */
