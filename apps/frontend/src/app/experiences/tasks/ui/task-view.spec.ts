@@ -121,6 +121,16 @@ describe('TaskView', () => {
     expect(component['task']().id).toBe('t1');
   });
 
+  it('shows the time of the change that was just saved', async () => {
+    await taskLoaded('t1');
+    const updated_at = '2026-12-27T15:00:00.000Z';
+    mockTasks.update.mockResolvedValue({ id: 't1', updated_at });
+
+    await component['update']({ priority: 'urgent' });
+
+    expect(component['task']()).toMatchObject({ priority: 'urgent', updated_at });
+  });
+
   // UX-18. A click on another page lost a typed comment or description without a question.
   describe('leaving with typed text', () => {
     it('leaves without a question when nothing was typed', async () => {
