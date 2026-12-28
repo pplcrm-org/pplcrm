@@ -1,5 +1,6 @@
 <!-- Collapsed: 48px strip keeps IDENTITY (avatar initials), never nothing (§2). Expanded: 236px context card.
-     Both share one toggle button, in one place: a second button would replace it, and its icon could not flip. -->
+     Both share one toggle button, in one place: a second button would replace it, and its icon could not flip.
+     The tooltips use `title`, not `data-tip`: the inbox columns cut off anything drawn outside this narrow strip. -->
 <aside
   class="box-border flex h-full shrink-0 flex-col bg-base-200"
   [class]="collapsed() ? 'w-12 items-center gap-3 py-3' : 'w-59 gap-4 overflow-y-auto px-4 pt-3 pb-4'"
@@ -10,8 +11,8 @@
     }
     <button
       type="button"
-      class="tooltip tooltip-left btn btn-ghost btn-xs btn-circle"
-      [attr.data-tip]="collapsed() ? 'Expand person context: ' + displayName() : 'Collapse person context'"
+      class="btn btn-ghost btn-xs btn-circle"
+      [attr.title]="collapsed() ? 'Expand person context: ' + displayName() : 'Collapse person context'"
       [attr.aria-label]="collapsed() ? 'Expand person context' : 'Collapse person context'"
       (click)="toggle()"
     >
@@ -27,7 +28,7 @@
   </div>
 
   @if (collapsed()) {
-  <div class="tooltip tooltip-left" [attr.data-tip]="displayName()">
+  <div [attr.title]="displayName()">
     <pc-user-avatar [name]="displayName()" [size]="9" />
   </div>
   } @else {

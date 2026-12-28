@@ -1,9 +1,9 @@
 <!-- The aside is a size container: its labels and counts show when it is wide enough for them (@[8rem]),
      whether it is wide because it is pinned open, hovered, or filling a phone screen. -->
 <aside
-  class="@container absolute inset-y-0 left-0 z-30 flex w-full flex-col border-r border-base-300 bg-base-100 transition-[width] md:w-12 md:hover:delay-150 md:has-[:focus-visible]:w-48"
-  [class.xl:w-48]="!foldersCollapsed()"
-  [class.md:hover:w-48]="!shrunk()"
+  class="@container absolute inset-y-0 left-0 z-30 flex w-full flex-col border-r border-base-300 bg-base-100 transition-[width] md:w-12 md:hover:delay-150 md:has-[:focus-visible]:w-(--folders-width)"
+  [class]="asideWidthClass()"
+  [style.transition]="resizing() ? 'none' : null"
   (mouseleave)="shrunk.set(false)"
 >
   <!-- Header and expand / collapse icon -->
@@ -115,4 +115,22 @@
     </li>
     } } }
   </ul>
+
+  <!-- Drag to set the width; drag it very narrow to collapse to icons. Only where the column can stay open (xl). -->
+  <div
+    class="absolute inset-y-0 -right-1 hidden w-2 cursor-col-resize touch-none select-none transition-colors hover:bg-primary/30 focus-visible:bg-primary/30 xl:block"
+    [class.bg-primary/30]="resizing()"
+    role="separator"
+    tabindex="0"
+    aria-orientation="vertical"
+    aria-label="Resize the folder list"
+    [attr.aria-valuemin]="minWidth"
+    [attr.aria-valuemax]="maxWidth"
+    [attr.aria-valuenow]="foldersWidth()"
+    (pointerdown)="startResize($event)"
+    (pointermove)="resize($event)"
+    (lostpointercapture)="endResize()"
+    (keydown)="resizeWithKey($event)"
+    (dblclick)="resetWidth()"
+  ></div>
 </aside>
