@@ -10,15 +10,15 @@ import type { HelpInlineSegment } from '@common/help';
 /**
  * One rendered inline segment, pre-resolved for the template so the switch
  * stays declarative. Link segments carry the product routing decision:
- *  - `docsLink` set  -> an in-help article link, kept on the marketing site as
- *    an internal `/docs/:id` router link.
+ *  - `docsLink` set  -> a link to an article (`/docs/:id`) or to the list of
+ *    articles (`/docs`), kept on this site as a router link.
  *  - `appHref` set   -> any other in-app route, rendered as an external anchor
  *    that deep-links into the CRM app (`${environment.appUrl}${path}`).
  */
 interface RenderSegment {
   readonly kind: 'bold' | 'code' | 'link' | 'text';
   readonly text: string;
-  /** Internal `/docs/:id` route (link segments that classify as help). */
+  /** `/docs` or `/docs/:id` (link segments that classify as help). */
   readonly docsLink?: string;
   /** Absolute CRM app URL (link segments that classify as an app route). */
   readonly appHref?: string;
@@ -26,8 +26,7 @@ interface RenderSegment {
 
 /**
  * Renders one help mini-markup string as inline content on the public site:
- * `**bold**`, `` `code` `` and `[label](/route)` links. Mirrors the CRM's
- * `pc-help-rich-text`, but routes links per the marketing-site product rule:
+ * `**bold**`, `` `code` `` and `[label](/route)` links.
  * `/help/:id` links stay on this site as `/docs/:id`; every other in-app route
  * becomes an external deep link into the app. Everything is interpolated text,
  * so there is no HTML-injection surface.
@@ -71,6 +70,8 @@ export class DocsRichText {
     switch (target.kind) {
       case 'help':
         return { kind: 'link', text: seg.text, docsLink: `/docs/${target.id}` };
+      case 'help-home':
+        return { kind: 'link', text: seg.text, docsLink: '/docs' };
       case 'app':
         return { kind: 'link', text: seg.text, appHref: `${environment.appUrl}${target.path}` };
       default: {

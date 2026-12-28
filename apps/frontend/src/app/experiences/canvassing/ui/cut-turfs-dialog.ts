@@ -1,5 +1,4 @@
 import { Component, DestroyRef, type OnInit, computed, inject, input, output, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
 
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
@@ -11,6 +10,7 @@ import { Notice } from '@uxcommon/components/notice/notice';
 import { countOf } from '@uxcommon/number-text';
 import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { SegmentedChoice, type SegmentedOption } from '@uxcommon/components/segmented-choice/segmented-choice';
+import { HelpLink } from '@uxcommon/directives/help-link.directive';
 
 import type {
   CanvassUniversePreset,
@@ -78,7 +78,7 @@ const MIN_PER_HOUR = 60;
 
 @Component({
   selector: 'pc-cut-turfs-dialog',
-  imports: [Icon, ModalShell, Notice, PcNumberPipe, RouterLink, SegmentedChoice],
+  imports: [Icon, ModalShell, Notice, PcNumberPipe, HelpLink, SegmentedChoice],
   templateUrl: './cut-turfs-dialog.html',
 })
 export class CutTurfsDialog implements OnInit {

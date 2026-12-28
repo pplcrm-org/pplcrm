@@ -312,7 +312,7 @@
         <li class="px-0 mx-0"></li>
         @if (pageHelpArticle(); as article) {
         <li>
-          <a [routerLink]="['/help', article]">
+          <a [pcHelpLink]="article">
             <pc-icon name="information-circle"></pc-icon>
             <ng-container i18n="Navbar|Guide for the current page@@navbar.profile.menu.helpThisPage"
               >Help for this page</ng-container
@@ -321,7 +321,7 @@
         </li>
         }
         <li>
-          <a routerLink="/help">
+          <a pcHelpLink>
             <pc-icon name="document-text"></pc-icon>
             <ng-container i18n="Navbar|Help center menu item@@navbar.profile.menu.help">Help center</ng-container>
           </a>

@@ -1039,7 +1039,8 @@ export type {
   JSendErrorInterface as JSendError,
 } from './lib/jsend';
 
-// The Help Center lives in `@common/help`, so that apps importing this file do not download its text.
+// The text of the Help Center lives in `@common/help`, so that apps importing this file do not download it.
+export { helpUrl } from './lib/help/help-url';
 
 export { haversineKm, type LatLng } from './lib/geo/haversine';
 export {

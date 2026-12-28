@@ -686,21 +686,4 @@ export const dashboardRoutes: Routes = [
   },
   // Back-compat: old /activities links redirect to /activity.
   { path: 'activities', redirectTo: 'activity', pathMatch: 'full' },
-  {
-    path: 'help',
-    data: { breadcrumb: 'Help' },
-    children: [
-      // The articles' text is downloaded only when someone opens or searches help.
-      {
-        path: '',
-        data: { skipPreload: true },
-        loadComponent: () => import('./experiences/help/ui/help-home').then((m) => m.HelpHomePage),
-      },
-      {
-        path: ':id',
-        data: { skipPreload: true },
-        loadComponent: () => import('./experiences/help/ui/help-article').then((m) => m.HelpArticlePage),
-      },
-    ],
-  },
 ];

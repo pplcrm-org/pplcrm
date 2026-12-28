@@ -11,6 +11,12 @@
         "command": "npx repomix --output apps/libs/STRUCTURE.md --style markdown --include \"libs/common/src/**/*,libs/uxcommon/src/**/*\""
       }
     },
+    "generate-help-index": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "tsx --tsconfig tsconfig.base.json libs/common/tools/generate-help-index.ts"
+      }
+    },
     "lint": {
       "options": {
         "command": "eslint",

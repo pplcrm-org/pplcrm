@@ -261,10 +261,10 @@ describe('BoundariesSettingsComponent', () => {
       const hrefs = [...(fixture.nativeElement as HTMLElement).querySelectorAll('a')].map((a) =>
         a.getAttribute('href'),
       );
-      expect(hrefs).toContain('/help/district-boundaries');
-      expect(hrefs).toContain('/help/drawing-boundaries');
-      expect(hrefs).toContain('/help/importing-districts');
-      expect(hrefs).toContain('/help/geocoding-and-costs');
+      expect(hrefs).toContain('https://pplcrm.com/docs/district-boundaries');
+      expect(hrefs).toContain('https://pplcrm.com/docs/drawing-boundaries');
+      expect(hrefs).toContain('https://pplcrm.com/docs/importing-districts');
+      expect(hrefs).toContain('https://pplcrm.com/docs/geocoding-and-costs');
     });
 
     it('points at the existing import screen rather than describing it', () => {

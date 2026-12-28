@@ -37,6 +37,7 @@ import { EmailActionsStore } from '../../experiences/emails/services/store/email
 import { NotificationsService } from '../../services/api/notifications-service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { createRequestGuard } from '@uxcommon/request-guard';
+import { HelpLink } from '@uxcommon/directives/help-link.directive';
 import { getUserErrorMessage } from '../../services/api/user-message';
 import { PersonalSettingsDialogService } from '../../services/personal-settings-dialog.service';
 import { BugReportDialogService } from '../../services/bug-report-dialog.service';
@@ -61,6 +62,7 @@ type NotificationItem = {
     Swap,
     Menu,
     MenuTrigger,
+    HelpLink,
     RouterLink,
     FavouriteToggle,
     Breadcrumbs,

@@ -1,7 +1,7 @@
 /**
  * Entry point for the Help Center (`@common/help`): the text of every article and the functions that
- * read it. It is separate from `@common` because the articles are large and few screens need them.
- * An app that must stay small imports this file with a dynamic `import()` or from a lazy page only.
+ * read it. Only the website imports it, for its `/docs` pages. The CRM links to those pages (`helpUrl`)
+ * and searches `@common/help-index`; `tools/deploy/check-no-help-text.ts` fails when its build has article text.
  */
 export type {
   HelpArticle,

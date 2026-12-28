@@ -1,5 +1,5 @@
 /**
- * Content model for the in-app help center.
+ * Content model for the Help Center (the website's /docs pages).
  *
  * Articles are plain data (no HTML) rendered through typed blocks, so the
  * help content is searchable, type-checked, and immune to XSS by design.
@@ -51,7 +51,7 @@ export type HelpBlock =
 export interface HelpArticle {
   blocks: HelpBlock[];
   category: HelpCategoryId;
-  /** Stable slug used in the /help/:id route. */
+  /** Stable slug of the web page, /docs/:id. */
   id: string;
   /** Extra search terms that don't appear verbatim in the copy. */
   keywords: string[];

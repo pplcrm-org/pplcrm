@@ -22,7 +22,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
           '**Outreach** includes [Newsletters](/newsletters), [Lists](/lists), [Forms](/forms), [Events](/events), [Donations](/donations) and [Automations](/automations). Use Forms to create sign-up forms, and Donations to create donation pages.',
           '**Volunteers** includes [Canvassing](/canvassing), [Shifts](/shifts), [Teams](/teams) and, for administrators, [Approvals](/volunteer-access). For deliveries, open the Requests tab in Canvassing.',
           '**Data** includes [Import / export](/imports), [Duplicates](/duplicates) and [Tags & issues](/tags). To upload a CSV, open Import / export.',
-          '**Admin** (administrators only): [Users](/users), the [Activity log](/activity), the [Workspace](/workspace) settings, and this [Help center](/help).',
+          '**Admin** (administrators only): [Users](/users), the [Activity log](/activity) and the [Workspace](/workspace) settings.',
         ],
       },
       {
@@ -59,7 +59,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Every page in this help center is searchable. Head back to [Help](/help) and start typing.',
+        text: 'Open the [list of guides](/help) and type in the search box. It searches the full text of every guide. In pplCRM, your avatar menu (top right) has **Help for this page** and **Help center**. Both open in a new browser tab.',
       },
       {
         kind: 'callout',
@@ -320,7 +320,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'The search palette is always available on `⌘⇧K` (`Ctrl Shift K` on Windows and Linux). It finds people by name, email or phone, households by address (“214 Alder” works), companies, tasks and lists by name, every page the sidebar offers (in your organization’s own words), workspace settings sections by name for administrators, and help articles. An exact name comes first. It also starts new records: type “new person” or “record donation” and press `Enter`. Viewers do not see these commands. There are also `g`-then-a-letter chords for the sidebar sections. The full map is in [Keyboard shortcuts](/help/shortcuts).',
+        text: 'The search palette is always available on `⌘⇧K` (`Ctrl Shift K` on Windows and Linux). It finds people by name, email or phone, households by address (“214 Alder” works), companies, tasks and lists by name, every page the sidebar offers (in your organization’s own words), workspace settings sections by name for administrators, and help articles by title or topic. A help article opens in a new browser tab. An exact name comes first. It also starts new records: type “new person” or “record donation” and press `Enter`. Viewers do not see these commands. There are also `g`-then-a-letter chords for the sidebar sections. The full map is in [Keyboard shortcuts](/help/shortcuts).',
       },
       {
         kind: 'p',
@@ -534,7 +534,6 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
         items: [
           '**Your avatar menu** (top right): choose **Report a bug**.',
           '**The command palette**: press **⌘⇧K** (Ctrl+Shift+K on Windows) and type "report".',
-          '**This help center**: the "Something broken?" card at the bottom of the [Help](/help) home page.',
         ],
       },
       { kind: 'h2', id: 'what-to-write', text: 'What to include' },

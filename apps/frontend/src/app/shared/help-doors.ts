@@ -1,6 +1,7 @@
 import { type Signal, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
+import type { HelpArticleId } from '@common/help-index';
 import { filter, map } from 'rxjs';
 
 /**
@@ -11,10 +12,9 @@ import { filter, map } from 'rxjs';
  * first URL segment, because that is what identifies a section: `/people/42/edit`
  * and `/people` read the same guide.
  *
- * Ids are Help Center article ids. `help-doors.spec.ts` asserts every one of them
- * resolves, so a renamed article can never leave a dead door behind.
+ * Ids are typed as Help Center article ids, so a renamed article cannot leave a dead door behind.
  */
-const HELP_DOORS: Readonly<Record<string, string>> = {
+const HELP_DOORS: Readonly<Record<string, HelpArticleId>> = {
   activity: 'activity-log',
   automations: 'automations',
   campaigns: 'campaigns-contexts',
@@ -50,7 +50,7 @@ const HELP_DOORS: Readonly<Record<string, string>> = {
  * The current section's help article as a signal, for anything that outlives a
  * navigation (the navbar, a reused grid component). Empty string = no guide here.
  */
-export function injectHelpDoor(): Signal<string> {
+export function injectHelpDoor(): Signal<HelpArticleId | ''> {
   const router = inject(Router);
   const url = toSignal(
     router.events.pipe(
@@ -62,14 +62,11 @@ export function injectHelpDoor(): Signal<string> {
   return computed(() => helpArticleForRoute(url()));
 }
 
-/** Every article id a door points at, for the integrity spec. */
-export const HELP_DOOR_ARTICLE_IDS: string[] = [...new Set(Object.values(HELP_DOORS))];
-
 /**
  * The Help Center article for a router URL, or '' when the section has no guide.
  * Query strings and fragments are ignored; only the leading segment matters.
  */
-export function helpArticleForRoute(url: string): string {
+export function helpArticleForRoute(url: string): HelpArticleId | '' {
   const path = url.split(/[?#]/)[0] ?? '';
   const section = path.split('/').filter(Boolean)[0] ?? '';
   return HELP_DOORS[section] ?? '';

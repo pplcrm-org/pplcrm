@@ -10,6 +10,7 @@ import { RowActions } from '@uxcommon/components/row-actions/row-actions';
 import { Table } from '@uxcommon/components/table/table';
 import { formatNumber } from '@uxcommon/number-text';
 import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
+import { HelpLink } from '@uxcommon/directives/help-link.directive';
 
 import { getUserErrorMessage } from '../../../../services/api/user-message';
 import { ConfirmDialogService } from '../../../../services/shared-dialog.service';
@@ -32,7 +33,7 @@ import { BoundariesService } from '../services/boundaries-service';
  */
 @Component({
   selector: 'pc-boundaries-list-view',
-  imports: [EmptyState, Icon, Notice, PcNumberPipe, RouterLink, RowActions, Table],
+  imports: [EmptyState, Icon, Notice, PcNumberPipe, HelpLink, RouterLink, RowActions, Table],
   templateUrl: './boundaries-list-view.html',
   host: { class: 'block space-y-5' },
 })

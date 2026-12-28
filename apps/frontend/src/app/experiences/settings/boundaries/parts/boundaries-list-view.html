@@ -2,7 +2,7 @@
   A boundary map is one named set of areas drawn over your households: wards, ridings, districts, precincts, or your own
   organizing areas. Every household holds its area in each map you add, so a federal riding and a city ward never
   overwrite each other, and canvassing turfs can be cut along real lines.
-  <a routerLink="/help/district-boundaries" class="link text-primary">How boundary maps work</a>
+  <a pcHelpLink="district-boundaries" class="link text-primary">How boundary maps work</a>
 </p>
 
 <!-- The single most common wrong assumption on this page, answered before it is made. -->
@@ -10,7 +10,7 @@
   Adding a map, drawing on it, and re-matching your households all cost nothing and call no paid service. They only
   re-read coordinates already stored on each household. The step that does cost money is geocoding, which turns a
   brand-new address into coordinates.
-  <a routerLink="/help/geocoding-and-costs" class="link text-primary">What costs money</a>
+  <a pcHelpLink="geocoding-and-costs" class="link text-primary">What costs money</a>
 </p>
 
 @if (sets().length === 0) {
@@ -63,7 +63,7 @@
         <a routerLink="/imports/new" [queryParams]="importAreaNamesParams" class="btn btn-outline btn-primary btn-sm"
           >Go to import</a
         >
-        <a routerLink="/help/importing-districts" class="link text-xs text-primary">Which columns are read</a>
+        <a pcHelpLink="importing-districts" class="link text-xs text-primary">Which columns are read</a>
       </div>
     </div>
 
@@ -103,7 +103,7 @@
         <button type="button" class="btn btn-primary btn-sm" [disabled]="!canEdit()" (click)="startDrawNew.emit()">
           Draw a map
         </button>
-        <a routerLink="/help/drawing-boundaries" class="link text-xs text-primary">How drawing works</a>
+        <a pcHelpLink="drawing-boundaries" class="link text-xs text-primary">How drawing works</a>
       </div>
     </div>
   </div>

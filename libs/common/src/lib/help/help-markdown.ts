@@ -50,6 +50,7 @@ export function articleToMarkdown(article: HelpArticle): string {
 export function toPublicLinks(markdown: string, sites: { appUrl: string; siteUrl: string }): string {
   return markdown.replace(/\]\((\/[^)]*)\)/g, (_link, route: string) => {
     const target = classifyHelpRoute(route);
+    if (target.kind === 'help-home') return `](${sites.siteUrl}/docs)`;
     return target.kind === 'help' ? `](${sites.siteUrl}/docs/${target.id})` : `](${sites.appUrl}${target.path})`;
   });
 }

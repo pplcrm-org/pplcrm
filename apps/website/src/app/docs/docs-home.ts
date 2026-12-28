@@ -1,7 +1,7 @@
-import { Component } from '@angular/core';
+import { Component, computed, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-import { articlesInCategory, HELP_CATEGORIES } from '@common/help';
+import { articlesInCategory, HELP_CATEGORIES, searchHelp } from '@common/help';
 
 import { SiteFooter } from '../ui/site-footer';
 import { SiteHeader } from '../ui/site-header';
@@ -18,10 +18,9 @@ interface DocsSection {
 }
 
 /**
- * Public docs index — the marketing-site mirror of the in-app Help home. Every
- * article is listed under its category as a plain `/docs/:id` link, so the whole
- * library is reachable by a crawler from this one static page. No search box
- * (that's an in-app nicety); this is a browsable index.
+ * The Help Center's first page; the CRM links here. Every article is listed under
+ * its category as a plain `/docs/:id` link, so the whole library is reachable by a
+ * crawler from this one static page. The search box covers the full article text.
  */
 @Component({
   selector: 'pc-docs-home',
@@ -31,9 +30,16 @@ interface DocsSection {
 export class DocsHome {
   protected readonly signupUrl = SIGNUP_URL;
 
+  protected readonly query = signal('');
+  protected readonly results = computed(() => searchHelp(this.query()));
+
   protected readonly sections: readonly DocsSection[] = HELP_CATEGORIES.map((category) => ({
     category,
     icon: category.icon,
     articles: articlesInCategory(category.id),
   })).filter((section) => section.articles.length > 0);
+
+  protected onSearchInput(event: Event): void {
+    if (event.target instanceof HTMLInputElement) this.query.set(event.target.value);
+  }
 }
