@@ -1,7 +1,7 @@
 import { Component, computed, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Icon } from '@icons/icon';
-import { formatNumber } from '../../number-text';
+import { CountSentence } from '../count-sentence/count-sentence';
 import { PageTitle } from '../page-title/page-title';
 
 /**
@@ -11,7 +11,7 @@ import { PageTitle } from '../page-title/page-title';
  */
 @Component({
   selector: 'pc-grid-header',
-  imports: [Icon, PageTitle, RouterLink],
+  imports: [CountSentence, Icon, PageTitle, RouterLink],
   template: `
     <header class="mb-3 flex min-h-8 flex-wrap items-center justify-between gap-3">
       <div class="min-w-0">
@@ -21,9 +21,7 @@ import { PageTitle } from '../page-title/page-title';
           <h1 pcPageTitle>{{ title() }}</h1>
         }
         <div class="flex items-center gap-1.5">
-          @if (countText(); as text) {
-            <p class="text-xs tabular-nums text-muted" aria-live="polite">{{ text }}</p>
-          }
+          <pc-count-sentence [totalCount]="totalCount()" [filtered]="filtered()" [totalSentence]="totalSentence()" />
           @if (hasAbout()) {
             <button
               type="button"
@@ -87,18 +85,6 @@ export class GridHeaderComponent {
 
   /** The ⓘ affordance earns its place if there is either a blurb or a guide behind it. */
   protected readonly hasAbout = computed<boolean>(() => this.description() !== '' || this.helpArticle() !== '');
-
-  protected readonly countText = computed<string | null>(() => {
-    const count = this.totalCount();
-    const sentence = this.totalSentence();
-    if (count !== null && this.filtered()) {
-      const matched = count === 1 ? '1 matches your filters' : `${formatNumber(count)} match your filters`;
-      return sentence ? `${matched} · ${sentence}` : matched;
-    }
-    if (sentence) return sentence;
-    if (count === null) return null;
-    return count === 1 ? '1 total' : `${formatNumber(count)} total`;
-  });
 
   protected toggleDescription(): void {
     this.descToggled.set(!this.descriptionOpen());

@@ -207,13 +207,19 @@ describe('NewslettersPage', () => {
     expect(stats.bounces).toBe(15);
   });
 
-  it('narrates sent and in-progress counts in the header sentence', async () => {
+  it('states only the newsletters in progress in the header, because the first tile states the sent count', async () => {
     svc.getAll.mockResolvedValue({
       rows: [sentRow({ id: '1' }), sentRow({ id: '2', status: 'scheduled' }), sentRow({ id: '3', status: 'sending' })],
       count: 3,
     });
     await create();
-    expect(component['headerSentence']()).toBe('1 newsletter sent · 2 in progress');
+    expect(component['headerSentence']()).toBe('2 in progress');
+  });
+
+  it('has no header sentence when nothing is in progress', async () => {
+    svc.getAll.mockResolvedValue({ rows: [sentRow({ id: '1' })], count: 1 });
+    await create();
+    expect(component['headerSentence']()).toBeNull();
   });
 
   it('names each status in words', async () => {

@@ -154,8 +154,7 @@ export const SETTINGS_SECTIONS: SettingsSectionConfig[] = [
           { label: 'Light', value: 'light' },
           { label: 'Dark', value: 'dark' },
         ],
-        helper:
-          'The starting theme for everyone in this workspace. Anyone who picks their own theme from the avatar menu keeps it.',
+        helper: 'The starting theme for everyone in this workspace. Anyone who picks their own theme keeps it.',
       },
     ],
   },

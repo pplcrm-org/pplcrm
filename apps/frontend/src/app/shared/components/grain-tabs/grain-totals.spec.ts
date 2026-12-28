@@ -30,10 +30,10 @@ const CAMPAIGN = {
   seatTerritoryLabel: () => 'In your ward',
 };
 
-// G8-1, G8-2. The sentence beside the grid and the numbers in the People, Households and Companies
+// G8-1, G8-2. The People page has no sentence: its tab states the total. The sentence beside the grid and the numbers in the People, Households and Companies
 // tabs were read when the page opened and after a delete, so they contradicted the rows and the pager.
 describe.each<{ page: Type<unknown>; own: 'people' | 'households' | 'companies'; one: string; two: string }>([
-  { page: PersonsGrid, own: 'people', one: '1 person total', two: '2 people total' },
+  { page: PersonsGrid, own: 'people', one: '', two: '' },
   { page: HouseholdsGrid, own: 'households', one: '1 household across 1 ward', two: '2 households across 2 wards' },
   { page: CompaniesGrid, own: 'companies', one: '1 person in 1 company', two: '2 people in 2 companies' },
 ])('totals on the $own page', ({ page, own, one, two }) => {
@@ -130,10 +130,11 @@ describe.each<{ page: Type<unknown>; own: 'people' | 'households' | 'companies';
   it('keep the newest answer when an older one arrives later', async () => {
     let answerOlder!: (count: number) => void;
     const older = new Promise<number>((resolve) => (answerOlder = resolve));
-    services[own].count.mockReturnValueOnce(older).mockReturnValueOnce(older);
+    services[own].count.mockReturnValue(older);
     services[own].triggerRefresh();
     await settle();
     total = 2;
+    services[own].count.mockImplementation(() => Promise.resolve(total));
     services[own].triggerRefresh();
     await settle();
     answerOlder(1);

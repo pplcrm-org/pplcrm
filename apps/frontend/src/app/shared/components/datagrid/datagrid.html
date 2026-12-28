@@ -9,16 +9,10 @@
   [class.pb-2]="showToolbar() && (displayTitle() || grainLayout())"
 >
   @if (grainLayout()) { @if (displayTitle(); as heading) {
-  <pc-grid-header
-    [title]="heading"
-    [embedded]="!showToolbar()"
-    [totalCount]="knownTotal()"
-    [filtered]="anyFilterActive()"
-    [totalSentence]="totalSentence()"
-  />
+  <h1 pcPageTitle class="max-sm:mb-3">{{ heading }}</h1>
   }
   <!-- Grain layout (People/Households/Companies, owner screenshot): grain tabs (left) + toolbar
-       (right) share one band, under the same count sentence as on every other list page. -->
+       (right) share one band. The tabs state the totals, so the count sentence stands in the filter row. -->
   <!-- flex-wrap: on narrow screens the toolbar drops below the tabs instead of
        painting over them (tabs can't shrink; toolbar is shrink-0). -->
   <div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 sm:mb-3 sm:gap-y-2 sm:border-b sm:border-line">
@@ -67,7 +61,16 @@
   </div>
   } @if (showsFilterRow() && (grainLayout() || displayTitle())) {
   <!-- On a phone the filter button stands on the same line as the actions of a grain page. -->
-  <pc-dg-filter-chips class="mb-3 block" [class.max-sm:-mt-[2.375rem]]="grainLayout()" />
+  <pc-dg-filter-chips class="mb-3 block" [class.max-sm:-mt-[2.375rem]]="grainLayout()">
+    @if (grainLayout()) {
+    <pc-count-sentence
+      class="max-sm:[&:not(:empty)]:mt-2"
+      [totalCount]="anyFilterActive() ? knownTotal() : null"
+      [filtered]="anyFilterActive()"
+      [totalSentence]="anyFilterActive() ? null : totalSentence()"
+    />
+    }
+  </pc-dg-filter-chips>
   } @if (isPageFullySelected() && displayedCount() < totalCountAll()) {
   <pc-notice class="mb-3">
     <span i18n="Datagrid|Message indicating all rows on page are selected@@datagrid.selection.allPageSelected"

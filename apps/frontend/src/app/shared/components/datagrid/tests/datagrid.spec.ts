@@ -260,15 +260,17 @@ describe('DataGrid', () => {
   });
 
   describe('count sentence (match-your-filters clause)', () => {
-    it('prefixes "N match your filters" once a fetch has run and a filter is active', async () => {
+    it('says "N match your filters" once a fetch has run and a filter is active', async () => {
       mockGridSvc.getAll.mockResolvedValue({ rows: [{ id: '1' }, { id: '2' }], count: 2 });
       fixture.componentRef.setInput('grainLayout', true);
       fixture.componentRef.setInput('title', 'People');
-      fixture.componentRef.setInput('totalSentence', '4 people total');
+      fixture.componentRef.setInput('totalSentence', '4 households across 2 wards');
       await init();
       const count = () => {
         fixture.detectChanges();
-        return (fixture.nativeElement as HTMLElement).querySelector('pc-grid-header p')?.textContent?.trim();
+        return (fixture.nativeElement as HTMLElement)
+          .querySelector('pc-dg-filter-chips pc-count-sentence')
+          ?.textContent?.trim();
       };
 
       // A fetch has completed — hasLoaded must be true even though the fast mock
@@ -277,8 +279,8 @@ describe('DataGrid', () => {
       expect((component as unknown as { hasLoaded: () => boolean }).hasLoaded()).toBe(true);
       expect(component.totalCountAll()).toBe(2);
 
-      // Unfiltered → just the grand-total sentence, no prefix.
-      expect(count()).toBe('4 people total');
+      // Unfiltered → just the page's own sentence.
+      expect(count()).toBe('4 households across 2 wards');
 
       // Filter active → the same clause the export label already showed.
       component.toggleTagFilter('friend', true);
@@ -286,7 +288,18 @@ describe('DataGrid', () => {
       fixture.detectChanges();
 
       expect(component.anyFilterActive()).toBe(true);
-      expect(count()).toBe('2 match your filters · 4 people total');
+      expect(count()).toBe('2 match your filters');
+    });
+
+    it('states no count beside the filters when the tabs already state the only total', async () => {
+      mockGridSvc.getAll.mockResolvedValue({ rows: [{ id: '1' }], count: 1 });
+      fixture.componentRef.setInput('grainLayout', true);
+      fixture.componentRef.setInput('title', 'People');
+      await init();
+      fixture.detectChanges();
+      const page = fixture.nativeElement as HTMLElement;
+      expect(page.querySelector('pc-count-sentence')?.textContent?.trim()).toBe('');
+      expect(page.querySelector('h1')?.textContent?.trim()).toBe('People');
     });
   });
 
