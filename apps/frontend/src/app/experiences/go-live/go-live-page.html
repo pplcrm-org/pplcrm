@@ -268,7 +268,7 @@
           <button type="button" class="btn btn-outline btn-primary btn-sm" (click)="back()">Back</button>
           <div class="flex gap-2">
             @if (state().sendsEmail !== null && !done()['sending']) {
-            <button type="button" class="btn btn-ghost btn-sm" (click)="deferStep('sending')">
+            <button type="button" class="btn btn-soft btn-primary btn-sm" (click)="deferStep('sending')">
               I'll do this later
             </button>
             }

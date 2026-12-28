@@ -61,7 +61,15 @@
         {{ sendLabel() }}
       </button>
       } @case ('sent') {
-      <button type="button" class="btn btn-outline btn-primary btn-sm" (click)="choose()">Assign more</button>
+      <button
+        type="button"
+        class="btn btn-primary btn-sm"
+        [class.btn-soft]="printIds().length > 0"
+        [class.btn-outline]="!(printIds().length > 0)"
+        (click)="choose()"
+      >
+        Assign more
+      </button>
       <a class="btn btn-primary btn-sm" routerLink="/canvassing">Back to canvassing</a>
       } @default never; }
     </div>

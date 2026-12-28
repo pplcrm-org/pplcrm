@@ -32,15 +32,11 @@ export class ConfirmDialogHost {
     if (this.effectiveEmphasizeCancel()) {
       switch (v) {
         case 'danger':
-          return 'btn-ghost text-error';
+          return 'btn-outline btn-error';
         case 'warning':
-          return 'btn-ghost text-warning';
-        case 'info':
-          return 'btn-ghost text-info';
-        case 'success':
-          return 'btn-ghost text-success';
+          return 'btn-outline btn-warning';
         default:
-          return 'btn-ghost';
+          return 'btn-outline btn-primary';
       }
     }
     // UX-GUIDELINES §4b: destructive/archive confirms wear the outline role classes;
@@ -63,8 +59,13 @@ export class ConfirmDialogHost {
   // Default cancel wears the house cancel style (UX-GUIDELINES "Buttons"): outline accent.
   public cancelBtnClass = computed(() => (this.effectiveEmphasizeCancel() ? 'btn-primary' : 'btn-outline btn-accent'));
 
+  private readonly hasMainChoice = computed(
+    () => this.state()?.choices?.some((c) => c.variant === 'info' || c.variant === 'success') ?? false,
+  );
+
   public choiceBtnClass(v?: DialogVariant): string {
-    if (!v) return '';
+    // A choice without a variant is one of several equal ones, or the second button after a main choice.
+    if (!v) return this.hasMainChoice() && this.showCancel() ? 'btn-soft btn-primary' : 'btn-outline btn-primary';
     switch (v) {
       case 'danger':
         return 'btn-outline btn-error';

@@ -30,7 +30,15 @@
       @if (canFinishShape()) {
       <button type="button" class="btn btn-primary btn-sm" (click)="finishShape()">Finish shape</button>
       } @if (draftVertexCount() > 0) {
-      <button type="button" class="btn btn-outline btn-primary btn-sm" (click)="undoVertex()">Undo last point</button>
+      <button
+        type="button"
+        class="btn btn-primary btn-sm"
+        [class.btn-soft]="canFinishShape()"
+        [class.btn-outline]="!canFinishShape()"
+        (click)="undoVertex()"
+      >
+        Undo last point
+      </button>
       <button type="button" class="btn btn-outline btn-accent btn-sm" (click)="cancelShape()">Cancel shape</button>
       } }
       <!-- prettier-ignore -->

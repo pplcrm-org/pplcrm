@@ -96,6 +96,50 @@ describe('ConfirmDialogHost — every close path settles the promise', () => {
     await expect(stillPending(next)).resolves.toBe(PENDING);
   });
 
+  const buttonWith = (label: string): HTMLButtonElement => {
+    const found = fixture.debugElement
+      .queryAll(By.css('button'))
+      .map((b) => b.nativeElement as HTMLButtonElement)
+      .find((b) => b.textContent?.trim() === label);
+    if (!found) throw new Error(`no button ${label}`);
+    return found;
+  };
+
+  it('gives the second of three choices the soft style, and the last one an outline', () => {
+    void svc.choose({
+      title: 'Could not sign out',
+      choices: [
+        { label: 'Try again', value: 'retry', variant: 'info' },
+        { label: 'Sign out here', value: 'here' },
+      ],
+      cancelText: 'Stay',
+    });
+    fixture.detectChanges();
+    expect(buttonWith('Try again').className).not.toMatch(/btn-(soft|outline)/);
+    expect(buttonWith('Sign out here').classList).toContain('btn-soft');
+    expect(buttonWith('Stay').classList).toContain('btn-outline');
+  });
+
+  it('outlines the choices when none of them is the main one', () => {
+    void svc.choose({
+      title: 'Who moves?',
+      choices: [
+        { label: 'Everyone', value: 1 },
+        { label: 'One', value: 2 },
+      ],
+    });
+    fixture.detectChanges();
+    expect(buttonWith('Everyone').classList).toContain('btn-outline');
+    expect(buttonWith('One').classList).toContain('btn-outline');
+  });
+
+  it('outlines the second button of two when the safe answer is the main one', () => {
+    void svc.confirm({ title: 'Delete?', variant: 'danger', confirmText: 'Delete', cancelText: 'Keep' });
+    fixture.detectChanges();
+    expect(buttonWith('Delete').classList).toContain('btn-outline');
+    expect(buttonWith('Keep').classList).toContain('btn-primary');
+  });
+
   // The router can ask "Leave without saving?" again right after the first answer. The browser reports
   // the first dialog's close later, when the second one is already open.
   describe('when the browser reports a close late', () => {

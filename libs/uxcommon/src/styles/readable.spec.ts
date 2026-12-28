@@ -17,6 +17,13 @@ const OUTLINE_HOVER_TINT =
     READABLE.match(/background-color: color-mix\(in srgb, var\(--btn-color\) (\d+)%, var\(--color-base-100\)\)/)?.[1],
   ) / 100;
 
+/** The soft primary button: how much primary is in its label, and in its fill at rest and under the pointer. */
+const SOFT_RULE = /\.btn-soft\.btn-primary[^{]*\{([\s\S]*?)\n {2}\}/.exec(READABLE)?.[1] ?? '';
+const SOFT_INK = Number(/(?<!-)color: color-mix\(in srgb, var\(--color-primary\) (\d+)%/.exec(SOFT_RULE)?.[1]) / 100;
+const SOFT_FILLS = [...SOFT_RULE.matchAll(/background-color: color-mix\(in srgb, var\(--color-primary\) (\d+)%/g)].map(
+  (m) => Number(m[1]) / 100,
+);
+
 /** The tokens of one theme block, by name. */
 function tokensOf(theme: 'light' | 'dark'): Map<string, string> {
   const block = THEMES.split("@plugin 'daisyui/theme' {".replaceAll("'", '"')).find((b) =>
@@ -95,6 +102,15 @@ describe.each(['light', 'dark'] as const)('readable colours in the %s theme', (t
       expect(contrast(color(ink), tint)).toBeGreaterThanOrEqual(TEXT_MINIMUM);
     },
   );
+
+  it('has a readable label on a soft primary button, also under the pointer', () => {
+    const primary = color('--color-primary');
+    const ink = over(primary, color('--color-base-content'), SOFT_INK);
+    expect(SOFT_FILLS).toHaveLength(2);
+    for (const fill of SOFT_FILLS) {
+      expect(contrast(ink, over(primary, color('--color-base-100'), fill))).toBeGreaterThanOrEqual(TEXT_MINIMUM);
+    }
+  });
 
   it.each(['primary', 'accent', 'success', 'warning', 'error'])(
     'has a readable label on a filled %s button',

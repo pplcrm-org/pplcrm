@@ -239,7 +239,12 @@ function looksLikeMobile(contact: string): boolean {
                   Verify code
                 }
               </button>
-              <button type="button" class="btn btn-ghost btn-sm" [disabled]="cooldown() > 0" (click)="resend()">
+              <button
+                type="button"
+                class="btn btn-outline btn-primary btn-sm"
+                [disabled]="cooldown() > 0"
+                (click)="resend()"
+              >
                 @if (cooldown() > 0) {
                   Resend code ({{ cooldown() }}s)
                 } @else {

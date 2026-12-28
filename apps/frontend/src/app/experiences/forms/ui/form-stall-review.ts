@@ -91,7 +91,7 @@ interface AnswerLine {
                   </button>
                   <button
                     type="button"
-                    class="btn btn-ghost btn-sm"
+                    class="btn btn-outline btn-error btn-sm"
                     [disabled]="busy.active()"
                     (click)="discard(entry)"
                   >

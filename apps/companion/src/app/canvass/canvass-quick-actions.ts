@@ -19,6 +19,8 @@ export interface QuickAction {
   label: string;
   /** What the volunteer came to do, so its button is the filled one. */
   main?: true;
+  /** The button after the main one, when at least one more text button follows. */
+  second?: true;
 }
 
 /**
@@ -37,7 +39,7 @@ export function quickActionsFor(mode: TurfMode): QuickAction[] {
   if (mode === 'gotv') {
     return [
       { id: 'reminded', label: 'Reminded', main: true },
-      { id: 'already_voted', label: 'Already voted' },
+      { id: 'already_voted', label: 'Already voted', second: true },
       { id: 'not_home', label: 'Nobody home' },
     ];
   }

@@ -132,7 +132,8 @@ type ListFilter = 'all' | 'remaining' | 'visited';
                     <button
                       type="button"
                       class="btn btn-primary btn-sm min-h-11 flex-1"
-                      [class.btn-outline]="!action.main"
+                      [class.btn-soft]="action.second"
+                      [class.btn-outline]="!action.main && !action.second"
                       (click)="quickAct(h, action.id)"
                     >
                       {{ action.label }}
@@ -149,7 +150,7 @@ type ListFilter = 'all' | 'remaining' | 'visited';
                   </button>
                 </div>
                 @if (expandable(h)) {
-                  <button type="button" class="btn btn-ghost btn-sm w-full" (click)="open(h)">
+                  <button type="button" class="btn btn-outline btn-primary btn-sm w-full" (click)="open(h)">
                     Open this stop
                     <pc-icon name="chevron-right" [size]="4" />
                   </button>

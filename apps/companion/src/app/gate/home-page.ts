@@ -57,7 +57,9 @@ import { GateScreen } from './gate-screen';
       <!-- A volunteer who already joined on this phone has no link to come back to: turf
            tokens are hashed, so the device session is their only way in. -->
       @if (hasSession()) {
-        <button type="button" class="btn btn-ghost btn-sm" (click)="resume()">Continue where you left off</button>
+        <button type="button" class="btn btn-outline btn-primary btn-sm" (click)="resume()">
+          Continue where you left off
+        </button>
       }
 
       <p class="text-center text-xs text-base-content/70">No code? Ask your organizer for one.</p>

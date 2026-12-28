@@ -238,9 +238,9 @@
   />
   <button type="button" class="btn btn-primary btn-xs" (click)="saveUrl()">Save</button>
   @if (prompt.kind === 'link' && format().link) {
-  <button type="button" class="btn btn-ghost btn-xs" (click)="removeLink()">Remove link</button>
+  <button type="button" class="btn btn-soft btn-primary btn-xs" (click)="removeLink()">Remove link</button>
   }
-  <button type="button" class="btn btn-ghost btn-xs" (click)="closeUrlPrompt()">Cancel</button>
+  <button type="button" class="btn btn-outline btn-accent btn-xs" (click)="closeUrlPrompt()">Cancel</button>
   @if (prompt.error) {
   <p id="pc-rte-url-error" class="w-full text-xs text-error">{{ prompt.error }}</p>
   }

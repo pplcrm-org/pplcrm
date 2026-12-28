@@ -13,7 +13,13 @@
       Survey settings
     </button>
     } @if (hasTurfs()) {
-    <a *pcCanWrite class="btn btn-outline btn-primary btn-sm" routerLink="/canvassing/assign">
+    <a
+      *pcCanWrite
+      class="btn btn-primary btn-sm"
+      [class.btn-soft]="isAdmin()"
+      [class.btn-outline]="!isAdmin()"
+      routerLink="/canvassing/assign"
+    >
       <pc-icon name="user-group" [size]="4" />
       Assign turfs
     </a>

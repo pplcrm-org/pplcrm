@@ -74,7 +74,12 @@ import { LinkUnreachable } from './link-unreachable';
             >
               {{ busy() ? 'Saving…' : 'Approve ' + p.volunteerName }}
             </button>
-            <button type="button" class="btn btn-ghost min-h-11 w-full" [disabled]="busy()" (click)="decide('decline')">
+            <button
+              type="button"
+              class="btn btn-outline btn-error min-h-11 w-full"
+              [disabled]="busy()"
+              (click)="decide('decline')"
+            >
               Not this person
             </button>
             <p class="text-center text-xs text-faint">You can change this any time on the Approvals page in pplCRM.</p>

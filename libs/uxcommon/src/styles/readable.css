@@ -123,6 +123,18 @@ label.select pc-icon {
       border-color: color-mix(in srgb, var(--color-base-content) 34%, var(--color-base-100));
     }
   }
+  /* The middle button of three (Cancel, Save draft, Save and activate): a pale primary fill, between
+     the neutral outline and the solid main button. It stays pale under the pointer. The ink is
+     moved towards the text colour, because the plain primary is too light on its own tint. */
+  .btn-soft.btn-primary:not(:disabled, .btn-disabled, .btn-active) {
+    color: color-mix(in srgb, var(--color-primary) 80%, var(--color-base-content));
+    background-color: color-mix(in srgb, var(--color-primary) 10%, var(--color-base-100));
+    border-color: color-mix(in srgb, var(--color-primary) 20%, var(--color-base-100));
+    &:hover {
+      background-color: color-mix(in srgb, var(--color-primary) 16%, var(--color-base-100));
+      border-color: color-mix(in srgb, var(--color-primary) 34%, var(--color-base-100));
+    }
+  }
   .btn-success {
     --btn-ink: var(--color-success-text);
   }

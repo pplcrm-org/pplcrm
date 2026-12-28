@@ -174,7 +174,7 @@ const PUBLIC_MODES: ReadonlySet<Mode> = new Set<Mode>(['form', 'thanks', 'paused
                 <button type="submit" class="btn btn-primary h-16 flex-1 text-xl">
                   {{ form()?.submit_label || 'Submit' }}
                 </button>
-                <button type="button" class="btn btn-ghost h-16 px-8 text-lg" (click)="clearForm()">
+                <button type="button" class="btn btn-outline btn-accent h-16 px-8 text-lg" (click)="clearForm()">
                   Clear the form
                 </button>
               </div>
@@ -248,10 +248,12 @@ const PUBLIC_MODES: ReadonlySet<Mode> = new Set<Mode>(['form', 'thanks', 'paused
                 Enter {{ pinLength }} digits
               }
             </button>
-            <button type="button" class="btn btn-ghost h-14 w-full text-lg" (click)="backToPublic()">
+            <button type="button" class="btn btn-outline btn-accent h-14 w-full text-lg" (click)="backToPublic()">
               Back to the form
             </button>
-            <button type="button" class="btn btn-link min-h-11" (click)="mode.set('forgot')">I forgot the PIN</button>
+            <button type="button" class="btn btn-soft btn-primary h-14 w-full text-lg" (click)="mode.set('forgot')">
+              I forgot the PIN
+            </button>
           </form>
         </div>
       }
@@ -265,7 +267,7 @@ const PUBLIC_MODES: ReadonlySet<Mode> = new Set<Mode>(['form', 'thanks', 'paused
           <button type="button" class="btn btn-primary h-14 w-full text-lg" (click)="signInAgain()">
             Sign in again
           </button>
-          <button type="button" class="btn btn-ghost h-14 w-full text-lg" (click)="backToPublic()">
+          <button type="button" class="btn btn-outline btn-accent h-14 w-full text-lg" (click)="backToPublic()">
             Back to the form
           </button>
         </div>
@@ -325,7 +327,9 @@ const PUBLIC_MODES: ReadonlySet<Mode> = new Set<Mode>(['form', 'thanks', 'paused
             @if (store.waiting() > 0) {
               <button
                 type="button"
-                class="btn btn-outline h-14 text-lg"
+                class="btn btn-primary h-14 text-lg"
+                [class.btn-soft]="canTakeEntries() || store.access() === 'ended'"
+                [class.btn-outline]="!canTakeEntries() && store.access() !== 'ended'"
                 [disabled]="store.uploading()"
                 (click)="uploadNow()"
               >
@@ -344,13 +348,17 @@ const PUBLIC_MODES: ReadonlySet<Mode> = new Set<Mode>(['form', 'thanks', 'paused
                   <button type="button" class="btn btn-error h-14 flex-1 text-lg" (click)="leave()">
                     Leave sign-up mode
                   </button>
-                  <button type="button" class="btn btn-ghost h-14 flex-1 text-lg" (click)="confirmingLeave.set(false)">
+                  <button
+                    type="button"
+                    class="btn btn-outline btn-accent h-14 flex-1 text-lg"
+                    (click)="confirmingLeave.set(false)"
+                  >
                     Stay
                   </button>
                 </div>
               </div>
             } @else {
-              <button type="button" class="btn btn-ghost h-14 text-lg" (click)="confirmingLeave.set(true)">
+              <button type="button" class="btn btn-outline btn-accent h-14 text-lg" (click)="confirmingLeave.set(true)">
                 Leave sign-up mode
               </button>
             }

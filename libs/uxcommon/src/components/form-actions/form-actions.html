@@ -19,7 +19,7 @@
   } @if (buttonsToShow() === 'three' && !showDelete()) {
   <button
     type="button"
-    class="btn btn-outline btn-primary"
+    class="btn btn-soft btn-primary"
     [class.btn-xs]="size() === 'xs'"
     [class.btn-sm]="size() === 'sm'"
     (click)="handleBtn2Clicked()"
@@ -33,7 +33,8 @@
   <button
     type="button"
     class="btn btn-primary"
-    [class.btn-outline]="!btn1Primary()"
+    [class.btn-soft]="!btn1Primary() && showCancel()"
+    [class.btn-outline]="!btn1Primary() && !showCancel()"
     [class.btn-xs]="size() === 'xs'"
     [class.btn-sm]="size() === 'sm'"
     (click)="handleBtn1Clicked()"

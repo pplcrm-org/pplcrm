@@ -116,7 +116,9 @@ export interface ThreadComment {
 
       <div class="mt-2 flex items-center justify-end gap-2">
         <span class="mr-auto text-xs text-muted max-sm:hidden">{{ sendKeys }} to send</span>
-        <button type="button" class="btn btn-ghost btn-sm" [disabled]="!draft()" (click)="clear()">Clear</button>
+        <button type="button" class="btn btn-outline btn-accent btn-sm" [disabled]="!draft()" (click)="clear()">
+          Clear
+        </button>
         <button
           type="button"
           class="btn btn-primary btn-sm"

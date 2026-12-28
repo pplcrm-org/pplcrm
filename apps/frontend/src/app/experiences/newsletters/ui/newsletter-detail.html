@@ -36,7 +36,7 @@
     <button
       *pcCanWrite
       type="button"
-      class="btn btn-outline btn-primary btn-sm"
+      class="btn btn-soft btn-primary btn-sm"
       [disabled]="scheduleAction() !== null"
       (click)="sendNow()"
     >
@@ -61,7 +61,13 @@
       Resend to non-openers
     </button>
     } @if (!isUnsent()) {
-    <button type="button" class="btn btn-outline btn-primary btn-sm" (click)="exportReportCsv()">
+    <button
+      type="button"
+      class="btn btn-primary btn-sm"
+      [class.btn-soft]="exportIsMiddleButton()"
+      [class.btn-outline]="!exportIsMiddleButton()"
+      (click)="exportReportCsv()"
+    >
       Export report CSV
     </button>
     } @if (em.status === 'draft') {

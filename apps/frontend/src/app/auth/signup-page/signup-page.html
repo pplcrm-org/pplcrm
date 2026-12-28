@@ -251,8 +251,8 @@
     </span>
 
     <div class="flex gap-2">
-      <button type="button" class="btn btn-ghost flex-none" (click)="back()">← Back</button>
-      <button type="button" class="btn btn-ghost grow" (click)="skipOrganizationStep()">Skip for now</button>
+      <button type="button" class="btn btn-outline btn-accent flex-none" (click)="back()">← Back</button>
+      <button type="button" class="btn btn-soft btn-primary grow" (click)="skipOrganizationStep()">Skip for now</button>
       <button type="submit" class="btn btn-primary grow">Continue →</button>
     </div>
     }
@@ -335,10 +335,15 @@
     }
 
     <div class="flex gap-2">
-      <button type="button" class="btn btn-ghost px-2 flex-none" [disabled]="isLoading()" (click)="back()">
+      <button type="button" class="btn btn-outline btn-accent px-2 flex-none" [disabled]="isLoading()" (click)="back()">
         ← Back
       </button>
-      <button type="button" class="btn btn-ghost px-2 grow" [disabled]="isLoading()" (click)="skipContactStep()">
+      <button
+        type="button"
+        class="btn btn-soft btn-primary px-2 grow"
+        [disabled]="isLoading()"
+        (click)="skipContactStep()"
+      >
         Skip for now
       </button>
       <button type="submit" class="btn btn-primary px-2 grow" [disabled]="isLoading()">

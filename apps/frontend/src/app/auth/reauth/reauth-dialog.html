@@ -26,7 +26,7 @@
   <div pc-modal-footer class="flex flex-wrap justify-end gap-2">
     <button type="button" class="btn btn-outline btn-accent" (click)="onClosed()" [disabled]="busy()">Cancel</button>
     @if (canUsePasskey()) {
-    <button type="button" class="btn btn-outline btn-primary" (click)="usePasskey()" [disabled]="busy()">
+    <button type="button" class="btn btn-soft btn-primary" (click)="usePasskey()" [disabled]="busy()">
       Use a passkey
     </button>
     }

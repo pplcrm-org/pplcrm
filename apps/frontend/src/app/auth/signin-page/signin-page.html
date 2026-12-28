@@ -66,10 +66,20 @@
         <pc-icon name="lock-closed" [size]="4"></pc-icon>
         } Sign in with passkey
       </button>
-      <button type="button" class="btn btn-ghost btn-sm" (click)="usePasswordInstead()" [disabled]="isLoading()">
+      <button
+        type="button"
+        class="btn btn-soft btn-primary btn-sm"
+        (click)="usePasswordInstead()"
+        [disabled]="isLoading()"
+      >
         Use password instead
       </button>
-      <button type="button" class="btn btn-ghost btn-sm" (click)="goBackToEmail()" [disabled]="isLoading()">
+      <button
+        type="button"
+        class="btn btn-outline btn-accent btn-sm"
+        (click)="goBackToEmail()"
+        [disabled]="isLoading()"
+      >
         Back
       </button>
     </div>
@@ -201,7 +211,7 @@
         <pc-icon name="lock-closed" [size]="4"></pc-icon>
         } Set up passkey
       </button>
-      <button type="button" class="btn btn-ghost btn-sm" (click)="skipPasskeySetup()">Skip for now</button>
+      <button type="button" class="btn btn-outline btn-accent btn-sm" (click)="skipPasskeySetup()">Skip for now</button>
     </div>
   </div>
   } @default never; }

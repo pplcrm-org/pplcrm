@@ -217,6 +217,10 @@ export class NewsletterDetailComponent {
     const em = this.email();
     return !!em && em.status === 'sent' && this.resendOfId() === null;
   });
+  /** Export sits between two other buttons when the newsletter can be resumed or resent. A Viewer sees only Export. */
+  protected readonly exportIsMiddleButton = computed(
+    () => this.canWrite() && (this.canResend() || this.email()?.status === 'paused'),
+  );
   protected readonly nonOpenerEstimate = computed(() => {
     const em = this.email();
     if (!em) return 0;

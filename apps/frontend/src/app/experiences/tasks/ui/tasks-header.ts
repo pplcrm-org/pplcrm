@@ -25,7 +25,7 @@ const VIEWS: PcTabOption[] = [
         <ng-content />
       </div>
       <div *pcCanWrite class="flex items-center gap-2">
-        <button type="button" class="btn btn-ghost btn-sm gap-1.5" (click)="openImportWizard()">
+        <button type="button" class="btn btn-outline btn-primary btn-sm gap-1.5" (click)="openImportWizard()">
           <pc-icon name="arrow-up-tray" [size]="4"></pc-icon>
           Import
         </button>

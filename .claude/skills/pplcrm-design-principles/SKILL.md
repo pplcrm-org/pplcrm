@@ -198,7 +198,8 @@ governs what ships to users.)
 
 **Button roles have one class string each** — main `btn-primary` (right-most, one per surface),
 cancel `btn-outline btn-accent`, secondary `btn-outline btn-primary` (the outline is the
-demotion — a secondary action shares the primary hue rather than adding a second one), archive
+demotion — a secondary action shares the primary hue rather than adding a second one), the middle
+button of a row of three `btn-soft btn-primary`, archive
 `btn-outline btn-warning`, delete `btn-outline btn-error`, icon-only tertiary
 `btn-ghost btn-xs btn-circle`. The full table with sizes, placement, and exceptions is
 **UX-GUIDELINES §B** — apply it verbatim; any other combination is drift. Button rounding comes

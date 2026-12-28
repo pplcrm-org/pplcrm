@@ -22,7 +22,8 @@ describe('FormActions', () => {
   const canWrite = signal(true);
 
   const saveButton = (): HTMLButtonElement =>
-    fixture.debugElement.query(By.css('button.btn-primary:not(.btn-outline)')).nativeElement as HTMLButtonElement;
+    fixture.debugElement.query(By.css('button.btn-primary:not(.btn-soft, .btn-outline)'))
+      .nativeElement as HTMLButtonElement;
 
   beforeEach(async () => {
     navigate.mockClear();
@@ -141,13 +142,26 @@ describe('FormActions', () => {
     fixture.detectChanges();
 
     // buttonsToShow defaults to 'three'
-    const addMore = fixture.debugElement.query(By.css('button.btn-primary.btn-outline'));
+    const addMore = fixture.debugElement.query(By.css('button.btn-primary.btn-soft'));
     (addMore.nativeElement as HTMLButtonElement).click();
     expect(emitted).toHaveLength(1);
 
     emitted[0]();
     expect(form.reset).toHaveBeenCalledTimes(1);
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['between Cancel and the button of the page', true, 'btn-soft', 'btn-outline'],
+    ['without Cancel', false, 'btn-outline', 'btn-soft'],
+  ])('steps Save back %s', (_where, showCancel, has, hasNot) => {
+    fixture.componentRef.setInput('buttonsToShow', 'two');
+    fixture.componentRef.setInput('btn1Primary', false);
+    fixture.componentRef.setInput('showCancel', showCancel);
+    fixture.detectChanges();
+    const save = fixture.debugElement.query(By.css('button.btn-primary')).nativeElement as HTMLButtonElement;
+    expect(save.classList).toContain(has);
+    expect(save.classList).not.toContain(hasNot);
   });
 
   it('emits deleteClicked when the delete button is clicked', () => {

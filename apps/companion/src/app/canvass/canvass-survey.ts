@@ -270,7 +270,9 @@ type QuickCode = 'not_home' | 'moved' | 'refused';
               <button type="button" class="btn btn-error btn-sm flex-1" (click)="confirmDeceased()">
                 Yes, mark deceased
               </button>
-              <button type="button" class="btn btn-ghost btn-sm" (click)="cancelCorrection()">Cancel</button>
+              <button type="button" class="btn btn-outline btn-accent btn-sm" (click)="cancelCorrection()">
+                Cancel
+              </button>
             </div>
           } @else {
             <p class="text-sm">What’s wrong? An organizer will look at the record and fix it.</p>
@@ -290,7 +292,9 @@ type QuickCode = 'not_home' | 'moved' | 'refused';
               >
                 {{ errorNote().trim() ? 'Send to the organizer' : 'Say what is wrong' }}
               </button>
-              <button type="button" class="btn btn-ghost btn-sm" (click)="cancelCorrection()">Cancel</button>
+              <button type="button" class="btn btn-outline btn-accent btn-sm" (click)="cancelCorrection()">
+                Cancel
+              </button>
             </div>
           }
         </div>

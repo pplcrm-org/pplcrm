@@ -218,7 +218,8 @@ type ListFilter = 'all' | 'remaining' | 'visited';
                       <button
                         type="button"
                         class="btn btn-primary btn-sm min-h-11 flex-1"
-                        [class.btn-outline]="!action.main"
+                        [class.btn-soft]="action.second"
+                        [class.btn-outline]="!action.main && !action.second"
                         (click)="quickAct(entry.household, action.id)"
                       >
                         {{ action.label }}
@@ -238,7 +239,7 @@ type ListFilter = 'all' | 'remaining' | 'visited';
                   </div>
                   <!-- Tapping the row folds/unfolds, so the door screen needs its own way in. -->
                   @if (expandable(entry.household)) {
-                    <button type="button" class="btn btn-ghost btn-sm w-full" (click)="open(entry)">
+                    <button type="button" class="btn btn-outline btn-primary btn-sm w-full" (click)="open(entry)">
                       Open this door
                       <pc-icon name="chevron-right" [size]="4" />
                     </button>
