@@ -25,12 +25,16 @@ import { PageTitle } from '../page-title/page-title';
           @if (hasAbout()) {
             <button
               type="button"
-              class="btn btn-circle btn-ghost btn-xs text-faint hover:text-primary"
+              class="btn btn-ghost btn-xs hover:text-primary"
+              [class]="hasCount() ? 'btn-circle text-faint' : '-ml-2 gap-1.5 font-normal text-muted'"
               aria-label="About this page"
               [attr.aria-expanded]="descriptionOpen()"
               (click)="toggleDescription()"
             >
               <pc-icon name="information-circle" [size]="4"></pc-icon>
+              @if (!hasCount()) {
+                <span>About this page</span>
+              }
             </button>
           }
         </div>
@@ -85,6 +89,9 @@ export class GridHeaderComponent {
 
   /** The ⓘ affordance earns its place if there is either a blurb or a guide behind it. */
   protected readonly hasAbout = computed<boolean>(() => this.description() !== '' || this.helpArticle() !== '');
+
+  /** Whether the count sentence has words. Without them the ⓘ would stand alone, so its button shows its name. */
+  protected readonly hasCount = computed<boolean>(() => this.totalCount() !== null || !!this.totalSentence());
 
   protected toggleDescription(): void {
     this.descToggled.set(!this.descriptionOpen());
