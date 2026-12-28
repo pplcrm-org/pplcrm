@@ -374,11 +374,12 @@ export class TaskView {
     const id = this.recordId();
     if (!id) return false;
     try {
-      await this.tasks.update(id, patch);
+      const saved = await this.tasks.update(id, patch);
       this.tasks.triggerRefresh();
       // The person may have moved to another task while this was saving; leave that one alone.
       if (this.recordId() !== id) return true;
-      this.task.update((t) => t && { ...t, ...patch });
+      // The server sets the time of the change, which the page shows as "Updated".
+      this.task.update((t) => t && { ...t, ...patch, updated_at: (saved && saved.updated_at) || t.updated_at });
       if ('assigned_to' in patch) this.assignedTo.set(patch.assigned_to ?? '');
       if ('team_id' in patch) this.teamId.set(patch.team_id ?? '');
       this.alertSvc.showSuccess('Saved');
