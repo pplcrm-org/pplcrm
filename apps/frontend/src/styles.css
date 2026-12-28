@@ -320,17 +320,6 @@ body {
   --pc-table-radius: 0.75rem; /* rounded-xl */
 }
 
-@layer utilities {
-  /* A notice is a pale tint with a line round it, never a solid block of colour. */
-  .alert:is(.alert-info, .alert-success, .alert-warning, .alert-error) {
-    border: 1px solid color-mix(in oklab, var(--alert-color) 35%, transparent);
-    background-color: color-mix(in oklab, var(--alert-color) 10%, transparent);
-    background-image: none;
-    color: var(--color-base-content);
-    box-shadow: none;
-  }
-}
-
 @layer components {
   /* The bordered, rounded container every table sits inside. */
   .pc-table-shell {

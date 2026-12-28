@@ -166,7 +166,7 @@ const MOBILE_ACTIONS_QUERY = '(max-width: 639.98px)';
               <div
                 pcMenu
                 #menu="pcMenu"
-                class="dropdown dropdown-end pc-dropdown-sheet sm:mt-1 border border-line bg-base-100 p-2 shadow-lg sm:w-56 sm:rounded-box"
+                class="dropdown pc-overlay dropdown-end pc-dropdown-sheet sm:mt-1 p-2 sm:w-56 sm:rounded-box"
               >
                 @if (isMobile()) {
                   <!-- The inline action cluster, restacked as full-width rows. The div[…] rules

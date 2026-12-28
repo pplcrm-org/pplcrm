@@ -48,7 +48,6 @@
       data-tip="Code block"
       aria-label="Code block"
       [attr.aria-pressed]="format().codeBlock"
-      [class.btn-active]="format().codeBlock"
       (click)="run(toggleCodeBlock)"
     >
       <pc-rte-glyph name="code"></pc-rte-glyph>
@@ -62,7 +61,6 @@
       [attr.data-tip]="'Heading ' + level"
       [attr.aria-label]="'Heading ' + level"
       [attr.aria-pressed]="format().heading === level"
-      [class.btn-active]="format().heading === level"
       (click)="toggleHeading(level === 1 ? 1 : 2)"
     >
       H{{ level }}
@@ -77,7 +75,6 @@
       data-tip="Subscript"
       aria-label="Subscript"
       [attr.aria-pressed]="format().subscript"
-      [class.btn-active]="format().subscript"
       (click)="run(toggleSubscript)"
     >
       x<sub>2</sub>
@@ -88,7 +85,6 @@
       data-tip="Superscript"
       aria-label="Superscript"
       [attr.aria-pressed]="format().superscript"
-      [class.btn-active]="format().superscript"
       (click)="run(toggleSuperscript)"
     >
       x<sup>2</sup>
@@ -121,7 +117,6 @@
       data-tip="Right-to-left text"
       aria-label="Right-to-left text"
       [attr.aria-pressed]="format().rtl"
-      [class.btn-active]="format().rtl"
       (click)="toggleRtl()"
     >
       <pc-rte-glyph name="rtl"></pc-rte-glyph>
@@ -267,7 +262,6 @@
     data-tip="Bold"
     aria-label="Bold"
     [attr.aria-pressed]="format().bold"
-    [class.btn-active]="format().bold"
     (click)="run(toggleBold)"
   >
     B
@@ -278,7 +272,6 @@
     data-tip="Italic"
     aria-label="Italic"
     [attr.aria-pressed]="format().italic"
-    [class.btn-active]="format().italic"
     (click)="run(toggleItalic)"
   >
     I
@@ -289,7 +282,6 @@
     data-tip="Underline"
     aria-label="Underline"
     [attr.aria-pressed]="format().underline"
-    [class.btn-active]="format().underline"
     (click)="run(toggleUnderline)"
   >
     U
@@ -300,7 +292,6 @@
     data-tip="Strikethrough"
     aria-label="Strikethrough"
     [attr.aria-pressed]="format().strike"
-    [class.btn-active]="format().strike"
     (click)="run(toggleStrike)"
   >
     S
@@ -314,7 +305,6 @@
     data-tip="Quote"
     aria-label="Quote"
     [attr.aria-pressed]="format().blockquote"
-    [class.btn-active]="format().blockquote"
     (click)="run(toggleBlockquote)"
   >
     <pc-rte-glyph name="quote"></pc-rte-glyph>
@@ -328,7 +318,6 @@
     data-tip="Numbered list"
     aria-label="Numbered list"
     [attr.aria-pressed]="format().orderedList"
-    [class.btn-active]="format().orderedList"
     (click)="run(toggleOrderedList)"
   >
     <pc-rte-glyph name="orderedList"></pc-rte-glyph>
@@ -339,7 +328,6 @@
     data-tip="Bulleted list"
     aria-label="Bulleted list"
     [attr.aria-pressed]="format().bulletList"
-    [class.btn-active]="format().bulletList"
     (click)="run(toggleBulletList)"
   >
     <pc-rte-glyph name="bulletList"></pc-rte-glyph>
@@ -410,11 +398,7 @@
         ></span>
       </span>
     </button>
-    <div
-      pcMenu
-      #colorMenu="pcMenu"
-      class="dropdown my-1 w-max rounded-box border border-base-300 bg-base-100 p-2 shadow-lg"
-    >
+    <div pcMenu #colorMenu="pcMenu" class="dropdown pc-overlay my-1 w-max rounded-box p-2">
       <div class="grid grid-cols-7 gap-1">
         @for (c of colors; track c) {
         <button
@@ -446,7 +430,6 @@
     data-tip="Insert link"
     aria-label="Insert link"
     [attr.aria-pressed]="format().link"
-    [class.btn-active]="format().link"
     (click)="openLinkPrompt()"
   >
     <pc-rte-glyph name="link"></pc-rte-glyph>

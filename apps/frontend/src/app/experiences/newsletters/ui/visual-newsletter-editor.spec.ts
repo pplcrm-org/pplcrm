@@ -610,10 +610,12 @@ describe('VisualNewsletterEditorComponent', () => {
       );
     });
 
+    const historyButtons = (): HTMLButtonElement[] =>
+      Array.from(fixture.nativeElement.querySelectorAll('[aria-label="Undo and redo"] button'));
+
     function toolbarButton(label: 'Undo' | 'Redo'): HTMLButtonElement {
       fixture.detectChanges();
-      const buttons: HTMLButtonElement[] = Array.from(fixture.nativeElement.querySelectorAll('button'));
-      const match = buttons.find((b) => b.textContent?.trim() === label);
+      const match = historyButtons()[label === 'Undo' ? 0 : 1];
       if (!match) throw new Error(`No ${label} button`);
       return match;
     }
@@ -721,13 +723,12 @@ describe('VisualNewsletterEditorComponent', () => {
 
     it('hides Undo and Redo in the code view, where the HTML is edited by hand', () => {
       component['deleteBlock']('d1');
+      fixture.detectChanges();
+      expect(historyButtons()).toHaveLength(2);
       component['toggleEditorMode']();
       fixture.detectChanges();
 
-      const labels = Array.from(fixture.nativeElement.querySelectorAll('button')).map((b) =>
-        (b as HTMLButtonElement).textContent?.trim(),
-      );
-      expect(labels).not.toContain('Undo');
+      expect(historyButtons()).toHaveLength(0);
       pressKey(document.body, undoKeys());
       expect(component['blocks']().map((b) => b.id)).toEqual(['h1', 'p1']);
     });

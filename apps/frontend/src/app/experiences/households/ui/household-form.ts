@@ -1,3 +1,4 @@
+import { Disclosure } from '@uxcommon/components/disclosure/disclosure';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { form, validateStandardSchema } from '@angular/forms/signals';
@@ -52,6 +53,7 @@ const ADDRESS_GROUP = [['apt', ...LOCATION_FIELDS, 'formatted_address', 'type', 
 @Component({
   selector: 'pc-household-form',
   imports: [
+    Disclosure,
     Notice,
     LoadFailed,
     LoadingBlock,

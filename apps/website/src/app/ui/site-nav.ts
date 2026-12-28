@@ -49,7 +49,7 @@ export const FEATURE_NAV: readonly NavLink[] = [
  * Everything else in the primary nav. The audience links moved into a "Who it's for" dropdown —
  * at `lg` the row already carried five links plus the currency switcher and both auth buttons,
  * and a fourth audience did not fit. The feature pages live in a second dropdown
- * (`FeatureMenu`) for the same reason.
+ * (both are `NavMenu`) for the same reason.
  */
 export const PRIMARY_NAV: readonly NavLink[] = [
   { label: 'Compare', path: '/compare' },
