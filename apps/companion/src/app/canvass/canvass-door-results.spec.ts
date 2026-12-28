@@ -111,6 +111,15 @@ describe('door results on the walk list', () => {
     await settle();
   }
 
+  /** Pick an option of a pc-segmented-choice. */
+  async function pick(label: string): Promise<void> {
+    const all = [...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('[role="radiogroup"] label')];
+    const found = all.find((option) => option.textContent?.trim().startsWith(label));
+    if (!found) throw new Error(`No option "${label}"`);
+    found.click();
+    await settle();
+  }
+
   /** Unfold the row and tap one of its quick results. */
   async function quickResult(address: string, label: string): Promise<void> {
     await press(rowStart(address));
@@ -255,7 +264,7 @@ describe('door results on the walk list', () => {
 
     it('keeps "Show every door here" beside it under Remaining', async () => {
       await open([door('10', 'Alder St'), door('20', 'Birch St')]);
-      await press('Remaining');
+      await pick('Remaining');
       await quickResult('10 Alder St', 'Nobody home');
       expect(button('Go to Birch St (1 left)')).toBeDefined();
       await press('Show every door here');

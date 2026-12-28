@@ -420,7 +420,9 @@ describe('CutTurfsDialog', () => {
       void component['cut']();
       fixture.detectChanges();
       expect(button('Back')?.disabled).toBe(true);
-      expect(button(String(component['presets'][0]))?.disabled).toBe(true);
+      const choices = [...(fixture.nativeElement as HTMLElement).querySelectorAll('input[type="radio"]')];
+      expect(choices.length).toBeGreaterThan(0);
+      expect(choices.every((choice) => choice.matches(':disabled'))).toBe(true);
       component['back']();
       expect(component['step']()).toBe(3);
     });

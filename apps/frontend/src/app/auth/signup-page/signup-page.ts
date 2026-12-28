@@ -44,6 +44,7 @@ import { AddressAutocomplete } from '@uxcommon/components/address-autocomplete/a
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { FieldLabel } from '@uxcommon/components/field/field-parts';
 import { Input as PcInput } from '@uxcommon/components/input/input';
+import { Stepper, type StepperStep } from '@uxcommon/components/stepper/stepper';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
 import { AuthLayoutComponent } from 'apps/frontend/src/app/auth/auth-layout';
@@ -61,7 +62,7 @@ export type SignUpStep = (typeof SIGNUP_STEPS)[number];
 const STEP_PARAM = 'step';
 const PASSWORD_MESSAGE = 'Choose a password with at least 8 characters.';
 
-/** Short enough to fit the auth card's three-across step rail. */
+/** Short enough for the three to stand on one line in the auth card. */
 const STEP_LABELS: Record<SignUpStep, string> = {
   1: 'Account',
   2: 'Organization',
@@ -82,7 +83,17 @@ function isCountryChoice(value: string): value is CountryChoice {
 
 @Component({
   selector: 'pc-signup',
-  imports: [FormField, FieldLabel, Icon, PcInput, RouterModule, AuthLayoutComponent, AddressAutocomplete, BotCheck],
+  imports: [
+    FormField,
+    FieldLabel,
+    Icon,
+    PcInput,
+    RouterModule,
+    AuthLayoutComponent,
+    AddressAutocomplete,
+    BotCheck,
+    Stepper,
+  ],
   templateUrl: './signup-page.html',
 })
 export class SignUpPage {
@@ -161,8 +172,6 @@ export class SignUpPage {
   protected readonly step = signal<SignUpStep>(1);
   /** The last step reached since the page opened. Browser Forward goes no further than this. */
   private furthestStep: SignUpStep = 1;
-  protected readonly steps = SIGNUP_STEPS;
-  protected readonly stepLabels = STEP_LABELS;
 
   /**
    * Step 2's electoral answers. Held apart from `signUpData` so that a non-electoral
@@ -455,8 +464,14 @@ export class SignUpPage {
     return isOrgMode(raw) ? raw : null;
   }
 
-  /** Position in the rail, so the DaisyUI steps can colour everything up to here. */
-  protected readonly stepIndex = computed(() => SIGNUP_STEPS.indexOf(this.step()));
+  protected readonly stepperSteps = computed<StepperStep[]>(() =>
+    SIGNUP_STEPS.map((step) => ({
+      id: `${step}`,
+      label: STEP_LABELS[step],
+      locked: !this.canReachStep(step),
+      lockedReason: 'Finish the current step first',
+    })),
+  );
 
   /** A step already passed can be reopened; a step ahead cannot be jumped to. */
   protected canReachStep(step: SignUpStep): boolean {
@@ -466,6 +481,11 @@ export class SignUpPage {
   /** Going back never clears an answer — every answer lives in a signal that outlives the step. */
   protected goToStep(step: SignUpStep): void {
     if (this.canReachStep(step)) this.showStep(step);
+  }
+
+  protected openStep(id: string): void {
+    const step = SIGNUP_STEPS.find((s) => `${s}` === id);
+    if (step !== undefined) this.goToStep(step);
   }
 
   /** Shows a step and adds it to the browser history. The address gets its number, never an answer. */

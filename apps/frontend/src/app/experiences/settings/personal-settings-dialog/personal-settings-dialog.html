@@ -97,18 +97,12 @@
     <span class="pc-eyebrow">Appearance</span>
     <div class="mt-3 flex items-center justify-between">
       <span class="text-xs font-medium">Theme</span>
-      <div class="join">
-        @for (opt of themeOptions; track opt.value) {
-        <button
-          type="button"
-          class="btn join-item btn-sm"
-          [class.btn-primary]="theme.getPreference() === opt.value"
-          (click)="setThemePreference(opt.value)"
-        >
-          {{ opt.label }}
-        </button>
-        }
-      </div>
+      <pc-segmented-choice
+        label="Theme"
+        [options]="themeOptions"
+        [value]="theme.getPreference()"
+        (valueChange)="setThemePreference($event)"
+      />
     </div>
   </div>
 

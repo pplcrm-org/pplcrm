@@ -23,7 +23,7 @@ import { CanvassSegmentPicker } from './canvass-segment-picker';
 import { CanvassDoorSummary } from './canvass-door-summary';
 import { CanvassMarkKey } from './canvass-mark-key';
 import { CanvassProgress } from './canvass-progress';
-import { SegmentedChoice, type SegmentedOption } from './segmented-choice';
+import { SegmentedChoice, type SegmentedOption } from '@uxcommon/components/segmented-choice/segmented-choice';
 import { CanvassStore } from './canvass-store';
 import { navigateUrl, nextSegmentLabel, scopeLabel, stanceStyle } from './canvass-ui';
 
@@ -110,13 +110,23 @@ type ListFilter = 'all' | 'remaining' | 'visited';
         }
       </div>
 
-      <pc-segmented-choice [label]="'Filter ' + store.words().doors" [options]="filterOptions()" [(value)]="filter" />
+      <pc-segmented-choice
+        size="lg"
+        [label]="'Filter ' + store.words().doors"
+        [options]="filterOptions()"
+        [(value)]="filter"
+      />
 
       <!-- One side of the street at a time — how streets are actually walked. Only shown
            when the street genuinely splits into two numbered sides; composes with the
            filter row above ("Remaining" + "Odd" = the working set). -->
       @if (store.sideBreakdown().available) {
-        <pc-segmented-choice label="Side of the street" [options]="sideOptions()" [(value)]="store.sideFilter" />
+        <pc-segmented-choice
+          size="lg"
+          label="Side of the street"
+          [options]="sideOptions()"
+          [(value)]="store.sideFilter"
+        />
       }
 
       @if (store.mode() !== 'delivery') {

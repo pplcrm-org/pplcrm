@@ -173,6 +173,19 @@ describe('queryBuilderNodeSchema', () => {
 });
 
 describe('getAllOptions', () => {
+  it.each(['listId', 'campaignId', 'userId'])('takes a number as %s and refuses anything else', (key) => {
+    expect(getAllOptions.parse({ [key]: '42' })).toEqual({ [key]: '42' });
+    for (const notAnId of ['abc', '42; DROP', '4.2', '-1', ' 42', '1'.repeat(20)]) {
+      const refused = getAllOptions.safeParse({ [key]: notAnId });
+      expect(refused.success).toBe(false);
+      expect(refused.error?.issues[0]?.message).toBe('Invalid ID format');
+    }
+  });
+
+  it.each(['listId', 'campaignId', 'userId'])('reads an empty %s as none chosen', (key) => {
+    expect(getAllOptions.parse({ [key]: '' })).toEqual({ [key]: undefined });
+  });
+
   it('is fully optional', () => {
     expect(getAllOptions.parse(undefined)).toBeUndefined();
   });

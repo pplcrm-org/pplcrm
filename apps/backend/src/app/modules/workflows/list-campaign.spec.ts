@@ -33,6 +33,8 @@ const dateOf = (campaign: CampaignRecords, list_id: string) => ({
   trigger_type: 'date_arrives' as const,
   trigger_event_id: encodeDateArrivesConfig({ days_before: 3, campaign_id: campaign.campaign, list_id }),
 });
+const submitted = (form_id: string) => ({ trigger_type: 'web_form_submitted' as const, trigger_event_id: form_id });
+const registered = (event_id: string) => ({ trigger_type: 'event_registered' as const, trigger_event_id: event_id });
 const OUTSIDE = { code: 'NOT_FOUND' };
 
 describe('the lists an automation names', () => {
@@ -77,6 +79,49 @@ describe('the lists an automation names', () => {
     const stored = await api(w.admin).workflows.getById(id);
     expect(stored).toMatchObject({ trigger_type: 'manual', trigger_event_id: null });
     expect(await api(w.admin).workflows.getSteps(id)).toEqual([]);
+  });
+
+  it.each([
+    ['the form of another campaign', () => submitted(y.form)],
+    ['the event of another campaign', () => registered(y.event)],
+    ['the end date of another campaign', () => dateOf(y, x.list)],
+  ])('an automation cannot be started by %s', async (_name, trigger) => {
+    const before = await automations();
+    await expect(api(editor).workflows.create({ name: 'Trigger', ...trigger() })).rejects.toMatchObject(OUTSIDE);
+    await expect(
+      api(editor).workflows.addWithSteps({ workflow: { name: 'Trigger', ...trigger() }, steps: [] }),
+    ).rejects.toMatchObject(OUTSIDE);
+    expect(await automations()).toBe(before);
+
+    const id = w.shared.workflow;
+    await expect(api(editor).workflows.update({ id, data: trigger() })).rejects.toMatchObject(OUTSIDE);
+    await expect(
+      api(editor).workflows.updateWithSteps({ workflowId: id, workflow: trigger(), steps: [] }),
+    ).rejects.toMatchObject(OUTSIDE);
+    expect(await api(w.admin).workflows.getById(id)).toMatchObject({ trigger_type: 'manual', trigger_event_id: null });
+  });
+
+  it.each([
+    ['the form', () => submitted(x.form)],
+    ['the event', () => registered(x.event)],
+    ['the end date', () => dateOf(x, x.list)],
+    ['any form', () => ({ trigger_type: 'web_form_submitted' as const, trigger_event_id: null })],
+  ])('control: %s of their own campaign can start an automation', async (_name, trigger) => {
+    const { id } = await api(editor).workflows.create({ name: 'Own trigger', ...trigger() });
+    expect(await api(w.admin).workflows.getById(String(id))).toMatchObject(trigger());
+  });
+
+  it.each([
+    ['form', () => submitted(y.form)],
+    ['event', () => registered(y.event)],
+    ['end date', () => dateOf(y, y.list)],
+  ])('control: an Owner names the %s of any campaign, and an Editor can then save it again', async (_name, trigger) => {
+    const { id } = await api(w.admin).workflows.create({ name: 'Any trigger', ...trigger() });
+    await api(editor).workflows.update({ id: String(id), data: { name: 'Any trigger, renamed', ...trigger() } });
+    expect(await api(w.admin).workflows.getById(String(id))).toMatchObject({
+      name: 'Any trigger, renamed',
+      ...trigger(),
+    });
   });
 
   it('control: the list of their own campaign can be named', async () => {

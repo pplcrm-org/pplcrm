@@ -3,6 +3,7 @@ import { Component, computed, input, output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Icon } from '@icons/icon';
 import { AutoComplete } from '@uxcommon/components/autocomplete/autocomplete';
+import { SegmentedChoice, type SegmentedOption } from '@uxcommon/components/segmented-choice/segmented-choice';
 import { TagsService } from '@experiences/tags/services/tags-service';
 import { QueryBuilderGroupNode, QueryBuilderNode, QueryBuilderRuleNode } from '@common';
 
@@ -21,7 +22,7 @@ export interface QueryBuilderField {
 
 @Component({
   selector: 'pc-query-builder',
-  imports: [CommonModule, AutoComplete, Icon],
+  imports: [CommonModule, AutoComplete, Icon, SegmentedChoice],
   templateUrl: 'query-builder.html',
 })
 export class QueryBuilderComponent {
@@ -36,6 +37,11 @@ export class QueryBuilderComponent {
 
   // Outputs
   public readonly changed = output<void>();
+
+  protected readonly conjunctions: SegmentedOption<'AND' | 'OR'>[] = [
+    { id: 'AND', label: 'All of these' },
+    { id: 'OR', label: 'Any of these' },
+  ];
 
   // Actions
   public addGroup() {

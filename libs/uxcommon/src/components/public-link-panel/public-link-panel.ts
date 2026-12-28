@@ -3,6 +3,7 @@ import { Component, computed, inject, input, signal } from '@angular/core';
 import { AlertService } from '../alerts/alert-service';
 import { Icon } from '../icons/icon';
 import { Section } from '../section/section';
+import { SegmentedChoice } from '../segmented-choice/segmented-choice';
 
 /** One code that puts the public page on another website. */
 export interface EmbedCode {
@@ -31,7 +32,7 @@ export interface EmbedCode {
  */
 @Component({
   selector: 'pc-public-link-panel',
-  imports: [Icon, NgTemplateOutlet, Section],
+  imports: [Icon, NgTemplateOutlet, Section, SegmentedChoice],
   // The separating line and space of a pc-section: the one inside is an only child, so it has neither.
   host: {
     '[class]': "compact() ? 'block' : 'block border-b border-line py-5 first:pt-0 last:border-b-0 last:pb-0'",
@@ -49,12 +50,10 @@ export class PublicLinkPanel {
   private readonly alertSvc = inject(AlertService);
 
   protected readonly showsCode = signal(false);
-  private readonly codeIndex = signal(0);
+  protected readonly codeIndex = signal(0);
   protected readonly code = computed(() => this.embed()[this.codeIndex()] ?? this.embed()[0]);
 
-  protected chooseCode(index: number): void {
-    this.codeIndex.set(index);
-  }
+  protected readonly codeKinds = computed(() => this.embed().map(({ label }, id) => ({ id, label })));
 
   protected copyUrl(): Promise<void> {
     return this.copy(this.url(), 'Link copied', 'We couldn’t copy the link. Select it and copy it manually.');

@@ -24,6 +24,7 @@ import type { Models } from '../../../../../../libs/common/src/lib/kysely.models
 import { ALL_FOLDERS } from '../../../../../../libs/common/src/lib/emails';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { logger } from '../../logger';
+import { throwIfWorkspacesFailed } from '../../lib/jobs/failed-workspaces';
 import { SettingsRepo } from '../settings/repositories/settings.repo';
 import { sendWindow } from '../newsletters/send-guards';
 import { countEmailableSubscribers } from './subscriber-count';
@@ -412,13 +413,18 @@ async function emailAdmins(
 
 export async function checkAllUsageLimits(db: Kysely<Models>): Promise<void> {
   const tenants = await db.selectFrom('tenants').select('id').execute();
+  const failedTenantIds: string[] = [];
   for (const tenant of tenants) {
     try {
       await checkTenantUsage(String(tenant['id']), db);
     } catch (err) {
       logger.error({ err }, `Failed to check usage limits for tenant ${tenant['id']}`);
+      failedTenantIds.push(String(tenant['id']));
     }
   }
+  // Thrown after the last workspace, so the job is tried again and reported. A retry sends no
+  // warning twice: the warnings already sent are stored per workspace.
+  throwIfWorkspacesFailed('The usage check', failedTenantIds);
 }
 
 export async function queueUsageLimitCheck(tenantId: string, db: Kysely<Models>): Promise<void> {

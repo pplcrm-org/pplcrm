@@ -42,7 +42,7 @@ import { escapeLike, typedPattern } from './like-escape';
 import { DEFAULT_LOCK_TIMEOUT_MS, DEFAULT_STATEMENT_TIMEOUT_MS } from './statement-timeout';
 import { Client, Pool } from 'pg';
 import { env } from '../../env';
-import { NotFoundError } from '../errors/app-errors';
+import { BadRequestError, NotFoundError } from '../errors/app-errors';
 import { assertDatabaseScope, databaseScope, pinnedCampaignId } from './tenant-context';
 import Cursor from 'pg-cursor';
 
@@ -57,6 +57,10 @@ const MAX_FILTER_DEPTH = 10;
 const INSERT_CHUNK_SIZE = 1000;
 
 /** Shown to a user limited to one campaign who names a record they cannot reach (§15). */
+/** The answer to a rule on a number field whose value is not a number. */
+const NOT_A_NUMBER_MESSAGE =
+  'A rule that compares with a number has a value that is not a number. Open the rules and enter a number.';
+
 export const OUTSIDE_CAMPAIGN_MESSAGE = 'We couldn’t find that record in your campaign.';
 
 /** Shown when an update matches no row, so nothing was saved. */
@@ -890,14 +894,15 @@ export class BaseRepository<T extends keyof Models> {
     const isCast = !!mapping.isCast;
     // Numeric columns (computed day counts, dollar totals) compare as numbers, never through
     // ILIKE — and their emptiness is IS NULL alone, because `= ''` is a type error against a
-    // numeric expression. An unparseable value or a text operator drops the rule, mirroring
-    // the unmapped-field behavior rather than failing the whole query.
+    // numeric expression. A value that is not a number is refused: left out, the rule would
+    // match everybody, and a list or a mailing would then hold people the rule was meant to
+    // keep out. A text operator still drops the rule, as an unmapped field does.
     if (mapping.numeric) {
       const pattern = op || 'equals';
       if (pattern === 'isEmpty' || pattern === 'empty') return sql<SqlBool>`${sql.raw(column)} IS NULL`;
       if (pattern === 'isNotEmpty' || pattern === 'notempty') return sql<SqlBool>`${sql.raw(column)} IS NOT NULL`;
       const n = Number(String(val ?? '').trim());
-      if (!Number.isFinite(n)) return null;
+      if (!Number.isFinite(n)) throw new BadRequestError(NOT_A_NUMBER_MESSAGE);
       switch (pattern) {
         case 'gt':
           return sql<SqlBool>`${sql.raw(column)} > ${n}`;

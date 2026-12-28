@@ -78,6 +78,10 @@ const CALLS: Readonly<Record<string, (id: string) => Promise<unknown>>> = {
       entityId: id,
     }),
   'tags.getAdminList': (id) => api().tags.getAdminList({ type: 'tag', campaignId: id }),
+  // The options that every list page sends.
+  'persons.getAll for a list': (id) => api().persons.getAll({ listId: id }),
+  'persons.getAll for a campaign': (id) => api().persons.getAll({ campaignId: id }),
+  'activity.getFeed for a user': (id) => api().activity.getFeed({ userId: id }),
 };
 
 const READ_A_CAMPAIGN: readonly string[] = [
@@ -85,6 +89,7 @@ const READ_A_CAMPAIGN: readonly string[] = [
   'households.seatStatus',
   'donations.createDonationPeriod',
   'tags.getAdminList',
+  'persons.getAll for a campaign',
 ];
 
 /** The id of a real record where the procedure needs one; the others get an id that names nothing. */

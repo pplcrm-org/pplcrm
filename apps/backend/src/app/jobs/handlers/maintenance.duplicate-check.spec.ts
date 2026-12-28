@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BaseRepository } from '../../lib/base.repo';
 import type * as reschedule from '../../lib/jobs/reschedule';
+import { scheduleNextRun } from '../../lib/jobs/reschedule';
 import { DuplicateMaintenanceService } from '../../modules/persons/services/duplicate-maintenance.service';
 import { handleRecomputeAllDuplicates } from './maintenance.handlers';
 
@@ -133,11 +134,24 @@ describe('which workspaces the nightly duplicate check visits', () => {
     expect(checks()).toBe(2);
   });
 
+  /** A night on which the check of this spec's workspace fails: the job ends with an error. */
+  const runFailingNight = (): Promise<void> =>
+    expect(runOneNight()).rejects.toThrow(`The duplicate check failed for 1 workspace(s): ${tenantId}`);
+
+  it('ends as failed when the check of a workspace failed, and still plans the next run', async () => {
+    countChecks(async () => {
+      throw new Error('canceling statement due to statement timeout');
+    });
+    vi.mocked(scheduleNextRun).mockClear();
+    await runFailingNight();
+    expect(scheduleNextRun).toHaveBeenCalledTimes(1);
+  });
+
   it('checks a workspace again the next night when its check failed', async () => {
     const checks = countChecks(async (nth) => {
       if (nth === 1) throw new Error('canceling statement due to statement timeout');
     });
-    await runOneNight();
+    await runFailingNight();
     expect(await checkedAt()).toBeNull();
     await runOneNight();
     expect(checks()).toBe(2);
@@ -151,7 +165,7 @@ describe('which workspaces the nightly duplicate check visits', () => {
     await runOneNight();
     const good = await checkedAt();
     await addPerson();
-    await runOneNight();
+    await runFailingNight();
     expect(await checkedAt()).toEqual(good);
     await runOneNight();
     expect(checks()).toBe(3);

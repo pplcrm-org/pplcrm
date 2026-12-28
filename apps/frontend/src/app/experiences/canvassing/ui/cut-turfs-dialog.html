@@ -142,42 +142,31 @@
 
   <!-- Doors per turf -->
   <div class="mt-4">
-    <span class="font-medium">Doors per turf</span>
-    <div class="mt-2 flex flex-wrap gap-2">
-      @for (p of presets; track p) {
-      <button
-        type="button"
-        class="btn btn-primary btn-sm"
-        [class.btn-outline]="doorsPerTurf() !== p"
-        [attr.aria-pressed]="doorsPerTurf() === p"
+    <span class="font-medium" aria-hidden="true">Doors per turf</span>
+    <div class="mt-2">
+      <pc-segmented-choice
+        label="Doors per turf"
+        [options]="presets"
+        [value]="doorsPerTurf()"
         [disabled]="saving()"
-        (click)="setDoors(p)"
-      >
-        {{ p }}
-      </button>
-      }
+        (valueChange)="setDoors($event)"
+      />
     </div>
-    <span class="mt-2 text-xs text-faint">{{ timeHelper() }}</span>
+    <span class="mt-1.5 block text-xs text-faint">{{ timeHelper() }}</span>
   </div>
 
   <!-- Walk or drive -->
   <div class="mt-4">
-    <span class="font-medium">On foot or by car?</span>
-    <div class="mt-2 flex gap-2">
-      @for (t of travelModes; track t) {
-      <button
-        type="button"
-        class="btn btn-primary btn-sm"
-        [class.btn-outline]="travel() !== t"
-        [attr.aria-pressed]="travel() === t"
+    <span class="font-medium" aria-hidden="true">On foot or by car?</span>
+    <div class="mt-2">
+      <pc-segmented-choice
+        label="On foot or by car?"
+        [options]="travelModes"
+        [(value)]="travel"
         [disabled]="saving()"
-        (click)="setTravel(t)"
-      >
-        {{ travelLabels[t] }}
-      </button>
-      }
+      />
     </div>
-    <span class="mt-2 text-xs text-faint">
+    <span class="mt-1.5 block text-xs text-faint">
       Walking turfs group by street, so a volunteer works one side at a time. Driving turfs get an ordered stop list
       with navigation.
     </span>

@@ -134,7 +134,10 @@ describe('QueryBuilderComponent', () => {
   });
 
   it('joins with OR only the group where that is chosen', () => {
-    press('Any of these', 1);
+    const any = [...(fixture.nativeElement as HTMLElement).querySelectorAll('label')].filter((l) =>
+      l.textContent?.includes('Any of these'),
+    );
+    any[1]?.click();
     expect(group.conjunction).toBe('AND');
     expect((group.rules[1] as QueryBuilderGroupNode).conjunction).toBe('OR');
     expect(changed).toHaveBeenCalledTimes(1);
