@@ -36,28 +36,32 @@ export class WorkflowRunsRepo extends BaseRepository<'workflow_runs'> {
     workflow_id: string;
     limit: number;
   }): Promise<WorkflowRunWithPerson[]> {
-    return this.db
-      .selectFrom('workflow_runs')
-      .leftJoin('persons', 'persons.id', 'workflow_runs.person_id')
-      .select([
-        'workflow_runs.id',
-        'workflow_runs.workflow_id',
-        'workflow_runs.person_id',
-        'workflow_runs.step_number',
-        'workflow_runs.step_kind',
-        'workflow_runs.status',
-        'workflow_runs.error',
-        'workflow_runs.opened_at',
-        'workflow_runs.clicked_at',
-        'workflow_runs.created_at',
-        'persons.first_name as person_first_name',
-        'persons.last_name as person_last_name',
-      ])
-      .where('workflow_runs.tenant_id', '=', input.tenant_id)
-      .where('workflow_runs.workflow_id', '=', input.workflow_id)
-      .orderBy('workflow_runs.created_at', 'desc')
-      .limit(input.limit)
-      .execute();
+    return (
+      this.db
+        .selectFrom('workflow_runs')
+        .leftJoin('persons', 'persons.id', 'workflow_runs.person_id')
+        .select([
+          'workflow_runs.id',
+          'workflow_runs.workflow_id',
+          'workflow_runs.person_id',
+          'workflow_runs.step_number',
+          'workflow_runs.step_kind',
+          'workflow_runs.status',
+          'workflow_runs.error',
+          'workflow_runs.opened_at',
+          'workflow_runs.clicked_at',
+          'workflow_runs.created_at',
+          'persons.first_name as person_first_name',
+          'persons.last_name as person_last_name',
+        ])
+        .where('workflow_runs.tenant_id', '=', input.tenant_id)
+        .where('workflow_runs.workflow_id', '=', input.workflow_id)
+        .orderBy('workflow_runs.created_at', 'desc')
+        // Steps that run in one go share one time.
+        .orderBy('workflow_runs.id', 'desc')
+        .limit(input.limit)
+        .execute()
+    );
   }
 
   /** The number of runs each of the given workflows has had since a point in time. */
@@ -91,6 +95,7 @@ export class WorkflowRunsRepo extends BaseRepository<'workflow_runs'> {
       .where('created_at', '>=', input.since)
       .orderBy('workflow_id')
       .orderBy('created_at', 'desc')
+      .orderBy('id', 'desc')
       .execute();
   }
 }

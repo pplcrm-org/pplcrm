@@ -790,6 +790,7 @@ apps/
           no-address-params.ts
           no-email-selection.ts
           pretend-time-zone.ts
+          typed-into.ts
           write-controls.ts
         app-version.ts
         app.config.ts

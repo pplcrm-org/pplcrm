@@ -233,6 +233,14 @@ describe('ActivityFeed', () => {
     expect(text.join('').trim()).toBe(expected);
   });
 
+  // Read "assigned automation Welcome to Dana Example".
+  it('says who entered an automation', () => {
+    const metadata = { entity_label: 'Welcome', person_name: 'Dana Example' };
+    const row = activityRow('a1', 'assign', { entity: 'workflows', metadata });
+    expect(component['getActivityPrefix'](row)).toBe(' enrolled Dana Example in ');
+    expect(component['getActivitySuffix'](row)).toBe('');
+  });
+
   // Sweep frontend2-4: the row's first_name and last_name are the staff member who acted.
   describe('naming the person a row is about', () => {
     const row = (extra: Record<string, unknown>) =>

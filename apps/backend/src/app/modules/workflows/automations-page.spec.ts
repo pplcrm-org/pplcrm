@@ -78,6 +78,17 @@ describe('the Automations page', () => {
     expect(summary).toEqual({ total: 2, active: 2, runs30d: 2 });
   });
 
+  it('takes the later step as the newest run when steps ran in one go and share one time', async () => {
+    const time = daysAgo(1);
+    await addRun(welcome, time, { status: 'skipped', error: 'Not subscribed' });
+    for (const step_number of [2, 3, 4]) await addRun(welcome, time, { step_number, step_kind: 'create_task' });
+
+    const { rows } = await automations.getWorkflowsList(w.tenantId);
+    expect(rows.find((r) => String(r.id) === welcome)).toMatchObject({ last_run_status: 'success' });
+    const runs = await automations.getRuns(w.tenantId, welcome);
+    expect(runs.map((r) => r.step_number)).toEqual([4, 3, 2, 1]);
+  });
+
   it('is empty for a workspace without automations', async () => {
     await removeWorkspace(other);
     other = await seedAutomationWorkspace();

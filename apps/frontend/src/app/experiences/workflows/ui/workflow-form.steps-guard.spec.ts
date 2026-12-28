@@ -13,6 +13,7 @@ import { ShiftsService } from '../../shifts/services/shifts-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { UserService } from '../../../services/user.service';
 import { NO_ADDRESS_PARAMS } from '@frontend/testing/no-address-params';
+import { typedInto } from '@frontend/testing/typed-into';
 
 // Audit finding COM-3 (REVIEW8.md / REVIEW10.md). A save used to send whatever step list the page
 // held, including the empty list it holds before the step read returns and after the read fails.
@@ -109,7 +110,7 @@ describe('WorkflowFormComponent save guard for unloaded steps', () => {
     expect(component['stepsState']()).toEqual({ status: 'loaded', storedStepCount: 1 });
     expect(component['steps']()).toHaveLength(1);
 
-    component['setStepDelay'](0, '5');
+    component['setStepDelay'](0, typedInto('5'));
     component['addStepAt'](1, 'add_tag');
     await component['save']();
 
@@ -298,7 +299,7 @@ describe('WorkflowFormComponent save guard for unloaded steps', () => {
       await settle();
       dialogSvc.choose.mockResolvedValue(null);
 
-      component['setStepDelay'](0, '9');
+      component['setStepDelay'](0, typedInto('9'));
       component['setStatus']('paused');
 
       await expect(component.canDeactivate()).resolves.toBe(false);
@@ -308,7 +309,7 @@ describe('WorkflowFormComponent save guard for unloaded steps', () => {
     it('does not ask again after the changes were saved', async () => {
       await openExisting();
       await settle();
-      component['setStepDelay'](0, '9');
+      component['setStepDelay'](0, typedInto('9'));
       component['form'].name().markAsDirty();
       await component['save']();
 

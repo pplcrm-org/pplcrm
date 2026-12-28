@@ -177,6 +177,10 @@ export interface StepConfig {
   list_id?: string | null;
   list_name?: string | null;
   task_title?: string | null;
+  task_assignee_id?: string | null;
+  task_assignee_name?: string | null;
+  /** Days from the moment the step runs until the task is due; null for no due date. */
+  task_due_days?: number | null;
   notify_user_id?: string | null;
   notify_user_name?: string | null;
   notify_message?: string | null;
@@ -278,7 +282,12 @@ export function stepSummary(step: RecipeStep): string {
     case 'add_to_list':
       return config.list_name ? `add to list ${config.list_name}` : 'add to list';
     case 'create_task':
-      return config.task_title ? `create task ${config.task_title}` : 'create task';
+      return [
+        config.task_title ? `create task ${config.task_title}` : 'create task',
+        config.task_assignee_name ? `for ${config.task_assignee_name}` : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
     case 'notify_team':
       return config.notify_user_name ? `notify ${config.notify_user_name}` : 'notify team';
     default: {

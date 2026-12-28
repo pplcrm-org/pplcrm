@@ -136,6 +136,11 @@ export const WORKFLOW_EXIT_CONDITIONS = ['donated', 'opened_any_email', 'clicked
 
 export type WorkflowExitCondition = (typeof WORKFLOW_EXIT_CONDITIONS)[number];
 
+/** The longest a "Wait" step can be, for each unit: one year. */
+export const WORKFLOW_MAX_WAIT = { days: 365, hours: 365 * 24 } as const;
+/** The furthest ahead a "Create task" step can put the due date. */
+export const WORKFLOW_MAX_TASK_DUE_DAYS = 365;
+
 // Per-kind config payload (persisted to workflow_steps.config as jsonb). Every field is optional
 // at the schema boundary; the controller maps each kind's meaningful fields when executing.
 export const WorkflowStepConfigObj = z
@@ -143,8 +148,11 @@ export const WorkflowStepConfigObj = z
     // add_tag
     tag_id: z.string().nullable().optional(),
     tag_name: z.string().nullable().optional(),
-    // create_task
+    // create_task — who it is assigned to and in how many days it is due; both may be left out.
     task_title: z.string().nullable().optional(),
+    task_assignee_id: z.string().nullable().optional(),
+    task_assignee_name: z.string().nullable().optional(),
+    task_due_days: z.number().int().min(0).max(WORKFLOW_MAX_TASK_DUE_DAYS).nullable().optional(),
     // add_to_list — the target STATIC list. list_name is denormalized for the step card's
     // summary line, same as tag_name on add_tag.
     list_id: z.string().nullable().optional(),
@@ -249,6 +257,68 @@ export const UpdateWorkflowStepObj = AddWorkflowStepObj.partial().extend({
   delay_unit: stepDelayUnitSchema.optional(),
 });
 
+/** A step as it is saved. The longest wait depends on the unit, so it is checked on the whole step. */
+const SavedWorkflowStepObj = AddWorkflowStepObj.refine(
+  (step) => step.kind !== 'wait' || step.delay_days <= WORKFLOW_MAX_WAIT[step.delay_unit],
+  {
+    path: ['delay_days'],
+    message: `A wait can be at most ${WORKFLOW_MAX_WAIT.days} days (${WORKFLOW_MAX_WAIT.hours} hours).`,
+  },
+);
+
+/** The text a new "Send email" step opens with. It must be replaced before the automation can be on. */
+export const WORKFLOW_EMAIL_PLACEHOLDER = {
+  html: '<p>Hi there,</p><p>…</p>',
+  text: 'Hi there,\n\n…',
+} as const;
+
+interface StepToCheck {
+  kind: string;
+  config?: unknown;
+  subject?: string | null;
+  html_content?: string | null;
+  plain_text_content?: string | null;
+}
+
+/**
+ * The visible text without spaces. The email designer writes a whole document around a text, also when
+ * only the size of the text was changed, so the text must be compared without the tags and the head.
+ */
+function lettersOf(html: string): string {
+  return html
+    .slice(Math.max(0, html.search(/<body[\s>]/i)))
+    .replace(/<!--[\s\S]*?-->|<[^>]*>/g, '')
+    .replace(/&nbsp;|\s/g, '')
+    .replace(/&hellip;/g, '…');
+}
+
+/**
+ * What still has to be filled in before a step can run, or null when nothing is missing. An unfinished
+ * step may be saved in a draft or a paused automation, and stops the automation from being turned on.
+ */
+export function workflowStepProblem(step: StepToCheck): string | null {
+  const config = (typeof step.config === 'object' && step.config !== null ? step.config : {}) as Record<
+    string,
+    unknown
+  >;
+  switch (step.kind) {
+    case 'send_email': {
+      if (!step.subject?.trim()) return 'Enter a subject for the email.';
+      const html = step.html_content?.trim();
+      const written = html
+        ? lettersOf(html) !== lettersOf(WORKFLOW_EMAIL_PLACEHOLDER.html)
+        : !!step.plain_text_content?.trim();
+      return written ? null : 'Write the message: select Design email.';
+    }
+    case 'add_tag':
+      return config['tag_id'] ? null : 'Choose the tag to add.';
+    case 'add_to_list':
+      return config['list_id'] ? null : 'Choose the list to add people to.';
+    default:
+      return null;
+  }
+}
+
 /**
  * Input of `workflows.saveSteps`. The procedure replaces the automation's whole step list with
  * `steps`, in array order.
@@ -261,7 +331,7 @@ export const UpdateWorkflowStepObj = AddWorkflowStepObj.partial().extend({
  */
 export const SaveWorkflowStepsObj = z.object({
   workflowId: idSchema,
-  steps: z.array(AddWorkflowStepObj),
+  steps: z.array(SavedWorkflowStepObj),
   confirm_remove_all: z.boolean().optional(),
 });
 
@@ -274,7 +344,7 @@ export type SaveWorkflowStepsType = z.infer<typeof SaveWorkflowStepsObj>;
  */
 export const AddWorkflowWithStepsObj = z.object({
   workflow: AddWorkflowObj,
-  steps: z.array(AddWorkflowStepObj),
+  steps: z.array(SavedWorkflowStepObj),
 });
 
 export const UpdateWorkflowWithStepsObj = SaveWorkflowStepsObj.extend({ workflow: UpdateWorkflowObj });

@@ -18,8 +18,13 @@ import { AUTOMATION_STEP_FAILED_MESSAGE, refusalText } from '../../lib/failure-t
 import { loadTenantTimeZone, localDayAndHourReader } from '../../lib/local-time';
 import { automationEmailHash } from '../../lib/mail/automation-email-check';
 import { fillTextTokens, renderAutomationParts } from '../../lib/mail/automation-render';
+import { taskAssignedEmail } from '../../lib/mail/messages/staff';
+import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { markNewsletterImagesSent } from '../../lib/newsletter-images';
+import { notificationEnabled } from '../../lib/profile-preferences';
+import { findUserToNotify } from '../../lib/tenant-members';
 import { LOCK_TIMEOUT, runAgainAfterCollision } from '../../lib/run-again';
+import { escapeHtml } from '../../lib/html-escape';
 import { LONG_STATEMENT_TIMEOUT_MS, executeWithStatementTimeout } from '../../lib/statement-timeout';
 import { SLA_SETTING_KEYS, type SlaPolicy, settingsMapFrom, slaPolicyFrom } from '../../lib/sla-policy';
 import {
@@ -39,6 +44,12 @@ import { CRON_JOBS } from '../../lib/jobs/cron-registry';
 import { DAY_MS, HOUR_MS, scheduleNextRun } from '../../lib/jobs/reschedule';
 
 const ENROLLMENT_BATCH_SIZE = 500;
+
+/** The subject of an email step stored without one. An automation with such a step cannot be turned on. */
+const DEFAULT_EMAIL_SUBJECT = 'Automated message';
+
+/** How long a person whose steps could not be run waits for the next attempt. */
+const FAILED_ENROLLMENT_RETRY_MS = 15 * 60 * 1000;
 
 /** The recipient must not be emailed (unsubscribed/suppressed/DNC). Recorded as a 'skipped'
  * run — not a failure — and the sequence advances past the step. */
@@ -414,6 +425,7 @@ export async function handleProcessDripWorkflows(db: Kysely<Models>): Promise<vo
               const outcome = await executeActionStep(trx, {
                 tenantId: lockedEnrollment.tenant_id,
                 workflowId: lockedEnrollment.workflow_id,
+                workflowName: workflow.name,
                 enrollmentId: lockedEnrollment.id,
                 actorId,
                 person: person ?? null,
@@ -524,6 +536,20 @@ export async function handleProcessDripWorkflows(db: Kysely<Models>): Promise<vo
       }
     } catch (err) {
       logger.error({ err }, `Failed to process workflow enrollment ${enrollment.id}`);
+      // Left due, the people who fail would be the oldest in every run. A full run of them would keep
+      // everybody else's steps, in every workspace, from ever being reached.
+      try {
+        await db
+          .updateTable('workflow_enrollments')
+          .set({ next_run_at: new Date(Date.now() + FAILED_ENROLLMENT_RETRY_MS), updated_at: new Date() })
+          .where('tenant_id', '=', enrollment.tenant_id)
+          .where('id', '=', enrollment.id)
+          .where('status', '=', 'active')
+          .where('next_run_at', '<=', now)
+          .execute();
+      } catch (postponeErr) {
+        logger.error({ err: postponeErr }, `Could not postpone workflow enrollment ${enrollment.id}`);
+      }
     }
   }
 
@@ -579,11 +605,17 @@ export async function handleDetectLapsedSupporters(db: Kysely<Models>): Promise<
       const dedupeCutoff = new Date(now.getTime() - 2 * days * DAY_MS);
 
       try {
-        const tenant = await db.selectFrom('tenants').select('admin_id').where('id', '=', tenantId).executeTakeFirst();
+        const tenant = await db
+          .selectFrom('tenants')
+          .select(['admin_id', 'subscription_plan', 'demo_mode_at'])
+          .where('id', '=', tenantId)
+          .executeTakeFirst();
         if (!tenant?.admin_id) {
           logger.warn({ workflowId, tenantId }, '[supporter-lapsed] Skipped: the workspace has no admin_id');
           continue;
         }
+        // Somebody enrolled now would wait until the workspace upgrades, and may no longer be quiet by then.
+        if (!automationsRunFor(tenant)) continue;
         const actorId = String(tenant.admin_id);
         // Without a step nobody can be enrolled, so do not read the whole audience to find that out.
         const firstStep = await db
@@ -1100,6 +1132,7 @@ interface StepPerson {
 export interface ActionContext {
   tenantId: string;
   workflowId: string;
+  workflowName?: string;
   enrollmentId: string;
   actorId: string | null;
   person: StepPerson | null;
@@ -1309,7 +1342,8 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
             tenantId: ctx.tenantId,
             workflowRunId: String(run.id),
             to: person.email,
-            subject: step.subject ? fillTextTokens(step.subject, recipient) : 'Automated message',
+            // A subject made of merge fields only can come out empty, and the mail provider refuses that.
+            subject: fillTextTokens(step.subject ?? '', recipient).trim() || DEFAULT_EMAIL_SUBJECT,
             text,
             html,
             unsubscribeUrl,
@@ -1400,24 +1434,20 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
         throw new StepRefusedError(
           'The list in this step holds households. Edit the step and choose a list of people.',
         );
-      const already = await trx
-        .selectFrom('map_lists_persons')
-        .select('person_id')
-        .where('tenant_id', '=', ctx.tenantId)
-        .where('list_id', '=', listId)
-        .where('person_id', '=', person.id)
+      const added = await trx
+        .insertInto('map_lists_persons')
+        .values({
+          tenant_id: ctx.tenantId,
+          list_id: listId,
+          person_id: person.id,
+          createdby_id: ctx.actorId,
+          updatedby_id: ctx.actorId,
+        })
+        // Somebody may be adding them to the list at this moment. They are then on it, which is the aim.
+        .onConflict((oc) => oc.doNothing())
+        .returning('person_id')
         .executeTakeFirst();
-      if (!already) {
-        await trx
-          .insertInto('map_lists_persons')
-          .values({
-            tenant_id: ctx.tenantId,
-            list_id: listId,
-            person_id: person.id,
-            createdby_id: ctx.actorId,
-            updatedby_id: ctx.actorId,
-          })
-          .execute();
+      if (added) {
         // A genuinely new static-list member fires list_joined, same as the web-form
         // target-list path — so list-joined automations chain off this step. Re-enrollment
         // loops are bounded: an existing membership inserts nothing and fires nothing.
@@ -1433,14 +1463,27 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
 
     case 'create_task': {
       if (!ctx.actorId) throw new StepRefusedError('This automation has no owner, so the task was not created.');
-      const title = str(config['task_title']) || 'Follow up';
-      const contactName = person ? `${person.first_name || ''} ${person.last_name || ''}`.trim() : '';
-      await trx
+      const title = str(config['task_title'])?.trim() || 'Follow up';
+      // The description is shown as HTML, and the name may have been typed into a public form.
+      const details = [person ? `Automation task for ${escapeHtml(contactLabel(person))}` : null];
+      // The foreign key accepts a user of any workspace, and the user may have left since the step was
+      // saved. The task is still needed then, so it is created without an assignee and says why.
+      const chosenAssigneeId = str(config['task_assignee_id']);
+      const assignee = chosenAssigneeId ? await findUserToNotify(trx, ctx.tenantId, chosenAssigneeId) : undefined;
+      const assigneeId = assignee ? chosenAssigneeId : null;
+      if (chosenAssigneeId && !assignee) {
+        details.push(
+          'It has no assignee, because the person chosen in the automation is no longer an active user of this workspace.',
+        );
+      }
+      const task = await trx
         .insertInto('tasks')
         .values({
           tenant_id: ctx.tenantId,
           name: title,
-          details: contactName ? `Automation task for ${contactName}` : undefined,
+          details: details.filter((line) => line !== null).join(' ') || undefined,
+          assigned_to: assigneeId,
+          due_at: await taskDueDate(trx, ctx.tenantId, config['task_due_days']),
           status: 'todo',
           priority: 'medium',
           position: 0,
@@ -1453,7 +1496,11 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
           createdby_id: ctx.actorId,
           updatedby_id: ctx.actorId,
         })
-        .execute();
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      if (assignee && assigneeId) {
+        await notifyTaskAssignee(trx, ctx, { id: assigneeId, ...assignee }, { id: String(task.id), name: title });
+      }
       return { runRecorded: false };
     }
 
@@ -1477,17 +1524,20 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
           `${who} is no longer an active user of this workspace. Edit the step and choose someone else.`,
         );
       }
-      const contactName = person ? `${person.first_name || ''} ${person.last_name || ''}`.trim() : 'a contact';
-      const message = str(config['notify_message']) || `Automation update for ${contactName}`;
+      // The message is the same for everybody who reaches this step, so the notification says who it is about.
+      const contactName = person ? contactLabel(person) : 'a contact';
+      const written = str(config['notify_message'])?.trim();
+      const message = written ? `${contactName}: ${written}` : `${contactName} reached the “Notify team” step.`;
       await trx
         .insertInto('notifications')
         .values({
           tenant_id: ctx.tenantId,
           user_id: targetUserId,
-          title: 'Automation notification',
+          title: ctx.workflowName ? `Automation: ${ctx.workflowName}` : 'Automation notification',
           message,
           type: 'info',
           read: false,
+          link: person ? `/people/${person.id}` : null,
         })
         .execute();
       return { runRecorded: false };
@@ -1501,6 +1551,60 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
       const _exhaustive: never = step.kind;
       throw new Error(`Unknown step kind: ${String(_exhaustive)}`);
     }
+  }
+}
+
+/** What to call a contact in a task or a notification: their name, or else their email address. */
+function contactLabel(person: StepPerson): string {
+  return `${person.first_name || ''} ${person.last_name || ''}`.trim() || person.email || 'a contact without a name';
+}
+
+/**
+ * The due date of a task that is due a number of days from now, or null when the step names none. A due date
+ * is a calendar day, stored as midnight UTC, and "today" is the day in the workspace's own time zone.
+ */
+async function taskDueDate(trx: Transaction<Models>, tenantId: string, dueDays: unknown): Promise<Date | null> {
+  if (typeof dueDays !== 'number' || !Number.isFinite(dueDays)) return null;
+  const today = localDayAndHourReader(await loadTenantTimeZone(trx, tenantId))(new Date()).day;
+  return new Date(Date.parse(`${today}T00:00:00Z`) + dueDays * DAY_MS);
+}
+
+/** Tells a user about a task an automation gave them, as for one a colleague assigns (their preferences apply). */
+async function notifyTaskAssignee(
+  trx: Transaction<Models>,
+  ctx: ActionContext,
+  assignee: { id: string; email: string | null; first_name: string | null; profile_preferences: unknown },
+  task: { id: string; name: string },
+): Promise<void> {
+  if (notificationEnabled(assignee.profile_preferences, 'task_assigned_in_app')) {
+    await trx
+      .insertInto('notifications')
+      .values({
+        tenant_id: ctx.tenantId,
+        user_id: assignee.id,
+        title: 'Task Assigned',
+        message: ctx.person ? `${task.name} (${contactLabel(ctx.person)})` : task.name,
+        type: 'task',
+        read: false,
+        link: `/tasks/${task.id}`,
+      })
+      .execute();
+  }
+  if (assignee.email && notificationEnabled(assignee.profile_preferences, 'task_assigned')) {
+    await new TransactionalEmailService().enqueueMail(
+      {
+        to: assignee.email,
+        tenant_id: ctx.tenantId,
+        notificationSettingsLink: true,
+        ...taskAssignedEmail({
+          firstName: assignee.first_name,
+          assignedBy: ctx.workflowName ? `The automation “${ctx.workflowName}”` : 'An automation',
+          task,
+          description: null,
+        }),
+      },
+      trx,
+    );
   }
 }
 

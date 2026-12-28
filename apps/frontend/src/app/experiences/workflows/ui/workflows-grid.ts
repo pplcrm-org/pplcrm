@@ -9,7 +9,7 @@ import { createLoadingGate } from '@uxcommon/loading-gate';
 import { countOf, formatNumber } from '@uxcommon/number-text';
 import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { CanWriteDirective } from '@uxcommon/write-access';
-import type { QueryBuilderGroupNode } from '@common';
+import type { QueryBuilderGroupNode, WorkflowStepKind } from '@common';
 import { createCachedPageLoader } from '../../../routing/cached-page-loader';
 import { WorkflowsService } from '../services/workflows-service';
 import { buildRecipeSentence } from '../models/automations.model';
@@ -17,7 +17,7 @@ import { DateFormatService } from '../../../shared/services/date-format.service'
 import { getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
 
 interface ListStep {
-  kind: 'wait' | 'send_email' | 'add_tag' | 'create_task' | 'notify_team';
+  kind: WorkflowStepKind;
   config: unknown;
   delay_days: number;
   delay_unit: string;
@@ -118,7 +118,7 @@ export class WorkflowsGridComponent implements OnInit {
     try {
       await this.workflowsSvc.setStatus(row.id, next);
       this.workflowsSvc.triggerRefresh();
-      this.alertSvc.showSuccess(next === 'paused' ? 'Automation paused' : 'Automation resumed');
+      this.alertSvc.showSuccess(activatedMessage(next, row.status));
       this.summary.update((s) => ({
         ...s,
         active: this.rows().filter((r) => r.status === 'active').length,
@@ -144,6 +144,12 @@ export class WorkflowsGridComponent implements OnInit {
   protected load(): Promise<void> {
     return this.loader.load();
   }
+}
+
+/** A draft was never on, so it does not "resume". `before` is the status it had. */
+function activatedMessage(next: 'active' | 'paused', before: string): string {
+  if (next === 'paused') return 'Automation paused';
+  return before === 'draft' ? 'Automation is running now' : 'Automation resumed';
 }
 
 function asConditions(value: unknown): QueryBuilderGroupNode | null {

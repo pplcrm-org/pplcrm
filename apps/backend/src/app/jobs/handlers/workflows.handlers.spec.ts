@@ -449,7 +449,7 @@ describe('executeActionStep add_to_list', () => {
   });
 
   it('adds the person to a static people list and fires list_joined for the new member', async () => {
-    const { db, inserts } = makeFakeDb({ lists: STATIC_PEOPLE_LIST, map_lists_persons: [] });
+    const { db, inserts } = makeFakeDb({ lists: STATIC_PEOPLE_LIST, map_lists_persons: { person_id: 'p1' } });
     const outcome = await executeActionStep(db as any, CTX as any);
     expect(outcome.runRecorded).toBe(false);
 
@@ -460,10 +460,10 @@ describe('executeActionStep add_to_list', () => {
     expect(triggerWorkflowSpy).toHaveBeenCalledWith('42', 'p1', 'list_joined', 'L1', db);
   });
 
-  it('writes nothing and fires nothing when the person is already on the list', async () => {
-    const { db, inserts } = makeFakeDb({ lists: STATIC_PEOPLE_LIST, map_lists_persons: { person_id: 'p1' } });
+  // The insert gives no row back for somebody who is on the list already.
+  it('fires nothing when the person is already on the list', async () => {
+    const { db } = makeFakeDb({ lists: STATIC_PEOPLE_LIST, map_lists_persons: [] });
     await executeActionStep(db as any, CTX as any);
-    expect(inserts.filter((i) => i.table === 'map_lists_persons')).toHaveLength(0);
     expect(triggerWorkflowSpy).not.toHaveBeenCalled();
   });
 

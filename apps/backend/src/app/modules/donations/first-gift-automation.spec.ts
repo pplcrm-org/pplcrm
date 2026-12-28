@@ -63,7 +63,10 @@ describe('the automation started by a donor’s first gift', () => {
   beforeEach(async () => {
     [tenantId, userId, campaignId] = [rand(), rand(), rand()];
     audit = { createdby_id: userId, updatedby_id: userId };
-    await db.insertInto('tenants').values({ id: tenantId, name: 'First Gift' }).execute();
+    await db
+      .insertInto('tenants')
+      .values({ id: tenantId, name: 'First Gift', subscription_plan: 'grassroots' })
+      .execute();
     await db
       .insertInto('authusers')
       .values({

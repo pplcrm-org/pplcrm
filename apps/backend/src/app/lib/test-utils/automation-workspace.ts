@@ -147,6 +147,7 @@ export async function removeWorkspace(w: AutomationWorkspace): Promise<void> {
   await db.updateTable('tenants').set({ admin_id: null }).where('id', '=', w.tenantId).execute();
   for (const table of [
     'background_jobs',
+    'notifications',
     'workflow_runs',
     'workflow_enrollments',
     'workflow_steps',

@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 
+import { WORKFLOW_EMAIL_PLACEHOLDER } from '@common';
+
 import { BaseRepository } from '../../lib/base.repo';
 import { WorkflowsController } from './controller';
 
@@ -26,7 +28,10 @@ async function seedTenantAndUser(db: ReturnType<typeof getDb>) {
   const tenantId = rand();
   const userId = rand();
 
-  await db.insertInto('tenants').values({ id: tenantId, name: 'Test Tenant Workflows' }).execute();
+  await db
+    .insertInto('tenants')
+    .values({ id: tenantId, name: 'Test Tenant Workflows', subscription_plan: 'grassroots' })
+    .execute();
 
   await db
     .insertInto('authusers')
@@ -293,6 +298,34 @@ describe('WorkflowsController Integration', () => {
     expect(enrollment?.current_step_number).toBe(1);
   });
 
+  it('enrolls nobody while the plan of the workspace has no automations', async () => {
+    const personId = await seedPerson(db, { tenantId, campaignId, householdId, userId });
+    const workflowId = await seedWorkflow(db, { tenantId, userId, triggerType: 'contact_created' });
+    await seedStep(db, { tenantId, workflowId });
+    const enrolled = () => controller.getEnrollmentCounts(tenantId, workflowId);
+
+    await db.updateTable('tenants').set({ subscription_plan: 'free' }).where('id', '=', tenantId).execute();
+    await controller.triggerWorkflow(tenantId, personId, 'contact_created', null);
+    expect((await enrolled()).total).toBe(0);
+
+    await db.updateTable('tenants').set({ subscription_plan: 'grassroots' }).where('id', '=', tenantId).execute();
+    await controller.triggerWorkflow(tenantId, personId, 'contact_created', null);
+    expect((await enrolled()).total).toBe(1);
+  });
+
+  it('enrolls people in a demo workspace, whose plan is free', async () => {
+    const personId = await seedPerson(db, { tenantId, campaignId, householdId, userId });
+    const workflowId = await seedWorkflow(db, { tenantId, userId, triggerType: 'contact_created' });
+    await seedStep(db, { tenantId, workflowId });
+    await db
+      .updateTable('tenants')
+      .set({ subscription_plan: 'free', demo_mode_at: new Date() })
+      .where('id', '=', tenantId)
+      .execute();
+    await controller.triggerWorkflow(tenantId, personId, 'contact_created', null);
+    expect((await controller.getEnrollmentCounts(tenantId, workflowId)).total).toBe(1);
+  });
+
   it('should not enroll anyone when triggerWorkflow finds no matching active workflow', async () => {
     const personId = await seedPerson(db, { tenantId, campaignId, householdId, userId });
     // Seed a workflow with a *different* trigger type so it should not match.
@@ -421,6 +454,39 @@ describe('WorkflowsController Integration', () => {
         /deliverability score/,
       );
       expect(await workflows()).toEqual([]);
+    });
+
+    describe('turning on an automation that is not finished', () => {
+      const tag = (tag_id: string | null) => ({ kind: 'add_tag' as const, config: { tag_id } });
+      const placeholder = {
+        kind: 'send_email' as const,
+        subject: 'Welcome',
+        html_content: WORKFLOW_EMAIL_PLACEHOLDER.html,
+        plain_text_content: WORKFLOW_EMAIL_PLACEHOLDER.text,
+      };
+
+      it.each([
+        ['no steps', [], /at least one step/],
+        ['a tag step without a tag', [wait, tag(null)], /Step 2 is not finished\. Choose the tag/],
+        ['the text an email step opens with', [placeholder], /Step 1 is not finished\. Write the message/],
+        ['an email without a subject', [{ ...unfinished, subject: '' }], /Step 1 is not finished\. Enter a subject/],
+      ])('is refused with %s, by the editor and by the switch in the list', async (_what, steps, message) => {
+        await expect(controller.addWithSteps(newRow({ status: 'active' }), steps, userId)).rejects.toThrow(message);
+        expect(await workflows()).toEqual([]);
+
+        const { id } = await controller.addWithSteps(newRow(), steps, userId);
+        await expect(controller.setStatus(tenantId, id, 'active', userId)).rejects.toThrow(message);
+        await expect(
+          controller.updateWithSteps({ tenant_id: tenantId, id, row: { status: 'active' } }, steps, userId),
+        ).rejects.toThrow(message);
+        expect((await workflows())[0].status).toBe('draft');
+      });
+
+      it('is allowed once the step is filled in', async () => {
+        const { id } = await controller.addWithSteps(newRow(), [tag(null)], userId);
+        await controller.updateWithSteps({ tenant_id: tenantId, id, row: { status: 'active' } }, [tag('7')], userId);
+        expect((await workflows())[0].status).toBe('active');
+      });
     });
 
     it('updates both, and logs who did it', async () => {

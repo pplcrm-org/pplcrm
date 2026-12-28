@@ -248,6 +248,7 @@ export class RecordActivities {
       case 'assign': {
         const connection = connectionText(meta);
         if (connection) return `connected this ${ent} to ${connection}`;
+        if (act.entity === 'workflows') return `enrolled ${meta['person_name'] || 'a contact'} in this ${ent}`;
         const assignee = meta['assigned_to_name'] ?? 'someone';
         return `assigned this ${ent} to ${assignee}`;
       }
