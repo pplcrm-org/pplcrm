@@ -809,6 +809,21 @@ describe('FormsPageComponent — field reorder', () => {
     expect(mockFormsSvc.createForm).toHaveBeenCalledWith({ name: 'Doorstep survey', type: 'survey' });
   });
 
+  it('previews a survey with the issues the server would give the draft', async () => {
+    const issues = { ...field('issues'), type: 'checks' as const, options: ['Transit', 'Housing'] };
+    mockFormsSvc.templateFields = vi.fn().mockResolvedValue([field('email', { required: true }), issues]);
+    fixture.componentRef.setInput('formMode', 'new');
+    fixture.componentRef.setInput('template', 'survey');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(mockFormsSvc.templateFields).toHaveBeenCalledWith('survey');
+    const preview = (fixture.nativeElement as HTMLElement).querySelector('pc-form-render')?.textContent ?? '';
+    expect(preview).toContain('Transit');
+    expect(preview).toContain('Housing');
+  });
+
   it('keeps the trail when the editor closes', async () => {
     mockFormsSvc.listForms.mockResolvedValue([formDetail([field('email')])]);
     const trail = () =>

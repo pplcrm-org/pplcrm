@@ -66,6 +66,14 @@ grid + form-editor model is gone; `forms-grid.ts` and `form-editor.ts` were dele
   dashboard shell). `services/forms-service.ts` carries both the legacy grid contract and the new
   lifecycle methods.
 
+## The New form preview asks the server for its fields
+
+The name step of `/forms/new` previews the draft. Its fields come from `webForms.templateFields`
+(`controller.templateFields` → `draftFields`, the same function `createForm` stores from), because a
+survey's issue checklist is the campaign's own `canvass_issues`, which the browser does not have.
+`fieldsForTemplate(type)` stands in until the answer arrives or when it cannot be read. Change what a
+draft starts with in `draftFields`, and the preview follows.
+
 ## The public pages share one frame
 
 - **SPA pages** (`/f`, `/e`, `/v`, `/volunteer`, `/g`, `confirm-subscription`): `apps/frontend/src/app/shared/components/public-page/`

@@ -1,6 +1,7 @@
 import {
   AddWebFormObj,
   CreateFormObj,
+  TemplateFieldsObj,
   UpdateFormObj,
   UpdateWebFormObj,
   getAllOptions,
@@ -45,6 +46,10 @@ export const WebFormsRouter = router({
   getForEdit: authProcedure
     .input(z.string().uuid())
     .query(({ input, ctx }) => webForms.getFormForEdit(input, ctx.auth.tenant_id)),
+  /** The fields a new draft of a template would start with, for the preview on the New form page. */
+  templateFields: authProcedure
+    .input(TemplateFieldsObj)
+    .query(({ input, ctx }) => webForms.templateFields(input, ctx.auth)),
   create: authProcedure.input(CreateFormObj).mutation(({ input, ctx }) => webForms.createForm(input, ctx.auth)),
   updateLive: authProcedure
     .input(z.object({ id: z.string().uuid(), data: UpdateFormObj }))
