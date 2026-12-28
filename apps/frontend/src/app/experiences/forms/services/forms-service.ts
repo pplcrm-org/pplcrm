@@ -144,6 +144,16 @@ export class FormsService extends AbstractAPIService<'web_forms', AddWebFormType
     return this.api.webForms.create.mutate(stamped, CALLER_SHOWS_FAILURE) as Promise<FormDetail>;
   }
 
+  /** The fields a draft of this template would start with in the campaign the person is working in. */
+  public async templateFields(type: FormType): Promise<FormField[]> {
+    const campaignId = await selectedCampaignId(this.campaignContext, { silent: true });
+    // The preview keeps the template's own fields when this cannot be read.
+    return this.api.webForms.templateFields.query(
+      campaignId ? { type, campaign_id: campaignId } : { type },
+      CALLER_SHOWS_FAILURE,
+    );
+  }
+
   public updateLive(id: string, data: UpdateFormType): Promise<FormDetail> {
     return this.api.webForms.updateLive.mutate({ id, data }, CALLER_SHOWS_FAILURE) as Promise<FormDetail>;
   }

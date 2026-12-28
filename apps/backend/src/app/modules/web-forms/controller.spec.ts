@@ -975,6 +975,28 @@ describe('WebFormsController lifecycle', () => {
     await cleanTenant(db, tenantId);
   });
 
+  it('previews the fields of a survey with the issues the draft is then created with', async () => {
+    await db
+      .updateTable('campaigns')
+      .set({ canvass_issues: ['Transit', 'Housing'] })
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', campaignId)
+      .execute();
+    const issuesOf = (fields: unknown): unknown =>
+      (fields as { key: string; options?: string[] }[]).find((f) => f.key === 'issues')?.options;
+
+    const preview = await controller.templateFields({ type: 'survey', campaign_id: campaignId }, auth() as any);
+    expect(issuesOf(preview)).toEqual(['Transit', 'Housing']);
+
+    const form = await controller.createForm(
+      { name: 'Doorstep survey', type: 'survey', campaign_id: campaignId },
+      auth() as any,
+    );
+    expect(issuesOf(form.fields)).toEqual(['Transit', 'Housing']);
+    // The preview makes no draft.
+    expect(await controller.listForms(tenantId)).toHaveLength(1);
+  });
+
   it('creates a draft from a template with normalized fields, a slug, and template copy', async () => {
     const form = await controller.createForm({ name: 'June phone bank signup', type: 'signup' }, auth() as any);
 

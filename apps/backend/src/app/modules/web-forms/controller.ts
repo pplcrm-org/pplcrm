@@ -1,7 +1,10 @@
 import type {
   AddWebFormType,
   CreateFormType,
+  FormField,
+  FormType,
   IAuthKeyPayload,
+  TemplateFieldsType,
   UpdateFormType,
   UpdateWebFormType,
 } from '../../../../../../libs/common/src';
@@ -196,6 +199,24 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
     return Array.isArray(row?.canvass_issues) ? row.canvass_issues.map(String) : [];
   }
 
+  /**
+   * The fields a draft of this template starts with in this campaign: what `createForm` stores.
+   * A survey's issue checklist is the campaign's own issue list rather than the template literal, so
+   * Forms and the Canvass Companion ask about the same things.
+   */
+  private async draftFields(tenantId: string, type: FormType, campaignId: string): Promise<FormField[]> {
+    return fieldsForTemplate(type, await this.campaignIssues(tenantId, campaignId));
+  }
+
+  /** What `createForm` would store as the fields, for the preview shown before the draft exists. */
+  public async templateFields(payload: TemplateFieldsType, auth: IAuthKeyPayload): Promise<FormField[]> {
+    const campaignId = await this.campaignsRepo.resolveForRead({
+      tenant_id: auth.tenant_id,
+      campaign_id: payload.campaign_id,
+    });
+    return this.draftFields(auth.tenant_id, payload.type, campaignId);
+  }
+
   /** Create a draft from a template. Lands the user in edit mode (frontend). */
   public async createForm(payload: CreateFormType, auth: IAuthKeyPayload) {
     const template = FORM_TEMPLATES[payload.type];
@@ -205,9 +226,7 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
       tenant_id: auth.tenant_id,
       campaign_id: payload.campaign_id,
     });
-    // Seed the survey issue checklist from the campaign's own issue list rather than the
-    // template literal, so Forms and the Canvass Companion ask about the same things.
-    const fields = fieldsForTemplate(payload.type, await this.campaignIssues(auth.tenant_id, campaignId));
+    const fields = await this.draftFields(auth.tenant_id, payload.type, campaignId);
     const row = {
       tenant_id: auth.tenant_id,
       campaign_id: campaignId,
