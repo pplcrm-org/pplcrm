@@ -40,13 +40,13 @@ export function audiencePath(id: OrgMode): string {
   return AUDIENCE_BY_ID[id].path;
 }
 
-/** The feature pages by group. Shared by the header's "Features" menu, the mobile menu and the footer. */
+/** The feature pages by group. Shared by the header's "Features" menu and the mobile menu. */
 export const FEATURE_NAV: readonly NavGroup[] = FEATURE_GROUPS.map((group) => ({
   label: group.label,
   items: group.features.map((feature) => ({ label: feature.menu, path: feature.href })),
 }));
 
-/** Comes after the groups, for people who want to see everything on one page. */
+/** Comes after the groups in the menus, and stands for all of them in the footer. */
 export const ALL_FEATURES: NavLink = { label: 'All features', path: '/features' };
 
 /** The plain links beside the "Features" menu. The audience links are in the bar below the header. */

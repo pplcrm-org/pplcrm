@@ -95,7 +95,7 @@ grep -rn "<the number or term>" apps/website/src libs/common/src/lib/billing/pla
   `canvassing/canvassing-content.ts`, `deliveries/deliveries-content.ts` — each content file's
   header comment names its sources of truth. The feature pages share one nav array
   (`FEATURE_GROUPS` in `features/feature-list.ts`, mapped to `FEATURE_NAV` in `ui/site-nav.ts`) feeding
-  the header dropdown, mobile menu, footer, routes, sitemap and the `/features` index.
+  the header dropdown, mobile menu, routes, sitemap and the `/features` index. The footer links only to `/features`.
 - The other eight feature pages (`/features/<name>`) share `features/feature-page.*`. Their copy and
   the sample data in their drawn screens are in `features/content/{people,outreach,events-giving}.ts`.
   Check them when you change events, check-in, shifts, teams, forms, sign-up sheets, automations,
