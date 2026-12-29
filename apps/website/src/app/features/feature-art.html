@@ -1,0 +1,286 @@
+@let shown = art(); @switch (shown.kind) { @case ('table') {
+<div class="p-5">
+  <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+    <div class="text-[15px] font-bold tracking-[-0.01em]">{{ shown.title }}</div>
+    <div class="text-[12px] text-base-content/70">{{ shown.note }}</div>
+  </div>
+  <div role="region" [attr.aria-label]="shown.title" tabindex="0" class="mt-3 overflow-x-auto">
+    <table class="w-full border-collapse text-left">
+      <thead>
+        <tr class="text-[11px] text-base-content/70">
+          @for (column of shown.columns; track column) {
+          <th class="whitespace-nowrap border-b border-line px-2.5 py-2 font-semibold">{{ column }}</th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of shown.rows; track $index) {
+        <tr>
+          @for (cell of row; track $index) {
+          <td
+            class="min-w-[84px] sm:min-w-[108px] border-b border-line px-2.5 py-2.5 align-top text-[12.5px]"
+            [class.font-semibold]="$first"
+          >
+            @if (cell.tone; as tone) {
+            <span [class]="chip(tone)">{{ cell.text }}</span>
+            } @else { {{ cell.text }} } @if (cell.sub) {
+            <div class="mt-0.5 text-[11px] font-normal text-base-content/70">{{ cell.sub }}</div>
+            }
+          </td>
+          }
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</div>
+} @case ('record') {
+<div class="grid gap-5 p-5 sm:grid-cols-[220px_1fr]">
+  <div>
+    <div class="text-[18px] font-bold tracking-[-0.01em]">{{ shown.name }}</div>
+    <dl class="mt-3 flex flex-col gap-2.5">
+      @for (fact of shown.facts; track fact.label) {
+      <div>
+        <dt class="text-[11px] text-base-content/70">{{ fact.label }}</dt>
+        <dd class="text-[12.5px] font-semibold">{{ fact.value }}</dd>
+      </div>
+      }
+    </dl>
+    <div class="mt-3.5 flex flex-wrap gap-1.5">
+      @for (tag of shown.tags; track tag) {
+      <span [class]="chip('info')">{{ tag }}</span>
+      }
+    </div>
+  </div>
+  <div class="min-w-0">
+    <div class="flex flex-wrap gap-x-4 gap-y-1 border-b border-line">
+      @for (tab of shown.tabs; track tab) {
+      <span
+        class="pb-2 text-[12px] font-semibold"
+        [class]="$last ? 'border-b-2 border-primary text-primary' : 'text-base-content/70'"
+        >{{ tab }}</span
+      >
+      }
+    </div>
+    @for (entry of shown.entries; track entry.text) {
+    <div class="flex gap-3 border-b border-line py-3 last:border-0">
+      <pc-site-icon class="flex-none text-primary" [name]="entry.icon" [size]="18" />
+      <div>
+        <div class="text-[12.5px] leading-snug">{{ entry.text }}</div>
+        <div class="mt-0.5 text-[11px] text-base-content/70">{{ entry.when }}</div>
+      </div>
+    </div>
+    }
+  </div>
+</div>
+} @case ('thread') {
+<div class="grid sm:grid-cols-[250px_1fr]">
+  <div class="border-b border-line sm:border-b-0 sm:border-r">
+    @for (item of shown.list; track item.subject) {
+    <div class="border-b border-line px-4 py-3 last:border-0" [class.bg-mist]="$first">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-[12.5px] font-semibold">{{ item.from }}</span>
+        <span [class]="chip(item.tone)">{{ item.chip }}</span>
+      </div>
+      <div class="mt-1 text-[12px] text-base-content/75">{{ item.subject }}</div>
+    </div>
+    }
+  </div>
+  <div class="flex flex-col gap-3 p-5">
+    <div class="text-[15px] font-bold tracking-[-0.01em]">{{ shown.subject }}</div>
+    <div class="rounded-[10px] border border-line px-3.5 py-3">
+      <div class="text-[12px] font-semibold">{{ shown.message.from }}</div>
+      <p class="mt-1 text-[12.5px] leading-relaxed">{{ shown.message.text }}</p>
+    </div>
+    <div class="rounded-[10px] bg-warning/15 px-3.5 py-3">
+      <div class="text-[12px] font-semibold">
+        {{ shown.comment.from }} <span class="font-normal text-base-content/70">· comment, only your team sees it</span>
+      </div>
+      <p class="mt-1 text-[12.5px] leading-relaxed">{{ shown.comment.text }}</p>
+    </div>
+    <div class="rounded-[10px] bg-mist px-3.5 py-3">
+      <div class="text-[12px] font-semibold">{{ shown.reply.from }}</div>
+      <p class="mt-1 text-[12.5px] leading-relaxed">{{ shown.reply.text }}</p>
+    </div>
+  </div>
+</div>
+} @case ('pair') {
+<div class="p-5">
+  <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+    <span [class]="chip('good')">{{ shown.match }}</span>
+    <span class="text-[12.5px] text-base-content/70">{{ shown.reason }}</span>
+  </div>
+  <div role="region" aria-label="Two records side by side" tabindex="0" class="mt-3 overflow-x-auto">
+    <table class="w-full min-w-[420px] border-collapse text-left text-[12.5px]">
+      <thead>
+        <tr>
+          <td class="border-b border-line px-2.5 py-2"></td>
+          @for (name of shown.names; track $index) {
+          <th class="border-b border-line px-2.5 py-2 font-semibold">
+            {{ name }}
+            <div class="text-[11px] font-normal text-base-content/70">
+              {{ $first ? 'You keep this one' : 'Merged into it' }}
+            </div>
+          </th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of shown.rows; track row.label) {
+        <tr>
+          <th class="border-b border-line px-2.5 py-2.5 text-[11.5px] font-normal text-base-content/70">
+            {{ row.label }}
+          </th>
+          <td class="border-b border-line px-2.5 py-2.5 font-semibold">{{ row.left }}</td>
+          <td class="border-b border-line px-2.5 py-2.5">{{ row.right }}</td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <div class="mt-4 flex flex-wrap justify-end gap-2 text-[12.5px] font-semibold">
+    <span class="rounded-md border border-line px-3 py-2">Not duplicates</span>
+    <span class="rounded-md bg-primary px-3 py-2 text-primary-content">Merge</span>
+  </div>
+</div>
+} @case ('flow') {
+<div class="grid gap-5 bg-base-50 p-5 sm:grid-cols-[1fr_210px]">
+  <div class="flex flex-col items-center">
+    <div class="w-full max-w-[380px] rounded-[10px] bg-night px-4 py-3 text-white">
+      <div class="text-[11px] text-white/80">Starts when</div>
+      <div class="text-[13.5px] font-semibold">{{ shown.trigger }}</div>
+    </div>
+    @for (step of shown.steps; track $index) {
+    <span class="h-5 w-0.5 bg-base-300"></span>
+    <div class="flex w-full max-w-[380px] gap-3 rounded-[10px] border border-line bg-base-100 px-4 py-3">
+      <pc-site-icon class="mt-0.5 flex-none text-primary" [name]="step.icon" [size]="18" />
+      <div>
+        <div class="text-[13px] font-semibold">{{ step.title }}</div>
+        <div class="mt-0.5 text-[12px] text-base-content/70">{{ step.detail }}</div>
+      </div>
+    </div>
+    }
+  </div>
+  <div class="flex flex-col gap-2.5">
+    @for (setting of shown.settings; track setting.label) {
+    <div class="rounded-[10px] border border-line bg-base-100 px-3 py-2.5">
+      <div class="text-[11px] text-base-content/70">{{ setting.label }}</div>
+      <div class="mt-0.5 text-[12.5px] font-semibold">{{ setting.value }}</div>
+    </div>
+    }
+  </div>
+</div>
+} @case ('builder') {
+<div class="grid" [class]="shown.page ? 'sm:grid-cols-[1fr_300px]' : 'mx-auto max-w-[620px]'">
+  <div class="p-5">
+    <div class="text-[15px] font-bold tracking-[-0.01em]">{{ shown.title }}</div>
+    <div class="mt-3 flex flex-col">
+      @for (setting of shown.settings; track setting.text) {
+      <div class="flex items-center justify-between gap-3 border-b border-line py-3 last:border-0">
+        <span class="text-[12.5px] font-semibold">{{ setting.text }}</span>
+        <span class="text-right" [class]="setting.tone ? chip(setting.tone) : 'text-[12px] text-base-content/75'"
+          >{{ setting.sub }}</span
+        >
+      </div>
+      }
+    </div>
+  </div>
+  @if (shown.page; as page) {
+  <div class="border-t border-line bg-base-200 p-5 sm:border-l sm:border-t-0">
+    <div class="mb-2.5 text-[11px] text-base-content/70">Preview of the public page</div>
+    <div class="rounded-xl border border-line bg-base-100 p-4">
+      <pc-page-art [page]="page" />
+    </div>
+  </div>
+  }
+</div>
+} @case ('newsletter') {
+<div class="grid bg-base-200 sm:grid-cols-[150px_1fr]">
+  <div class="border-b border-line bg-base-100 p-4 sm:border-b-0 sm:border-r">
+    <div class="text-[11px] text-base-content/70">Blocks</div>
+    <div class="mt-2 flex flex-wrap gap-1.5 sm:flex-col">
+      @for (block of shown.blocks; track block) {
+      <span class="rounded-md border border-line px-3 py-2 text-[12px] font-semibold">{{ block }}</span>
+      }
+    </div>
+  </div>
+  <div class="p-5">
+    <div class="mx-auto max-w-[460px] overflow-hidden rounded-[10px] border border-line bg-base-100">
+      <div class="border-b border-line px-4 py-2.5 text-[12px]">
+        <span class="text-base-content/70">Subject</span>
+        <span class="ml-2 font-semibold">{{ shown.subject }}</span>
+      </div>
+      <div class="flex h-[92px] items-end justify-center gap-3 bg-mint pt-4" aria-hidden="true">
+        @for (tree of [44, 62, 36, 70, 50]; track $index) {
+        <span class="w-7 rounded-t-full bg-night" [style.height.px]="tree"></span>
+        }
+      </div>
+      <div class="px-5 py-5">
+        <div class="text-[19px] font-bold leading-tight tracking-[-0.01em]">{{ shown.heading }}</div>
+        @for (paragraph of shown.paragraphs; track $index) {
+        <p class="mt-2.5 text-[12.5px] leading-relaxed">{{ paragraph }}</p>
+        }
+        <span class="mt-4 inline-block rounded-md bg-primary px-4 py-2 text-[12.5px] font-semibold text-primary-content"
+          >{{ shown.button }}</span
+        >
+      </div>
+      <div class="border-t border-line px-5 py-3 text-[11px] text-base-content/70">{{ shown.footer }}</div>
+    </div>
+  </div>
+</div>
+} @case ('stats') {
+<div class="p-5">
+  <div class="text-[15px] font-bold tracking-[-0.01em]">{{ shown.title }}</div>
+  <div class="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+    @for (stat of shown.stats; track stat.label) {
+    <div class="rounded-[10px] border border-line px-3 py-2.5">
+      <div class="text-[11px] text-base-content/70">{{ stat.label }}</div>
+      <div class="mt-0.5 text-[20px] font-bold tabular-nums">{{ stat.value }}</div>
+    </div>
+    }
+  </div>
+  <div class="mt-5 grid gap-6 sm:grid-cols-[1.4fr_1fr]">
+    <div class="flex flex-col gap-2.5">
+      @for (bar of shown.bars; track bar.label) {
+      <div class="grid grid-cols-[76px_1fr_44px] items-center gap-2.5 text-[12px]">
+        <span class="text-base-content/70">{{ bar.label }}</span>
+        <span class="h-4 rounded bg-base-200"
+          ><span class="block h-4 rounded bg-primary" [style.width.%]="bar.percent"></span
+        ></span>
+        <span class="text-right font-semibold tabular-nums">{{ bar.value }}</span>
+      </div>
+      }
+    </div>
+    <div>
+      <div class="text-[11px] text-base-content/70">Most clicked links</div>
+      @for (link of shown.links; track link.label) {
+      <div class="flex justify-between gap-3 border-b border-line py-2 text-[12.5px] last:border-0">
+        <span>{{ link.label }}</span><span class="font-semibold tabular-nums">{{ link.value }}</span>
+      </div>
+      }
+    </div>
+  </div>
+</div>
+} @case ('receipt') {
+<div class="bg-base-200 p-5 sm:p-8">
+  <div class="mx-auto max-w-[520px] border border-line bg-base-100 p-6">
+    <div class="flex flex-wrap items-start justify-between gap-2">
+      <div>
+        <div class="text-[15px] font-bold">{{ shown.organization }}</div>
+        <div class="mt-0.5 text-[12px] text-base-content/70">{{ shown.title }}</div>
+      </div>
+      <span [class]="chip('plain')">{{ shown.number }}</span>
+    </div>
+    <dl class="mt-4">
+      @for (row of shown.rows; track row.label) {
+      <div class="flex justify-between gap-4 border-b border-line py-2 text-[12.5px]">
+        <dt class="text-base-content/70">{{ row.label }}</dt>
+        <dd class="text-right font-semibold">{{ row.value }}</dd>
+      </div>
+      }
+    </dl>
+    <div class="mt-8 w-44 border-t border-base-300 pt-1.5 text-[11px] text-base-content/70">{{ shown.signatory }}</div>
+    <p class="mt-4 text-[11px] font-semibold text-base-content/70">Sample. Not a valid receipt.</p>
+  </div>
+</div>
+} }

@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 
 import { AuthHint } from './auth-hint';
 import { NavMenu } from './nav-menu';
-import { AUDIENCE_NAV, DASHBOARD_URL, FEATURE_NAV, LOGIN_URL, PRIMARY_NAV, SIGNUP_URL } from './site-nav';
+import { ALL_FEATURES, AUDIENCE_NAV, DASHBOARD_URL, FEATURE_NAV, LOGIN_URL, PRIMARY_NAV, SIGNUP_URL } from './site-nav';
 import { SiteLogo } from './site-logo';
 
 type HeaderVariant = 'over-hero' | 'solid';
@@ -28,7 +28,7 @@ type HeaderVariant = 'over-hero' | 'solid';
 
         <!-- Desktop nav -->
         <nav class="hidden items-center gap-5 text-[13.5px] font-medium lg:flex xl:gap-6">
-          <pc-nav-menu label="Features" [items]="featurePages" />
+          <pc-nav-menu label="Features" [groups]="featureGroups" [items]="[allFeatures]" />
           <pc-nav-menu label="Who it's for" [items]="audiences" />
           @for (link of nav; track link.path) {
             <a [routerLink]="link.path" class="text-base-content hover:text-primary">{{ link.label }}</a>
@@ -68,16 +68,25 @@ type HeaderVariant = 'over-hero' | 'solid';
         >
           <!-- No accordion: vertical space is free on mobile, so the groups are simply
                labelled rather than hidden behind another tap. -->
-          <p class="pt-1 pb-1 text-[11px] font-semibold uppercase tracking-wide text-base-content/45">Features</p>
-          @for (item of featurePages; track item.path) {
-            <a [routerLink]="item.path" class="block py-2.5 pl-3 hover:text-primary" (click)="open.set(false)">{{
-              item.label
-            }}</a>
-          }
+          <div class="grid grid-cols-2 gap-x-3">
+            @for (group of featureGroups; track group.label) {
+              <div class="pb-2">
+                <p class="py-1 text-[12px] font-semibold text-base-content/70">{{ group.label }}</p>
+                @for (item of group.items; track item.path) {
+                  <a [routerLink]="item.path" class="block py-2.5 hover:text-primary" (click)="open.set(false)">{{
+                    item.label
+                  }}</a>
+                }
+              </div>
+            }
+          </div>
+          <a [routerLink]="allFeatures.path" class="block py-2.5 hover:text-primary" (click)="open.set(false)">{{
+            allFeatures.label
+          }}</a>
           <div class="my-2 border-t border-line"></div>
-          <p class="pt-1 pb-1 text-[11px] font-semibold uppercase tracking-wide text-base-content/45">Who it's for</p>
+          <p class="py-1 text-[12px] font-semibold text-base-content/70">Who it's for</p>
           @for (item of audiences; track item.id) {
-            <a [routerLink]="item.path" class="block py-2.5 pl-3 hover:text-primary" (click)="open.set(false)">{{
+            <a [routerLink]="item.path" class="block py-2.5 hover:text-primary" (click)="open.set(false)">{{
               item.label
             }}</a>
           }
@@ -107,7 +116,8 @@ export class SiteHeader {
 
   protected readonly nav = PRIMARY_NAV;
   protected readonly audiences = AUDIENCE_NAV;
-  protected readonly featurePages = FEATURE_NAV;
+  protected readonly featureGroups = FEATURE_NAV;
+  protected readonly allFeatures = ALL_FEATURES;
   protected readonly loginUrl = LOGIN_URL;
   public readonly signupUrl = input(SIGNUP_URL);
   protected readonly dashboardUrl = DASHBOARD_URL;

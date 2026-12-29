@@ -1,57 +1,87 @@
 <pc-site-header variant="solid" />
 <main>
-  <pc-audience-bar />
-  @if (feature) {
-  <pc-network-hero [heading]="feature.title" [summary]="feature.body">
-    <div heroNote class="mt-6 flex flex-wrap justify-center gap-x-6 gap-y-2 font-semibold text-mint">
-      <a routerLink="/pricing" class="hover:underline">{{ plan }} · View pricing →</a>
-      <a routerLink="/features" class="hover:underline">All features →</a>
+  <pc-feature-hero [heading]="heading" [summary]="guide.summary" [plan]="guide.plan" />
+
+  @for (section of guide.sections; track section.heading) {
+  <section class="border-b border-line px-5 py-14 sm:px-8 sm:py-16" [class]="$even ? 'bg-base-100' : 'bg-mist'">
+    <div class="site-wrap">
+      <div class="mx-auto max-w-[640px] text-center">
+        <div class="eyebrow">{{ section.eyebrow }}</div>
+        <h2 class="mt-2.5 text-balance text-[clamp(1.625rem,4vw,2rem)] font-bold tracking-[-0.01em]">
+          {{ section.heading }}
+        </h2>
+        <p class="mt-3 text-[16px] leading-relaxed text-base-content/75">{{ section.intro }}</p>
+      </div>
+      <figure class="mx-auto mt-9 max-w-[880px]">
+        <pc-browser-frame [url]="section.url"><pc-feature-art [art]="section.art" /></pc-browser-frame>
+        <figcaption class="mt-3 text-center text-[12.5px] text-base-content/70">
+          Illustration with made-up people. The real screen has more on it.
+        </figcaption>
+      </figure>
+      <div class="mx-auto mt-8 grid max-w-[880px] gap-3.5 sm:grid-cols-3">
+        @for (item of section.cards; track item.title) {
+        <div class="rounded-xl border border-line bg-base-100 p-5">
+          <span class="grid h-10 w-10 place-items-center rounded-[10px] bg-primary/12 text-primary">
+            <pc-site-icon [name]="item.icon" [size]="20" />
+          </span>
+          <h3 class="mt-3.5 text-[15px] font-semibold">{{ item.title }}</h3>
+          <p class="mt-1.5 text-[13.5px] leading-relaxed text-base-content/75">{{ item.body }}</p>
+        </div>
+        }
+      </div>
     </div>
-  </pc-network-hero>
-  } @else {
-  <pc-network-hero
-    heading="What you can do with pplCRM"
-    summary="Keep people, donations, volunteers, newsletters, casework and canvassing in one place."
-  />
-  } @if (guide) {
-  <section class="story story-wrap px-6 py-20 md:py-28">
-    <div class="grid gap-x-10 gap-y-12 md:grid-cols-2">
-      @for (section of guide.sections; track section.title) {
-      <article class="border-t-4 pt-6" [class]="guideBorders[$index % guideBorders.length]">
-        <h2 class="story-panel-title">{{ section.title }}</h2>
-        <p class="mt-4 text-lg leading-normal">{{ section.body }}</p>
-        <a [routerLink]="['/docs', section.doc]" class="story-more mt-4 text-primary"
-          >Read the instructions<span class="sr-only"> for “{{ section.title }}”</span> →</a
-        >
-      </article>
-      }
-    </div>
-    @if (guide.shot; as shot) {
-    <figure class="mt-20">
-      <pc-browser-frame [url]="shot.url" [imageSrc]="shot.img" [imageAlt]="shot.alt" />
-      <figcaption class="mt-4 text-center text-sm text-base-content/75">
-        Sample workspace. Menus and fields vary by organization.
-      </figcaption>
-    </figure>
-    }
   </section>
-  } @else {
-  <pc-feature-tiles [story]="tiles" [showAllLink]="false" />
-  <pc-chat-band [story]="chat" />
-  <pc-field-band [story]="field" />
-  <section class="story story-wrap px-6 py-20 md:py-[120px]">
-    <h2 class="story-display">A few more things it does</h2>
-    <div class="mt-14 grid gap-x-8 gap-y-12 sm:grid-cols-2 lg:grid-cols-4">
-      @for (extra of extras; track extra.title) {
-      <article class="flex flex-col items-start border-t-4 pt-6" [class]="extra.border">
-        <h3 class="text-[30px] font-bold leading-[1.1] tracking-[-0.03em]">{{ extra.title }}</h3>
-        <p class="mb-4 mt-3.5 text-lg leading-normal">{{ extra.body }}</p>
-        <a [routerLink]="extra.link.path" class="story-more text-primary">{{ extra.link.label }} →</a>
-      </article>
-      }
+  } @if (guide.outside; as outside) {
+  <section
+    class="border-b border-line px-5 py-14 sm:px-8 sm:py-16"
+    [class]="guide.sections.length % 2 === 0 ? 'bg-base-100' : 'bg-mist'"
+  >
+    <div class="site-wrap flex flex-wrap items-center justify-center gap-10 lg:gap-14">
+      <div class="min-w-0 max-w-[560px] flex-1 basis-[340px]">
+        <div class="eyebrow">{{ outside.eyebrow }}</div>
+        <h2 class="mt-2.5 text-balance text-[clamp(1.625rem,4vw,2rem)] font-bold tracking-[-0.01em]">
+          {{ outside.heading }}
+        </h2>
+        <div class="mt-6 flex flex-col">
+          @for (item of outside.points; track item.title) {
+          <div class="flex gap-4 border-b border-line py-4 last:border-0">
+            <pc-site-icon class="mt-0.5 flex-none text-primary" [name]="item.icon" [size]="22" />
+            <div>
+              <h3 class="text-[15px] font-semibold">{{ item.title }}</h3>
+              <p class="mt-1 text-[14px] leading-relaxed text-base-content/75">{{ item.body }}</p>
+            </div>
+          </div>
+          }
+        </div>
+      </div>
+      <pc-device-art class="max-w-full flex-none" [art]="outside.art" />
     </div>
   </section>
   }
-  <pc-closing-band [story]="closing" />
+
+  <section class="px-5 py-14 sm:px-8 sm:py-16" [class]="requirementsShaded ? 'bg-mist' : 'bg-base-100'">
+    <div class="site-wrap">
+      <h2 class="text-center text-[clamp(1.625rem,4vw,2rem)] font-bold tracking-[-0.01em]">Plan and requirements</h2>
+      <div class="mx-auto mt-9 grid max-w-[880px] gap-3.5 sm:grid-cols-3">
+        @for (item of guide.requirements; track item.title) {
+        <div class="rounded-xl border border-line bg-base-100 p-5">
+          <span class="grid h-10 w-10 place-items-center rounded-[10px] bg-primary/12 text-primary">
+            <pc-site-icon [name]="item.icon" [size]="20" />
+          </span>
+          <h3 class="mt-3.5 text-[15px] font-semibold">{{ item.title }}</h3>
+          <p class="mt-1.5 text-[13.5px] leading-relaxed text-base-content/75">{{ item.body }}</p>
+        </div>
+        }
+      </div>
+      <div class="mt-6 flex flex-wrap items-center justify-center gap-x-8 gap-y-2 text-center">
+        @for (link of guide.related; track link.path) {
+        <a [routerLink]="link.path" class="text-[14px] font-semibold text-primary hover:underline"
+          >{{ link.label }} →</a
+        >
+        }
+      </div>
+    </div>
+  </section>
+  <pc-closing-band [story]="guide.closing" [showCrowd]="false" />
 </main>
 <pc-site-footer />

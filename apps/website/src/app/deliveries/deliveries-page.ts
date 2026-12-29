@@ -11,11 +11,12 @@ import {
   STANDING_CARDS,
   VOLUNTEER_POINTS,
 } from './deliveries-content';
+import { FeatureHero } from '../features/feature-hero';
+import { ClosingBand } from '../story/closing-band';
 import { BrowserFrame } from '../ui/browser-frame';
 import { SiteFooter } from '../ui/site-footer';
 import { SiteHeader } from '../ui/site-header';
 import { SiteIcon } from '../ui/site-icon';
-import { SIGNUP_URL } from '../ui/site-nav';
 
 /**
  * "Yard signs & deliveries" — the page that explains the request pipeline, preview-then-commit
@@ -25,11 +26,14 @@ import { SIGNUP_URL } from '../ui/site-nav';
  */
 @Component({
   selector: 'pc-deliveries-page',
-  imports: [SiteHeader, SiteFooter, SiteIcon, BrowserFrame, RouterLink],
+  imports: [SiteHeader, SiteFooter, SiteIcon, BrowserFrame, RouterLink, FeatureHero, ClosingBand],
   templateUrl: './deliveries-page.html',
 })
 export class DeliveriesPage {
-  protected readonly signupUrl = SIGNUP_URL;
+  protected readonly closing = {
+    heading: 'Try planning an outing',
+    body: 'Use the sample households to practise grouping stops.',
+  };
 
   protected readonly stages = REQUEST_STAGES;
   protected readonly routeStops = ROUTE_STOPS;

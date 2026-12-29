@@ -14,11 +14,12 @@ import {
   type VocabularySample,
 } from './districts-content';
 import { ADDRESSES, RESIDENTS } from '../home/audience-content';
+import { FeatureHero } from '../features/feature-hero';
+import { ClosingBand } from '../story/closing-band';
 import { BrowserFrame } from '../ui/browser-frame';
 import { SiteFooter } from '../ui/site-footer';
 import { SiteHeader } from '../ui/site-header';
 import { SiteIcon } from '../ui/site-icon';
-import { SIGNUP_URL } from '../ui/site-nav';
 
 /** One row of the households-grid mock: the shared cast, plus this sample's geography. */
 interface GridRow {
@@ -39,11 +40,14 @@ interface GridRow {
  */
 @Component({
   selector: 'pc-districts-page',
-  imports: [SiteHeader, SiteFooter, SiteIcon, BrowserFrame, RouterLink],
+  imports: [SiteHeader, SiteFooter, SiteIcon, BrowserFrame, RouterLink, FeatureHero, ClosingBand],
   templateUrl: './districts-page.html',
 })
 export class DistrictsPage {
-  protected readonly signupUrl = SIGNUP_URL;
+  protected readonly closing = {
+    heading: 'Explore a sample campaign',
+    body: 'Open a made-up household and see which areas it’s in.',
+  };
 
   protected readonly jurisdictions = JURISDICTION_ROWS;
   protected readonly atLarge = AT_LARGE_EXAMPLES;

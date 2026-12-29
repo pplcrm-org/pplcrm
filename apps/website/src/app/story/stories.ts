@@ -155,7 +155,7 @@ function storyWith(samples: Samples): PageStory {
               { text: '4 pm · ' + evening, tag: 'Open', look: 'open' },
             ],
           },
-          link: { label: 'Volunteers and shifts', path: '/features/events' },
+          link: { label: 'Volunteers and shifts', path: '/features/volunteers' },
         },
         {
           label: 'Guest',
@@ -189,7 +189,7 @@ function storyWith(samples: Samples): PageStory {
           label: 'Volunteer shifts',
           heading: 'See who’s coming on Saturday',
           body: 'Post your shifts and share the link. As people sign up, you can see which spots are still open.',
-          link: { label: 'See volunteers', path: '/features/events' },
+          link: { label: 'See volunteers', path: '/features/volunteers' },
           art: { kind: 'shifts', shifts },
         },
         {
