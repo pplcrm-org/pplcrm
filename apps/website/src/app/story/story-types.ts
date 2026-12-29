@@ -29,8 +29,7 @@ export type StoryArt =
   | { readonly kind: 'ticket'; readonly event: string; readonly guest: string; readonly status: string }
   | { readonly kind: 'home'; readonly address: string; readonly tags: readonly [string, ...string[]] }
   | { readonly kind: 'shifts'; readonly shifts: readonly ShiftRow[] }
-  | { readonly kind: 'chart'; readonly caption: string }
-  | { readonly kind: 'workspaces'; readonly spaces: readonly { readonly name: string; readonly holds: string }[] };
+  | { readonly kind: 'chart'; readonly caption: string };
 
 /** One way an organization may know the person. */
 export interface PersonRole {
@@ -59,6 +58,12 @@ export interface ChatStory {
   readonly result: string;
 }
 
+/** The words on the canvassing map: what the section says, and what one resident answered. */
+export interface FieldStory {
+  readonly heading: string;
+  readonly answer: string;
+}
+
 export interface StoryTile {
   readonly tone: Tone;
   readonly label: string;
@@ -84,6 +89,7 @@ export interface ClosingStory {
 export interface PageStory {
   readonly person: PersonStory;
   readonly chat: ChatStory;
+  readonly field: FieldStory;
   readonly tiles: TilesStory;
   readonly plans: { readonly grassroots: string; readonly movement: string };
   readonly closing: ClosingStory;

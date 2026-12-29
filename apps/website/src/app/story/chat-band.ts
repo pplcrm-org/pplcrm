@@ -3,14 +3,14 @@ import { RouterLink } from '@angular/router';
 
 import type { ChatStory } from './story-types';
 
-/** A question people ask at work, and how the record answers it. Takes the page's accent color. */
+/** A question people ask at work, and how the record answers it. */
 @Component({
   selector: 'pc-chat-band',
   imports: [RouterLink],
   host: { class: 'block' },
   template: `
     @let chat = story();
-    <section class="story story-accent">
+    <section class="story bg-mint">
       <div class="story-wrap grid items-center gap-x-[72px] gap-y-14 px-6 py-20 md:grid-cols-[1.25fr_1fr] md:py-28">
         <div>
           <h2 class="story-display">“{{ chat.quote }}”</h2>

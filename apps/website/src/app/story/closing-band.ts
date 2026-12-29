@@ -43,9 +43,7 @@ const CROWD = Array.from({ length: CROWD_SIZE }, (_, i) => ({
         <a routerLink="/docs/demo-mode" class="whitespace-nowrap underline">How the demo works</a>
       </p>
       <div class="mt-8 flex flex-wrap justify-center gap-3.5">
-        <a
-          [href]="signupUrl()"
-          class="story-accent rounded-[10px] px-7.5 py-4.5 text-lg font-bold text-night hover:brightness-110"
+        <a [href]="signupUrl()" class="bg-mint rounded-[10px] px-7.5 py-4.5 text-lg font-bold text-night hover:bg-white"
           >Get started for free</a
         >
         @if (showWalkthrough()) {

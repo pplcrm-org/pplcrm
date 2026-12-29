@@ -76,9 +76,6 @@ body {
     outline: 3px solid currentColor;
     outline-offset: 3px;
   }
-  .story-accent {
-    background-color: var(--audience-accent, var(--color-mint));
-  }
   .story-wrap {
     width: 100%;
     max-width: 1160px;

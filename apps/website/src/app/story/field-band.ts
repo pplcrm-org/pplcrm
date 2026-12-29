@@ -1,5 +1,7 @@
-import { Component } from '@angular/core';
+import { Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
+
+import type { FieldStory } from './story-types';
 
 /** Canvassing without a connection, drawn as a street map with a walking route. */
 @Component({
@@ -10,7 +12,7 @@ import { RouterLink } from '@angular/router';
     <section class="story bg-night text-white">
       <div class="story-wrap grid items-center gap-14 px-6 py-20 md:grid-cols-[1fr_1.5fr] md:py-[120px]">
         <div>
-          <h2 class="story-display">You can canvass without a signal</h2>
+          <h2 class="story-display">{{ story().heading }}</h2>
           <p class="mt-7 max-w-[400px] text-xl leading-normal text-white/85">
             Open your route before you head out. Your visits are saved on your phone and sync when you’re back online.
           </p>
@@ -54,7 +56,7 @@ import { RouterLink } from '@angular/router';
             <span class="text-sm font-semibold text-base-content/75">No signal · 14 visits saved</span>
             <strong class="text-[21px] tracking-tight">174 Cooper Street</strong>
             <div class="flex gap-2 text-sm font-semibold">
-              <span class="rounded-[10px] bg-mint px-3 py-2.5">Wants a sign</span>
+              <span class="rounded-[10px] bg-mint px-3 py-2.5">{{ story().answer }}</span>
               <span class="rounded-[10px] bg-[#e3eef6] px-3 py-2.5">Not home</span>
             </div>
           </div>
@@ -88,4 +90,6 @@ import { RouterLink } from '@angular/router';
     }
   `,
 })
-export class FieldBand {}
+export class FieldBand {
+  public readonly story = input.required<FieldStory>();
+}

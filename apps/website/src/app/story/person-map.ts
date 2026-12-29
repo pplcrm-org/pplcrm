@@ -77,7 +77,7 @@ const PLACES = [
         @if (current(); as role) {
           <div
             aria-live="polite"
-            class="flex min-h-[460px] flex-col justify-between gap-7 rounded-[28px] bg-mist p-[clamp(24px,3.4vw,44px)] md:min-h-[530px]"
+            class="flex min-h-[460px] flex-col justify-between gap-7 rounded-[28px] bg-mist p-[clamp(24px,3.4vw,44px)] md:min-h-[560px]"
           >
             <h3 class="story-panel-title">{{ role.heading }}</h3>
             <pc-story-art [art]="role.art" />

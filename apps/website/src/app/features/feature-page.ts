@@ -207,6 +207,7 @@ export class FeaturePage {
       : 'All plans, including Free';
   protected readonly tiles = { ...HOME_STORY.tiles, heading: 'Look after volunteers, donations and newsletters' };
   protected readonly chat = HOME_STORY.chat;
+  protected readonly field = HOME_STORY.field;
   protected readonly closing = HOME_STORY.closing;
   protected readonly extras = EXTRAS;
   protected readonly guideBorders = ['border-sky', 'border-primary', 'border-mint', 'border-night'];

@@ -1,5 +1,5 @@
 <pc-site-header variant="solid" [signupUrl]="signup" />
-<main [attr.data-audience]="aud">
+<main>
   <pc-audience-bar [current]="aud" />
   <pc-network-hero [heading]="hero.h1" [summary]="hero.sub" [signupUrl]="signup" [audience]="aud">
     <figure class="relative mt-10">
@@ -9,17 +9,9 @@
   </pc-network-hero>
 
   <pc-person-map id="features" class="scroll-mt-16" [story]="story.person" />
-  @if (aud === 'campaign') {
-  <pc-field-band />
-  } @else {
   <pc-chat-band [story]="story.chat" />
-  } @if (aud === null) {
-  <pc-field-band />
-  }
+  <pc-field-band [story]="story.field" />
   <pc-feature-tiles [story]="story.tiles" />
-  @if (aud === 'campaign') {
-  <pc-chat-band [story]="story.chat" />
-  }
   <pc-plans-band [grassroots]="story.plans.grassroots" [movement]="story.plans.movement" />
   <pc-data-band />
   <pc-closing-band [story]="story.closing" [signupUrl]="signup" />

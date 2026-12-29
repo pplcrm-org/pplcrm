@@ -129,15 +129,6 @@ const GIFT_BARS = [60, 60, 60, 60, 60, 140].map((height, index) => ({ height, x:
           <figcaption class="font-bold">{{ item.caption }}</figcaption>
         </figure>
       }
-      @case ('workspaces') {
-        <ul class="grid gap-4 sm:grid-cols-2">
-          @for (space of item.spaces; track space.name) {
-            <li class="rounded-2xl p-5" [class]="$first ? 'bg-white' : 'bg-night text-white'">
-              <strong class="block text-[17px]">{{ space.name }}</strong>{{ space.holds }}
-            </li>
-          }
-        </ul>
-      }
     }
   `,
 })
