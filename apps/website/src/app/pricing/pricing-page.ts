@@ -13,13 +13,15 @@ import {
   subscriberCapForQuantity,
   priceForQuantity,
 } from '@common';
-import type { BillingInterval, FeatureMatrixGroup, FeatureMatrixRow, PlanDef } from '@common';
+import type { BillingInterval, FeatureMatrixRow, PlanDef } from '@common';
 
+import { AudienceBar } from '../story/audience-bar';
+import { ClosingBand } from '../story/closing-band';
+import { NetworkHero } from '../story/network-hero';
 import { CurrencyService } from '../ui/currency.service';
 import { CurrencySwitcher } from '../ui/currency-switcher';
 import { SiteFooter } from '../ui/site-footer';
 import { SiteHeader } from '../ui/site-header';
-import { SiteIcon } from '../ui/site-icon';
 import { SIGNUP_URL } from '../ui/site-nav';
 
 // Price the same subscriber brackets as checkout, including the largest Movement tier.
@@ -36,23 +38,62 @@ function isMatrixPlanKey(key: string): key is MatrixPlanKey {
   return key === 'free' || key === 'grassroots' || key === 'movement';
 }
 
-/** A matrix row is "table stakes" when every displayed plan simply has it (all-true checks).
- * Those rows render as the compact included-everywhere strip, not as table rows. */
-function isAllTrueRow(row: FeatureMatrixRow): boolean {
-  return row.values.free === true && row.values.grassroots === true && row.values.movement === true;
+/** The lowest plan that has the feature, or null for a limit that every plan states in words. */
+function firstPlanWith(row: FeatureMatrixRow): MatrixPlanKey | null {
+  const { free, grassroots, movement } = row.values;
+  if (free === true) return 'free';
+  if (grassroots === true) return 'grassroots';
+  return movement === true ? 'movement' : null;
 }
 
-/** One-line "what this tier adds" summary per plan card. Mirrors the GATED_FEATURES split in
- * plans.ts; if a feature moves between tiers, update this wording too (pplcrm-website-claims). */
+const MATRIX_ROWS: readonly FeatureMatrixRow[] = FEATURE_MATRIX.flatMap((group) => group.rows);
+/** No verified custom report builder, code editor or conditional content editor. */
+const NOT_ADVERTISED = ['Custom reports', 'Custom-coded templates', 'Dynamic content'];
+
+/** Plainer names for some of the shared matrix rows. */
+const FEATURE_LABELS: Readonly<Record<string, string>> = {
+  'AI deliverability check on every send': 'Newsletter content checks',
+  'People CRM': 'Contact records',
+  'CSV import/export': 'CSV import and export',
+  'Send from your own verified domain': 'Send from your own domain',
+  'Pre-built templates': 'Newsletter templates',
+  'Email scheduling': 'Scheduled sending',
+  'Role-based access': 'Staff permissions',
+  'Demo workspace': 'Sample workspace',
+  'Unlimited contacts & households': 'Unlimited contacts and households',
+  'Shared inbox (Gmail & Microsoft mailbox sync)': 'Shared inbox for Gmail and Outlook',
+  'Volunteer management (teams & events)': 'Volunteers, teams and events',
+  'Lists (segments)': 'Lists',
+  'Canvassing companion app': 'Canvassing app for volunteers',
+  'Turf cutting': 'Dividing up the doors',
+  'Walk lists & routes': 'Walk lists and routes',
+  'Deliveries companion app': 'Delivery app for volunteers',
+  'Route optimization': 'Delivery route planning',
+  'Delivery monitoring': 'Delivery progress',
+  'Companion volunteer access & monitoring': 'Volunteer access controls',
+  'Emailable subscribers': 'Email subscribers',
+  'Emails / month': 'Emails per month',
+  'Companion volunteers': 'Volunteers using the app',
+};
+
+/** One-line summary per plan. Mirrors the GATED_FEATURES split in plans.ts; if a feature moves
+ * between tiers, update this wording too (pplcrm-website-claims). */
 const STEP_UP_LABELS: Readonly<Record<string, string>> = {
-  free: 'Manage people and households, import CSV files and send newsletters.',
-  grassroots: 'Adds the shared inbox, forms, donations and volunteer management.',
-  movement: 'Adds canvassing, deliveries and offline companion apps.',
+  free: 'Keep track of people and households, import CSV files and send newsletters.',
+  grassroots: 'Adds the shared inbox, forms, donations and volunteer shifts.',
+  movement: 'Adds canvassing, deliveries and an app that works offline for your volunteers.',
+};
+
+/** The colors of a plan's top border. */
+const PLAN_BORDERS: Readonly<Record<string, string>> = {
+  free: 'border-sky',
+  grassroots: 'border-primary',
+  movement: 'border-mint',
 };
 
 @Component({
   selector: 'pc-pricing-page',
-  imports: [RouterLink, SiteHeader, SiteFooter, SiteIcon, CurrencySwitcher],
+  imports: [RouterLink, SiteHeader, SiteFooter, CurrencySwitcher, AudienceBar, NetworkHero, ClosingBand],
   templateUrl: './pricing-page.html',
 })
 export class PricingPage {
@@ -69,24 +110,24 @@ export class PricingPage {
   /** The self-service plans available through checkout. */
   protected readonly tiers: readonly PlanDef[] = PLANS.filter((plan) => plan.displayed);
 
-  /** Features every plan includes (all-true matrix rows), shown once as a strip instead of
-   * spending a table row on three identical checkmarks. */
-  protected readonly includedEverywhere: readonly string[] = FEATURE_MATRIX.flatMap((group) =>
-    group.rows
-      .filter(
-        (row) =>
-          isAllTrueRow(row) &&
-          // No verified custom report builder, code editor or conditional content editor.
-          !['Custom reports', 'Custom-coded templates', 'Dynamic content'].includes(row.label),
-      )
-      .map((row) => row.label),
-  );
+  /** What each plan adds to the one before it. */
+  protected readonly included = [
+    { title: 'Every plan', key: 'free', card: 'bg-mist', chip: 'bg-white' },
+    { title: 'Grassroots adds', key: 'grassroots', card: 'bg-night-soft text-white', chip: 'bg-night' },
+    { title: 'Movement adds', key: 'movement', card: 'bg-night text-white', chip: 'bg-night-soft' },
+  ].map((card) => ({
+    ...card,
+    features: MATRIX_ROWS.filter((row) => firstPlanWith(row) === card.key && !NOT_ADVERTISED.includes(row.label)).map(
+      (row) => this.featureLabel(row.label),
+    ),
+  }));
 
-  /** The comparison table: only groups and rows where plans actually differ. */
-  protected readonly diffMatrix: readonly FeatureMatrixGroup[] = FEATURE_MATRIX.map((group) => ({
-    category: group.category,
-    rows: group.rows.filter((row) => !isAllTrueRow(row)),
-  })).filter((group) => group.rows.length > 0);
+  /** The comparison table: the limits, which the plans state in words. */
+  protected readonly limits = MATRIX_ROWS.filter((row) => firstPlanWith(row) === null);
+  protected readonly closing = {
+    heading: 'Try the paid features first',
+    body: 'Try them with sample data. You can choose a plan when you’re ready to send email or connect your accounts.',
+  };
 
   /** Billing interval the cards and comparison table price at. The marketing page defaults to
    * Annual (the in-app billing page keeps Monthly — see the plans.ts decision log). */
@@ -160,14 +201,12 @@ export class PricingPage {
     return subscriberCapForQuantity(plan.key, maxQuantity(plan.key)).toLocaleString('en-US');
   }
 
-  // Keep the feature flags from the shared matrix while describing availability accurately.
   protected featureLabel(label: string): string {
-    switch (label) {
-      case 'AI deliverability check on every send':
-        return 'Newsletter content checks';
-      default:
-        return label;
-    }
+    return FEATURE_LABELS[label] ?? label;
+  }
+
+  protected planBorder(plan: PlanDef): string {
+    return PLAN_BORDERS[plan.key] ?? 'border-sky';
   }
 
   /** The card's "what this tier adds" one-liner. */
@@ -175,10 +214,9 @@ export class PricingPage {
     return STEP_UP_LABELS[plan.key] ?? plan.blurb;
   }
 
-  /** One matrix cell: true = included, false = not included, string = text value. */
-  protected matrixValue(row: FeatureMatrixRow, plan: PlanDef): boolean | string {
-    if (!isMatrixPlanKey(plan.key)) return false;
-    const value = row.values[plan.key];
-    return value === 'Choose your region' ? 'Canada (US and EU requests recorded only)' : value;
+  /** One cell of the limits table. */
+  protected limitValue(row: FeatureMatrixRow, plan: PlanDef): string {
+    const value = isMatrixPlanKey(plan.key) ? row.values[plan.key] : '';
+    return value === 'Choose your region' ? 'Canada (US and EU requests recorded only)' : String(value);
   }
 }

@@ -1,15 +1,23 @@
 import { Component, DestroyRef, inject } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
-import { PLANS_BY_KEY, isOrgMode, priceForQuantity, subscriberCapForQuantity, emailCapForQuantity } from '@common';
+import { ActivatedRoute } from '@angular/router';
+import { isOrgMode } from '@common';
 
 import { AUDIENCE_CONTENT, type Hero } from './audience-content';
-import { HomeStory } from './home-story';
+import { AudienceBar } from '../story/audience-bar';
+import { ChatBand } from '../story/chat-band';
+import { ClosingBand } from '../story/closing-band';
+import { DataBand } from '../story/data-band';
+import { FeatureTiles } from '../story/feature-tiles';
+import { FieldBand } from '../story/field-band';
+import { NetworkHero } from '../story/network-hero';
+import { PersonMap } from '../story/person-map';
+import { PlansBand } from '../story/plans-band';
+import { AUDIENCE_STORIES, HOME_STORY } from '../story/stories';
 import { BrowserFrame } from '../ui/browser-frame';
 import { SeoService, SITE_DESCRIPTION } from '../ui/seo';
 import { SiteFooter } from '../ui/site-footer';
 import { SiteHeader } from '../ui/site-header';
-import { SiteIcon } from '../ui/site-icon';
-import { AUDIENCE_NAV, SIGNUP_URL, audiencePath, signupUrlFor } from '../ui/site-nav';
+import { SIGNUP_URL, audiencePath, signupUrlFor } from '../ui/site-nav';
 import { environment } from '../../environments/environment';
 
 const GENERAL_HERO: Hero = {
@@ -22,9 +30,21 @@ const GENERAL_HERO: Hero = {
 
 @Component({
   selector: 'pc-home-page',
-  imports: [RouterLink, SiteHeader, SiteFooter, BrowserFrame, SiteIcon, HomeStory],
+  imports: [
+    SiteHeader,
+    SiteFooter,
+    BrowserFrame,
+    AudienceBar,
+    NetworkHero,
+    PersonMap,
+    ChatBand,
+    FieldBand,
+    FeatureTiles,
+    PlansBand,
+    DataBand,
+    ClosingBand,
+  ],
   templateUrl: './home-page.html',
-  styleUrl: './home-page.css',
   host: { class: 'relative block' },
 })
 export class HomePage {
@@ -32,34 +52,16 @@ export class HomePage {
   protected readonly aud = isOrgMode(this.mode) ? this.mode : null;
   protected readonly copy = this.aud ? AUDIENCE_CONTENT[this.aud] : null;
   protected readonly hero = this.copy?.hero ?? GENERAL_HERO;
-  protected readonly features = this.copy?.features ?? [];
+  protected readonly story = this.aud ? AUDIENCE_STORIES[this.aud] : HOME_STORY;
   protected readonly caption = this.aud
     ? {
-        church: 'A sample household directory.',
-        campaign: 'Canvassing progress for a sample campaign.',
-        office: 'An assigned conversation in the sample inbox.',
-        nonprofit: 'A sample donor’s monthly gifts.',
+        church: 'A sample household directory. Everyone on this page is made up.',
+        campaign: 'Canvassing progress for a sample campaign. Everyone on this page is made up.',
+        office: 'A message in the sample inbox. Everyone on this page is made up.',
+        nonprofit: 'A sample donor’s monthly gifts. Everyone on this page is made up.',
       }[this.aud]
     : 'A sample workspace. Everyone on this page is made up.';
   protected readonly signup = this.aud ? signupUrlFor(this.aud) : SIGNUP_URL;
-  protected readonly audiences = AUDIENCE_NAV;
-  protected readonly featureHeading =
-    'Tools for ' + this.audiences.find((item) => item.id === this.aud)?.label.toLowerCase();
-  protected readonly seats = PLANS_BY_KEY.free.seats;
-  protected readonly subscribers = subscriberCapForQuantity('free', 1).toLocaleString('en-CA');
-  protected readonly sends = emailCapForQuantity('free', 1).toLocaleString('en-CA');
-  protected readonly grassrootsTools =
-    this.aud === 'office'
-      ? 'Connect your office mailbox, publish registration forms and automate follow-up tasks.'
-      : 'Adds the shared inbox, forms, automations, donations and volunteer scheduling.';
-  protected readonly fieldTools =
-    this.aud === 'church'
-      ? 'visitation and drop-offs'
-      : this.aud === 'office'
-        ? 'field visits and deliveries'
-        : 'canvassing and deliveries';
-  protected readonly grassroots = priceForQuantity('grassroots', 1);
-  protected readonly movement = priceForQuantity('movement', 1);
 
   constructor() {
     inject(SeoService).setJsonLd(

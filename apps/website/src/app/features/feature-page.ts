@@ -4,8 +4,14 @@ import { GATED_FEATURES, PLANS_BY_KEY, type GatedFeature } from '@common';
 import { SiteHeader } from '../ui/site-header';
 import { SiteFooter } from '../ui/site-footer';
 import { BrowserFrame } from '../ui/browser-frame';
-import { SIGNUP_URL } from '../ui/site-nav';
 import { AUDIENCE_CONTENT, type Hero } from '../home/audience-content';
+import { AudienceBar } from '../story/audience-bar';
+import { ChatBand } from '../story/chat-band';
+import { ClosingBand } from '../story/closing-band';
+import { FeatureTiles } from '../story/feature-tiles';
+import { FieldBand } from '../story/field-band';
+import { NetworkHero } from '../story/network-hero';
+import { HOME_STORY } from '../story/stories';
 import { CORE_FEATURES } from './feature-list';
 
 interface Guide {
@@ -146,9 +152,48 @@ const DETAILS: Record<(typeof CORE_FEATURES)[number]['href'] & `/features/${stri
   },
 };
 
+/** The tools on the Features page that have no large section of their own. */
+const EXTRAS = [
+  {
+    title: 'Keep families together',
+    body: 'People at one address are in the same household, and each has their own phone number, email preferences and history.',
+    link: { label: 'Contacts and households', path: '/features/contacts' },
+    border: 'border-mint',
+  },
+  {
+    title: 'Deliver yard signs',
+    body: 'Group the requests into outings, assign volunteers and see which stops were missed.',
+    link: { label: 'Yard signs and deliveries', path: '/deliveries' },
+    border: 'border-primary',
+  },
+  {
+    title: 'Look up a riding or ward',
+    body: 'Check whether we have a map for your area. If we don’t, you can import one or draw it.',
+    link: { label: 'Ridings and districts', path: '/districts' },
+    border: 'border-sky',
+  },
+  {
+    title: 'Bring your list with you',
+    body: 'Export a CSV from what you use now, and check which fields will carry over.',
+    link: { label: 'Importing your contacts', path: '/switch' },
+    border: 'border-night',
+  },
+] as const;
+
 @Component({
   selector: 'pc-feature-page',
-  imports: [SiteHeader, SiteFooter, RouterLink, BrowserFrame],
+  imports: [
+    SiteHeader,
+    SiteFooter,
+    RouterLink,
+    BrowserFrame,
+    AudienceBar,
+    NetworkHero,
+    FeatureTiles,
+    ChatBand,
+    FieldBand,
+    ClosingBand,
+  ],
   templateUrl: './feature-page.html',
 })
 export class FeaturePage {
@@ -160,23 +205,9 @@ export class FeaturePage {
     : this.feature?.href === '/features/email'
       ? 'Newsletters on Free. Forms and automations on Grassroots and above'
       : 'All plans, including Free';
-  protected readonly links = [
-    ...CORE_FEATURES,
-    {
-      title: 'Yard signs and deliveries',
-      href: '/deliveries',
-      body: 'Group requests into outings, assign volunteers and review missed stops.',
-    },
-    {
-      title: 'Ridings and districts',
-      href: '/districts',
-      body: 'Check map coverage for your area and see how to import or draw boundaries.',
-    },
-    {
-      title: 'Importing and migrating data',
-      href: '/switch',
-      body: 'Prepare a CSV from your current system and check which fields can transfer.',
-    },
-  ];
-  protected readonly signup = SIGNUP_URL;
+  protected readonly tiles = { ...HOME_STORY.tiles, heading: 'Look after volunteers, donations and newsletters' };
+  protected readonly chat = HOME_STORY.chat;
+  protected readonly closing = HOME_STORY.closing;
+  protected readonly extras = EXTRAS;
+  protected readonly guideBorders = ['border-sky', 'border-primary', 'border-mint', 'border-night'];
 }

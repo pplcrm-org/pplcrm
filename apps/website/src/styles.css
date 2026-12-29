@@ -16,7 +16,7 @@
 /* Marketing-only colors, registered as Tailwind theme colors so `bg-navy`,
    `text-night` and so on (and their opacity modifiers) are generated.
    navy: closing CTA bands and the phone/device mocks.
-   night, mint, sky, mist: the homepage's large color bands and illustrations. */
+   night, mint, sky, mist: the large color bands and illustrations of the main pages. */
 @theme {
   --color-navy: #0e182b;
   --color-night: #102d49;
@@ -51,6 +51,81 @@ body {
 .eyebrow {
   @apply pc-eyebrow;
   font-size: 0.8125rem;
+}
+
+/* The accent color of each kind of organization's page. */
+[data-audience='office'] {
+  --audience-accent: #74b9ff;
+}
+[data-audience='campaign'] {
+  --audience-accent: #fab1a0;
+}
+[data-audience='nonprofit'] {
+  --audience-accent: #55efc4;
+}
+[data-audience='church'] {
+  --audience-accent: #a29bfe;
+}
+
+/* The large color bands of the homepage, the audience pages, Features, Compare and Pricing. */
+@layer components {
+  .story {
+    color: var(--color-night);
+  }
+  .story :is(a, button):focus-visible {
+    outline: 3px solid currentColor;
+    outline-offset: 3px;
+  }
+  .story-accent {
+    background-color: var(--audience-accent, var(--color-mint));
+  }
+  .story-wrap {
+    width: 100%;
+    max-width: 1160px;
+    margin-inline: auto;
+  }
+  .story-display {
+    font-size: clamp(2.5rem, 6vw, 4.75rem);
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.04em;
+    text-wrap: balance;
+  }
+  .story-display-sm {
+    font-size: clamp(2.25rem, 4.6vw, 3.75rem);
+    line-height: 1.02;
+  }
+  .story-tile {
+    border-radius: 28px;
+    padding: clamp(1.625rem, 4vw, 3.25rem);
+  }
+  .story-tile-title {
+    font-size: clamp(1.875rem, 3.6vw, 3rem);
+    font-weight: 800;
+    line-height: 1.04;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+  }
+  .story-panel-title {
+    font-size: clamp(1.75rem, 3vw, 2.5rem);
+    font-weight: 700;
+    line-height: 1.08;
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+  }
+  .story-price {
+    font-size: 6rem;
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -0.06em;
+  }
+  .story-more {
+    display: inline-block;
+    font-weight: 700;
+  }
+  .story-more:hover {
+    text-decoration: underline;
+  }
 }
 
 /* The home header sits on that canvas, so at the top of the page it is fully

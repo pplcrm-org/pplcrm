@@ -1,176 +1,27 @@
 <pc-site-header variant="solid" [signupUrl]="signup" />
-<main>
-  <nav aria-label="Choose your organization" class="audience-bar px-4 py-2">
-    <div class="mx-auto grid w-full max-w-[25rem] grid-cols-2 gap-1 sm:flex sm:w-fit sm:max-w-none">
-      @for (a of audiences; track a.id) {
-      <a
-        [routerLink]="a.path"
-        [attr.data-audience]="a.id"
-        [attr.aria-current]="aud === a.id ? 'page' : null"
-        class="rounded-lg px-1 py-2.5 text-center text-sm font-semibold sm:px-4"
-        >{{ a.label }}</a
-      >
-      }
-    </div>
-  </nav>
-  <section class="network-hero px-5 pb-12 pt-9 text-center sm:px-8 sm:pt-14">
-    <div class="hero-copy mx-auto max-w-[850px]">
-      <input
-        class="motion-toggle"
-        type="checkbox"
-        aria-label="Pause background animation"
-        title="Pause or resume animation"
-      />
-      <h1 class="mx-auto max-w-[12em] text-balance font-bold leading-[1.1] tracking-[-0.02em]">{{ hero.h1 }}</h1>
-      <p class="hero-summary mx-auto mt-4 max-w-[630px] text-pretty text-[17.5px] leading-relaxed text-base-content/80">
-        {{ hero.sub }}
-      </p>
-      <p class="mt-4 text-sm font-semibold">Unlimited contacts and households on every plan · Canadian hosting</p>
-      <div class="mt-6 flex flex-wrap justify-center gap-3">
-        <a [href]="signup" [attr.data-audience]="aud" class="btn btn-primary rounded-field px-5"
-          >Get started for free</a
-        >
-        <a [routerLink]="[]" fragment="features" class="btn btn-outline rounded-field px-5">See features</a>
-      </div>
-      <p class="mt-3 text-sm text-base-content/75">
-        No credit card required. <a routerLink="/docs/beta-approval" class="underline">Beta signups are reviewed.</a>
-      </p>
-    </div>
+<main [attr.data-audience]="aud">
+  <pc-audience-bar [current]="aud" />
+  <pc-network-hero [heading]="hero.h1" [summary]="hero.sub" [signupUrl]="signup" [audience]="aud">
     <figure class="relative mt-10">
       <pc-browser-frame [url]="hero.url" [imageSrc]="hero.img" [imageAlt]="hero.alt" />
-      <figcaption class="mt-4 text-sm text-base-content/75">
-        {{ caption }} @if (copy) { Menus and fields vary by organization. }
-      </figcaption>
+      <figcaption class="mt-4 text-sm text-base-content/75">{{ caption }}</figcaption>
     </figure>
-  </section>
+  </pc-network-hero>
 
-  @if (copy) {
-  <section id="features" class="scroll-mt-16 border-y border-line bg-base-100 px-5 py-12 sm:px-8">
-    <div class="site-wrap">
-      <h2 class="text-center text-3xl font-bold">{{ featureHeading }}</h2>
-      <div class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        @for (feature of features; track feature.title) {
-        <article class="rounded-xl border border-line bg-base-50 p-6">
-          <span class="grid h-10 w-10 place-items-center rounded-[10px] bg-primary/12 text-primary">
-            <pc-site-icon [name]="feature.icon" [size]="20" />
-          </span>
-          <h3 class="mt-3 font-semibold">
-            <a [routerLink]="feature.href" class="hover:underline"
-              >{{ feature.title }} <span aria-hidden="true" class="text-primary">→</span></a
-            >
-          </h3>
-          <p class="mt-2 text-[15px] leading-relaxed text-base-content/75">{{ feature.body }}</p>
-        </article>
-        }
-      </div>
-      <div class="mt-6 text-center">
-        <a routerLink="/features" class="text-sm font-semibold text-primary hover:underline">Browse all features →</a>
-      </div>
-    </div>
-  </section>
-  <section class="bg-base-200 px-5 py-12 sm:px-8">
-    <div class="site-wrap">
-      <h2 class="text-center text-3xl font-bold">{{ copy.workflow }}</h2>
-      <ol class="mt-8 grid gap-5 sm:grid-cols-3">
-        @for (step of copy.steps; track step.n) {
-        <li class="rounded-xl border border-line bg-base-100 p-6">
-          <span class="font-bold text-primary">{{ step.n }}</span>
-          <h3 class="mt-2 font-semibold">{{ step.title }}</h3>
-          <p class="mt-2 text-[15px] leading-relaxed text-base-content/75">{{ step.body }}</p>
-        </li>
-        }
-      </ol>
-    </div>
-  </section>
-  <section class="border-y border-line bg-base-50 px-5 py-12 sm:px-8">
-    <div class="site-wrap grid gap-10 md:grid-cols-2">
-      <div>
-        <h2 class="text-2xl font-bold">Start with sample data</h2>
-        <p class="mt-3 leading-relaxed text-base-content/75">
-          After your workspace is approved, try paid features with sample records. In the demo, you can’t send
-          newsletters, connect a mailbox or Stripe account, or use the API.
-        </p>
-        <p class="mt-3 leading-relaxed text-base-content/75">
-          When you’re ready, remove the sample data and choose a plan before importing your own records.
-        </p>
-        <a routerLink="/docs/demo-mode" class="mt-4 inline-block text-sm font-semibold text-primary hover:underline"
-          >How the demo works →</a
-        >
-      </div>
-      <div>
-        <h2 class="text-2xl font-bold">Your organization owns its data</h2>
-        <p class="mt-3 leading-relaxed text-base-content/75">
-          We store workspace records in Canada. You choose which staff members have access. Every plan lets you export
-          contacts and households as CSV files.
-        </p>
-        <p class="mt-3 leading-relaxed text-base-content/75">
-          Some services, including email delivery, may process data outside Canada.
-        </p>
-        <div class="mt-4 flex flex-wrap gap-5 text-sm font-semibold text-primary">
-          <a routerLink="/security" class="hover:underline">Security →</a
-          ><a routerLink="/data-ownership" class="hover:underline">Data ownership and exports →</a>
-        </div>
-      </div>
-    </div>
-  </section>
-  <section class="px-5 py-12 sm:px-8">
-    <div class="site-wrap text-center">
-      <h2 class="text-3xl font-bold">Plans and pricing</h2>
-      <p class="mx-auto mt-3 max-w-[660px] text-base-content/75">
-        Prices are in US dollars per month. On paid plans, the price depends on how many email subscribers you have. You
-        can also pay annually.
-      </p>
-      <div class="my-7 grid gap-4 text-left sm:grid-cols-3">
-        <div class="rounded-xl border border-line p-6">
-          <h3 class="text-lg font-semibold">Free</h3>
-          <p class="mt-2 text-[15px] leading-relaxed">
-            {{ seats }} staff seats, up to {{ subscribers }} subscribers and {{ sends }} emails per month. Includes
-            tasks and CSV imports.
-          </p>
-        </div>
-        <div class="rounded-xl border border-line p-6">
-          <h3 class="text-lg font-semibold">Grassroots</h3>
-          <p class="mt-2 text-[15px] leading-relaxed">From USD ${{ grassroots }}/month. {{ grassrootsTools }}</p>
-        </div>
-        <div class="rounded-xl border border-line p-6">
-          <h3 class="text-lg font-semibold">Movement</h3>
-          <p class="mt-2 text-[15px] leading-relaxed">
-            From USD ${{ movement }}/month. Map addresses and give volunteers mobile access to {{ fieldTools }}.
-          </p>
-        </div>
-      </div>
-      <a routerLink="/pricing" class="btn btn-outline rounded-field">Calculate your price</a>
-    </div>
-  </section>
-  <section class="border-t border-line bg-base-200 px-5 py-12 sm:px-8">
-    <div class="mx-auto max-w-[760px]">
-      <h2 class="text-2xl font-bold">Frequently asked questions</h2>
-      <h3 class="mt-6 font-semibold">Who counts as a subscriber?</h3>
-      <p class="mt-2 leading-relaxed text-base-content/75">
-        We count each contact with a primary email address, even if you haven’t emailed them. We exclude people who
-        unsubscribed from all your emails, suppressed addresses and contacts marked “Do not contact”. You still need
-        permission to send newsletters.
-      </p>
-      <h3 class="mt-6 font-semibold">Can I bring my existing contacts?</h3>
-      <p class="mt-2 leading-relaxed text-base-content/75">
-        Yes. Upload a CSV, match its columns to fields in pplCRM and review possible duplicates. You can split large
-        files across imports.
-      </p>
-      <div class="mt-5 flex gap-6 text-sm font-semibold text-primary">
-        <a class="hover:underline" routerLink="/switch">Migration guides →</a
-        ><a class="hover:underline" routerLink="/faq">All questions →</a>
-      </div>
-    </div>
-  </section>
-  <section class="bg-navy px-5 py-14 text-center text-white sm:px-8">
-    <h2 class="text-2xl font-bold">{{ copy.closing.h2 }}</h2>
-    <p class="mt-3 text-white/80">{{ copy.closing.body }}</p>
-    <a [href]="signup" [attr.data-audience]="aud" class="btn btn-primary mt-6 rounded-field px-6"
-      >Get started for free</a
-    >
-  </section>
+  <pc-person-map id="features" class="scroll-mt-16" [story]="story.person" />
+  @if (aud === 'campaign') {
+  <pc-field-band />
   } @else {
-  <pc-home-story [signupUrl]="signup" />
+  <pc-chat-band [story]="story.chat" />
+  } @if (aud === null) {
+  <pc-field-band />
   }
+  <pc-feature-tiles [story]="story.tiles" />
+  @if (aud === 'campaign') {
+  <pc-chat-band [story]="story.chat" />
+  }
+  <pc-plans-band [grassroots]="story.plans.grassroots" [movement]="story.plans.movement" />
+  <pc-data-band />
+  <pc-closing-band [story]="story.closing" [signupUrl]="signup" />
 </main>
 <pc-site-footer [signupUrl]="signup" />

@@ -19,12 +19,6 @@ export interface Hero {
   readonly imgIsPlaceholder?: true;
 }
 
-export interface Step {
-  readonly n: string;
-  readonly title: string;
-  readonly body: string;
-}
-
 export interface Feature {
   readonly icon: string;
   readonly title: string;
@@ -50,17 +44,8 @@ export interface FieldPreview {
   readonly doors: readonly Door[];
 }
 
-export interface Closing {
-  readonly h2: string;
-  readonly body: string;
-}
-
 export interface AudienceCopy {
   readonly hero: Hero;
-  readonly workflow: string;
-  readonly steps: readonly Step[];
-  readonly features: readonly (Feature & { readonly href: string })[];
-  readonly closing: Closing;
   readonly jsonLdDescription: string;
 }
 
@@ -101,276 +86,44 @@ export function doorsWith(first: string, second: string): readonly Door[] {
 export const AUDIENCE_CONTENT: Record<Audience, AudienceCopy> = {
   office: {
     hero: {
-      h1: 'Track constituent requests and replies',
+      h1: 'Pick up where the last call left off',
       sub: 'Assign each case to a staff member. When a resident calls back, see the last reply and who’s due to follow up.',
       url: 'app.pplcrm.com/inbox',
       img: 'assets/site-shots/01-shot.webp',
       alt: 'Sample inbox showing an assigned email, when the first response is due and the sender’s contact details.',
-    },
-    features: [
-      {
-        icon: 'inbox',
-        title: 'Shared inbox',
-        body: 'On Grassroots and above, connect Gmail or Microsoft Outlook. Assign each conversation to a caseworker and see when the first reply is due.',
-        href: '/features/casework',
-      },
-      {
-        icon: 'clipboard-document-list',
-        title: 'Casework and deadlines',
-        body: 'Track each request as a task with an owner and a due date. Review outstanding cases together on the task board.',
-        href: '/docs/tasks',
-      },
-      {
-        icon: 'phone',
-        title: 'Staff handovers',
-        body: 'When a colleague covers the front desk, they can check previous emails and logged calls on the resident’s record.',
-        href: '/docs/person-profile',
-      },
-      {
-        icon: 'calendar',
-        title: 'Clinics and town halls',
-        body: 'Publish a registration page for a tax clinic. Staff can check who registered and record who attended.',
-        href: '/features/events',
-      },
-      {
-        icon: 'map',
-        title: 'Constituency boundaries',
-        body: 'Check which riding covers an address using a boundary map and a geocoded household. Address lookups require Movement.',
-        href: '/districts',
-      },
-      {
-        icon: 'lock-closed',
-        title: 'Access to constituent records',
-        body: 'Review staff roles before recording sensitive details. Use a separate workspace for election work because campaigns in one workspace share contacts.',
-        href: '/docs/users-roles',
-      },
-    ],
-    workflow: 'Following up on a delayed application',
-    steps: [
-      {
-        n: '1',
-        title: 'A resident calls about a delay',
-        body: 'Find their record, log the call and assign a task to check the status of their application.',
-      },
-      {
-        n: '2',
-        title: 'The department asks for a document',
-        body: 'Record what’s missing and set a reminder to call the resident on Friday.',
-      },
-      {
-        n: '3',
-        title: 'A colleague takes over',
-        body: 'They can review the last update, make the call and record the outcome before closing the task.',
-      },
-    ],
-    closing: {
-      h2: 'Try the sample inbox',
-      body: 'Assign a message and check its deadline before connecting your office mailbox.',
     },
     jsonLdDescription:
       'Constituency case management software for tracking requests, correspondence, staff assignments and follow-up deadlines.',
   },
   campaign: {
     hero: {
-      h1: 'Plan your canvass and track voter visits',
+      h1: 'Plan your canvass, door by door',
       sub: 'Use your voter list to map routes and assign volunteers. Check which doors they’ve visited, review yard sign requests and track campaign donations.',
       url: 'app.pplcrm.com/canvassing',
       img: 'assets/site-shots/02-shot.webp',
       alt: 'Sample canvassing field report with doors knocked, conversations, coverage by ward and what voters said.',
-    },
-    features: [
-      {
-        icon: 'map',
-        title: 'Turf creation',
-        body: 'On Movement, create walking routes that follow the electoral boundaries on your map. Review addresses that couldn’t be placed before sending teams out.',
-        href: '/canvassing',
-      },
-      {
-        icon: 'users',
-        title: 'Voter records',
-        body: 'Import your own voter list by CSV. Group people at one address and record support separately for each voter.',
-        href: '/docs/import',
-      },
-      {
-        icon: 'map-pin',
-        title: 'Electoral maps',
-        body: 'Choose an included map, such as Canadian federal ridings or US congressional districts. For municipal wards, upload or draw the boundaries.',
-        href: '/districts',
-      },
-      {
-        icon: 'user-group',
-        title: 'Canvassing volunteers',
-        body: 'Give volunteers personal links to their assignments. The mobile app queues results offline for syncing when they reconnect. You can also print walk sheets.',
-        href: '/docs/volunteer-access',
-      },
-      {
-        icon: 'route',
-        title: 'Yard signs',
-        body: 'Record sign requests at the door to add them to the delivery list. Assign delivery outings to drivers and check which signs are still outstanding.',
-        href: '/deliveries',
-      },
-      {
-        icon: 'currency-dollar',
-        title: 'Campaign contributions',
-        body: 'On Grassroots and above, record contributions and connect Stripe for online donations. Check which receipts pplCRM supports for your jurisdiction.',
-        href: '/docs/donation-receipts',
-      },
-    ],
-    workflow: 'A Saturday canvass',
-    steps: [
-      {
-        n: '1',
-        title: 'Plan Saturday’s canvass',
-        body: 'Choose a list and set the target number of doors per turf. Check the estimated walking time before assigning volunteers.',
-      },
-      {
-        n: '2',
-        title: 'Record each visit',
-        body: 'Canvassers can select “Not home” or record a conversation with an individual voter.',
-      },
-      {
-        n: '3',
-        title: 'Review the field report',
-        body: 'Compare coverage by area and see where to send the next shift.',
-      },
-    ],
-    closing: {
-      h2: 'Try canvassing with sample voters',
-      body: 'Explore the field report in the demo. Canvassing, deliveries and the volunteer app require Movement for live work.',
     },
     jsonLdDescription:
       'Campaign CRM and canvassing software with electoral maps, voter records, offline walk lists, yard sign deliveries and field reports.',
   },
   nonprofit: {
     hero: {
-      h1: 'Keep track of donors and volunteers',
+      h1: 'Know who gave and who showed up',
       sub: 'See how much a supporter gave and which shifts they worked. Send fundraising emails, collect monthly gifts and prepare year-end receipts.',
       url: 'app.pplcrm.com/people/eleanor-vance',
       img: 'assets/site-shots/03-shot.webp',
       alt: 'Sample donor profile showing two monthly gifts, the payment method and receipt numbers.',
-    },
-    features: [
-      {
-        icon: 'users',
-        title: 'Donor records',
-        body: 'Find a donor’s previous gifts and check which events they attended before you call to thank them.',
-        href: '/docs/person-profile',
-      },
-      {
-        icon: 'currency-dollar',
-        title: 'Fundraising and monthly gifts',
-        body: 'Connect Stripe to collect one-time and recurring donations online. You can also record gifts received by cheque.',
-        href: '/features/fundraising',
-      },
-      {
-        icon: 'document-check',
-        title: 'Donation receipts',
-        body: 'Prepare year-end giving summaries. Registered Canadian charities can configure official receipts for eligible donations.',
-        href: '/docs/donation-receipts',
-      },
-      {
-        icon: 'calendar',
-        title: 'Events and volunteers',
-        body: 'Publish an event page for guests and separate shifts for volunteers. See who signed up and track hours worked.',
-        href: '/features/events',
-      },
-      {
-        icon: 'megaphone',
-        title: 'Donor communications',
-        body: 'Send a newsletter to subscribers or set up a thank-you email that goes out after a gift.',
-        href: '/features/email',
-      },
-      {
-        icon: 'route',
-        title: 'Neighbourhood outreach',
-        body: 'On Movement, plan flyer drops for a neighbourhood food drive. Volunteers can report missed stops from their phones.',
-        href: '/deliveries',
-      },
-    ],
-    workflow: 'Running a food drive',
-    steps: [
-      {
-        n: '1',
-        title: 'Launch a food drive',
-        body: 'Share a fundraising page where supporters can give once or set up monthly donations.',
-      },
-      { n: '2', title: 'Fill packing shifts', body: 'Post separate signup links for the morning and afternoon crews.' },
-      {
-        n: '3',
-        title: 'Report back',
-        body: 'Check the donation ledger and volunteer hours, then share the results with newsletter subscribers.',
-      },
-    ],
-    closing: {
-      h2: 'Explore a sample donor record',
-      body: 'Try the demo before importing your list. Fundraising and volunteer management with your own data start on Grassroots.',
     },
     jsonLdDescription:
       'Donor management software for non-profits with recurring donations, receipts, event registration and volunteer shifts.',
   },
   church: {
     hero: {
-      h1: 'A directory for your congregation',
+      h1: 'Keep up with every family in your church',
       sub: 'Find a family’s contact details, arrange a call with a new visitor or check who’s helping at the next service. You can also record gifts and prepare year-end receipts.',
       url: 'app.pplcrm.com/households',
       img: 'assets/site-shots/04-shot.webp',
       alt: 'Sample directory showing household members, shared addresses and the date of last contact.',
-    },
-    features: [
-      {
-        icon: 'house-modern',
-        title: 'Members and families',
-        body: 'Group family members who live together at one address. Each person keeps their own contact details and history.',
-        href: '/features/contacts',
-      },
-      {
-        icon: 'currency-dollar',
-        title: 'Giving and tax receipts',
-        body: 'Record gifts and accept monthly donations through Stripe. Registered Canadian charities can issue official receipts for eligible gifts.',
-        href: '/docs/donation-receipts',
-      },
-      {
-        icon: 'user-group',
-        title: 'Ministry teams',
-        body: 'Keep a roster for each ministry, from the welcome team to the choir. Look up who serves on a team when you need a substitute.',
-        href: '/docs/teams',
-      },
-      {
-        icon: 'calendar',
-        title: 'Events and volunteers',
-        body: 'Invite families to register for a retreat. Share shift signups with volunteers helping with meals or setup.',
-        href: '/features/events',
-      },
-      {
-        icon: 'map-pin',
-        title: 'Visitation and drop-offs',
-        body: 'On Movement, enable Visitation for home visits or Drop-offs to deliver flyers about your next community event.',
-        href: '/docs/settings',
-      },
-      {
-        icon: 'lock-closed',
-        title: 'Confidential information',
-        body: 'Review who has access to your directory. Keep private pastoral conversations out of shared household notes.',
-        href: '/docs/users-roles',
-      },
-    ],
-    workflow: 'Following up with a first-time visitor',
-    steps: [
-      {
-        n: '1',
-        title: 'Welcome a visitor',
-        body: 'If someone asks to hear more about a ministry, add their preferred contact details.',
-      },
-      { n: '2', title: 'Arrange a call', body: 'Assign a follow-up task to a staff member with a date for the call.' },
-      {
-        n: '3',
-        title: 'Record the next step',
-        body: 'If the visitor wants to attend the next gathering, send them the registration link.',
-      },
-    ],
-    closing: {
-      h2: 'Explore a sample church directory',
-      body: 'Look up a household or review a volunteer’s shifts. Giving and volunteer management start on Grassroots.',
     },
     jsonLdDescription:
       'Church management software for family directories, giving, visitor follow-up, volunteer scheduling and visitation.',
