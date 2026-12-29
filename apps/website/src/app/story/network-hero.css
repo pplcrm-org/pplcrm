@@ -13,7 +13,9 @@
   --night-top-space: 3.5rem;
   --night-wide: clamp(4rem, calc((100vw - 54rem) / 2), 17.5rem);
   padding-top: var(--night-top-space);
-  padding-bottom: 3rem;
+  padding-bottom: 4rem;
+  /* Shows behind the lower part of the screenshot, so the white section after it stands apart. */
+  background: var(--color-mist);
 }
 /* Without a screenshot below the copy, the band is taller and the headline larger. */
 .network-hero.compact {
@@ -47,7 +49,8 @@
   bottom: -7rem;
   left: 50%;
   transform: translateX(-50%);
-  width: 100vw;
+  /* Slightly wider than the screen, so that rounding leaves no light line at the edge. */
+  width: calc(100vw + 4px);
   background-color: #102d49;
   background-image: var(--night-left), var(--night-right);
   background-position:

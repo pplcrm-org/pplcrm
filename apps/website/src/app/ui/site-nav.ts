@@ -1,11 +1,18 @@
 import { ORG_MODES, type OrgMode } from '@common';
 
 import { environment } from '../../environments/environment';
+import { FEATURE_GROUPS } from '../features/feature-list';
 
 export interface NavLink {
   readonly label: string;
   /** Internal router path. */
   readonly path: string;
+}
+
+/** Links under one heading in a menu. */
+export interface NavGroup {
+  readonly label: string;
+  readonly items: readonly NavLink[];
 }
 
 export interface AudienceNavLink extends NavLink {
@@ -33,17 +40,14 @@ export function audiencePath(id: OrgMode): string {
   return AUDIENCE_BY_ID[id].path;
 }
 
-/**
- * The deep feature pages, in one array so the header's "Features" dropdown, the mobile menu
- * group and the footer's Product column cannot drift apart — the same discipline
- * `AUDIENCE_NAV` uses for the audience links.
- */
-export const FEATURE_NAV: readonly NavLink[] = [
-  { label: 'All features', path: '/features' },
-  { label: 'Canvassing & turfs', path: '/canvassing' },
-  { label: 'Yard signs & deliveries', path: '/deliveries' },
-  { label: 'Ridings & districts', path: '/districts' },
-];
+/** The feature pages by group. Shared by the header's "Features" menu, the mobile menu and the footer. */
+export const FEATURE_NAV: readonly NavGroup[] = FEATURE_GROUPS.map((group) => ({
+  label: group.label,
+  items: group.features.map((feature) => ({ label: feature.menu, path: feature.href })),
+}));
+
+/** Comes after the groups, for people who want to see everything on one page. */
+export const ALL_FEATURES: NavLink = { label: 'All features', path: '/features' };
 
 /**
  * Everything else in the primary nav. The audience links moved into a "Who it's for" dropdown —

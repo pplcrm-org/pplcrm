@@ -1,18 +1,10 @@
 <pc-site-header variant="solid" />
 <main>
-  <!-- ===================== 1. THE PROBLEM ===================== -->
-  <section class="border-b border-line bg-base-200 px-5 py-16 sm:px-8">
-    <div class="mx-auto max-w-[780px] text-center">
-      <div class="eyebrow">Ridings, wards and districts</div>
-      <h1 class="mt-3 text-balance text-[clamp(2rem,6vw,2.625rem)] font-bold tracking-[-0.02em]">
-        Electoral maps for your campaign
-      </h1>
-      <p class="mx-auto mt-3.5 max-w-[600px] text-[16px] leading-relaxed text-base-content/70">
-        Match households to electoral areas in Canada and the US. Use those areas to filter your voter list or plan
-        where volunteers will canvass.
-      </p>
-    </div>
-  </section>
+  <pc-feature-hero
+    heading="Ridings and districts"
+    summary="Match households to electoral areas in Canada and the US. Use those areas to filter your voter list or plan where volunteers will canvass."
+    plan="Address lookup on Movement"
+  />
 
   <!-- ============ 2. ONE PRODUCT, EVERY NORTH AMERICAN RACE ============ -->
   <section class="border-b border-line bg-base-100 px-5 py-14 sm:px-8 sm:py-16">
@@ -107,7 +99,7 @@
   </section>
 
   <!-- ============ 3. IT SPEAKS YOUR LANGUAGE AUTOMATICALLY ============ -->
-  <section class="border-b border-line bg-base-200 px-5 py-14 sm:px-8 sm:py-16">
+  <section class="border-b border-line bg-mist px-5 py-14 sm:px-8 sm:py-16">
     <div class="site-wrap">
       <div class="mx-auto max-w-[620px] text-center">
         <div class="eyebrow">Interactive example</div>
@@ -408,7 +400,7 @@
   </section>
 
   <!-- ============ 5. OR IMPORT WHAT YOU ALREADY HAVE ============ -->
-  <section class="border-b border-line bg-base-200 px-5 py-14 sm:px-8 sm:py-16">
+  <section class="border-b border-line bg-mist px-5 py-14 sm:px-8 sm:py-16">
     <div class="site-wrap">
       <div class="mx-auto max-w-[620px] text-center">
         <h2 class="mt-2.5 text-[clamp(1.625rem,4vw,2rem)] font-bold tracking-[-0.01em]">Import district data</h2>
@@ -517,16 +509,6 @@
     </div>
   </section>
 
-  <!-- ========================= CLOSING CTA ========================= -->
-  <section class="bg-navy px-5 py-14 text-center sm:px-8 sm:py-16">
-    <h2 class="text-[clamp(1.5rem,4vw,1.75rem)] font-bold tracking-[-0.01em] text-white">Explore a sample campaign</h2>
-
-    <div class="mt-6 flex flex-wrap items-center justify-center gap-4">
-      <a [href]="signupUrl" class="btn btn-primary rounded-field px-6 text-[14.5px] font-semibold">
-        Get started for free
-      </a>
-      <a routerLink="/pricing" class="font-semibold text-white underline">Plans and pricing</a>
-    </div>
-  </section>
+  <pc-closing-band [story]="closing" [showCrowd]="false" />
 </main>
 <pc-site-footer />

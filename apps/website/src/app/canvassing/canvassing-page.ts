@@ -14,11 +14,12 @@ import {
   TURF_STATUSES,
   WALK_SHEET_ROWS,
 } from './canvassing-content';
+import { FeatureHero } from '../features/feature-hero';
+import { ClosingBand } from '../story/closing-band';
 import { BrowserFrame } from '../ui/browser-frame';
 import { SiteFooter } from '../ui/site-footer';
 import { SiteHeader } from '../ui/site-header';
 import { SiteIcon } from '../ui/site-icon';
-import { SIGNUP_URL } from '../ui/site-nav';
 
 /**
  * "Canvassing & turfs" — the page that explains turf cutting that respects electoral
@@ -28,11 +29,14 @@ import { SIGNUP_URL } from '../ui/site-nav';
  */
 @Component({
   selector: 'pc-canvassing-page',
-  imports: [SiteHeader, SiteFooter, SiteIcon, BrowserFrame, RouterLink],
+  imports: [SiteHeader, SiteFooter, SiteIcon, BrowserFrame, RouterLink, FeatureHero, ClosingBand],
   templateUrl: './canvassing-page.html',
 })
 export class CanvassingPage {
-  protected readonly signupUrl = SIGNUP_URL;
+  protected readonly closing = {
+    heading: 'Try canvassing with sample data',
+    body: 'Divide a made-up neighbourhood into turfs and print a sample walk sheet.',
+  };
 
   protected readonly presets = DOOR_PRESETS;
   protected readonly statuses = TURF_STATUSES;

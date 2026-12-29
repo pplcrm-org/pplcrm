@@ -10,9 +10,9 @@ export const appRoutes: Route[] = [
     title: 'CRM features | pplCRM',
     data: {
       description:
-        'Explore contact management, casework, newsletters, fundraising, events and field tools. Find setup guides and plan requirements.',
+        'See everything pplCRM does, from contacts, newsletters and donations to events, volunteer shifts and canvassing, with the plan each one needs.',
     },
-    loadComponent: () => import('./features/feature-page').then((m) => m.FeaturePage),
+    loadComponent: () => import('./features/features-page').then((m) => m.FeaturesPage),
   },
   ...GUIDES.map((guide): Route => ({
     path: guide.href.slice(1),
