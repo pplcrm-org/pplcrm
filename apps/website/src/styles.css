@@ -13,11 +13,17 @@
 /* Readable text, label and field-border colours, shared with the CRM. */
 @import '../../../libs/uxcommon/src/styles/readable.css';
 
-/* The one marketing-only color: the dark navy used for the closing CTA bands
-   and the phone/device mocks. Registered as a Tailwind theme color so
-   `bg-navy` / `text-navy` (and opacity modifiers) are generated. */
+/* Marketing-only colors, registered as Tailwind theme colors so `bg-navy`,
+   `text-night` and so on (and their opacity modifiers) are generated.
+   navy: closing CTA bands and the phone/device mocks.
+   night, mint, sky, mist: the homepage's large color bands and illustrations. */
 @theme {
   --color-navy: #0e182b;
+  --color-night: #102d49;
+  --color-night-soft: #1c476a;
+  --color-mint: #34ebc0;
+  --color-sky: #8fc4ea;
+  --color-mist: #eaf4fb;
   /* Register the shared theme token for the border-line utility. */
   --color-line: #e7e5e4;
 }

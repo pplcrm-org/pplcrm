@@ -3,7 +3,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { PLANS_BY_KEY, isOrgMode, priceForQuantity, subscriberCapForQuantity, emailCapForQuantity } from '@common';
 
 import { AUDIENCE_CONTENT, type Hero } from './audience-content';
-import { CORE_FEATURES } from '../features/feature-list';
+import { HomeStory } from './home-story';
 import { BrowserFrame } from '../ui/browser-frame';
 import { SeoService, SITE_DESCRIPTION } from '../ui/seo';
 import { SiteFooter } from '../ui/site-footer';
@@ -22,7 +22,7 @@ const GENERAL_HERO: Hero = {
 
 @Component({
   selector: 'pc-home-page',
-  imports: [RouterLink, SiteHeader, SiteFooter, BrowserFrame, SiteIcon],
+  imports: [RouterLink, SiteHeader, SiteFooter, BrowserFrame, SiteIcon, HomeStory],
   templateUrl: './home-page.html',
   styleUrl: './home-page.css',
   host: { class: 'relative block' },
@@ -32,7 +32,7 @@ export class HomePage {
   protected readonly aud = isOrgMode(this.mode) ? this.mode : null;
   protected readonly copy = this.aud ? AUDIENCE_CONTENT[this.aud] : null;
   protected readonly hero = this.copy?.hero ?? GENERAL_HERO;
-  protected readonly features = this.copy?.features ?? CORE_FEATURES;
+  protected readonly features = this.copy?.features ?? [];
   protected readonly caption = this.aud
     ? {
         church: 'A sample household directory.',
@@ -40,12 +40,11 @@ export class HomePage {
         office: 'An assigned conversation in the sample inbox.',
         nonprofit: 'A sample donor’s monthly gifts.',
       }[this.aud]
-    : 'Households in a sample workspace, grouped by address.';
+    : 'A sample workspace. Everyone on this page is made up.';
   protected readonly signup = this.aud ? signupUrlFor(this.aud) : SIGNUP_URL;
   protected readonly audiences = AUDIENCE_NAV;
-  protected readonly featureHeading = this.aud
-    ? 'Tools for ' + this.audiences.find((item) => item.id === this.aud)?.label.toLowerCase()
-    : 'What you can do in pplCRM';
+  protected readonly featureHeading =
+    'Tools for ' + this.audiences.find((item) => item.id === this.aud)?.label.toLowerCase();
   protected readonly seats = PLANS_BY_KEY.free.seats;
   protected readonly subscribers = subscriberCapForQuantity('free', 1).toLocaleString('en-CA');
   protected readonly sends = emailCapForQuantity('free', 1).toLocaleString('en-CA');

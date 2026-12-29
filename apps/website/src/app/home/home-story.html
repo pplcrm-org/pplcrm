@@ -1,0 +1,394 @@
+<section id="features" class="story-wrap scroll-mt-16 px-6 py-20 md:py-28">
+  <h2 class="display max-w-[900px]">You know Elena a few different ways</h2>
+  <p class="mt-6 max-w-[560px] text-xl leading-relaxed text-base-content/80">
+    Maybe she called last week, and she helped out in the spring. In pplCRM, it’s all on one record.
+  </p>
+  <div class="mt-10 grid items-center gap-x-[72px] gap-y-10 md:grid-cols-2">
+    <div class="diagram" role="group" aria-label="Ways you might know Elena">
+      <svg viewBox="0 0 100 92" aria-hidden="true" class="absolute inset-0 h-full w-full">
+        <path
+          d="M26 13 8 25 18 46 6 66 26 79 49 88 74 79 94 64 82 46 95 22 74 13 51 4Z"
+          fill="none"
+          stroke="#b9d3e6"
+          stroke-width=".35"
+        />
+        <g class="fill-sky">
+          <circle cx="8" cy="25" r="1.1" />
+          <circle cx="6" cy="66" r="1.1" />
+          <circle cx="49" cy="88" r="1.3" />
+          <circle cx="94" cy="64" r="1.1" />
+          <circle cx="95" cy="22" r="1.3" />
+          <circle cx="51" cy="4" r="1.1" />
+        </g>
+        @for (role of roles; track role.id) {
+        <line
+          x1="50"
+          y1="46"
+          [attr.x2]="role.x"
+          [attr.y2]="role.y"
+          stroke-width=".7"
+          [attr.stroke]="selected() === role.id ? '#18b892' : '#8fc4ea'"
+        />
+        }
+        <circle cx="50" cy="46" r="13.5" class="fill-night" />
+        <circle cx="50" cy="46" r="15.4" fill="none" stroke-width=".8" class="stroke-mint" />
+      </svg>
+      <div
+        class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-center text-[clamp(15px,1.7vw,22px)] font-bold leading-[1.1] text-white"
+      >
+        Elena<br />Ramos
+      </div>
+      @for (role of roles; track role.id) {
+      <button
+        type="button"
+        class="role"
+        [style.left.%]="role.x"
+        [style.top.%]="role.top"
+        [attr.aria-pressed]="selected() === role.id"
+        (click)="selected.set(role.id)"
+      >
+        {{ role.label }}
+      </button>
+      }
+    </div>
+
+    <div
+      aria-live="polite"
+      class="flex min-h-[430px] md:min-h-[520px] flex-col justify-between gap-7 rounded-[28px] bg-mist p-[clamp(24px,3.4vw,44px)]"
+    >
+      @switch (selected()) { @case ('caller') {
+      <h3 class="panel-title">When she calls, you can see what she wrote last week</h3>
+      <ul class="flex flex-col gap-2.5">
+        <li class="flex justify-between gap-4 rounded-[14px] bg-white px-4.5 py-4">
+          <strong>Streetlight out on Cooper</strong><span class="shrink-0 text-base-content/75">Email</span>
+        </li>
+        <li class="flex justify-between gap-4 rounded-[14px] bg-white px-4.5 py-4">
+          <strong>Prefers a call after 5</strong><span class="shrink-0 text-base-content/75">Note</span>
+        </li>
+        <li class="flex justify-between gap-4 rounded-[14px] bg-mint px-4.5 py-4">
+          <strong>Follow up with the city</strong><span class="shrink-0">Open task</span>
+        </li>
+      </ul>
+      <a routerLink="/features/casework" class="more text-primary">Inbox and casework →</a>
+      } @case ('subscriber') {
+      <h3 class="panel-title">When she joins your list, she gets a welcome email</h3>
+      <div class="flex flex-col gap-3 rounded-[14px] bg-white p-6">
+        <span class="text-base-content/75">To: Elena Ramos</span>
+        <strong class="text-[26px] leading-tight tracking-tight">Thanks for signing up!</strong>
+        <svg viewBox="0 0 300 44" aria-hidden="true" class="w-full" fill="#d5e6f2">
+          <rect width="300" height="9" rx="4.5" />
+          <rect y="17" width="270" height="9" rx="4.5" />
+          <rect y="34" width="160" height="9" rx="4.5" />
+        </svg>
+        <span class="self-start rounded-full bg-mint px-3.5 py-1.5 text-sm font-semibold">Delivered</span>
+      </div>
+      <a routerLink="/features/email" class="more text-primary">Email and newsletters →</a>
+      } @case ('donor') {
+      <h3 class="panel-title">Check what she’s given before you call to thank her</h3>
+      <svg
+        viewBox="0 0 400 150"
+        role="img"
+        aria-label="Elena’s sample giving history: the same gift for five months, then a larger one in December"
+      >
+        <g class="fill-primary">
+          <rect x="0" y="90" width="50" height="60" rx="8" />
+          <rect x="70" y="90" width="50" height="60" rx="8" />
+          <rect x="140" y="90" width="50" height="60" rx="8" />
+          <rect x="210" y="90" width="50" height="60" rx="8" />
+          <rect x="280" y="90" width="50" height="60" rx="8" />
+        </g>
+        <rect x="350" y="10" width="50" height="140" rx="8" class="fill-mint" />
+      </svg>
+      <a routerLink="/features/fundraising" class="more text-primary">Donations and receipts →</a>
+      } @case ('volunteer') {
+      <h3 class="panel-title">She signed up for Saturday morning</h3>
+      <ul class="flex flex-col gap-2.5">
+        <li class="flex justify-between gap-4 rounded-[14px] bg-mint p-4.5">
+          <strong>10 am · Food drive</strong><span>Elena</span>
+        </li>
+        <li class="flex justify-between gap-4 rounded-[14px] bg-white p-4.5">
+          <strong>1 pm · Front desk</strong><span class="text-base-content/75">Kenneth</span>
+        </li>
+        <li class="flex justify-between gap-4 rounded-[14px] border-2 border-dashed border-[#6f9bbd] p-4">
+          <strong>4 pm · Clean-up</strong><span>Open</span>
+        </li>
+      </ul>
+      <a routerLink="/features/events" class="more text-primary">Volunteers and shifts →</a>
+      } @case ('guest') {
+      <h3 class="panel-title">She registered for the town hall, and she came</h3>
+      <div class="flex items-stretch rounded-[18px] bg-night text-white">
+        <div class="flex flex-1 flex-col gap-2 p-6">
+          <strong class="text-[26px] leading-tight tracking-tight">Winter town hall</strong>
+          <span class="text-white/85">Elena Ramos</span>
+        </div>
+        <div class="flex items-center border-l-2 border-dashed border-[#6f9bbd] px-5 font-bold text-mint">
+          Checked in
+        </div>
+      </div>
+      <a routerLink="/features/events" class="more text-primary">Events and guest lists →</a>
+      } @case ('neighbour') {
+      <h3 class="panel-title">Miguel and Sofia live there too</h3>
+      <div class="flex flex-col gap-4 rounded-[14px] bg-white p-6">
+        <strong class="text-[22px]">174 Cooper Street</strong>
+        <ul class="flex flex-wrap gap-2 font-semibold">
+          <li class="rounded-full bg-mint px-4 py-2">Elena</li>
+          <li class="rounded-full bg-[#d5e6f2] px-4 py-2">Miguel</li>
+          <li class="rounded-full bg-[#d5e6f2] px-4 py-2">Sofia</li>
+        </ul>
+      </div>
+      <a routerLink="/features/contacts" class="more text-primary">Contacts and households →</a>
+      } }
+    </div>
+  </div>
+</section>
+
+<section class="bg-mint">
+  <div class="story-wrap grid items-center gap-x-[72px] gap-y-14 px-6 py-20 md:grid-cols-[1.25fr_1fr] md:py-28">
+    <div>
+      <h2 class="display">“Did anyone get back to Elena?”</h2>
+      <p class="mt-7 max-w-[460px] text-xl leading-normal">
+        Connect your Gmail or Outlook mailbox, and everyone on your team can see who’s looking after each message.
+      </p>
+      <a routerLink="/features/casework" class="more mt-5 text-[17px]">See the shared inbox →</a>
+    </div>
+    <div class="flex flex-col gap-3.5 text-[17px] leading-snug">
+      <p class="max-w-[85%] self-start rounded-[22px] rounded-bl-[5px] bg-white px-5.5 py-4.5">
+        <strong class="block">Elena</strong>The streetlight’s out again.
+      </p>
+      <p class="self-center py-1 text-[15px] font-semibold">Assigned to Priya</p>
+      <p class="max-w-[85%] self-end rounded-[22px] rounded-br-[5px] bg-night px-5.5 py-4.5 text-white">
+        <strong class="block">Priya</strong>Thanks, I’ve reported it. A crew is coming on Thursday.
+      </p>
+      <p class="flex items-center gap-2.5 self-end pt-1.5 font-bold">
+        <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
+          <circle cx="13" cy="13" r="13" class="fill-night" />
+          <path
+            d="m7.5 13.5 3.7 3.7 7.3-8"
+            fill="none"
+            class="stroke-mint"
+            stroke-width="2.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+        Yes, Priya did.
+      </p>
+    </div>
+  </div>
+</section>
+
+<section class="bg-night text-white">
+  <div class="story-wrap grid items-center gap-14 px-6 py-20 md:grid-cols-[1fr_1.5fr] md:py-[120px]">
+    <div>
+      <h2 class="display">You can canvass without a signal</h2>
+      <p class="mt-7 max-w-[400px] text-xl leading-normal text-white/85">
+        Open your route before you head out. Your visits are saved on your phone and sync when you’re back online.
+      </p>
+      <a routerLink="/canvassing" class="more mt-5 text-[17px] text-mint">See canvassing →</a>
+    </div>
+    <div class="map relative pb-24 lg:pb-12">
+      <svg
+        viewBox="0 0 720 520"
+        role="img"
+        aria-label="Street map with a canvassing route going up one side of the street and back down the other"
+        class="block w-full rounded-[28px] bg-[#173a5b]"
+      >
+        <g stroke="#2a5478" stroke-width="26" stroke-dasharray="28 12" fill="none">
+          <path d="M20 72H720M20 164H720M20 406H720M20 498H720" />
+          <path d="M20 240H720M700 340H0" />
+        </g>
+        <g class="stroke-mint" stroke-width="26" stroke-dasharray="28 12" fill="none">
+          <path d="M20 240H648M660 340H420" />
+        </g>
+        <path d="M0 118H720M0 290H720M0 452H720M200 0V520M560 0V520" stroke="#0e2942" stroke-width="48" fill="none" />
+        <path
+          class="route"
+          d="M20 279H672Q690 279 690 290T672 301H400"
+          pathLength="1"
+          stroke="#fff"
+          stroke-width="5"
+          stroke-linecap="round"
+          fill="none"
+        />
+        <circle cx="400" cy="301" r="22" class="fill-mint" opacity=".3" />
+        <circle cx="400" cy="301" r="11" class="fill-mint" stroke="#fff" stroke-width="4" />
+      </svg>
+      <div
+        class="absolute bottom-0 left-[6%] flex w-[min(290px,80%)] flex-col gap-3 rounded-3xl bg-white p-5 text-night shadow-[0_20px_50px_rgba(0,0,0,.35)]"
+      >
+        <span class="text-sm font-semibold text-base-content/75">No signal · 14 visits saved</span>
+        <strong class="text-[21px] tracking-tight">174 Cooper Street</strong>
+        <div class="flex gap-2 text-sm font-semibold">
+          <span class="rounded-[10px] bg-mint px-3 py-2.5">Wants a sign</span>
+          <span class="rounded-[10px] bg-[#e3eef6] px-3 py-2.5">Not home</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="story-wrap px-6 pb-5 pt-20 md:pt-[120px]">
+  <h2 class="display max-w-[980px]">Volunteers, donations and newsletters, too</h2>
+  <div class="tile mt-12 grid items-center gap-x-16 gap-y-10 bg-night text-white md:grid-cols-2">
+    <div class="flex flex-col items-start gap-4.5">
+      <strong class="text-lg text-mint">Volunteer shifts</strong>
+      <h3 class="tile-title">See who’s coming on Saturday</h3>
+      <p class="max-w-[440px] text-lg leading-normal">
+        Post your shifts and share the link. As people sign up, you can see which spots are still open.
+      </p>
+      <a routerLink="/features/events" class="more text-[17px] text-mint">See volunteers →</a>
+    </div>
+    <ul class="flex flex-col gap-2.5">
+      @for (shift of shifts; track shift.name) {
+      <li
+        class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 rounded-2xl bg-night-soft px-4.5 py-4 leading-snug"
+      >
+        <span><strong class="block">{{ shift.name }}</strong><span class="text-white/85">{{ shift.time }}</span></span>
+        <span
+          role="img"
+          [attr.aria-label]="shift.people.length + ' signed up, ' + shift.open.length + ' open'"
+          class="flex gap-1.5"
+        >
+          @for (person of shift.people; track person) {
+          <span class="grid h-9.5 w-9.5 place-items-center rounded-full bg-mint text-[13px] font-bold text-night"
+            >{{ person }}</span
+          >
+          } @for (spot of shift.open; track spot) {
+          <span class="h-9.5 w-9.5 rounded-full border-2 border-dashed border-sky"></span>
+          }
+        </span>
+      </li>
+      }
+    </ul>
+  </div>
+  <div class="mt-5 grid gap-5 md:grid-cols-2">
+    <div class="tile flex flex-col justify-between gap-9 bg-mint">
+      <div class="flex flex-col items-start gap-4.5">
+        <strong class="text-lg">Donations</strong>
+        <h3 class="tile-title">Take donations online</h3>
+        <p class="max-w-[440px] text-lg leading-normal">
+          People can give once or every month through Stripe. Each gift shows up on the donor’s record.
+        </p>
+        <a routerLink="/features/fundraising" class="more text-[17px]">See donations →</a>
+      </div>
+      <figure class="flex flex-col gap-3.5">
+        <svg
+          viewBox="0 0 404 160"
+          role="img"
+          aria-label="Sample chart of monthly gifts growing over eight months"
+          class="w-full"
+        >
+          @for (bar of givingBars; track bar.x) {
+          <rect
+            [attr.x]="bar.x"
+            [attr.y]="160 - bar.height"
+            width="40"
+            [attr.height]="bar.height"
+            rx="8"
+            [class]="$last ? 'fill-white' : 'fill-night'"
+          />
+          }
+        </svg>
+        <figcaption class="font-bold">Sample donations by month</figcaption>
+      </figure>
+    </div>
+    <div class="tile flex flex-col justify-between gap-9 bg-mist">
+      <div class="flex flex-col items-start gap-4.5">
+        <strong class="text-lg text-primary">Newsletters</strong>
+        <h3 class="tile-title">Tell people what you’ve been up to</h3>
+        <p class="max-w-[440px] text-lg leading-normal">
+          Write your newsletter and send it now or schedule it for later. Afterwards, you can check whether it was
+          delivered.
+        </p>
+        <a routerLink="/features/email" class="more text-[17px] text-primary">See newsletters →</a>
+      </div>
+      <div class="flex flex-col gap-3.5 rounded-[18px] bg-white p-6 shadow-[0_14px_34px_rgba(16,46,74,.12)]">
+        <strong class="text-2xl leading-tight tracking-tight">What we got done this month</strong>
+        <svg viewBox="0 0 300 44" aria-hidden="true" class="w-full" fill="#d5e6f2">
+          <rect width="300" height="9" rx="4.5" />
+          <rect y="17" width="270" height="9" rx="4.5" />
+          <rect y="34" width="160" height="9" rx="4.5" />
+        </svg>
+        <span class="self-start rounded-full bg-mint px-3.5 py-1.5 text-sm font-semibold">Delivered</span>
+      </div>
+    </div>
+  </div>
+  <p class="mt-6 leading-normal text-base-content/75">
+    Every plan includes newsletters. The shared inbox, donations, volunteer shifts and automatic welcome emails start
+    with Grassroots. Canvassing is part of Movement.
+    <a routerLink="/features" class="font-semibold text-primary hover:underline">Browse all features →</a>
+  </p>
+</section>
+
+<section class="story-wrap px-6 pb-20 pt-24 md:pb-[104px] md:pt-32">
+  <h2 class="display max-w-[900px]">Add as many people as you like on any plan</h2>
+  <div class="mt-14 grid gap-x-10 gap-y-12 md:grid-cols-3">
+    <div class="border-t-4 border-sky pt-6">
+      <h3 class="text-xl font-bold">Free</h3>
+      <div class="price">$0</div>
+      <p class="mt-3 text-lg leading-normal">
+        For {{ seats }} staff, with up to {{ subscribers }} subscribers and {{ sends }} emails a month.
+      </p>
+    </div>
+    <div class="border-t-4 border-primary pt-6">
+      <h3 class="text-xl font-bold">Grassroots, from</h3>
+      <div class="price">${{ grassroots }}</div>
+      <p class="mt-3 text-lg leading-normal">Adds the shared inbox, forms, donations and volunteer shifts.</p>
+    </div>
+    <div class="border-t-4 border-mint pt-6">
+      <h3 class="text-xl font-bold">Movement, from</h3>
+      <div class="price">${{ movement }}</div>
+      <p class="mt-3 text-lg leading-normal">Adds maps, canvassing and deliveries.</p>
+    </div>
+  </div>
+  <div class="mt-12 flex flex-wrap items-center gap-x-7 gap-y-4">
+    <a routerLink="/pricing" class="btn btn-outline btn-lg rounded-field text-base">Calculate your price</a>
+    <p class="text-base-content/75">
+      Prices are in US dollars per month. Paid plans cost more as your subscriber count grows.
+      <a routerLink="/faq" class="font-semibold text-primary hover:underline">Who counts as a subscriber?</a>
+    </p>
+  </div>
+</section>
+
+<section class="bg-mist">
+  <div class="story-wrap grid items-center gap-x-[72px] gap-y-10 px-6 py-16 md:grid-cols-2 md:py-[88px]">
+    <h2 class="display display-sm">Your list is stored in Canada, and you can export it any time</h2>
+    <div class="text-lg leading-normal">
+      <p>
+        You decide which staff have access. On any plan, you can download your contacts and households as CSV files.
+      </p>
+      <p class="mt-3 text-[15px] text-base-content/75">
+        Some services, including email delivery, may process data outside Canada.
+      </p>
+      <div class="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-base text-primary">
+        <a routerLink="/security" class="more">Security →</a>
+        <a routerLink="/data-ownership" class="more">Your data →</a>
+        <a routerLink="/switch" class="more">Bring your contacts →</a>
+        <a routerLink="/faq" class="more">Questions →</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="bg-night px-6 py-20 text-center text-white md:py-[120px]">
+  <div aria-hidden="true" class="crowd mx-auto flex max-w-[850px] flex-wrap justify-center gap-3">
+    @for (person of crowd; track person.id) {
+    <span class="grid h-12 w-12 place-items-center rounded-full text-[15px] font-bold" [class]="person.color"
+      >{{ person.initials }}</span
+    >
+    }
+  </div>
+  <h2 class="display mx-auto mt-14 max-w-[860px]">Have a look around first</h2>
+  <p class="mx-auto mt-6 max-w-[500px] text-xl leading-normal text-white/85">
+    Your workspace comes with sample contacts, so you can try things out before you add your own list.
+    <a routerLink="/docs/demo-mode" class="underline">How the demo works</a>
+  </p>
+  <a
+    [href]="signupUrl()"
+    class="mt-8 inline-block rounded-[10px] bg-mint px-7.5 py-4.5 text-lg font-bold text-night hover:bg-white"
+    >Get started for free</a
+  >
+  <p class="mt-4.5 text-sm text-white/85">
+    No credit card required. <a routerLink="/docs/beta-approval" class="underline">Beta signups are reviewed.</a>
+  </p>
+</section>
