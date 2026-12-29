@@ -2,7 +2,7 @@ import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { SiteLogo } from './site-logo';
-import { ALL_FEATURES, AUDIENCE_NAV, FEATURE_NAV, SIGNUP_URL } from './site-nav';
+import { ALL_FEATURES, FEATURE_NAV, SIGNUP_URL } from './site-nav';
 
 interface FooterLink {
   readonly label: string;
@@ -32,7 +32,7 @@ const CONTACT_EMAIL = 'hello@pplcrm.com';
   template: `
     <footer class="border-t border-line bg-base-100 px-5 pt-12 sm:px-8">
       <div class="site-wrap">
-        <div class="grid grid-cols-2 gap-x-7 gap-y-8 sm:grid-cols-3 lg:grid-cols-7">
+        <div class="grid grid-cols-2 gap-x-7 gap-y-8 sm:grid-cols-3 lg:grid-cols-6">
           <div class="col-span-2 sm:col-span-3 lg:col-span-1">
             <pc-site-logo />
             <a class="mt-3.5 block text-[12.5px] text-base-content/75 hover:text-primary" [href]="mailto">{{
@@ -86,12 +86,6 @@ export class SiteFooter {
       ],
     },
     { heading: 'Features', links: [...FEATURE_NAV.flatMap((group) => group.items), ALL_FEATURES] },
-    {
-      heading: 'Who it’s for',
-      // Derived, not a second literal: this column used to be a hand-maintained copy of the
-      // header's audience list, so the two could drift apart silently.
-      links: AUDIENCE_NAV.map((item) => ({ label: item.label, path: item.path })),
-    },
     {
       heading: 'Resources',
       links: [

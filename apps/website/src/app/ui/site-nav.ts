@@ -33,7 +33,7 @@ const AUDIENCE_BY_ID: Record<OrgMode, NavLink> = {
   church: { label: 'Churches', path: '/for/churches' },
 };
 
-/** Shared by the audience picker, header and footer. */
+/** The links in the bar below the header (story/audience-bar.ts). */
 export const AUDIENCE_NAV: readonly AudienceNavLink[] = ORG_MODES.map((id) => ({ id, ...AUDIENCE_BY_ID[id] }));
 
 export function audiencePath(id: OrgMode): string {
@@ -49,12 +49,7 @@ export const FEATURE_NAV: readonly NavGroup[] = FEATURE_GROUPS.map((group) => ({
 /** Comes after the groups, for people who want to see everything on one page. */
 export const ALL_FEATURES: NavLink = { label: 'All features', path: '/features' };
 
-/**
- * Everything else in the primary nav. The audience links moved into a "Who it's for" dropdown —
- * at `lg` the row already carried five links plus the currency switcher and both auth buttons,
- * and a fourth audience did not fit. The feature pages live in a second dropdown
- * (both are `NavMenu`) for the same reason.
- */
+/** The plain links beside the "Features" menu. The audience links are in the bar below the header. */
 export const PRIMARY_NAV: readonly NavLink[] = [
   { label: 'Compare', path: '/compare' },
   { label: 'Pricing', path: '/pricing' },
