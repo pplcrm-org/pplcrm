@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 
 import { AuthHint } from './auth-hint';
 import { NavMenu } from './nav-menu';
-import { ALL_FEATURES, AUDIENCE_NAV, DASHBOARD_URL, FEATURE_NAV, LOGIN_URL, PRIMARY_NAV, SIGNUP_URL } from './site-nav';
+import { ALL_FEATURES, DASHBOARD_URL, FEATURE_NAV, LOGIN_URL, PRIMARY_NAV, SIGNUP_URL } from './site-nav';
 import { SiteLogo } from './site-logo';
 
 type HeaderVariant = 'over-hero' | 'solid';
@@ -29,7 +29,6 @@ type HeaderVariant = 'over-hero' | 'solid';
         <!-- Desktop nav -->
         <nav class="hidden items-center gap-5 text-[13.5px] font-medium lg:flex xl:gap-6">
           <pc-nav-menu label="Features" [groups]="featureGroups" [items]="[allFeatures]" />
-          <pc-nav-menu label="Who it's for" [items]="audiences" />
           @for (link of nav; track link.path) {
             <a [routerLink]="link.path" class="text-base-content hover:text-primary">{{ link.label }}</a>
           }
@@ -84,13 +83,6 @@ type HeaderVariant = 'over-hero' | 'solid';
             allFeatures.label
           }}</a>
           <div class="my-2 border-t border-line"></div>
-          <p class="py-1 text-[12px] font-semibold text-base-content/70">Who it's for</p>
-          @for (item of audiences; track item.id) {
-            <a [routerLink]="item.path" class="block py-2.5 hover:text-primary" (click)="open.set(false)">{{
-              item.label
-            }}</a>
-          }
-          <div class="my-2 border-t border-line"></div>
           @for (link of nav; track link.path) {
             <a [routerLink]="link.path" class="block py-2.5 hover:text-primary" (click)="open.set(false)">{{
               link.label
@@ -115,7 +107,6 @@ export class SiteHeader {
   private readonly auth = inject(AuthHint);
 
   protected readonly nav = PRIMARY_NAV;
-  protected readonly audiences = AUDIENCE_NAV;
   protected readonly featureGroups = FEATURE_NAV;
   protected readonly allFeatures = ALL_FEATURES;
   protected readonly loginUrl = LOGIN_URL;
