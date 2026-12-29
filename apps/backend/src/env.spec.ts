@@ -22,6 +22,8 @@ const VALID_PRODUCTION_ENV = {
   STRIPE_CONNECT_WEBHOOK_SECRET: 'whsec_connect',
   SENDGRID_WEBHOOK_VERIFICATION_KEY: 'sendgrid_verification_key',
   POSTMARK_WEBHOOK_TOKEN: 'postmark_token',
+  SENDGRID_API_KEY: 'SG.sending_key',
+  POSTMARK_SERVER_TOKEN: 'postmark_server_token',
 };
 
 function parseWith(overrides: Record<string, string | undefined> = {}): z.infer<typeof envSchema> {
@@ -83,6 +85,33 @@ describe('assertProductionSecrets', () => {
         expect(() => assertProductionSecrets(parseWith({ [field]: '   ' }))).toThrow(field);
       });
     }
+  });
+
+  // Q1. Without a sending key the mail service is the development mock: it writes the email to the
+  // log and reports it as sent.
+  describe('the keys that send email must be set and non-blank in production', () => {
+    const cases: { field: string; consequence: RegExp }[] = [
+      { field: 'SENDGRID_API_KEY', consequence: /newsletters and automation emails are only written to the log/ },
+      { field: 'POSTMARK_SERVER_TOKEN', consequence: /notification emails are only written to the log/ },
+    ];
+
+    for (const { field, consequence } of cases) {
+      it(`rejects an unset or blank ${field}`, () => {
+        vi.stubEnv('NODE_ENV', 'production');
+        expect(() => assertProductionSecrets(parseWith({ [field]: undefined }))).toThrow(field);
+        expect(() => assertProductionSecrets(parseWith({ [field]: undefined }))).toThrow(consequence);
+        expect(() => assertProductionSecrets(parseWith({ [field]: '   ' }))).toThrow(field);
+      });
+    }
+
+    it('does not require the Twilio values', () => {
+      vi.stubEnv('NODE_ENV', 'production');
+      expect(() =>
+        assertProductionSecrets(
+          parseWith({ TWILIO_ACCOUNT_SID: undefined, TWILIO_AUTH_TOKEN: undefined, TWILIO_FROM_NUMBER: undefined }),
+        ),
+      ).not.toThrow();
+    });
   });
 
   it('still enforces the pre-existing checks (guard not weakened)', () => {

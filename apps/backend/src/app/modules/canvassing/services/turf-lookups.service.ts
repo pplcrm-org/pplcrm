@@ -1,6 +1,6 @@
 import type { LocationPrecision, IAuthKeyPayload } from '../../../../../../../libs/common/src';
 import { isLocationPrecision } from '../../../../../../../libs/common/src';
-import { NotFoundError } from '../../../errors/app-errors';
+import { AppError, NotFoundError } from '../../../errors/app-errors';
 import { chunk } from '../../../lib/chunk';
 import { turfAssignmentExpiry } from '../../../lib/volunteer-link-policy';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
@@ -34,6 +34,18 @@ export function turfWaitsForCanvasser(turf: {
   hasCanvassers: boolean;
 }): boolean {
   return turf.status !== 'retired' && !turfIsFinished(turf) && !turf.hasCanvassers;
+}
+
+const HTTP_GONE = 410;
+
+/**
+ * The volunteer was on this turf and staff retired it. A retired turf never comes back, so the answer
+ * is 410 and not 404: the phone stops offering to send its results again.
+ */
+export class TurfRetiredError extends AppError {
+  constructor() {
+    super('This turf was retired. Tell your organizer what you recorded.', HTTP_GONE, 'NOT_FOUND');
+  }
 }
 
 /** Small lookups and formatters that more than one canvassing service needs. */
@@ -100,7 +112,17 @@ export class TurfLookupsService extends CanvassingService {
       volunteer_person_id: session.person_id,
       usable_only: true,
     });
-    if (!mine) throw new NotFoundError('You are not assigned to these doors.');
+    if (!mine) {
+      // Retiring a turf ends every assignment on it. Only somebody who had one is told that it was
+      // retired; anybody else gets the same answer as for a turf that does not exist.
+      const retired = await this.assignments.wasOnRetiredTurf({
+        tenant_id: session.tenant_id,
+        turf_id: turfId,
+        volunteer_person_id: session.person_id,
+      });
+      if (retired) throw new TurfRetiredError();
+      throw new NotFoundError('You are not assigned to these doors.');
+    }
     if (mine.expires_at && mine.expires_at < new Date()) {
       throw new NotFoundError('This canvassing link is invalid or has been retired.');
     }

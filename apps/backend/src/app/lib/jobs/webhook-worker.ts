@@ -776,11 +776,14 @@ export class WebhookEventWorker {
               // matched on its payment intent alone (stripe-invoice-shape.ts).
               invoiceId: chargeInvoiceId(stripeObj),
             };
+            // Dated when Stripe says it happened: this event can be handled hours or days later.
+            const at = stripeEventDate(payload.created);
             const matched = fullyRefunded
-              ? await donations.reverseDonation(tenantId, userId, { ...charge, status: 'refunded' })
+              ? await donations.reverseDonation(tenantId, userId, { ...charge, status: 'refunded', at })
               : await donations.recordPartialRefund(tenantId, userId, {
                   ...charge,
                   refundedCents: amountRefunded,
+                  at,
                 });
             if (!matched) {
               unmatched = {
@@ -810,6 +813,7 @@ export class WebhookEventWorker {
               {
                 paymentIntentId,
                 refundedCents: await fetchRefundedCents(String(stripeObj.charge), String(payload.account)),
+                at: stripeEventDate(payload.created),
               },
             );
             if (!matched) {
@@ -830,6 +834,7 @@ export class WebhookEventWorker {
               invoiceId: null,
               status: 'disputed',
               dispute: disputeReport(stripeObj),
+              at: stripeEventDate(payload.created),
             });
             if (!matched) {
               unmatched = await this.unmatchedPayment(tenantId, `dispute ${String(stripeObj.id)}`, paymentIntentId);
@@ -845,11 +850,13 @@ export class WebhookEventWorker {
               matched = await donations.restoreDisputedDonation(tenantId, userId, {
                 paymentIntentId,
                 invoiceId: null,
+                at: stripeEventDate(payload.created),
               });
             } else if (stripeObj.status === 'lost') {
               matched = await donations.recordLostDispute(tenantId, userId, {
                 paymentIntentId,
                 dispute: disputeReport(stripeObj),
+                at: stripeEventDate(payload.created),
               });
             }
             if (!matched) {

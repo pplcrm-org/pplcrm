@@ -319,7 +319,7 @@ describe('CanvassStore sync, batch-level rejection', () => {
       expect(store.blocked().map((b) => b.entry.op.op_id)).toEqual([first]);
     });
 
-    it.each([404, 410, 409])(
+    it.each([404, 409])(
       'sets the refused turf aside with the server reason, clears the other turf, and does not ask again (%i)',
       async (status) => {
         const alerts = TestBed.inject(AlertService);
@@ -357,6 +357,35 @@ describe('CanvassStore sync, batch-level rejection', () => {
         expect(server.posts.filter((p) => p.turfId === FIRST_TURF)).toHaveLength(1);
       },
     );
+
+    // Q12: a retired turf never comes back, so a result recorded on it can never be sent.
+    it('holds the results of a retired turf (410) as final: no Try again, and it says what to do', async () => {
+      const showError = vi.spyOn(TestBed.inject(AlertService), 'showError');
+      const server = serverMock((post) => (post.turfId === FIRST_TURF ? jsonResponse({ error: 'Gone' }, 410) : null));
+      vi.stubGlobal('fetch', server.fetchMock);
+      await store.load(TOKEN);
+      const { first, second } = queueAcrossTwoTurfs();
+
+      await store.flush();
+
+      expect(server.acceptedOpIds).toEqual([second]);
+      expect(store.blocked().map((b) => [b.entry.op.op_id, b.reason, b.retryable])).toEqual([
+        [first, 'This turf was retired. Tell your organizer what you recorded.', false],
+      ]);
+      expect(persistedIds(BLOCKED_KEY)).toEqual([first]);
+      expect(showError).toHaveBeenCalledWith(
+        'We couldn’t sync "Refused · 218 Alder St": This turf was retired. Tell your organizer what you recorded. It is kept under Sync in the Me tab.',
+      );
+      // The session stays: a retired turf is not a reason to verify again.
+      expect(store.sessionExpired()).toBe(false);
+
+      // "Try again" has nothing to send, so the server is not asked again.
+      const postsBefore = server.posts.length;
+      await store.retryBlocked();
+      await store.flush();
+      expect(server.posts).toHaveLength(postsBefore);
+      expect(store.blocked().map((b) => b.entry.op.op_id)).toEqual([first]);
+    });
 
     it('falls back to its own sentence when the refusal carries no readable reason', async () => {
       const server = serverMock((post) => (post.turfId === FIRST_TURF ? htmlResponse(404) : null));

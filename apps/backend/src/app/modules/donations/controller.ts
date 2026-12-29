@@ -790,7 +790,7 @@ export class DonationsController extends BaseController<'donations', DonationsRe
   public reverseDonation(
     tenantId: string,
     userId: string,
-    opts: { paymentIntentId: string | null; invoiceId: string | null; status: ReversedStatus },
+    opts: { paymentIntentId: string | null; invoiceId: string | null; status: ReversedStatus; at?: Date },
   ): Promise<boolean> {
     return this.service.reverseDonation(tenantId, userId, opts);
   }
@@ -799,7 +799,7 @@ export class DonationsController extends BaseController<'donations', DonationsRe
   public recordPartialRefund(
     tenantId: string,
     userId: string,
-    opts: { paymentIntentId: string | null; invoiceId: string | null; refundedCents: number },
+    opts: { paymentIntentId: string | null; invoiceId: string | null; refundedCents: number; at?: Date },
   ): Promise<boolean> {
     return this.service.recordPartialRefund(tenantId, userId, opts);
   }
@@ -808,7 +808,7 @@ export class DonationsController extends BaseController<'donations', DonationsRe
   public restoreDisputedDonation(
     tenantId: string,
     userId: string,
-    opts: { paymentIntentId: string | null; invoiceId: string | null },
+    opts: { paymentIntentId: string | null; invoiceId: string | null; at?: Date },
   ): Promise<boolean> {
     return this.service.restoreDisputedDonation(tenantId, userId, opts);
   }

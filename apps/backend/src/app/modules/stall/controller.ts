@@ -5,8 +5,8 @@ import type {
   StallConfig,
   StallLinkRow,
   StallReviewRow,
+  StallUploadEnvelopeType,
   StallUploadResult,
-  StallUploadType,
 } from '../../../../../../libs/common/src';
 import { UserActivityRepo } from '../../lib/user-activity.repo';
 import type { StallDependencies } from './ports';
@@ -52,7 +52,7 @@ export class StallController {
     return this.device.getConfig(code, sessionToken);
   }
 
-  public upload(code: string, sessionToken: string | null, body: StallUploadType): Promise<StallUploadResult> {
+  public upload(code: string, sessionToken: string | null, body: StallUploadEnvelopeType): Promise<StallUploadResult> {
     return this.device.upload(code, sessionToken, body);
   }
 

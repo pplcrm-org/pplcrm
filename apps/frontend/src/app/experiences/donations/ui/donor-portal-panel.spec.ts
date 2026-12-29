@@ -3,6 +3,7 @@ import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
+import { TRPCClientError } from '@trpc/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuthService } from '../../../auth/auth-service';
@@ -116,6 +117,40 @@ describe('DonorPortalPanel', () => {
     copy.click();
     await flushMicrotasks();
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith('https://org.pplforms.com/g/tok123');
+  });
+
+  // P2-2: the server returns no link to a user who is limited to one campaign.
+  it('offers nothing to copy when the server emailed the link without returning it', async () => {
+    donationsMock.sendPortalLink.mockResolvedValue({ url: null, emailed: true, expires_at: '2027-08-21' });
+    const alerts = TestBed.inject(AlertService);
+    const success = vi.spyOn(alerts, 'showSuccess');
+    await render();
+
+    buttonByText('Send portal link').click();
+    await flushMicrotasks();
+    fixture.detectChanges();
+
+    expect(success).toHaveBeenCalledWith('Portal link emailed to the donor.');
+    const labels = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button')).map((b) =>
+      b.textContent?.trim(),
+    );
+    expect(labels).not.toContain('Copy link');
+    expect(navigator.clipboard.writeText).not.toHaveBeenCalled();
+  });
+
+  it('shows the reason the server gives when it refuses to send', async () => {
+    const refusal = 'This person also gives to another campaign, so only an admin or owner can send their link.';
+    // `data` is what marks an answer written by the server; without it the error reads as "no connection".
+    donationsMock.sendPortalLink.mockRejectedValue(
+      Object.assign(new TRPCClientError(refusal), { data: { code: 'FORBIDDEN' } }),
+    );
+    const error = vi.spyOn(TestBed.inject(AlertService), 'showError');
+    await render();
+
+    buttonByText('Send portal link').click();
+    await flushMicrotasks();
+
+    expect(error).toHaveBeenCalledWith(refusal);
   });
 
   it('never revokes without the danger confirm; revokes after it', async () => {

@@ -1,4 +1,5 @@
 import multipart from '@fastify/multipart';
+import { Readable } from 'stream';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -10,6 +11,7 @@ import jsendPlugin from '../../../plugins/jsend-error-handler.plugin';
 import { GoogleOAuthService } from '../../google-sync/google-oauth.service';
 import { MsOAuthService } from '../../ms-sync/ms-oauth.service';
 import emailsApiRoute from './emails-api.route';
+import { ATTACHMENT_TOO_LARGE_MESSAGE, MAX_MATERIALIZED_ATTACHMENT_BYTES } from '../services/attachment-materializer';
 import { EmailDraftsRepo, answeringOfDraftMeta } from '../repositories/email-drafts.repo';
 import { trackRequestScope } from '../../../lib/request-scope';
 import { bindRequestTenant } from '../../../lib/tenant-context';
@@ -819,7 +821,12 @@ describe('POST /api/emails/send failures', () => {
         })
         .returning('id')
         .executeTakeFirstOrThrow();
-      vi.spyOn(StorageService.prototype, 'download').mockResolvedValue(Buffer.from('abc'));
+      // The routes must stream: `download` holds the whole file in memory, so a call to it fails the test.
+      vi.spyOn(StorageService.prototype, 'download').mockRejectedValue(new Error('the route buffered the file'));
+      vi.spyOn(StorageService.prototype, 'downloadStream').mockResolvedValue({
+        stream: Readable.from([Buffer.from('ab'), Buffer.from('c')]),
+        contentLength: 3,
+      });
       return { emailId: String(email.id), attachmentId: String(att.id) };
     }
 
@@ -830,6 +837,48 @@ describe('POST /api/emails/send failures', () => {
       expect(res.headers['content-type']).toContain('application/pdf');
       expect(String(res.headers['content-disposition'])).toContain('mine.pdf');
       expect(String(res.headers['content-disposition'])).not.toContain('someone-elses-name');
+    });
+
+    it('streams the stored file instead of reading it whole', async () => {
+      const { emailId, attachmentId } = await seed({ filename: 'mine.pdf', content_type: 'application/pdf' });
+      const res = await app.inject({ method: 'GET', url: `/api/emails/${emailId}/attachments/${attachmentId}` });
+      expect(res.statusCode).toBe(200);
+      expect(res.body).toBe('abc');
+      expect(res.headers['content-length']).toBe('3');
+      expect(StorageService.prototype.download).not.toHaveBeenCalled();
+    });
+
+    it('streams an inline image too', async () => {
+      const { emailId } = await seed({ filename: 'logo.png', content_type: 'image/png', cid: 'logo1' });
+      const res = await app.inject({ method: 'GET', url: `/api/emails/${emailId}/attachments/cid/logo1` });
+      expect(res.statusCode).toBe(200);
+      expect(res.body).toBe('abc');
+      expect(StorageService.prototype.download).not.toHaveBeenCalled();
+    });
+
+    it('refuses to fetch an attachment above the size limit, and says why', async () => {
+      const { emailId, attachmentId } = await seed({ filename: 'huge.zip', content_type: 'application/zip' });
+      await db
+        .updateTable('emails')
+        .set({ provider_message_id: `google:${rand()}` })
+        .where('tenant_id', '=', caller.tenant_id)
+        .where('id', '=', emailId)
+        .execute();
+      await db
+        .updateTable('email_attachments')
+        .set({ file_id: null, size_bytes: MAX_MATERIALIZED_ATTACHMENT_BYTES + 1 })
+        .where('tenant_id', '=', caller.tenant_id)
+        .where('id', '=', attachmentId)
+        .execute();
+      const fetchSpy = vi.fn();
+      vi.stubGlobal('fetch', fetchSpy);
+
+      const res = await app.inject({ method: 'GET', url: `/api/emails/${emailId}/attachments/${attachmentId}` });
+
+      expect(res.statusCode).toBe(413);
+      expect(res.json().error).toBe(ATTACHMENT_TOO_LARGE_MESSAGE);
+      expect(fetchSpy).not.toHaveBeenCalled();
+      vi.unstubAllGlobals();
     });
 
     it('renders an inline image inline', async () => {

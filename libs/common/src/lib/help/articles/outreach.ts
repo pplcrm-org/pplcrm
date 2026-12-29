@@ -508,7 +508,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'tip',
         title: 'Attachments download when you open them',
-        text: 'Small files come across during the sync so messages render complete. Anything larger is listed with its name, type and size, and is fetched the first time someone opens it — then kept, so the second open is instant and the file survives the original message being deleted. If the mailbox has since been disconnected, or the message deleted upstream, an unopened attachment can no longer be retrieved and the inbox says so.',
+        text: 'Small files come across during the sync so messages render complete. Anything larger is listed with its name, type and size, and is fetched the first time someone opens it — then kept, so the second open is instant and the file survives the original message being deleted. If the mailbox has since been disconnected, or the message deleted upstream, an unopened attachment can no longer be retrieved and the inbox says so. An attachment larger than 100 MB is not fetched: the inbox says so, and you get the file by opening the message in your mail program.',
       },
       {
         kind: 'callout',

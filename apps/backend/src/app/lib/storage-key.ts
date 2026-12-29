@@ -64,3 +64,21 @@ export function sanitizeFilename(filename: string): string {
 
   return cleaned || FALLBACK_FILENAME;
 }
+
+/**
+ * Refuse a storage key that would not address the blob its text names.
+ *
+ * The storage client puts the key into a URL, and URL parsing removes `.` and `..` segments, so
+ * `emails/attachments/x/../../../catalog/boundaries/y.geojson` addresses `catalog/boundaries/y.geojson`
+ * — outside the prefix that every ownership check reads from the key's text. An empty segment, a
+ * leading `/` and a backslash change the path in the same way. No caller should build such a key,
+ * so this is a programming fault and throws a plain Error. Spaces and other ordinary characters
+ * are allowed: stored keys of earlier email attachments contain them.
+ */
+export function assertSafeStorageKey(key: string): void {
+  const unsafe =
+    key.includes('\\') || key.split('/').some((segment) => segment === '' || segment === '.' || segment === '..');
+  if (unsafe) {
+    throw new Error('Refused a storage key with a path segment that changes the blob it addresses');
+  }
+}

@@ -297,6 +297,31 @@ describe('CompanionAccessController', () => {
     await expect(controller.verifyConfirm('turf', s.token, code, null)).rejects.toThrow(/request a new code/i);
   });
 
+  // Q6: the count was read and then raised in two statements, so wrong codes sent at the same moment
+  // were all compared before any of them was counted.
+  it('counts wrong codes that arrive at the same moment, so no more than five are tried', async () => {
+    await controller.verifyStart('turf', s.token, 'email');
+    const code = await lastCodeFromOutbox(db, s.tenantId);
+    const wrong = code === '000000' ? '000001' : '000000';
+    const AT_ONCE = 12;
+
+    const answers = await Promise.allSettled(
+      Array.from({ length: AT_ONCE }, () => controller.verifyConfirm('turf', s.token, wrong, null)),
+    );
+
+    const reasons = answers.map((a) => (a.status === 'rejected' && a.reason instanceof Error ? a.reason.message : ''));
+    expect(reasons.filter((r) => /didn’t match/.test(r))).toHaveLength(5);
+    // The others are told to ask for a new code: the limit was reached, or the code was already cancelled.
+    expect(reasons.filter((r) => /request a new code/i.test(r))).toHaveLength(AT_ONCE - 5);
+    await expect(controller.verifyConfirm('turf', s.token, code, null)).rejects.toThrow(/request a new code/i);
+    const sessions = await db
+      .selectFrom('companion_sessions')
+      .select('id')
+      .where('tenant_id', '=', s.tenantId)
+      .execute();
+    expect(sessions).toEqual([]);
+  });
+
   it('rate-limits code sends per token with a durable counter', async () => {
     await controller.verifyStart('turf', s.token, 'email');
     await controller.verifyStart('turf', s.token, 'email');

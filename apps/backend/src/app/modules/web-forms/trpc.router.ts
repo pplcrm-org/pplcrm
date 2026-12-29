@@ -31,7 +31,8 @@ export const WebFormsRouter = router({
     .mutation(({ input, ctx }) => webForms.updateForm(input.id, input.data, ctx.auth)),
   delete: authProcedure
     .input(z.string().uuid())
-    .mutation(({ input, ctx }) => webForms.delete(ctx.auth.tenant_id, input, ctx.auth.user_id)),
+    // The same checks as `deleteDraft`: a form with responses, or one that is not a draft, is archived.
+    .mutation(({ input, ctx }) => webForms.deleteForm(input, ctx.auth)),
   getSubmissionsCount: authProcedure
     .input(z.string().uuid())
     .query(({ input, ctx }) => webForms.getSubmissionsCount(input, ctx.auth.tenant_id)),

@@ -529,13 +529,14 @@ export {
   STALL_ACK_STATUSES,
   STALL_CLOCK_AHEAD_MS,
   STALL_ENTRIES_MAX_PER_BATCH,
+  STALL_ENTRIES_PER_DEVICE_PER_HOUR,
+  STALL_ENTRIES_PER_LINK_PER_DAY,
   STALL_ENTRY_MAX_AGE_DAYS,
   STALL_GRACE_DAYS,
   STALL_PIN_LENGTH,
   STALL_REVIEW_REASONS,
-  STALL_UPLOADS_PER_DEVICE_PER_HOUR,
-  STALL_UPLOADS_PER_LINK_PER_DAY,
   StallEntryObj,
+  StallUploadEnvelopeObj,
   StallUploadObj,
 } from './lib/schemas/stall.schema';
 export type {
@@ -549,6 +550,7 @@ export type {
   StallLinkState,
   StallReviewReason,
   StallReviewRow,
+  StallUploadEnvelopeType,
   StallUploadResult,
   StallUploadType,
 } from './lib/schemas/stall.schema';

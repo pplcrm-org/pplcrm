@@ -169,6 +169,10 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
+        text: 'The giving page shows a donor’s gifts to every campaign. So an Editor who works in one campaign can email the link to the donor but is not shown **Copy link**, and cannot send it at all to a donor who also gives to another campaign. An Admin or Owner can.',
+      },
+      {
+        kind: 'p',
         text: 'Each link expires after one year. Sending a new link leaves older links active. To disable all current links for that donor, select **Revoke link**. If a donor cancels a monthly pledge in the portal, admins receive an email and a notification in the bell menu. Change this in personal settings under “Donor cancelled a monthly pledge”.',
       },
       {
@@ -572,7 +576,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'tip',
         title: 'Archive, don’t delete',
-        text: 'A form with responses can be archived: open **Edit form** and choose **Archive form** in the menu beside the buttons. Its public link shows a friendly closed notice and every record keeps pointing at it. The same notice appears while the form’s campaign is archived. See [Campaigns and contexts](/help/campaigns-contexts). Restore brings it back as a draft. Only a draft without responses can be deleted, with **Delete draft** in the same menu.',
+        text: 'A form with responses can be archived: open **Edit form** and choose **Archive form** in the menu beside the buttons. Its public link shows a friendly closed notice and every record keeps pointing at it. The same notice appears while the form’s campaign is archived. See [Campaigns and contexts](/help/campaigns-contexts). Restore brings it back as a draft. Only a draft without responses can be deleted, with **Delete draft** in the same menu. A draft whose [sign-up sheet](/help/sign-up-sheet) has entries in **Needs review** can’t be deleted until you accept or discard them. Deleting a draft also turns off its sign-up sheet links.',
       },
       {
         kind: 'callout',
@@ -691,7 +695,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'list',
         items: [
           'An uploaded entry is a normal response to the form. It matches or creates a person, applies the form’s tags, joins its lists and starts its automations exactly as a response from the web does. The **Responses** tab marks it **Sign-up sheet** and shows the time the person signed.',
-          'If **Confirmation email** is on, the person gets the thank-you email when the entry uploads, which can be hours after they signed. If your workspace asks new subscribers to confirm their email, that email is sent too.',
+          'If **Confirmation email** is on, the person gets the thank-you email when the entry uploads, which can be hours after they signed. If your workspace asks new subscribers to confirm their email, that email is sent too. As with a form on the web, one address is sent at most three thank-you emails a day, however often it is entered.',
           '**Notify the team** does not email you for sign-up sheet entries, because one tablet can upload a hundred at once.',
           'The **Sign-up sheet** tab shows, for each link, how many entries its tablets last said they still hold and when a tablet last reported.',
         ],
@@ -720,7 +724,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'info',
         title: 'Upload limits',
-        text: 'A tablet uploads 25 entries at a time. One tablet can upload up to 1,000 entries an hour, and all the tablets of one link up to 10,000 a day. Past that, entries wait on the tablet and upload later.',
+        text: 'A tablet uploads up to 25 entries at a time. One tablet can upload up to 1,000 entries an hour, and all the tablets of one link up to 10,000 a day. Past that, entries wait on the tablet and upload later. An answer can be up to 2,000 characters long.',
       },
     ],
   },
@@ -833,7 +837,8 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           '**Turn off link** on the event page stops the link at once on every phone. The guest list is removed from a phone the next time it reaches pplCRM, and check-ins that were not sent yet are not saved. The phone keeps them in a list so that the volunteer can tell you which guests they were for. You can create a new link afterwards.',
           'Revoking a volunteer on the [Volunteer access](/volunteer-access) page ends their access on every phone. A phone that was offline keeps the guest list it already holds until it is online again, or until the link ends.',
           'A volunteer who is done taps **End check-in on this phone**. That sends what is waiting, removes the guest list and signs the phone out.',
-          'Deleting the event removes its link.',
+          'Archiving the event’s campaign stops the link in the same way as **Turn off link**. It works again when the campaign is unarchived.',
+          'Deleting the event removes its link. A volunteer who signed up through it is still offered no canvassing turfs.',
         ],
       },
       {
@@ -961,7 +966,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         items: [
           '**Route**. The numbered pins match the door list, up one side of the street and back down the other. Filter the doors by result: **Talked**, **Nobody home**, **Refused**, **Couldn’t reach** and any other result the turf has, or **To walk**. The printed walk map uses the same words.',
           '**Visits**. Check who lives at each address, the last result, the canvasser and the time. Click the address for the household or a name for the person’s record. When a volunteer writes a note or ticks issues in a survey, they appear under the door here, and in the activity of the person and the household.',
-          '**Volunteers**. Review each canvasser’s door and conversation counts. You can also manage assignments, show the join QR code, refresh the doors from the list, review activity or retire the turf. Retiring cannot be undone: the links of its canvassers stop working, and the turf no longer offers canvassers, a join link or a QR code. To knock its doors again, cut new turfs.',
+          '**Volunteers**. Review each canvasser’s door and conversation counts. You can also manage assignments, show the join QR code, refresh the doors from the list, review activity or retire the turf. Retiring cannot be undone: the links of its canvassers stop working, and the turf no longer offers canvassers, a join link or a QR code. Results that a canvasser’s phone has not sent yet are lost, so ask canvassers to sync first. To knock its doors again, cut new turfs.',
         ],
       },
       {
@@ -1159,7 +1164,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'After staff refresh the door list or restore your assignment, tap **Try again** to resend eligible results. If a person you added at a door was refused, their survey is sent together with them. **Discard this one** deletes the local copy. Only discard a result you no longer need.',
+        text: 'After staff refresh the door list or restore your assignment, tap **Try again** to resend eligible results. Results recorded on a turf that was retired can’t be sent again, so **Try again** is not offered for them: tell your organizer what you recorded. If a person you added at a door was refused, their survey is sent together with them. **Discard this one** deletes the local copy. Only discard a result you no longer need.',
       },
       {
         kind: 'p',

@@ -424,14 +424,15 @@ export class CompanionTurfService extends CanvassingService {
     campaigns: readonly { id: unknown; status: string }[];
     mineIds: readonly string[];
     placedInArchived: boolean;
-    session: { join_campaign_id: string | null; joined_for_event?: boolean };
+    session: { join_campaign_id: string | null; joined_for_event?: boolean; join_link_gone?: boolean };
     turfs: readonly TurfRow[];
   }): Set<string> {
     const mineSet = new Set(input.mineIds);
     const placed = input.turfs.filter((r) => mineSet.has(r.id)).map((r) => String(r.campaign_id ?? ''));
     if (placed.length > 0) return new Set(placed);
     // Signed up at an event's door: approved for that guest list, not for turfs staff never gave them.
-    if (input.session.joined_for_event) return new Set();
+    // The same when their link was deleted (with its event): what it allowed can no longer be read.
+    if (input.session.joined_for_event || input.session.join_link_gone) return new Set();
 
     const active = new Set(input.campaigns.filter((c) => c.status !== 'archived').map((c) => String(c.id)));
     const fromJoinCode = input.session.join_campaign_id;

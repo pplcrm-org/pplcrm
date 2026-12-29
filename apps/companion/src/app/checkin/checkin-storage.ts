@@ -33,6 +33,12 @@ export interface QueuedCheckin {
   label: string;
   /** For a walk-in: the id its row has on this phone. */
   temp_id?: string;
+  /**
+   * A request that carried this change was started while the phone had a connection, as far as the
+   * browser knew. The server may hold the change even when no answer came back, so it can no longer be
+   * taken back by deleting it here.
+   */
+  sent?: boolean;
 }
 
 export interface HeldCheckin {
@@ -73,6 +79,7 @@ export function isQueuedCheckin(value: unknown): value is QueuedCheckin {
     typeof entry.session === 'string' &&
     typeof entry.label === 'string' &&
     (entry.temp_id === undefined || typeof entry.temp_id === 'string') &&
+    (entry.sent === undefined || typeof entry.sent === 'boolean') &&
     isOp(entry.op)
   );
 }

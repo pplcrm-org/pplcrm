@@ -15,6 +15,7 @@ import { BadRequestError, ForbiddenError, NotFoundError, PreconditionFailedError
 import { STRIPE_EVENT_MAX_ATTEMPTS } from '../../lib/jobs/webhook-retry-policy';
 import { logger } from '../../logger';
 import { WebhookEventsRepo } from './repositories/webhook-events.repo';
+import { isPaymentFailure } from '../../lib/stripe-errors';
 import { assertMockModeAllowed, getStripe, isMockMode, stripe } from '../../lib/stripe-platform-client';
 import { allowanceQuantity, NOTHING_PAID_BEYOND, paidColumnsAfterChange } from './paid-quantity';
 import { restorePaidQuantity, syncSubscriptionQuantity } from './subscription-sync';
@@ -40,6 +41,9 @@ import {
 import { BillingWebhookService } from './services/billing-webhook.service';
 
 const webhookEventsRepo = new WebhookEventsRepo();
+
+const PAYMENT_FAILED_ON_SWITCH_MESSAGE =
+  'Your card was declined, so the plan was not changed. Update your payment method in Billing, then try again.';
 
 export class BillingController {
   /**
@@ -389,11 +393,24 @@ export class BillingController {
 
     // Without this, a size lowered just before the renewal would reduce the credit for the old plan.
     await restorePaidQuantity(tenant.id, item);
-    const updated = await getStripe().subscriptions.update(subscriptionId, {
-      items: [{ id: item.id, price: priceId, quantity }],
-      proration_behavior: 'always_invoice',
-      ...withoutCancellation(current),
-    });
+    // `error_if_incomplete`: when the difference cannot be collected, Stripe refuses the change and
+    // leaves the subscription as it was. Without it Stripe makes the change anyway and leaves an
+    // unpaid invoice, and the workspace would have the new plan's features without paying. Sent on
+    // every switch, because a move to yearly billing is charged too; a change that costs nothing
+    // cannot fail this way.
+    let updated: Stripe.Subscription;
+    try {
+      updated = await getStripe().subscriptions.update(subscriptionId, {
+        items: [{ id: item.id, price: priceId, quantity }],
+        proration_behavior: 'always_invoice',
+        payment_behavior: 'error_if_incomplete',
+        ...withoutCancellation(current),
+      });
+    } catch (err) {
+      if (!isPaymentFailure(err)) throw err;
+      logger.warn({ err }, `[switchPlan] Payment failed for tenant ${auth.tenant_id}; the plan was not changed`);
+      throw new PreconditionFailedError(PAYMENT_FAILED_ON_SWITCH_MESSAGE);
+    }
 
     await tenantsRepo.update({
       tenant_id: auth.tenant_id,

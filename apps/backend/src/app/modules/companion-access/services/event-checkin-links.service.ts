@@ -133,6 +133,9 @@ export class EventCheckinLinksService extends CompanionAccessService {
    * when the device has no usable session for this workspace (the gate asks who they are); with 403
    * while the volunteer waits for approval. Whether the link has ended is left to the caller, which
    * still takes check-ins that a phone recorded before the end.
+   *
+   * A link of an event in an archived campaign is refused like one that was turned off: archiving a
+   * campaign ends its volunteers' access. Unarchiving opens the link again.
    */
   public async resolveAccess(code: string, sessionToken: string | null | undefined): Promise<EventCheckinAccess> {
     const joinCode = await this.joinCodesRepo.resolveByCode(code);
@@ -140,6 +143,7 @@ export class EventCheckinLinksService extends CompanionAccessService {
 
     const session = await this.sessionService.resolveSession(sessionToken);
     if (session.tenant_id !== joinCode.tenant_id) throw new UnauthorizedError('Verification required.');
+    if (await this.eventCampaignArchived(joinCode.tenant_id, joinCode.event_id)) throw new NotFoundError(LINK_OFF);
 
     const person = await this.relatedRepo.findPersonName(session.tenant_id, session.person_id);
     const name = [person?.first_name, person?.last_name].filter(Boolean).join(' ').trim();
@@ -153,6 +157,14 @@ export class EventCheckinLinksService extends CompanionAccessService {
       volunteer_person_id: session.person_id,
       volunteer_name: name || 'A volunteer',
     };
+  }
+
+  /** Read after the session is resolved, which binds the request to the workspace. */
+  private async eventCampaignArchived(tenant_id: string, event_id: string): Promise<boolean> {
+    const event = await this.relatedRepo.findEvent(tenant_id, event_id);
+    if (!event) return false;
+    const campaign = await this.relatedRepo.findCampaignStatus(tenant_id, String(event.campaign_id));
+    return campaign?.status === 'archived';
   }
 
   /** The event, if this caller may work with it: in their workspace and, if limited to one, campaign. */

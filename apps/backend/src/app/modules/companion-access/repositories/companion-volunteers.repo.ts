@@ -112,12 +112,27 @@ export class CompanionVolunteersRepo extends BaseRepository<'companion_volunteer
       .execute();
   }
 
-  public async bumpVerifyAttempts(input: { tenant_id: string; id: string }, trx?: Transaction<Models>): Promise<void> {
-    await this.getUpdate(trx)
+  /**
+   * Counts one wrong code. One statement that counts only while the count is under the limit, so
+   * attempts at the same moment are all counted and no more than `limit` of them fit. `code_hash` is
+   * the stored code the attempt was compared with. Returns false when this attempt did not fit: the
+   * limit was reached, or the code was replaced, after the caller read the row.
+   */
+  public async countWrongVerifyCode(input: {
+    tenant_id: string;
+    id: string;
+    code_hash: string;
+    limit: number;
+  }): Promise<boolean> {
+    const row = await this.getUpdate()
       .set((eb) => ({ verify_attempts: eb('verify_attempts', '+', 1), updated_at: new Date() }))
       .where('tenant_id', '=', input.tenant_id)
       .where('id', '=', input.id)
-      .execute();
+      .where('verify_code_hash', '=', input.code_hash)
+      .where('verify_attempts', '<', input.limit)
+      .returning('id')
+      .executeTakeFirst();
+    return row !== undefined;
   }
 
   /** Invalidate a code (attempt lockout / after use). */
@@ -132,9 +147,16 @@ export class CompanionVolunteersRepo extends BaseRepository<'companion_volunteer
   /**
    * Record a successful code confirmation: clear the code and move
    * invited → verified. An already-approved volunteer stays approved.
+   *
+   * Uses the code up only while it is still the stored one and its wrong attempts are under the limit.
+   * Returns false otherwise: another request used it, or wrong attempts at the same moment reached the
+   * limit, after the caller read the row.
    */
-  public async markVerified(input: { tenant_id: string; id: string }, trx?: Transaction<Models>): Promise<void> {
-    await this.getUpdate(trx)
+  public async markVerified(
+    input: { tenant_id: string; id: string; code_hash: string; attempt_limit: number },
+    trx?: Transaction<Models>,
+  ): Promise<boolean> {
+    const row = await this.getUpdate(trx)
       .set((eb) => ({
         verify_code_hash: null,
         verify_code_expires_at: null,
@@ -150,7 +172,11 @@ export class CompanionVolunteersRepo extends BaseRepository<'companion_volunteer
       }))
       .where('tenant_id', '=', input.tenant_id)
       .where('id', '=', input.id)
-      .execute();
+      .where('verify_code_hash', '=', input.code_hash)
+      .where('verify_attempts', '<', input.attempt_limit)
+      .returning('id')
+      .executeTakeFirst();
+    return row !== undefined;
   }
 
   public async approve(

@@ -553,24 +553,62 @@ async function loadResumedAt(db: Db, tenantId: string): Promise<Date | null> {
   return tenant?.sending_resumed_at ? new Date(tenant.sending_resumed_at) : null;
 }
 
+/** A newsletter in one of these states has not been sent to its whole audience yet. */
+const SEND_IN_PROGRESS_STATUSES: ReadonlySet<string> = new Set(['queuing', 'sending', 'paused']);
+
+/** Emails of this newsletter handed to SendGrid, optionally only those after `after`. */
+async function newsletterEmailsSent(
+  db: Db,
+  tenantId: string,
+  newsletterId: string,
+  after: Date | null,
+): Promise<number> {
+  const row = await db
+    .selectFrom('newsletter_send_log')
+    .select((eb) => eb.fn.coalesce(eb.fn.sum('recipient_count'), sql<number>`0`).as('total'))
+    .where('tenant_id', '=', tenantId)
+    .where('newsletter_id', '=', newsletterId)
+    .$if(after !== null, (qb) => qb.where('created_at', '>', after))
+    .executeTakeFirst();
+  return Number(row?.total ?? 0);
+}
+
 /**
  * Evaluate a newsletter's engagement against the abuse tripwires and pause/suspend its tenant.
  * Called from the SendGrid event webhook after each aggregate recompute. Uses hard bounces only
  * (SendGrid `bounce` events excluding the soft `blocked` sub-type) so soft failures and
  * suppression `dropped` events never count against the tenant. After support has lifted a pause, only
  * events that arrived later count.
+ *
+ * The rate is taken over the emails sent so far, not over the whole audience, while the newsletter is
+ * still being sent (or is paused part-way): the hourly caps spread a large send over hours, and a
+ * rate over the whole audience would pause it only after most of a bad list was mailed. "Sent so
+ * far" is the larger of `delivered_count` and the batches in `newsletter_send_log`, because the
+ * statistics recompute that runs just before this replaces `delivered_count` with the number of
+ * `delivered` events, which leaves out every bounce. After a lifted pause it is the batches logged
+ * after the lift, to match the events that are counted. Once the newsletter is fully sent the rate
+ * is over the whole audience. Events can arrive before the batch they belong to is recorded; a
+ * sample below the minimum does nothing and the next event decides.
  */
 export async function applyEngagementTripwires(db: Db, tenantId: string, newsletterId: string): Promise<void> {
   const newsletter = await db
     .selectFrom('newsletters')
-    .select(['total_recipients', 'name'])
+    .select(['total_recipients', 'delivered_count', 'status', 'name'])
     .where('tenant_id', '=', tenantId)
     .where('id', '=', newsletterId)
     .executeTakeFirst();
-  const totalRecipients = Number(newsletter?.total_recipients ?? 0);
-  if (totalRecipients < TRIPWIRE_MIN_RECIPIENTS) return;
+  const audience = Number(newsletter?.total_recipients ?? 0);
+  if (audience < TRIPWIRE_MIN_RECIPIENTS) return;
 
   const resumedAt = await loadResumedAt(db, tenantId);
+  let totalRecipients = audience;
+  if (SEND_IN_PROGRESS_STATUSES.has(String(newsletter?.status))) {
+    const logged = await newsletterEmailsSent(db, tenantId, newsletterId, resumedAt);
+    const sentSoFar = resumedAt ? logged : Math.max(logged, Number(newsletter?.delivered_count ?? 0));
+    totalRecipients = Math.min(sentSoFar, audience);
+    if (totalRecipients < TRIPWIRE_MIN_RECIPIENTS) return;
+  }
+
   const stats = await db
     .selectFrom('newsletter_events')
     .select([
@@ -592,13 +630,13 @@ export async function applyEngagementTripwires(db: Db, tenantId: string, newslet
 
   if (verdict === 'suspend') {
     logger.error(
-      { tenantId, newsletterId, totalRecipients, spamReports, newsletterName: newsletter?.name },
+      { tenantId, newsletterId, totalRecipients, audience, spamReports, newsletterName: newsletter?.name },
       '[abuse-tripwire] Spam-complaint rate exceeded — tenant suspended pending human review',
     );
     await suspendTenant(db, tenantId, `spam_complaint_rate:${newsletterId}`);
   } else {
     logger.error(
-      { tenantId, newsletterId, totalRecipients, hardBounces, newsletterName: newsletter?.name },
+      { tenantId, newsletterId, totalRecipients, audience, hardBounces, newsletterName: newsletter?.name },
       '[abuse-tripwire] Hard-bounce rate exceeded — tenant sending paused',
     );
     await pauseTenantSending(db, tenantId, `hard_bounce_rate:${newsletterId}`);

@@ -97,3 +97,60 @@ describe('resolveSafeOutboundHost', () => {
     await expect(resolveSafeOutboundHost('https://nope.example.com/x')).rejects.toThrow(/Could not resolve/i);
   });
 });
+
+/**
+ * Finding Q7 — `new URL('https://[::ffff:169.254.169.254]/').hostname` is `[::ffff:a9fe:a9fe]`:
+ * the URL parser rewrites the dotted IPv4 into hex groups, and the check only knew the dotted form.
+ */
+describe('IPv4 addresses written in IPv6 form', () => {
+  it.each([
+    'https://[::ffff:169.254.169.254]/latest/meta-data',
+    'https://[::ffff:a9fe:a9fe]/',
+    'https://[::ffff:127.0.0.1]/',
+    'https://[::ffff:7f00:1]/',
+    'https://[0:0:0:0:0:ffff:a00:1]/',
+    'https://[::ffff:c0a8:101]/',
+    'https://[::7f00:1]/',
+    'https://[64:ff9b::a9fe:a9fe]/',
+    'https://[64:ff9b::808:808]/',
+    'https://[2002:a9fe:a9fe::1]/',
+    'https://[2002:808:808::1]/',
+  ])('rejects %s', (url) => {
+    expect(() => assertSafeOutboundUrl(url)).toThrow(/private or internal/i);
+  });
+
+  it.each([
+    '::ffff:a9fe:a9fe',
+    '[::ffff:a9fe:a9fe]',
+    '::ffff:7f00:1',
+    '0:0:0:0:0:ffff:7f00:1',
+    '::ffff:10.0.0.1',
+    '64:ff9b::7f00:1',
+    '2002:7f00:1::',
+    'fe80::1%eth0',
+    'febf::1',
+    'fd12:3456::1',
+    'ff02::1',
+    '::',
+    '::1',
+  ])('blocks the address %s', (address) => {
+    expect(isBlockedAddress(address)).toBe(true);
+  });
+
+  it.each([
+    '::ffff:808:808',
+    '[::ffff:8.8.8.8]',
+    '2606:4700:4700::1111',
+    '2001:4860:4860::8888',
+    '2a00:1450:4001:81b::200e',
+    '64:ff9c::1',
+    '2003::1',
+  ])('allows the public address %s', (address) => {
+    expect(isBlockedAddress(address)).toBe(false);
+  });
+
+  it('blocks a hostname that resolves to an IPv4 address in hex IPv6 form', async () => {
+    vi.mocked(lookup).mockResolvedValue([{ address: '::ffff:a9fe:a9fe', family: 6 }] as never);
+    await expect(resolveSafeOutboundHost('https://rebind.example.com/hook')).rejects.toThrow(/private or internal/);
+  });
+});

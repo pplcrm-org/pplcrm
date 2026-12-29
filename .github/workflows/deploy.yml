@@ -28,8 +28,12 @@ on:
       - '**/*.md'
   workflow_dispatch:
 
+# One group for every run, whatever branch it was started on: a run started by hand on another
+# branch waits for a release from main instead of running beside it. Only main reaches production
+# (see the `if` on the image, migrate and deploy jobs); on another branch the run verifies and
+# builds, and the rest is skipped.
 concurrency:
-  group: deploy-${{ github.ref }}
+  group: deploy-production
   cancel-in-progress: false
 
 env:
@@ -87,8 +91,10 @@ jobs:
             dist/apps/website
           retention-days: 3
 
+  # Only from main: this moves the `latest` tag of the backend image.
   image:
     needs: build
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -125,8 +131,10 @@ jobs:
   # Runs migrate-cli.ts, not the server entrypoint: it reads DB_* straight from the environment and
   # never imports env.ts, whose production guard would demand SHARED_SECRET/OAUTH_TOKEN_ENC_KEY/
   # STRIPE_SECRET_KEY — secrets a migration never uses and that this job therefore never holds.
+  # Only from main: a branch that is not merged must never change the production schema.
   migrate:
     needs: image
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
     steps:
@@ -139,7 +147,8 @@ jobs:
       - uses: azure/login@v2
         with:
           creds: ${{ secrets.AZURE_CREDENTIALS }}
-      # One rule, for this runner's single address. Releases run one at a time (see `concurrency`), so
+      # One rule, for this runner's single address. Every run of this workflow is in one concurrency
+      # group and only main reaches this job, so releases run one at a time and
       # any other `release-` rule was left by a run that could not clean up, and is removed here. A
       # failure only warns: a runner with an Azure address gets in through AllowAzureServices.
       - name: Allow this runner through the database firewall
@@ -218,8 +227,11 @@ jobs:
           done
           echo "::error::The database firewall rule $RULE could not be removed. Remove it by hand, or the next release will."
 
+  # Only from main. The backend and every client are published by this one job, so a skipped run
+  # publishes neither.
   deploy:
     needs: migrate
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
     steps:

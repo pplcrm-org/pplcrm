@@ -1,15 +1,20 @@
+import Fastify from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  FORM_SUBMISSION_MAX_VALUE_LENGTH,
   STALL_ENTRIES_MAX_PER_BATCH,
+  STALL_ENTRIES_PER_DEVICE_PER_HOUR,
   STALL_GRACE_DAYS,
-  STALL_UPLOADS_PER_DEVICE_PER_HOUR,
   StallUploadObj,
   type StallEntryType,
 } from '../../../../../../libs/common/src';
 import { BaseRepository } from '../../lib/base.repo';
+import { FORM_THANK_YOU_EMAILS_PER_DAY } from '../../lib/public-submission';
 import { hashToken } from '../../lib/token-hash';
 import { CompanionAccessController } from '../companion-access/controller';
+import { WebFormsController } from '../web-forms/controller';
+import stallPublicRoute from './routes/stall-public.route';
 import {
   addForm,
   field,
@@ -118,6 +123,7 @@ describe('sign-up sheet (stall) entries', () => {
       'notifications',
       'companion_sessions',
       'companion_volunteers',
+      'companion_organizer_tokens',
       'campaign_join_codes',
     ]) {
       await db.deleteFrom(table).where('tenant_id', '=', w.tenantId).execute();
@@ -309,6 +315,100 @@ describe('sign-up sheet (stall) entries', () => {
     });
   });
 
+  describe('an entry the server cannot read', () => {
+    const TOO_LONG = 'x'.repeat(FORM_SUBMISSION_MAX_VALUE_LENGTH + 1);
+
+    it('is refused by its id with the reason, and the other entries of the request are saved', async () => {
+      const tooLong = entry({ email: 'long@example.com', full_name: TOO_LONG });
+      const noTime = { ...entry({ email: 'notime@example.com', full_name: 'No Time' }), submitted_at: 'yesterday' };
+      const good = entry({ email: 'dana@example.com', full_name: 'Dana Field' });
+
+      const result = await upload([tooLong, noTime, good]);
+
+      expect(result.acks).toEqual([
+        { op_id: tooLong.op_id, status: 'refused', reason: expect.stringMatching(/longer than a form accepts/) },
+        { op_id: noTime.op_id, status: 'refused', reason: expect.stringMatching(/no valid time/) },
+        { op_id: good.op_id, status: 'accepted' },
+      ]);
+      expect((await rows('form_submissions')).map((row) => row['source'])).toEqual(['stall']);
+      expect(await rows('stall_review_entries')).toHaveLength(0);
+      // Nothing was written for the refused entries, so the tablet may offer them again.
+      expect(await rows('companion_ops')).toHaveLength(1);
+    });
+
+    it('does not make the endpoint refuse the request it arrives in', async () => {
+      const app = Fastify();
+      await app.register(stallPublicRoute, { prefix: '/api/stall', controller });
+      try {
+        const tooLong = entry({ email: 'long@example.com', full_name: TOO_LONG });
+        const good = entry({ email: 'dana@example.com', full_name: 'Dana Field' });
+
+        const reply = await app.inject({
+          method: 'POST',
+          url: `/api/stall/${code}/entries`,
+          headers: { 'x-companion-session': session },
+          payload: { waiting: 0, entries: [tooLong, good] },
+        });
+
+        expect(reply.statusCode).toBe(200);
+        expect(statuses(reply.json())).toEqual(['refused', 'accepted']);
+        expect(await rows('form_submissions')).toHaveLength(1);
+
+        // A request that is not a list of entries with ids is still refused as a whole.
+        const malformed = await app.inject({
+          method: 'POST',
+          url: `/api/stall/${code}/entries`,
+          headers: { 'x-companion-session': session },
+          payload: { waiting: 0, entries: [{ answers: { email: 'noid@example.com' } }] },
+        });
+        expect(malformed.statusCode).toBe(400);
+      } finally {
+        await app.close();
+      }
+    });
+  });
+
+  describe('emails to one address', () => {
+    const thankYous = async (email: string): Promise<number> =>
+      (await rows('background_jobs'))
+        .map((job) => (typeof job['payload'] === 'string' ? JSON.parse(job['payload']) : job['payload']))
+        .filter(
+          (payload: { type?: string; thankSubmitter?: boolean; email?: string }) =>
+            payload.type === 'send-webform-notifications' && payload.email === email && payload.thankSubmitter === true,
+        ).length;
+
+    it('sends no more thank-you emails in a day than a web form does, however often the address is typed', async () => {
+      const typed = FORM_THANK_YOU_EMAILS_PER_DAY + 3;
+      const result = await upload(
+        Array.from({ length: typed }, () => entry({ email: 'dana@example.com', full_name: 'Dana Field' })),
+      );
+
+      // Every entry is still a response; only the emails stop.
+      expect(statuses(result)).toEqual(Array.from({ length: typed }, () => 'accepted'));
+      expect(await rows('form_submissions')).toHaveLength(typed);
+      expect(await thankYous('dana@example.com')).toBe(FORM_THANK_YOU_EMAILS_PER_DAY);
+      // Another person at the same stall is thanked as usual.
+      await upload([entry({ email: 'eli@example.com', full_name: 'Eli Gray' })]);
+      expect(await thankYous('eli@example.com')).toBe(1);
+    });
+
+    it('counts an entry that staff accept against the same limit', async () => {
+      await upload(
+        Array.from({ length: FORM_THANK_YOU_EMAILS_PER_DAY }, () =>
+          entry({ email: 'dana@example.com', full_name: 'Dana Field' }),
+        ),
+      );
+      await upload([entry({ email: 'dana@example', full_name: 'Dana Field' })]);
+      const [held] = await controller.reviewList(auth(), formId);
+      if (!held) throw new Error('Fixture: the entry was not held');
+
+      await controller.acceptReview(auth(), { id: held.id, answers: { ...held.answers, email: 'dana@example.com' } });
+
+      expect(await rows('form_submissions')).toHaveLength(FORM_THANK_YOU_EMAILS_PER_DAY + 1);
+      expect(await thankYous('dana@example.com')).toBe(FORM_THANK_YOU_EMAILS_PER_DAY);
+    });
+  });
+
   describe('a link that staff turned off while a tablet still held entries', () => {
     it('shows staff how many entries the tablets last reported before it is turned off', async () => {
       await upload([], 3);
@@ -491,19 +591,98 @@ describe('sign-up sheet (stall) entries', () => {
       expect(StallUploadObj.safeParse({ waiting: 0, entries: many(STALL_ENTRIES_MAX_PER_BATCH) }).success).toBe(true);
     });
 
-    it('asks a tablet that uploads too often in an hour to wait, and keeps nothing of that request', async () => {
-      for (let request = 0; request < STALL_UPLOADS_PER_DEVICE_PER_HOUR; request++) await upload([]);
+    it('counts entries and not requests, so a tablet with a connection can send each entry by itself', async () => {
+      // More requests than the old limit of 40 requests an hour.
+      const requests = 45;
+      const results = [];
+      for (let request = 0; request < requests; request++) results.push(await upload(many(1)));
 
-      await expect(upload([entry({ email: 'dana@example.com', full_name: 'Dana Field' })])).rejects.toMatchObject({
-        status: 429,
-      });
+      expect(results.flatMap(statuses)).toEqual(Array.from({ length: requests }, () => 'accepted'));
+      expect(await rows('form_submissions')).toHaveLength(requests);
+    }, 120_000);
 
+    it('asks a tablet that uploads too many entries in an hour to wait, and keeps nothing of that request', async () => {
+      const device = await db
+        .selectFrom('companion_sessions')
+        .select('id')
+        .where('token_hash', '=', hashToken(session))
+        .executeTakeFirstOrThrow();
+      const left = 10;
+      // The count as it stands after the tablet uploaded all but ten of its entries for this hour.
+      await db
+        .insertInto('rate_limits')
+        .values({
+          key: `stall-entries:device:${w.tenantId}:${String(device.id)}`,
+          window_start: new Date(Math.floor(Date.now() / HOUR_MS) * HOUR_MS),
+          count: STALL_ENTRIES_PER_DEVICE_PER_HOUR - left,
+        })
+        .execute();
+
+      await expect(upload(many(left + 1))).rejects.toMatchObject({ status: 429 });
       expect(await rows('form_submissions')).toHaveLength(0);
+      expect(await rows('companion_ops')).toHaveLength(0);
+
+      // The refused request used up nothing: the ten entries that are left still pass, and then no more.
+      expect(statuses(await upload(many(left)))).toEqual(Array.from({ length: left }, () => 'accepted'));
+      await expect(upload(many(1))).rejects.toMatchObject({ status: 429 });
+      // A request without entries only reports what the tablet holds, and is not counted.
+      expect((await upload([], 4)).acks).toEqual([]);
+
       // Another tablet of the same link is not held back by this one.
       const second = await addVolunteerDevice();
       expect(
         statuses(await upload([entry({ email: 'eli@example.com', full_name: 'Eli Gray' })], 0, second.token)),
       ).toEqual(['accepted']);
+    });
+  });
+
+  describe('deleting the form of a link', () => {
+    const forms = new WebFormsController();
+    const makeDraft = () =>
+      db.updateTable('web_forms').set({ status: 'draft' }).where('tenant_id', '=', w.tenantId).execute();
+    const joinCode = () =>
+      db
+        .selectFrom('campaign_join_codes')
+        .select(['id', 'status'])
+        .where('tenant_id', '=', w.tenantId)
+        .where('code', '=', code)
+        .executeTakeFirstOrThrow();
+
+    it('is refused while an entry of its sign-up sheet waits for a staff decision', async () => {
+      await makeDraft();
+      await upload([entry({ email: 'dana@example.com', full_name: 'Dana Field' })]);
+      expect(await controller.reviewList(auth(), formId)).toHaveLength(1);
+
+      await expect(forms.deleteForm(formId, auth())).rejects.toThrow(/1 sign-up sheet entry that waits for review/);
+
+      expect(await controller.reviewList(auth(), formId)).toHaveLength(1);
+      expect((await joinCode()).status).toBe('active');
+    });
+
+    it('ends the volunteer gate and the organizer links of its sign-up sheet links', async () => {
+      await makeDraft();
+      await upload([entry({ email: 'dana@example.com', full_name: 'Dana Field' })]);
+      const [held] = await controller.reviewList(auth(), formId);
+      if (!held) throw new Error('Fixture: the entry was not held');
+      await controller.discardReview(auth(), held.id);
+      await db
+        .insertInto('companion_organizer_tokens')
+        .values({
+          tenant_id: w.tenantId,
+          join_code_id: String((await joinCode()).id),
+          admin_user_id: w.userId,
+          token_hash: hashToken(`organizer-${randomId()}`),
+          expires_at: new Date(Date.now() + DAY_MS),
+        })
+        .execute();
+
+      await expect(forms.deleteForm(formId, auth())).resolves.toBe(true);
+
+      expect(await rows('web_forms')).toHaveLength(0);
+      // Deleted, not only turned off: a row that stayed would show in the list of join links.
+      expect(await rows('campaign_join_codes')).toHaveLength(0);
+      expect(await new CompanionAccessController().getAccess('join', code, null)).toMatchObject({ state: 'dead' });
+      expect(await rows('companion_organizer_tokens')).toHaveLength(0);
     });
   });
 

@@ -71,6 +71,7 @@ export { answerErrors } from './lib/public-answer-errors';
 export { contactFieldInput } from './lib/contact-field-input';
 export type { FormField } from './lib/schemas/web-forms.schema';
 export { STALL_ENTRIES_MAX_PER_BATCH, STALL_PIN_LENGTH } from './lib/schemas/stall.schema';
+export { FORM_SUBMISSION_MAX_VALUE_LENGTH } from './lib/schemas/web-forms.schema';
 export type {
   StallAck,
   StallConfig,

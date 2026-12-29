@@ -1,6 +1,6 @@
 import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
 
-import { STALL_ENTRIES_MAX_PER_BATCH, StallUploadObj } from '../../../../../../../libs/common/src';
+import { STALL_ENTRIES_MAX_PER_BATCH, StallUploadEnvelopeObj } from '../../../../../../../libs/common/src';
 import {
   PUBLIC_FAILURE_MESSAGE,
   httpStatusOf as statusOf,
@@ -27,7 +27,7 @@ const RATE_WINDOW_MS = 60_000;
 /**
  * Requests one internet address may make in a minute. A tablet that comes back online with 100
  * entries makes four uploads, so this fits a venue with many tablets behind one address. What one
- * tablet and one link may upload is counted in the database by the controller.
+ * tablet and one link may upload is counted in the database by the controller, by entry.
  */
 const RATE_MAX_PER_ADDRESS = 120;
 /** A full batch of the longest answers allowed is far below this. */
@@ -69,10 +69,12 @@ const stallPublicRoute: FastifyPluginCallback<StallPublicRouteOptions> = (fastif
     async (req: FastifyRequest, reply: FastifyReply) => {
       if (rateLimited(req.ip)) return reply.status(429).send({ error: 'Too many requests. Please slow down.' });
       const { code } = req.params as { code: string };
-      const parsed = StallUploadObj.safeParse(req.body);
+      // Only what the request as a whole must be. The controller checks each entry by itself and
+      // answers one that fails by its id, so one entry never holds back the others.
+      const parsed = StallUploadEnvelopeObj.safeParse(req.body);
       if (!parsed.success) {
         return reply.status(400).send({
-          error: `Send at most ${STALL_ENTRIES_MAX_PER_BATCH} entries in one request, each with its answers.`,
+          error: `Send at most ${STALL_ENTRIES_MAX_PER_BATCH} entries in one request, each with its own id.`,
         });
       }
       try {

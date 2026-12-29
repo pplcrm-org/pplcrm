@@ -131,6 +131,11 @@ const UNRESOLVABLE_REASON =
  */
 const TURF_REFUSED_REASON =
   'pplCRM did not accept these results. Ask your organizer whether you are still on this assignment, then try again.';
+/**
+ * What a held result says when the server answered that its turf was retired (410). A retired turf
+ * never comes back, so these results can never be sent and "Try again" is not offered for them.
+ */
+const TURF_RETIRED_REASON = 'This turf was retired. Tell your organizer what you recorded.';
 /** What a held result says when the server refused the request that carried only that result. */
 const RESULT_REFUSED_REASON = 'pplCRM could not accept this result as it was recorded.';
 /**
@@ -1583,7 +1588,9 @@ export class CanvassStore {
           limit = COMPANION_OPS_MAX_PER_BATCH;
           break;
         case 'turf':
-          this.setAside(this.sendableBatch(turfKey, Infinity), this.refusalReason(res));
+          if (res.status === HTTP_GONE)
+            this.setAside(this.sendableBatch(turfKey, Infinity), TURF_RETIRED_REASON, false);
+          else this.setAside(this.sendableBatch(turfKey, Infinity), this.refusalReason(res));
           return 'drained';
         case 'busy':
           return 'stop';
@@ -1642,15 +1649,16 @@ export class CanvassStore {
 
   /**
    * Take results the server refused as a request (not op by op) off the queue and put them in
-   * front of the volunteer, all still retryable.
+   * front of the volunteer.
    *
-   * Retryable because none of these refusals is final: an organizer can put the volunteer back
-   * on the turf, and a result a one-release-old server refused is accepted by the next one.
+   * Retryable unless the caller says the refusal is final: an organizer can put the volunteer back
+   * on the turf, and a result a one-release-old server refused is accepted by the next one. A
+   * retired turf is final.
    * Results recorded for a person one of these ops was going to create go with it — left
    * behind, they would wait on an id that is no longer coming and be held as unrecoverable,
    * so "Try again" would bring the person back without anything recorded for them.
    */
-  private setAside(entries: readonly QueuedOp[], reason: string): void {
+  private setAside(entries: readonly QueuedOp[], reason: string, retryable = true): void {
     if (entries.length === 0) return;
     const ids = new Set(entries.map((entry) => entry.op.op_id));
     const tempIds = new Set<string>();
@@ -1672,7 +1680,7 @@ export class CanvassStore {
     this.localOps.update((l) => l.filter((entry) => !movingIds.has(entry.op.op_id)));
     const last = this.lastAction();
     if (last != null && movingIds.has(last.op_id)) this.lastAction.set(null);
-    for (const entry of moving) this.block(entry, reason, true);
+    for (const entry of moving) this.block(entry, reason, retryable);
     this.persistQueue();
     const first = moving[0];
     this.alerts.showError(

@@ -111,6 +111,8 @@ export class CheckinStore {
     return payload && code ? applyQueue(payload, this.queue(), code) : [];
   });
 
+  /** Ids of changes a request was started for since this page opened. See `QueuedCheckin.sent`. */
+  private readonly sentOnce = new Set<string>();
   /** Counts the changes the server has answered for. */
   private settled = 0;
   private failures = 0;
@@ -207,6 +209,11 @@ export class CheckinStore {
   /**
    * Takes back a check-in this volunteer made. A check-in or walk-in that has not left the phone is
    * withdrawn, so the server never hears of it; one the server has is undone there.
+   *
+   * A change that was sent and got no answer may be on the server, so it is not withdrawn. Its
+   * check-in stays in the queue with an undo behind it, and the server applies both in that order: an
+   * undo for a guest who is not checked in changes nothing there. A walk-in in that state has no id on
+   * the server yet, so the answer is `busy` until it has one.
    */
   public undo(registrationId: string): UndoOutcome {
     const code = this.code();
@@ -217,13 +224,14 @@ export class CheckinStore {
       .find(
         (entry) => entry.code === code && this.guestIdOf(entry) === registrationId && entry.op.type !== 'undo_check_in',
       );
-    if (last && !flying.has(last.op.op_id)) {
+    if (last && !flying.has(last.op.op_id) && !this.maybeOnServer(last)) {
       const next = stored.filter((entry) => entry.op.op_id !== last.op.op_id);
       if (!writeQueue(next)) return 'not_saved';
       this.queue.set(next);
       return 'done';
     }
-    // A walk-in that is being sent has no id on the server yet, so there is nothing to undo there.
+    // A walk-in that is being sent, or was sent without an answer, has no id on the server yet, so
+    // there is nothing to undo there.
     if (isTempGuestId(registrationId)) return 'busy';
     const row = this.rows().find((guest) => guest.registration_id === registrationId);
     if (!row) return 'not_saved';
@@ -260,6 +268,7 @@ export class CheckinStore {
       for (;;) {
         const batch = this.nextBatch();
         if (!batch) break;
+        this.markSent(batch);
         this.inFlight.set(new Set(batch.map((entry) => entry.op.op_id)));
         const outcome = await this.sendBatch(batch);
         this.inFlight.set(new Set());
@@ -289,7 +298,8 @@ export class CheckinStore {
         ? { ...op, op_id: newOpId(), payload: { ...op.payload, over_capacity: true } }
         : { ...op, op_id: newOpId() };
     const session = this.companionSession.sessionToken() ?? item.entry.session;
-    const queue = [...readQueue(), { ...item.entry, op: again, session }];
+    // The new id has never been sent, whatever happened to the old one.
+    const queue = [...readQueue(), { ...item.entry, op: again, session, sent: false }];
     if (!writeQueue(queue)) return;
     this.queue.set(queue);
     this.saveHeld(held.filter((entry) => entry !== item));
@@ -310,6 +320,26 @@ export class CheckinStore {
     this.stopTimers();
     deleteCopy();
     this.payload.set(null);
+  }
+
+  /** Whether a request that carried this change was started, so the server may hold it. */
+  private maybeOnServer(entry: QueuedCheckin): boolean {
+    return entry.sent === true || this.sentOnce.has(entry.op.op_id);
+  }
+
+  /**
+   * Records, before a batch goes out, that its changes may reach the server. Stored with the queue so
+   * a reload keeps it. Skipped when the browser says the phone is offline: that request cannot leave.
+   */
+  private markSent(batch: readonly QueuedCheckin[]): void {
+    if (navigator.onLine === false) return;
+    const ids = new Set(batch.filter((entry) => !this.maybeOnServer(entry)).map((entry) => entry.op.op_id));
+    if (ids.size === 0) return;
+    // Kept here too: the write below can be refused by a full storage.
+    for (const id of ids) this.sentOnce.add(id);
+    const next = readQueue().map((entry) => (ids.has(entry.op.op_id) ? { ...entry, sent: true } : entry));
+    writeQueue(next);
+    this.queue.set(next);
   }
 
   private guestIdOf(entry: QueuedCheckin): string | null {

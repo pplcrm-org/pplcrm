@@ -212,6 +212,73 @@ describe('StallStore', () => {
     expect(store.refused()).toBe(0);
   });
 
+  it('keeps the reason the server gives for refusing an entry, and drops it when the entry is offered again', async () => {
+    const store = await openStore();
+    server.answerFor = (email) => (email.startsWith('person1') ? 'accepted' : 'refused');
+    server.refusalReason = 'An answer is longer than 2,000 characters.';
+    for (const n of [1, 2, 3]) store.add(person(n));
+    await settle();
+
+    expect(store.refusedReasons()).toEqual([{ reason: 'An answer is longer than 2,000 characters.', count: 2 }]);
+    expect(stored().map((entry) => entry.refused_reason)).toEqual([
+      'An answer is longer than 2,000 characters.',
+      'An answer is longer than 2,000 characters.',
+    ]);
+
+    server.answerFor = () => 'accepted';
+    await store.retryRefused();
+
+    expect(store.refusedReasons()).toEqual([]);
+    expect(store.waiting()).toBe(0);
+  });
+
+  it('gives no reason when the server gives none', async () => {
+    const store = await openStore();
+    server.answerFor = () => 'refused';
+    store.add(person(1));
+    await settle();
+
+    expect(store.refused()).toBe(1);
+    expect(store.refusedReasons()).toEqual([]);
+  });
+
+  it.each([
+    ['cannot read one entry', 400],
+    ['finds a request with one entry too large', 413],
+  ])('sets one entry aside and uploads the others when the server %s', async (_case, status) => {
+    const store = await openStore();
+    server.state = 'down';
+    for (const n of [1, 2, 3]) store.add(person(n));
+    await settle();
+    server.unreadable = (email) => (email.startsWith('person2') ? status : null);
+
+    server.state = 'up';
+    await store.sync();
+
+    // The two others reached the server; the one it will not read stays here, counted for the volunteer.
+    expect(server.saved).toHaveLength(2);
+    expect(store.waiting()).toBe(1);
+    expect(store.refused()).toBe(1);
+    expect(stored().map((entry) => [entry.answers['email'], entry.refused])).toEqual([['person2@example.com', true]]);
+    // The tablet says why itself: the server sent no answer it could read for this entry.
+    expect(store.refusedReasons()).toEqual([
+      { reason: 'An answer in this entry is too long or cannot be read.', count: 1 },
+    ]);
+
+    // Entries taken afterwards are not kept waiting behind it.
+    store.add(person(4));
+    await settle();
+    expect(server.saved).toHaveLength(3);
+    expect(store.waiting()).toBe(1);
+
+    // And the request the server would not read is not sent again by itself.
+    const sentBefore = server.uploads.length;
+    await vi.advanceTimersByTimeAsync(60 * MINUTE);
+    const sentLater = server.uploads.slice(sentBefore).filter((upload) => upload.entries.length > 0);
+    expect(sentLater).toEqual([]);
+    expect(store.refused()).toBe(1);
+  });
+
   it('keeps every entry when the server no longer accepts the device, and says access ended', async () => {
     const store = await openStore();
     server.state = 'down';

@@ -646,6 +646,76 @@ describe('WebhookEventWorker: what happens to a gift after the checkout page was
 
   // ── Item 135 ──────────────────────────────────────────────────────────────
 
+  // Q2: an event can be handled hours later (retries) or days later (an operator's re-queue). The
+  // accounting journal files a return by its date, so the date is Stripe's, as for the gift itself.
+  describe('a refund or chargeback is dated when Stripe says it happened, not when it was handled', () => {
+    const at = (unixSeconds: number): Date => new Date(unixSeconds * 1000);
+    const returnDates = async (): Promise<Array<{ amount: number; kind: string; at: Date }>> =>
+      (
+        await db
+          .selectFrom('donation_returns')
+          .select(['amount', 'kind', 'created_at'])
+          .where('tenant_id', '=', tenantId)
+          .orderBy('id')
+          .execute()
+      ).map((row: { amount: number; kind: string; created_at: Date }) => ({
+        amount: Number(row.amount),
+        kind: row.kind,
+        at: new Date(row.created_at),
+      }));
+
+    it('a full refund', async () => {
+      await payOneTimeGift();
+      await attempt(await refund(GIFT_CENTS, PAID_AT + 100));
+      expect(new Date((await gifts())[0].refunded_at)).toEqual(at(PAID_AT + 100));
+      expect(await returnDates()).toEqual([{ amount: GIFT_CENTS, kind: 'refund', at: at(PAID_AT + 100) }]);
+    });
+
+    it('two partial refunds, each on its own date', async () => {
+      await payOneTimeGift();
+      await attempt(await refund(1_000, PAID_AT + 100));
+      await attempt(await refund(3_000, PAID_AT + 200));
+      expect(await returnDates()).toEqual([
+        { amount: 1_000, kind: 'refund', at: at(PAID_AT + 100) },
+        { amount: 2_000, kind: 'refund', at: at(PAID_AT + 200) },
+      ]);
+    });
+
+    it('a chargeback that is opened and then won', async () => {
+      await payOneTimeGift();
+      await attempt(await dispute('created', 'needs_response', GIFT_CENTS, PAID_AT + 100));
+      expect(new Date((await gifts())[0].refunded_at)).toEqual(at(PAID_AT + 100));
+      await attempt(await dispute('closed', 'won', GIFT_CENTS, PAID_AT + 200));
+      expect(await returnDates()).toEqual([
+        { amount: GIFT_CENTS, kind: 'chargeback', at: at(PAID_AT + 100) },
+        { amount: -GIFT_CENTS, kind: 'chargeback', at: at(PAID_AT + 200) },
+      ]);
+    });
+
+    it('a chargeback that is lost without its opening event', async () => {
+      await payOneTimeGift();
+      await attempt(await dispute('closed', 'lost', 3_000, PAID_AT + 200));
+      expect(await returnDates()).toEqual([{ amount: 3_000, kind: 'chargeback', at: at(PAID_AT + 200) }]);
+    });
+
+    it('a refund that failed at the donor’s bank', async () => {
+      await payOneTimeGift();
+      await attempt(await refund(GIFT_CENTS, PAID_AT + 100));
+      stripe.listRefunds.mockResolvedValue({ data: [{ amount: GIFT_CENTS, status: 'failed' }] });
+      await attempt(
+        await enqueue(
+          'refund.failed',
+          { id: `re_${tag}`, amount: GIFT_CENTS, status: 'failed', charge: `ch_${tag}`, payment_intent: `pi_${tag}` },
+          PAID_AT + 300,
+        ),
+      );
+      expect(await returnDates()).toEqual([
+        { amount: GIFT_CENTS, kind: 'refund', at: at(PAID_AT + 100) },
+        { amount: -GIFT_CENTS, kind: 'refund', at: at(PAID_AT + 300) },
+      ]);
+    });
+  });
+
   describe('changes to the connected Stripe account (M1:FIN-03)', () => {
     const PREVIOUS_ACCOUNT = 'acct_previous';
 

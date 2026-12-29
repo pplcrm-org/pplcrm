@@ -10,6 +10,7 @@ import { CHECKIN_CODE, CHECKIN_SESSION, CheckinServer, LINK_END, guest } from '.
 
 const START = new Date('2026-06-06T18:30:00Z');
 const FIRST_RETRY_MS = 5_000;
+const SECOND_RETRY_MS = 15_000;
 const HOUR_MS = 60 * 60 * 1000;
 
 /**
@@ -208,19 +209,97 @@ describe('CheckinStore', () => {
   });
 
   describe('undo', () => {
+    /** The browser itself reports no connection, so a request cannot have left the phone. */
+    let onLine: ReturnType<typeof vi.spyOn> | null = null;
+    const setOnLine = (value: boolean): void => {
+      onLine ??= vi.spyOn(navigator, 'onLine', 'get');
+      onLine.mockReturnValue(value);
+    };
+    const goOffline = (): void => {
+      setOnLine(false);
+      server.state = 'down';
+    };
+    const comeOnline = (): void => {
+      setOnLine(true);
+      server.state = 'up';
+    };
+    afterEach(() => {
+      onLine?.mockRestore();
+      onLine = null;
+    });
+
     it('withdraws a check-in that has not left the phone, so the server never hears of it', async () => {
       const store = await openStore();
-      server.state = 'down';
+      goOffline();
       store.checkIn('1');
       await settle();
 
       expect(store.undo('1')).toBe('done');
-      server.state = 'up';
+      comeOnline();
       await store.sync();
 
       expect(stored()).toHaveLength(0);
       expect(server.posts).toHaveLength(0);
       expect(row(store, '1')).toMatchObject({ status: 'registered', waiting: false });
+    });
+
+    // Q11: the request arrived and its answer was lost. Deleting the change on the phone left the guest
+    // checked in on the server, and they showed as arrived again after the next read of the list.
+    it('undoes on the server a check-in that was sent and never answered', async () => {
+      const store = await openStore();
+      server.state = 'lose-answer';
+      store.checkIn('1');
+      await settle();
+      expect(server.guestById('1')?.status).toBe('attended');
+
+      expect(store.undo('1')).toBe('done');
+      expect(row(store, '1')).toMatchObject({ status: 'registered', waiting: true });
+      expect(stored().map((entry) => entry.op.type)).toEqual(['check_in', 'undo_check_in']);
+
+      // The undo was sent at once and its answer was lost too, so this is the second pause.
+      await settle();
+      server.state = 'up';
+      await vi.advanceTimersByTimeAsync(SECOND_RETRY_MS);
+      await store.load();
+
+      expect(stored()).toHaveLength(0);
+      expect(server.guestById('1')?.status).toBe('registered');
+      expect(row(store, '1')).toMatchObject({ status: 'registered', waiting: false });
+    });
+
+    it('still knows after a reload that the check-in was sent', async () => {
+      const first = await openStore();
+      server.state = 'lose-answer';
+      first.checkIn('1');
+      await settle();
+      server.state = 'down';
+
+      const store = await openStore();
+      expect(store.undo('1')).toBe('done');
+      await settle();
+      server.state = 'up';
+      await store.sync();
+      await settle();
+
+      expect(server.guestById('1')?.status).toBe('registered');
+      expect(stored()).toHaveLength(0);
+    });
+
+    it('answers busy for a walk-in that was sent and never answered, and undoes it once it has an id', async () => {
+      const store = await openStore();
+      server.state = 'lose-answer';
+      const tempId = store.addWalkIn({ first_name: 'Noor' }) ?? '';
+      await settle();
+
+      expect(store.undo(tempId)).toBe('busy');
+      expect(stored()).toHaveLength(1);
+
+      server.state = 'up';
+      await vi.advanceTimersByTimeAsync(FIRST_RETRY_MS);
+      expect(store.undo('901')).toBe('done');
+      await settle();
+
+      expect(server.guestById('901')?.status).toBe('registered');
     });
 
     it('undoes on the server a check-in the server already has', async () => {
@@ -239,7 +318,7 @@ describe('CheckinStore', () => {
 
     it('withdraws a walk-in that has not left the phone', async () => {
       const store = await openStore();
-      server.state = 'down';
+      goOffline();
       const tempId = store.addWalkIn({ first_name: 'Noor' }) ?? '';
       await settle();
 

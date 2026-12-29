@@ -87,10 +87,20 @@ export interface PublicSubmitOptions {
   skipIpRateLimit?: boolean;
   skipBotCheck?: boolean;
   /**
-   * The entry was typed on a volunteer's tablet at a stall. The caller (modules/stall) has checked the
-   * volunteer's device session and counted its own limits, so it also sets the two flags above.
+   * The answers were typed by a member of the public on a volunteer's tablet at a stall (or staff
+   * accept such an entry). The caller (modules/stall) has checked the volunteer's device session and
+   * counted its own limits, so the limits per visitor address and per workspace are skipped, and it
+   * also sets `skipBotCheck`. Unlike `skipIpRateLimit` this does not make the submission trusted:
+   * anyone at the stall can type any address, so the daily limits on emails to one address apply.
    */
+  fromSignUpSheet?: boolean;
+  /** The stall link, device and time of such an entry. */
   origin?: StallOrigin;
+}
+
+/** Whether the limits that count a visitor's internet address, and the workspace's daily total, are skipped. */
+function skipsVisitorLimits(opts?: PublicSubmitOptions): boolean {
+  return opts?.skipIpRateLimit === true || opts?.fromSignUpSheet === true;
 }
 
 /** What the checkout of a donation form needs from the checks. Zero and '' for a standard form. */
@@ -253,7 +263,7 @@ export class PublicSubmissionService extends WebFormsService {
     // submit are covered by one check. A visitor reads that the form is closed, as its page says; an
     // integration with the workspace's own key belongs to staff, so it is told which plan is needed.
     // A tenant is warned about exactly this before the downgrade goes through (BillingController).
-    if (opts?.skipIpRateLimit) await assertPlanFeature(this.getRepo().db, tenantId, 'forms');
+    if (skipsVisitorLimits(opts)) await assertPlanFeature(this.getRepo().db, tenantId, 'forms');
     else if (!(await hasPlanFeature(this.getRepo().db, tenantId, 'forms'))) throw this.closedError(form);
     const formId = String(form.id);
 
@@ -299,7 +309,8 @@ export class PublicSubmissionService extends WebFormsService {
     const contact = gatherContactFields(payload);
 
     // Both counted before the transaction, which must not wait for a second database connection. An
-    // integration with the workspace's own key is trusted, as with the limits above.
+    // integration with the workspace's own key is trusted, as with the limits above. An entry of a
+    // sign-up sheet is not: one address typed many times at a stall gets no more emails than from the web.
     const trusted = opts?.skipIpRateLimit === true;
     // A donation form thanks only for a payment, which nobody makes to fill someone's inbox. So a payment
     // page that is opened and left does not use up the emails this person can still get today.
@@ -352,7 +363,7 @@ export class PublicSubmissionService extends WebFormsService {
    * `TooManyRequestsError` when this address has sent too many submissions in the last minute.
    */
   private checkIpBurstLimit(clientIp: string, opts?: PublicSubmitOptions): void {
-    if (!opts?.skipIpRateLimit) {
+    if (!skipsVisitorLimits(opts)) {
       // Backed by the shared limiter, which sweeps stale keys on a timer. The local Map this
       // used only ever pruned the requesting IP, so every distinct visitor accumulated forever.
       if (isRateLimited(`web-form-submit:${clientIp}`, RATE_LIMIT_MAX, RATE_LIMIT_WINDOW_MS)) {
@@ -379,7 +390,7 @@ export class PublicSubmissionService extends WebFormsService {
    * keyed submission. Counts this request, and throws TOO_MANY_REQUESTS when over the ceiling.
    */
   private async checkDurableIpLimit(tenantId: string, clientIp: string, opts?: PublicSubmitOptions): Promise<void> {
-    if (!opts?.skipIpRateLimit) {
+    if (!skipsVisitorLimits(opts)) {
       await checkDurableRateLimit(
         `web-form-submit:${tenantId}:${clientIp}`,
         DURABLE_RATE_LIMIT_MAX,
@@ -455,7 +466,7 @@ export class PublicSubmissionService extends WebFormsService {
    * submission. Throws TOO_MANY_REQUESTS when the workspace is over it.
    */
   private async countAcceptedSubmission(tenantId: string, opts?: PublicSubmitOptions): Promise<void> {
-    if (!opts?.skipIpRateLimit) {
+    if (!skipsVisitorLimits(opts)) {
       await checkDurableRateLimit(
         `web-form-day:${tenantId}`,
         WORKSPACE_DAILY_SUBMISSION_LIMIT,

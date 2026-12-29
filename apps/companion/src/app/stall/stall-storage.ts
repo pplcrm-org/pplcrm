@@ -28,6 +28,8 @@ export interface StallQueuedEntry {
   session: string;
   /** The server said it will not take this entry any more. It stays here until staff restore access. */
   refused?: true;
+  /** Why, when the entry itself is at fault (an answer too long, for example). Shown to the volunteer. */
+  refused_reason?: string;
 }
 
 export interface StallState {
@@ -56,6 +58,7 @@ export function isQueuedEntry(value: unknown): value is StallQueuedEntry {
     typeof entry.code === 'string' &&
     typeof entry.session === 'string' &&
     (entry.refused === undefined || entry.refused === true) &&
+    (entry.refused_reason === undefined || typeof entry.refused_reason === 'string') &&
     isAnswers(entry.answers)
   );
 }

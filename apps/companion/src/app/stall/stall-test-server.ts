@@ -45,6 +45,13 @@ export class StallServer {
   public state: 'up' | 'down' | 'lose-answer' | number = 'up';
   /** What the server answers for an entry it has not seen, by the email typed. */
   public answerFor: (email: string) => StallAck['status'] = () => 'accepted';
+  /**
+   * The status with which the server refuses a whole request that holds an entry with this email, as
+   * a server does that cannot read one entry (400) or finds the request too large (413). Null: it reads it.
+   */
+  public unreadable: (email: string) => number | null = () => null;
+  /** The reason the server gives with a `refused` answer, when the entry itself is at fault. */
+  public refusalReason: string | null = null;
 
   public readonly fetch = vi.fn((url: string, init?: RequestInit): Promise<Response> => {
     if (!String(url).startsWith('/api/')) {
@@ -61,10 +68,15 @@ export class StallServer {
     const headers = init.headers as Record<string, string>;
     const code = url.split('/')[3] ?? '';
     this.uploads.push({ ...body, code, session: headers['X-Companion-Session'] ?? null });
+    for (const entry of body.entries) {
+      const refusal = this.unreadable(entry.answers['email'] ?? '');
+      if (refusal != null) return Promise.resolve(json({ error: 'No.' }, refusal));
+    }
     const acks: StallAck[] = body.entries.map((entry) => {
       if (this.saved.includes(entry.op_id)) return { op_id: entry.op_id, status: 'duplicate' };
       const status = this.answerFor(entry.answers['email'] ?? '');
       if (status === 'accepted' || status === 'review') this.saved.push(entry.op_id);
+      if (status === 'refused' && this.refusalReason) return { op_id: entry.op_id, status, reason: this.refusalReason };
       return { op_id: entry.op_id, status };
     });
     if (this.state === 'lose-answer') return Promise.reject(new TypeError('connection lost'));

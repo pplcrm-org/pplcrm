@@ -2,6 +2,7 @@ import type { Kysely } from 'kysely';
 import { sql } from 'kysely';
 
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
+import { chunk } from '../chunk';
 import type { LoadedBoundarySet } from './boundary-store';
 import { featureContainsPoint, loadBoundarySets } from './boundary-store';
 
@@ -15,6 +16,13 @@ import { featureContainsPoint, loadBoundarySets } from './boundary-store';
  * re-run as often as anyone likes — every time a map is drawn, redrawn, uploaded or deleted. An
  * admin who redraws a ward boundary twenty times pays nothing.
  */
+
+/**
+ * Rows of `household_districts` written by one INSERT. Postgres refuses a statement with more than
+ * 65,535 bound values and every row binds 6, so one page of the matching job (500 households, each
+ * in up to 50 maps: 25,000 rows, 150,000 values) cannot go in one statement. 1,000 rows bind 6,000.
+ */
+export const DISTRICT_INSERT_ROWS = 1_000;
 
 /** One area, of one layer, that covers the point. */
 export interface BoundaryMatch {
@@ -176,8 +184,15 @@ export async function applyHouseholdMatchesBatch(
           .$if(scopedSetIds !== null, (qb) => qb.where('id', 'in', scopedSetIds ?? [])),
       );
     if (rows.length > 0) {
-      const keptPairs = sql.join(rows.map((row) => sql`(${row.household_id}::bigint, ${row.set_id}::bigint)`));
-      vanished = vanished.where(sql<boolean>`(household_id, set_id) NOT IN (${keptPairs})`);
+      // The kept pairs go as two arrays, so two bound values whatever the number of rows. One bound
+      // value per id would reach the 65,535 limit of a statement at about 32,000 rows.
+      const keptHouseholds = rows.map((row) => row.household_id);
+      const keptSets = rows.map((row) => row.set_id);
+      vanished = vanished.where(
+        sql<boolean>`(household_id, set_id) NOT IN (
+          SELECT * FROM unnest(${keptHouseholds}::bigint[], ${keptSets}::bigint[])
+        )`,
+      );
     }
     await vanished.execute();
 
@@ -187,23 +202,26 @@ export async function applyHouseholdMatchesBatch(
     // its WHERE makes an unchanged row a no-op. `matched_at` therefore records when the ANSWER
     // last changed, not when the row was last examined; nothing reads it for freshness (the sweep's
     // freshness marker is households.boundary_checked_at).
-    await trx
-      .insertInto('household_districts')
-      .values(rows)
-      .onConflict((oc) =>
-        oc
-          .columns(['household_id', 'set_id'])
-          .doUpdateSet({
-            name: (eb) => eb.ref('excluded.name'),
-            code: (eb) => eb.ref('excluded.code'),
-            matched_at: (eb) => eb.ref('excluded.matched_at'),
-          })
-          .where(
-            sql<boolean>`household_districts.name IS DISTINCT FROM excluded.name
-              OR household_districts.code IS DISTINCT FROM excluded.code`,
-          ),
-      )
-      .execute();
+    // In parts, in this transaction: see DISTRICT_INSERT_ROWS.
+    for (const part of chunk(rows, DISTRICT_INSERT_ROWS)) {
+      await trx
+        .insertInto('household_districts')
+        .values(part)
+        .onConflict((oc) =>
+          oc
+            .columns(['household_id', 'set_id'])
+            .doUpdateSet({
+              name: (eb) => eb.ref('excluded.name'),
+              code: (eb) => eb.ref('excluded.code'),
+              matched_at: (eb) => eb.ref('excluded.matched_at'),
+            })
+            .where(
+              sql<boolean>`household_districts.name IS DISTINCT FROM excluded.name
+                OR household_districts.code IS DISTINCT FROM excluded.code`,
+            ),
+        )
+        .execute();
+    }
   });
 }
 

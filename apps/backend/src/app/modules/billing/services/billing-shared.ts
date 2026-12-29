@@ -59,6 +59,12 @@ export function isEndedSubscriptionStatus(status: string): boolean {
   return (ENDED_SUBSCRIPTION_STATUSES as readonly string[]).includes(status);
 }
 
+/** A new subscription whose first payment has not gone through yet. Stripe waits 23 hours for it. */
+export const INCOMPLETE_STATUS = 'incomplete';
+
+/** The first payment never went through, and the subscription is over. Stripe sends no `deleted` event for it. */
+export const INCOMPLETE_EXPIRED_STATUS = 'incomplete_expired';
+
 /** Stripe has stopped retrying the payment. The subscription still exists and can be paid to revive it. */
 export const UNPAID_STATUS = 'unpaid';
 

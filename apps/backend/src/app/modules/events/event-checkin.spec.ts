@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { CheckinOpType } from '../../../../../../libs/common/src';
 import { BaseRepository } from '../../lib/base.repo';
 import { hashToken } from '../../lib/token-hash';
+import { CanvassingController } from '../canvassing/controller';
 import { CompanionAccessController } from '../companion-access/controller';
 import {
   randomId,
@@ -19,6 +20,8 @@ const db = BaseRepository.dbInstance as any;
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 const TABLES = [
+  'turf_assignments',
+  'turfs',
   'companion_ops',
   'companion_sessions',
   'companion_volunteers',
@@ -493,6 +496,37 @@ describe('event check-in for a door volunteer', () => {
       expect(await access.getEventCheckinLink(auth(), eventId)).toBeNull();
     });
 
+    // Q13: archiving a campaign ends its volunteers' access, and creating a link there is refused.
+    it('stops working while the event’s campaign is archived, and works again once it is unarchived', async () => {
+      const guest = await addGuest(eventId, 'Amira', 'Hassan');
+      const setStatus = (status: string) =>
+        db
+          .updateTable('campaigns')
+          .set({ status })
+          .where('tenant_id', '=', w.tenantId)
+          .where('id', '=', w.officeId)
+          .execute();
+      const before = (await db
+        .selectFrom('campaigns')
+        .select('status')
+        .where('id', '=', w.officeId)
+        .executeTakeFirstOrThrow()) as { status: string };
+
+      await setStatus('archived');
+
+      await expect(service.getGuestList(code, session)).rejects.toMatchObject({
+        status: 404,
+        message: 'This check-in link is not active. Ask your organizer for a new one.',
+      });
+      await expect(send([op('check_in', { registration_id: guest })])).rejects.toMatchObject({ status: 404 });
+      expect((await registration(guest)).status).toBe('registered');
+      // A device nobody verified is still asked who it is, not told about the campaign.
+      await expect(service.getGuestList(code, null)).rejects.toMatchObject({ status: 401 });
+
+      await setStatus(before.status);
+      expect((await service.getGuestList(code, session)).guests).toHaveLength(1);
+    });
+
     it('is one per event, and a new one replaces a link that was turned off', async () => {
       const again = await access.createEventCheckinLink(auth(), eventId);
       expect(again.code).toBe(code);
@@ -551,6 +585,47 @@ describe('event check-in for a door volunteer', () => {
         .execute();
 
       expect((await access.resolveSession(session)).joined_for_event).toBe(true);
+    });
+
+    // P2-1: the link is deleted with its event, and the volunteer's record still points at it. A link
+    // that cannot be read must not count as "came in without a link", which opens every campaign.
+    it('gives them no turf to browse or claim after the event is deleted', async () => {
+      const canvassing = new CanvassingController();
+      const turf = (await canvassing.addTurf(auth(), { name: 'Elm Street', campaign_id: w.officeId })).id;
+      await db.updateTable('turfs').set({ status: 'active' }).where('tenant_id', '=', w.tenantId).execute();
+      const row = await db
+        .selectFrom('campaign_join_codes')
+        .select('id')
+        .where('code', '=', code)
+        .executeTakeFirstOrThrow();
+      await db
+        .updateTable('companion_volunteers')
+        .set({ join_code_id: row.id })
+        .where('id', '=', volunteerId)
+        .execute();
+      const offered = async (as: string): Promise<string[]> =>
+        (await canvassing.getMyTurfs(as)).available.map((t) => t.turf_id);
+      // Control: the turf is one that a volunteer who came in without a link is offered.
+      const roamer = await addVolunteer('Riya', 'Roamer');
+      expect(await offered(roamer.session)).toEqual([turf]);
+      expect(await offered(session)).toEqual([]);
+
+      await db.deleteFrom('events').where('tenant_id', '=', w.tenantId).where('id', '=', eventId).execute();
+
+      const left = await db.selectFrom('campaign_join_codes').select('id').where('code', '=', code).execute();
+      expect(left).toEqual([]);
+      expect(await access.resolveSession(session)).toMatchObject({ joined_for_event: false, join_link_gone: true });
+      const choices = await canvassing.getMyTurfs(session);
+      expect([choices.mine, choices.available]).toEqual([[], []]);
+      await expect(canvassing.claimTurf(session, turf)).rejects.toMatchObject({ status: 403 });
+      await expect(canvassing.getCompanionTurfBySession(session, turf)).rejects.toMatchObject({ status: 404 });
+      const assignments = await db
+        .selectFrom('turf_assignments')
+        .select('id')
+        .where('tenant_id', '=', w.tenantId)
+        .where('turf_id', '=', turf)
+        .execute();
+      expect(assignments).toEqual([]);
     });
   });
 });

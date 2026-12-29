@@ -41,7 +41,7 @@
       } Reconnect
     </button>
 
-    <button type="button" class="btn btn-outline btn-error" (click)="disconnectDialog.open()">
+    <button type="button" class="btn btn-outline btn-error" (click)="askDisconnect(disconnectDialog)">
       <pc-icon name="x-circle" [size]="4" class="mr-2"></pc-icon>
       Disconnect
     </button>
@@ -96,7 +96,7 @@
       type="button"
       class="btn btn-outline btn-error"
       [disabled]="isSyncing()"
-      (click)="disconnectDialog.open()"
+      (click)="askDisconnect(disconnectDialog)"
     >
       <pc-icon name="x-circle" [size]="4" class="mr-2"></pc-icon>
       Disconnect
@@ -148,7 +148,7 @@
   <pc-mailbox-disconnect-dialog
     #disconnectDialog
     [provider]="provider()"
-    [address]="status()?.email"
+    [address]="disconnectAsked()?.address"
     (confirmed)="disconnect($event.deleteEmails)"
   />
 </div>

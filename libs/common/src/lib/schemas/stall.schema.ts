@@ -15,10 +15,13 @@ import {
 
 /** Entries in one upload request. A tablet with 100 waiting entries sends them in four requests. */
 export const STALL_ENTRIES_MAX_PER_BATCH = 25;
-/** Upload requests one tablet (device session) may make in an hour: 1,000 entries. */
-export const STALL_UPLOADS_PER_DEVICE_PER_HOUR = 40;
-/** Upload requests all tablets of one link may make in a day: 10,000 entries. */
-export const STALL_UPLOADS_PER_LINK_PER_DAY = 400;
+/**
+ * Entries one tablet (device session) may upload in an hour. Entries are counted, not requests: a
+ * tablet with a connection sends one request for each entry.
+ */
+export const STALL_ENTRIES_PER_DEVICE_PER_HOUR = 1000;
+/** Entries all tablets of one link may upload in a day. */
+export const STALL_ENTRIES_PER_LINK_PER_DAY = 10_000;
 /**
  * Days after a link is turned off, or after a volunteer's access ends, in which the tablet may still
  * hand over what it holds. After that the server refuses and the tablet keeps the entries.
@@ -52,17 +55,32 @@ export const StallUploadObj = z.object({
 export type StallUploadType = z.infer<typeof StallUploadObj>;
 
 /**
+ * What an upload request must be before any single entry is looked at. The server then checks each
+ * entry by itself against `StallEntryObj` and answers one that fails as `refused`, so one entry with
+ * an answer that is too long does not hold back the others, or every later upload of that tablet. An
+ * entry without a usable `op_id` cannot be answered by id, so that alone refuses the request.
+ */
+export const StallUploadEnvelopeObj = z.object({
+  waiting: StallUploadObj.shape.waiting,
+  entries: z.array(z.looseObject({ op_id: StallEntryObj.shape.op_id })).max(STALL_ENTRIES_MAX_PER_BATCH),
+});
+export type StallUploadEnvelopeType = z.infer<typeof StallUploadEnvelopeObj>;
+
+/**
  * What became of one uploaded entry.
  * - `accepted`: it is a form response now. `duplicate`: it already was. `review`: staff must look at
  *   it. In all three the server has it and the tablet deletes its copy.
  * - `retry`: nothing was saved; send it again later.
- * - `refused`: the server will not take it any more. The tablet keeps it and tells the volunteer.
+ * - `refused`: the server will not take it, now or as it is. The tablet keeps it and tells the
+ *   volunteer. `reason` says why when the entry itself is at fault.
  */
 export const STALL_ACK_STATUSES = ['accepted', 'duplicate', 'review', 'retry', 'refused'] as const;
 export type StallAckStatus = (typeof STALL_ACK_STATUSES)[number];
 export interface StallAck {
   op_id: string;
   status: StallAckStatus;
+  /** Only with `refused`, and only when the entry itself cannot be taken (an answer is too long). */
+  reason?: string;
 }
 
 /** `closed`: the link takes no new entries (turned off, or its form is no longer published). */

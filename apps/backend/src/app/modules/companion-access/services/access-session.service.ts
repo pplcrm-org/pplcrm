@@ -34,6 +34,7 @@ import { CODE_TTL_MS, DAY_MS, joinLinkFull } from './companion-access-lookups.se
 import type { PersonContacts } from './companion-access-lookups.service';
 
 const CODE_MAX_ATTEMPTS = 5;
+const TOO_MANY_ATTEMPTS = 'Too many attempts. Request a new code.';
 const SESSION_TTL_DAYS = 30;
 const VERIFY_START_LIMIT = 3; // sends per token per window
 const VERIFY_START_WINDOW_MS = 15 * 60 * 1000;
@@ -259,13 +260,22 @@ export class AccessSessionService extends CompanionAccessService {
     if (volunteer.verify_code_expires_at < new Date()) {
       throw new BadRequestError('That code has expired. Request a new one.');
     }
-    if (volunteer.verify_attempts >= CODE_MAX_ATTEMPTS) {
+    const codeHash = volunteer.verify_code_hash;
+    const refuseTooMany = async (): Promise<never> => {
       await this.volunteersRepo.clearVerifyCode({ tenant_id: link.tenant_id, id: volunteer.id });
-      throw new BadRequestError('Too many attempts. Request a new code.');
-    }
+      throw new BadRequestError(TOO_MANY_ATTEMPTS);
+    };
+    if (volunteer.verify_attempts >= CODE_MAX_ATTEMPTS) await refuseTooMany();
     // Constant-time, and keyed+bound to this volunteer — see verification-code-hash.
-    if (!verificationCodeMatches(volunteer.id, code, volunteer.verify_code_hash)) {
-      await this.volunteersRepo.bumpVerifyAttempts({ tenant_id: link.tenant_id, id: volunteer.id });
+    if (!verificationCodeMatches(volunteer.id, code, codeHash)) {
+      // Counted in one statement: requests at the same moment all read a count under the limit above.
+      const counted = await this.volunteersRepo.countWrongVerifyCode({
+        tenant_id: link.tenant_id,
+        id: volunteer.id,
+        code_hash: codeHash,
+        limit: CODE_MAX_ATTEMPTS,
+      });
+      if (!counted) await refuseTooMany();
       throw new BadRequestError('That code didn’t match. Check it and try again.');
     }
 
@@ -275,7 +285,13 @@ export class AccessSessionService extends CompanionAccessService {
 
     await this.volunteersRepo.transaction().execute(async (trx) => {
       if (kind === 'join') await this.takeJoinLinkPlace(volunteer, trx);
-      await this.volunteersRepo.markVerified({ tenant_id: link.tenant_id, id: volunteer.id }, trx);
+      // Wrong attempts at the same moment may have reached the limit since the row was read. Then the
+      // right code is too late, as it is for a sixth attempt; throwing undoes the place taken above.
+      const used = await this.volunteersRepo.markVerified(
+        { tenant_id: link.tenant_id, id: volunteer.id, code_hash: codeHash, attempt_limit: CODE_MAX_ATTEMPTS },
+        trx,
+      );
+      if (!used) throw new BadRequestError(TOO_MANY_ATTEMPTS);
       // The claim was a one-shot handshake between the scan and this moment. Burning it
       // here means a QR screenshot cannot be replayed into someone else's signup.
       if (kind === 'join') {

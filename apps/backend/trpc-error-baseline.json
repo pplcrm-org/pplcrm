@@ -11,6 +11,6 @@
   "modules/settings/controller.ts": 3,
   "modules/userprofiles/trpc.router.ts": 1,
   "modules/volunteer-events/controller.ts": 7,
-  "modules/web-forms/controller.ts": 8,
+  "modules/web-forms/controller.ts": 6,
   "modules/workflows/controller.ts": 8
 }

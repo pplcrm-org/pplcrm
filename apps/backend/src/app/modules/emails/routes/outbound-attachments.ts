@@ -6,6 +6,7 @@ import type { Models } from '../../../../../../../libs/common/src/lib/kysely.mod
 import type { EmailAnswerLink } from '../../../../../../../libs/common/src/lib/schemas/emails.schema';
 import { purgeUnreferencedFiles } from '../../../lib/file-references';
 import type { StorageService } from '../../../lib/storage.service';
+import { sanitizeFilename } from '../../../lib/storage-key';
 import { EmailDraftsRepo } from '../repositories/email-drafts.repo';
 
 /**
@@ -82,7 +83,8 @@ export async function prepareOutboundAttachments(
       const sha256_hex = crypto.createHash('sha256').update(file.buffer).digest('hex');
       let storage_key: string | null = null;
       if ((await findEmailAttachmentFile(db, tenantId, sha256_hex)) == null) {
-        storage_key = `emails/attachments/${crypto.randomUUID()}_${file.filename}`;
+        // Only the sanitized name goes into the key; the name as typed stays the display name.
+        storage_key = `emails/attachments/${crypto.randomUUID()}_${sanitizeFilename(file.filename)}`;
         await storage.upload(storage_key, file.buffer, file.mimetype);
         uploadedKeys.push(storage_key);
       }

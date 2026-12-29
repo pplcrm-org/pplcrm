@@ -3,6 +3,7 @@ import { sql } from 'kysely';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { LONG_STATEMENT_TIMEOUT_MS, withStatementTimeout } from '../../../lib/statement-timeout';
 import { StorageService } from '../../../lib/storage.service';
+import { sanitizeFilename } from '../../../lib/storage-key';
 import {
   ALL_FOLDERS,
   EAGER_ATTACHMENT_MAX_BYTES,
@@ -443,7 +444,9 @@ export class EmailIngesterService {
       };
     }
 
-    const storage_key = `emails/attachments/${crypto.randomUUID()}_${filename}`;
+    // The name is the sender's. Only its sanitized form goes into the key, so it cannot add path
+    // segments (`../`) of its own; the name as received is kept as the display name.
+    const storage_key = `emails/attachments/${crypto.randomUUID()}_${sanitizeFilename(filename)}`;
     await this.storageService.upload(storage_key, buffer, contentType);
 
     return { filename, content_type: contentType, storage_key, sha256_hex, existing_file_id: null };

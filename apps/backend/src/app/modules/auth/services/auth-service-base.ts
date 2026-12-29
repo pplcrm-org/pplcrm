@@ -1,5 +1,6 @@
 import type { AuthUsersType } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { ConflictError, NotFoundError } from '../../../errors/app-errors';
+import { runAcrossTenants } from '../../../lib/tenant-context';
 import { parseProfilePreferences } from '../../../lib/profile-preferences';
 import type { StorageService } from '../../../lib/storage.service';
 import type { TransactionalEmailService } from '../../../lib/mail/transactional-mail.service';
@@ -172,10 +173,42 @@ export abstract class AuthServiceBase {
     };
   }
 
+  /**
+   * An email address belongs to one account in all of pplCRM (`authusers_email_key`), so the lookup
+   * reads every workspace: inside a request it would otherwise see the caller's workspace only, and
+   * the insert would then fail on the constraint. Only whether a row exists is read.
+   */
   protected async verifyUserDoesNotExist(email: string) {
-    const exists = await this.getRepo().existsByEmail(email);
+    const exists = await runAcrossTenants(() => this.getRepo().existsByEmail(email));
     if (exists) {
-      throw new ConflictError('An account with this email already exists. Did you want to sign in?');
+      throw new ConflictError(EMAIL_HAS_ACCOUNT_MESSAGE);
     }
   }
+
+  /**
+   * Runs a write of an account's email address. The lookup before it cannot rule out that another
+   * request takes the address in between; the database then refuses the write, which is a conflict
+   * with `message` and not a fault.
+   */
+  protected async refusingTakenEmail<T>(message: string, write: () => Promise<T>): Promise<T> {
+    try {
+      return await write();
+    } catch (err) {
+      if (isEmailTakenViolation(err)) throw new ConflictError(message, undefined, { cause: err });
+      throw err;
+    }
+  }
+}
+
+export const EMAIL_HAS_ACCOUNT_MESSAGE = 'An account with this email already exists. Did you want to sign in?';
+
+const UNIQUE_VIOLATION_CODE = '23505';
+const AUTHUSERS_EMAIL_CONSTRAINT = 'authusers_email_key';
+
+/** Whether `err` is the database refusing a second account with the same email address. */
+export function isEmailTakenViolation(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false;
+  const code: unknown = 'code' in err ? err.code : undefined;
+  const constraint: unknown = 'constraint' in err ? err.constraint : undefined;
+  return code === UNIQUE_VIOLATION_CODE && constraint === AUTHUSERS_EMAIL_CONSTRAINT;
 }

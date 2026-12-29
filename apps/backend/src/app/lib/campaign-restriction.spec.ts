@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream';
 import { createSigner } from 'fast-jwt';
 import Fastify from 'fastify';
 import type { FastifyInstance } from 'fastify';
@@ -299,6 +300,10 @@ async function seed(): Promise<void> {
   for (const side of SIDES) rec[side] = await seedSide(side, campaigns[side], admin.userId);
 
   vi.spyOn(StorageService.prototype, 'download').mockResolvedValue(Buffer.from(FILE_BYTES));
+  // The attachment routes stream the file; each request needs a stream of its own.
+  vi.spyOn(StorageService.prototype, 'downloadStream').mockImplementation(() =>
+    Promise.resolve({ stream: Readable.from([Buffer.from(FILE_BYTES)]), contentLength: FILE_BYTES.length }),
+  );
   app = Fastify();
   trackRequestScope(app);
   await app.register(emailsApiRoute, { prefix: '/api/emails' });
