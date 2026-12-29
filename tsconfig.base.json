@@ -22,6 +22,7 @@
       "@common": ["./libs/common/src/index.ts"],
       "@common/companion": ["./libs/common/src/companion.ts"],
       "@common/help": ["./libs/common/src/help.ts"],
+      "@common/help-format": ["./libs/common/src/help-format.ts"],
       "@common/help-index": ["./libs/common/src/help-index.ts"],
       "@experiences/*": ["./apps/frontend/src/app/experiences/*"],
       "@frontend/*": ["./apps/frontend/src/app/*"],

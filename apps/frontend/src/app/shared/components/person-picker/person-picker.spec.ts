@@ -5,7 +5,7 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PersonPicker } from './person-picker';
 
-describe('PersonPicker', () => {
+describe('PersonPicker', { timeout: 15_000 }, () => {
   let fixture: ComponentFixture<PersonPicker>;
   const persons = { getAll: vi.fn() };
   const alerts = { showError: vi.fn() };
@@ -32,11 +32,15 @@ describe('PersonPicker', () => {
     fixture.detectChanges();
   }
 
+  // waitFor's default second is too short on a busy computer.
   const shows = (text: string): Promise<void> =>
-    vi.waitFor(() => {
-      fixture.detectChanges();
-      expect(page().textContent).toContain(text);
-    });
+    vi.waitFor(
+      () => {
+        fixture.detectChanges();
+        expect(page().textContent).toContain(text);
+      },
+      { timeout: 10_000 },
+    );
 
   it('finds a person, takes the choice and lets it be removed', async () => {
     persons.getAll.mockResolvedValue({

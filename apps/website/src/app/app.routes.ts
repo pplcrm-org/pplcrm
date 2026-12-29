@@ -1,5 +1,6 @@
 import type { Route } from '@angular/router';
 
+import { docsPageResolver } from './docs/docs-page.resolver';
 import { GUIDES } from './features/feature-list';
 import { SITE_DESCRIPTION } from './ui/seo';
 
@@ -255,6 +256,7 @@ export const appRoutes: Route[] = [
     // resolved article (see DocsArticle).
     path: 'docs/:id',
     title: 'Docs — pplCRM',
+    resolve: { page: docsPageResolver },
     loadComponent: () => import('./docs/docs-article').then((m) => m.DocsArticle),
   },
   {

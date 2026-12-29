@@ -12,6 +12,7 @@
       "inputs": [
         "{workspaceRoot}/apps/website/tools/generate-help-static.ts",
         "{workspaceRoot}/libs/common/src/lib/help/**/*.ts",
+        "{workspaceRoot}/apps/website/src/app/docs/build-docs-page.ts",
         "{workspaceRoot}/apps/website/src/app/home/audience-content.ts",
         "{workspaceRoot}/apps/website/src/environments/environment.prod.ts",
         "{workspaceRoot}/apps/website/src/app/features/feature-list.ts",
