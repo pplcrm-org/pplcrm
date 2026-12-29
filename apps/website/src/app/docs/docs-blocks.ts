@@ -4,7 +4,7 @@ import { SiteIcon } from '../ui/site-icon';
 
 import { DocsRichText } from './docs-rich-text';
 
-import type { HelpBlock } from '@common/help';
+import type { HelpBlock } from '@common/help-format';
 
 /**
  * Renders an article's typed content blocks: `pc-site-icon` for callouts and

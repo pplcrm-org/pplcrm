@@ -6,6 +6,8 @@
  *
  *   - `docs/<id>.md`  one raw Markdown file per help article (with a small
  *                     frontmatter header pointing at the canonical HTML URL)
+ *   - `docs/<id>.json` what the page of that article shows; the site loads it when
+ *                     a visitor follows a link from one article to another
  *   - `llms.txt`      the llms.txt manifest (https://llmstxt.org/)
  *   - `sitemap.xml`   marketing pages + every docs page (HTML URLs)
  *   - `robots.txt`    allow-all + sitemap reference
@@ -25,6 +27,7 @@ import { access, mkdir, rm, writeFile } from 'node:fs/promises';
 import type { HelpArticle } from '@common/help';
 import { HELP_ARTICLES, HELP_CATEGORIES, articleToMarkdown, toPublicLinks } from '@common/help';
 
+import { buildDocsPage } from '../src/app/docs/build-docs-page';
 import { GUIDES } from '../src/app/features/feature-list';
 import { AUDIENCE_CONTENT } from '../src/app/home/audience-content';
 import { environment } from '../src/environments/environment.prod';
@@ -262,6 +265,11 @@ async function main(): Promise<void> {
   await Promise.all(
     HELP_ARTICLES.map((article: HelpArticle): Promise<void> =>
       writeFile(join(DOCS_DIR, `${article.id}.md`), articleMarkdownFile(article), 'utf8'),
+    ),
+  );
+  await Promise.all(
+    HELP_ARTICLES.map(({ id }): Promise<void> =>
+      writeFile(join(DOCS_DIR, `${id}.json`), JSON.stringify(buildDocsPage(id)), 'utf8'),
     ),
   );
 

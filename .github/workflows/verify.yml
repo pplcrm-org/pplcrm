@@ -213,7 +213,7 @@ jobs:
       - run: npm ci
       - name: Build all deployables
         run: npx nx run-many -t build -p backend frontend companion website --configuration=production
-      - name: Check that the apps do not contain help article text
+      - name: Check that nobody downloads help articles they did not open
         run: npx tsx --tsconfig tsconfig.base.json tools/deploy/check-no-help-text.ts
 
   e2e:
