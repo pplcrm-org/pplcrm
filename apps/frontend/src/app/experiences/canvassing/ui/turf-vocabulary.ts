@@ -99,8 +99,9 @@ export function retireTurfQuestion(name: string): BaseDialogOptions {
   return {
     title: 'Retire this turf?',
     message:
-      `"${name}" stops accepting knocks, and the links of its canvassers stop working. Its totals stay in the ` +
-      'field report. This cannot be undone. To knock its doors again, cut new turfs.',
+      `"${name}" stops accepting knocks, and the links of its canvassers stop working. Results that a ` +
+      'canvasser’s phone has not sent yet will be lost. Its totals stay in the field report. This cannot be ' +
+      'undone. To knock its doors again, cut new turfs.',
     confirmText: 'Retire turf',
     variant: 'danger',
   };

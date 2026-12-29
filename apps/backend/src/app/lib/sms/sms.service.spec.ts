@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { env } from '../../../env';
 import { handleSendSms } from '../../jobs/handlers/notifications.handlers';
+import { logger } from '../../logger';
 import { useTestTransaction } from '../test-utils/db-test-isolation';
 import { SmsService } from './sms.service';
 
@@ -45,6 +46,41 @@ describe('SmsService', () => {
     it('fails when Twilio refuses the message, so that the job is tried again', async () => {
       twilio.mockResolvedValue(new Response('queue full', { status: 503 }));
       await expect(new SmsService().sendSms({ to: TO, body: 'Hi' })).rejects.toThrow('Failed to send SMS');
+    });
+
+    // Q1. Without a Twilio account the development mock writes the text to the log. The text holds
+    // verification codes, so in production it is not logged and the send fails.
+    describe('without a Twilio account', () => {
+      const logged = (spy: { mock: { calls: unknown[][] } }): string => JSON.stringify(spy.mock.calls);
+
+      beforeEach(() => {
+        Object.assign(env, { twilioAccountSid: undefined, twilioAuthToken: undefined, twilioFromNumber: undefined });
+      });
+      afterEach(() => {
+        vi.unstubAllEnvs();
+        vi.restoreAllMocks();
+      });
+
+      it('in production fails without writing the text to the log', async () => {
+        vi.stubEnv('NODE_ENV', 'production');
+        const info = vi.spyOn(logger, 'info');
+        const error = vi.spyOn(logger, 'error');
+
+        await expect(new SmsService().sendSms({ to: TO, body: 'Your code is 493817' })).rejects.toThrow(
+          'Failed to send SMS',
+        );
+
+        expect(logged(info) + logged(error)).not.toContain('493817');
+        expect(logged(error)).toContain(TO);
+        expect(twilio).not.toHaveBeenCalled();
+      });
+
+      it('outside production logs the message and reports it as sent', async () => {
+        const info = vi.spyOn(logger, 'info');
+        await new SmsService().sendSms({ to: TO, body: 'Your code is 493817' });
+        expect(logged(info)).toContain('493817');
+        expect(twilio).not.toHaveBeenCalled();
+      });
     });
 
     it('the queued job sends one message, and fails when Twilio refuses it', async () => {

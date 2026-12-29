@@ -4,6 +4,7 @@ import type { Models } from '../../../../../../libs/common/src/lib/kysely.models
 import { BaseRepository } from '../../lib/base.repo';
 import { TenantsRepo } from '../auth/repositories/tenants.repo';
 import { logger } from '../../logger';
+import { isPaymentFailure } from '../../lib/stripe-errors';
 import { getStripe, isMockMode } from '../../lib/stripe-platform-client';
 import { paidColumnsAfterChange, paidQuantity, type StoredSubscription } from './paid-quantity';
 
@@ -187,7 +188,8 @@ export async function restorePaidQuantity(tenantId: string, item: Stripe.Subscri
  *     paid for is stored with its end date, and stays the allowance until then (paid-quantity.ts).
  *
  * Returns whether the subscription is now at `quantity`. False means nothing was changed or charged,
- * because the workspace has no Stripe subscription or the subscription has no line item.
+ * because the workspace has no Stripe subscription, the subscription has no line item, or the
+ * payment for a larger size failed (`payment_behavior: 'error_if_incomplete'`).
  *
  * Split out of `controller.ts` into its own module (rather than exported from there) so
  * `usage-limits.ts` can import it without creating an import cycle with `controller.ts` (which
@@ -224,10 +226,21 @@ export async function syncSubscriptionQuantity(tenantId: string, quantity: numbe
   const alreadyPaid = isIncrease && quantity <= paid;
   if (isIncrease && !alreadyPaid) await restorePaidQuantity(tenantId, item);
 
-  await getStripe().subscriptions.update(subscriptionId, {
-    items: [{ id: item.id, quantity }],
-    proration_behavior: isIncrease && !alreadyPaid ? 'always_invoice' : 'none',
-  });
+  const isCharged = isIncrease && !alreadyPaid;
+  try {
+    await getStripe().subscriptions.update(subscriptionId, {
+      items: [{ id: item.id, quantity }],
+      proration_behavior: isCharged ? 'always_invoice' : 'none',
+      // When the difference cannot be collected, Stripe refuses the change and leaves the size as it
+      // was. Without this Stripe raises the size anyway and leaves an unpaid invoice, and the larger
+      // email allowance would be given for a size that was not paid for.
+      ...(isCharged ? { payment_behavior: 'error_if_incomplete' as const } : {}),
+    });
+  } catch (err) {
+    if (!isCharged || !isPaymentFailure(err)) throw err;
+    logger.warn({ err }, `[syncSubscriptionQuantity] Payment failed for tenant ${tenantId}; the size stays as it was`);
+    return false;
+  }
 
   await storeQuantity(tenantId, stored, quantity, itemPeriodEnd(item));
   return true;

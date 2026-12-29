@@ -21,6 +21,9 @@ import { syncSubscriptionQuantity } from '../subscription-sync';
 import { countEmailableSubscribers, getPlanLimits } from '../usage-limits';
 import {
   asTenantBillingRow,
+  INCOMPLETE_EXPIRED_STATUS,
+  INCOMPLETE_STATUS,
+  type TenantBillingRow,
   billingRepo,
   cancelSupersededSubscription,
   isAlreadyCancelledInStripe,
@@ -257,6 +260,7 @@ export class BillingWebhookService {
         );
         return;
       }
+      if (await this.handledAsNeverPaid(dbTenant, subscription)) return;
       const priceId = subscription.items.data[0]?.price.id;
       const named = planForPriceId(priceId);
       const differs =
@@ -264,6 +268,7 @@ export class BillingWebhookService {
         (named.plan !== dbTenant.subscription_plan || named.interval !== dbTenant.subscription_interval);
       if (differs && !this.saysPriceChanged(event, priceId)) {
         subscription = await getStripe().subscriptions.retrieve(subscriptionId);
+        if (await this.handledAsNeverPaid(dbTenant, subscription)) return;
         // Its `customer.subscription.deleted` event moves the workspace to Free, or already has.
         if (isEndedSubscriptionStatus(subscription.status)) return;
       }
@@ -374,6 +379,26 @@ export class BillingWebhookService {
     }
   }
 
+  /**
+   * A subscription whose first payment has not gone through gives nothing. While Stripe waits for
+   * the payment (`incomplete`), nothing is written: storing it would give a paid plan that nobody
+   * paid for. When Stripe gives up after 23 hours (`incomplete_expired`), the subscription is over,
+   * and Stripe sends no `customer.subscription.deleted` for it. So a workspace that holds it moves
+   * to Free here, and a workspace that does not hold it is left alone. Returns whether the event
+   * was dealt with.
+   */
+  private async handledAsNeverPaid(dbTenant: TenantBillingRow, subscription: Stripe.Subscription): Promise<boolean> {
+    if (subscription.status === INCOMPLETE_STATUS) {
+      logger.info(
+        `[processWebhookEvent] Subscription ${subscription.id} of tenant ${dbTenant.id} awaits its first payment — nothing stored`,
+      );
+      return true;
+    }
+    if (subscription.status !== INCOMPLETE_EXPIRED_STATUS) return false;
+    if (dbTenant.stripe_subscription_id === subscription.id) await this.endStoredSubscription(dbTenant);
+    return true;
+  }
+
   /** Whether the event itself is the change to `priceId`. True as well when it does not list what changed. */
   private saysPriceChanged(event: Stripe.CustomerSubscriptionUpdatedEvent, priceId: string | undefined): boolean {
     const before = event.data.previous_attributes;
@@ -418,32 +443,34 @@ export class BillingWebhookService {
       ) {
         return;
       }
-      await tenantsRepo.update({
-        tenant_id: dbTenant.id,
-        id: dbTenant.id,
-        row: {
-          // Clear the dead id so the Free card unblocks and there is nothing left to
-          // "resume" (T1-9).
-          stripe_subscription_id: null,
-          subscription_status: 'canceled',
-          subscription_plan: 'free',
-          subscription_ends_at: new Date().toISOString(),
-          subscription_quantity: 1,
-          subscription_interval: 'month',
-          ...NOTHING_PAID_BEYOND,
-        },
-      });
-      logger.info(`Subscription canceled for Tenant ID: ${dbTenant.id}`);
-      try {
-        // An unpaid workspace was already told when it moved to Free.
-        const notify = dbTenant.subscription_status !== UNPAID_STATUS;
-        await this.handleSubscriptionChange(dbTenant.id, 'free', 1, false, 'month', notify);
-      } catch (mailErr) {
-        logger.error(
-          { err: mailErr },
-          'Failed to send subscription cancellation email on customer.subscription.deleted',
-        );
-      }
+      await this.endStoredSubscription(dbTenant);
+    }
+  }
+
+  /** The workspace's subscription is over: it moves to Free, and the stored subscription id is cleared. */
+  private async endStoredSubscription(dbTenant: TenantBillingRow): Promise<void> {
+    await tenantsRepo.update({
+      tenant_id: dbTenant.id,
+      id: dbTenant.id,
+      row: {
+        // Clear the dead id so the Free card unblocks and there is nothing left to
+        // "resume" (T1-9).
+        stripe_subscription_id: null,
+        subscription_status: 'canceled',
+        subscription_plan: 'free',
+        subscription_ends_at: new Date().toISOString(),
+        subscription_quantity: 1,
+        subscription_interval: 'month',
+        ...NOTHING_PAID_BEYOND,
+      },
+    });
+    logger.info(`Subscription canceled for Tenant ID: ${dbTenant.id}`);
+    try {
+      // An unpaid workspace was already told when it moved to Free.
+      const notify = dbTenant.subscription_status !== UNPAID_STATUS;
+      await this.handleSubscriptionChange(dbTenant.id, 'free', 1, false, 'month', notify);
+    } catch (mailErr) {
+      logger.error({ err: mailErr }, 'Failed to send the email about the end of the subscription');
     }
   }
 

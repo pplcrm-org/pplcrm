@@ -4,6 +4,8 @@ import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { FORM_SUBMISSION_MAX_VALUE_LENGTH } from '@common/companion';
+
 import { CompanionSessionService } from '../gate/companion-api';
 import { CompanionGate } from '../gate/companion-gate';
 import { IDLE_CLEAR_MS, PIN_LOCK_MS, PIN_TRIES, StallPage, THANKS_MS } from './stall-page';
@@ -175,6 +177,11 @@ describe('StallPage', () => {
       expect(text()).not.toContain('Thanks for signing up!');
       expect(control('full_name').value).toBe('');
       expect(control('email').value).toBe('');
+    });
+
+    it('takes no answer longer than the server stores, so no entry is refused for its length', () => {
+      expect(control('full_name').maxLength).toBe(FORM_SUBMISSION_MAX_VALUE_LENGTH);
+      expect(control('email').maxLength).toBe(FORM_SUBMISSION_MAX_VALUE_LENGTH);
     });
 
     it('leaves nothing of an earlier person in the page for the next one', async () => {

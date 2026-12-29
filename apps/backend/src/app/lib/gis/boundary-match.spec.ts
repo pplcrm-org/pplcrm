@@ -5,6 +5,7 @@ import { boundaryBBoxOf } from '../../../../../../libs/common/src/lib/schemas/bo
 import { BaseRepository } from '../../lib/base.repo';
 import {
   applyHouseholdMatches,
+  applyHouseholdMatchesBatch,
   matchHouseholdBoundaries,
   matchPointToSets,
   requiredSetIdsForTenant,
@@ -416,5 +417,54 @@ describe('boundary matching', () => {
       source: 'import',
     });
     expect(await requiredSetIdsForTenant(db, tenantId)).not.toContain(imported);
+  });
+
+  // Q14. Postgres refuses a statement with more than 65,535 bound values. One page of the matching
+  // job is 500 households, and a workspace may hold 50 maps over the same households.
+  it('stores a page whose rows need more bound values than one statement allows, and replaces it', async () => {
+    const MAPS = 50;
+    const HOUSEHOLDS = 230; // 11,500 rows of 6 values: 69,000 in one INSERT
+    const setIds: string[] = [];
+    for (let i = 0; i < MAPS; i++) {
+      setIds.push(await makeSet({ slug: `many-${i}`, label: `Map ${i}`, jurisdiction: 'other', role: 'subdivision' }));
+    }
+    const householdIds = Array.from({ length: HOUSEHOLDS }, () => rand());
+    await db
+      .insertInto('households')
+      .values(
+        householdIds.map((id) => ({
+          id,
+          tenant_id: tenantId,
+          street_num: '1',
+          street1: 'Test St',
+          city: 'Testville',
+          createdby_id: userId,
+          updatedby_id: userId,
+        })),
+      )
+      .execute();
+    const stored = async (): Promise<{ name: string; count: number }[]> => {
+      const rows = await db
+        .selectFrom('household_districts')
+        .select(['name'])
+        .select((eb: any) => eb.fn.countAll().as('count'))
+        .where('tenant_id', '=', tenantId)
+        .groupBy('name')
+        .orderBy('name')
+        .execute();
+      return rows.map((row: { name: string; count: string }) => ({ name: row.name, count: Number(row.count) }));
+    };
+    const page = (sets: readonly string[], name: string) =>
+      householdIds.map((householdId) => ({
+        householdId,
+        matches: sets.map((set_id) => ({ set_id, name, code: null })),
+      }));
+
+    await applyHouseholdMatchesBatch(db, tenantId, page(setIds, 'Area 1'), setIds);
+    expect(await stored()).toEqual([{ name: 'Area 1', count: MAPS * HOUSEHOLDS }]);
+
+    // The next pass finds the households in the first 40 maps only, in an area with another name.
+    await applyHouseholdMatchesBatch(db, tenantId, page(setIds.slice(0, 40), 'Area 2'), setIds);
+    expect(await stored()).toEqual([{ name: 'Area 2', count: 40 * HOUSEHOLDS }]);
   });
 });

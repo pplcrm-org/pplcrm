@@ -168,7 +168,7 @@ export class StallLinksService {
     if (!tenant) throw new NotFoundError(FORM_NOT_FOUND);
     try {
       await this.deps.webForms.submitFormPublic(tenant, form.slug, input.answers, '', {
-        skipIpRateLimit: true,
+        fromSignUpSheet: true,
         skipBotCheck: true,
         origin: {
           submittedAt: entry.submitted_at,

@@ -38,11 +38,18 @@ libs/
             outreach.ts
             productivity.ts
             segmentation.ts
+          help-categories.ts
           help-content.ts
+          help-index-search.ts
+          help-index-types.ts
+          help-index.generated.ts
+          help-index.ts
           help-links.ts
           help-markdown.ts
+          help-score.ts
           help-search.ts
           help-types.ts
+          help-url.ts
         jurisdictions/
           ca-federal.ts
           ca-municipal.ts
@@ -81,6 +88,7 @@ libs/
           donation-receipts.schema.ts
           donations.schema.ts
           emails.schema.ts
+          event-checkin.schema.ts
           events.schema.ts
           import-rows.schema.ts
           join-codes.schema.ts
@@ -88,7 +96,9 @@ libs/
           marketing.schema.ts
           newsletter-templates.schema.ts
           persons.schema.ts
+          quickbooks-export.schema.ts
           settings.schema.ts
+          stall.schema.ts
           tags.schema.ts
           tasks.schema.ts
           teams.schema.ts
@@ -120,6 +130,7 @@ libs/
         org-mode.ts
         phone.ts
         preflight-lint.ts
+        public-answer-errors.ts
         public-id.ts
         schema.ts
         sla.ts
@@ -129,6 +140,8 @@ libs/
         workspace-deletion.ts
         zoned-time.ts
       companion.ts
+      help-format.ts
+      help-index.ts
       help.ts
       index.ts
   uxcommon/
@@ -151,6 +164,10 @@ libs/
           breadcrumbs.ts
         card/
           card.ts
+        code-input/
+          code-input.ts
+        count-sentence/
+          count-sentence.ts
         csv-import/
           csv.worker.ts
           persons-field-mapping.ts
@@ -160,6 +177,8 @@ libs/
           detail-item.ts
         detail-layout/
           detail-layout.ts
+        disclosure/
+          disclosure.ts
         empty-state/
           empty-state.ts
         entity-picker/
@@ -228,6 +247,8 @@ libs/
           row-actions.ts
         section/
           section.ts
+        segmented-choice/
+          segmented-choice.ts
         select/
           select.ts
         side-drawer/
@@ -263,6 +284,7 @@ libs/
         confirm-dialog-host.ts
         confirm-dialog.service.ts
       directives/
+        help-link.directive.ts
         menu.directive.ts
         spin-on-click.directive.ts
       mentions/
@@ -278,6 +300,7 @@ libs/
         svg-html-pipe.ts
         timeago.pipe.ts
       styles/
+        motion.css
         readable.css
         themes.css
       index.ts

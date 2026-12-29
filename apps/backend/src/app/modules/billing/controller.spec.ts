@@ -459,9 +459,24 @@ describe('syncSubscriptionQuantity (live mode) — idempotency + proration_behav
     expect(stripeSubscriptionsUpdate).toHaveBeenCalledWith('sub_' + tenantId, {
       items: [{ id: 'si_1', quantity: 6 }],
       proration_behavior: 'always_invoice',
+      payment_behavior: 'error_if_incomplete',
     });
     const tenant = await db.selectFrom('tenants').selectAll().where('id', '=', tenantId).executeTakeFirst();
     expect(tenant.subscription_quantity).toBe(6);
+  });
+
+  // Q3: the larger size is the larger email allowance, so it is stored only when it was paid for.
+  it('keeps the stored size and reports false when the payment for a larger size fails', async () => {
+    stripeSubscriptionsRetrieve.mockResolvedValue({ items: { data: [{ id: 'si_1', quantity: 2 }] } });
+    stripeSubscriptionsUpdate.mockRejectedValue(
+      Object.assign(new Error('Your card was declined.'), { type: 'StripeCardError', statusCode: 402 }),
+    );
+    const before = await db.selectFrom('tenants').selectAll().where('id', '=', tenantId).executeTakeFirst();
+
+    expect(await syncSubscriptionQuantity(tenantId, 6)).toBe(false);
+
+    const after = await db.selectFrom('tenants').selectAll().where('id', '=', tenantId).executeTakeFirst();
+    expect(after.subscription_quantity).toBe(before.subscription_quantity);
   });
 
   it('calling it twice in a row with the same target quantity only updates Stripe once (idempotent)', async () => {
@@ -485,6 +500,7 @@ describe('syncSubscriptionQuantity (live mode) — idempotency + proration_behav
     expect(stripeSubscriptionsUpdate).toHaveBeenCalledWith('sub_' + tenantId, {
       items: [{ id: 'si_1', quantity: 6 }],
       proration_behavior: 'always_invoice',
+      payment_behavior: 'error_if_incomplete',
     });
   });
 
@@ -511,6 +527,7 @@ describe('syncSubscriptionQuantity (live mode) — idempotency + proration_behav
     expect(stripeSubscriptionsUpdate).toHaveBeenCalledWith('sub_' + tenantId, {
       items: [{ id: 'si_1', quantity: 6 }],
       proration_behavior: 'always_invoice',
+      payment_behavior: 'error_if_incomplete',
     });
   });
 });
@@ -624,6 +641,7 @@ describe('BillingController.switchPlan — in-place subscription change', () => 
     expect(stripeSubscriptionsUpdate).toHaveBeenCalledWith(`sub_${tenantId}`, {
       items: [{ id: 'si_switch', price: 'price_test_movement', quantity: 1 }],
       proration_behavior: 'always_invoice',
+      payment_behavior: 'error_if_incomplete',
       cancel_at_period_end: false,
     });
 
@@ -655,6 +673,41 @@ describe('BillingController.switchPlan — in-place subscription change', () => 
 
     const tenant = await db.selectFrom('tenants').selectAll().where('id', '=', tenantId).executeTakeFirst();
     expect(tenant.subscription_interval).toBe('year');
+  });
+
+  // Q3: with `error_if_incomplete` Stripe refuses the change when it cannot take the payment.
+  it('stores nothing and says why when the card is declined', async () => {
+    stripeSubscriptionsRetrieve.mockResolvedValue({
+      id: `sub_${tenantId}`,
+      items: { data: [{ id: 'si_switch', current_period_end: 1_900_000_000 }] },
+    });
+    stripeSubscriptionsUpdate.mockRejectedValue(
+      Object.assign(new Error('Your card was declined.'), { type: 'StripeCardError', statusCode: 402 }),
+    );
+    const before = await db.selectFrom('tenants').selectAll().where('id', '=', tenantId).executeTakeFirst();
+    const mail = vi.spyOn(TransactionalEmailService.prototype, 'enqueueMail');
+
+    await expect(controller.switchPlan({ tenant_id: tenantId, user_id: tenantId }, 'movement')).rejects.toMatchObject({
+      code: 'PRECONDITION_FAILED',
+      message: expect.stringContaining('Your card was declined, so the plan was not changed'),
+    });
+
+    const after = await db.selectFrom('tenants').selectAll().where('id', '=', tenantId).executeTakeFirst();
+    expect(after).toEqual(before);
+    expect(mail).not.toHaveBeenCalled();
+  });
+
+  it('passes on a Stripe failure that is not about the payment', async () => {
+    stripeSubscriptionsRetrieve.mockResolvedValue({
+      id: `sub_${tenantId}`,
+      items: { data: [{ id: 'si_switch', current_period_end: 1_900_000_000 }] },
+    });
+    stripeSubscriptionsUpdate.mockRejectedValue(Object.assign(new Error('Stripe is down'), { statusCode: 503 }));
+    await expect(controller.switchPlan({ tenant_id: tenantId, user_id: tenantId }, 'movement')).rejects.toThrow(
+      'Stripe is down',
+    );
+    const tenant = await db.selectFrom('tenants').selectAll().where('id', '=', tenantId).executeTakeFirst();
+    expect(tenant.subscription_plan).toBe('grassroots');
   });
 
   it('refuses without a live subscription', async () => {

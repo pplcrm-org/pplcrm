@@ -5,7 +5,8 @@ import { idSchema } from '../../../../../../libs/common/src/lib/schemas/core.sch
 import { planFeatureGate } from '../../lib/plan-gate';
 import { MAX_MAIL_WAIT_MS } from '../../lib/mail/send-or-drop';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
-import { NotFoundError } from '../../errors/app-errors';
+import { BadRequestError, ForbiddenError, NotFoundError } from '../../errors/app-errors';
+import { pinnedCampaignId } from '../../lib/tenant-context';
 import { DonorPortalController } from './controller';
 import { DonorPortalRepo } from './repositories/donor-portal.repo';
 import { donorPortalUrl } from './portal-url';
@@ -36,14 +37,31 @@ async function logStaffActivity(tenantId: string, userId: string, personId: stri
   await repo.insertPersonActivity({ tenant_id: tenantId, user_id: userId, person_id: personId, activity: text });
 }
 
+const OUTSIDE_CAMPAIGN_GIVING_MESSAGE =
+  'This person also gives to another campaign, so only an admin or owner can send their giving-portal link.';
+const NO_EMAIL_FOR_LIMITED_MESSAGE =
+  'This person has no email address on file. Add one and send the link again, or ask an admin to copy the link.';
+
 export const DonorPortalRouter = router({
   /**
    * Mint a giving-portal link for this person and email it to them (when they have an email).
    * The raw URL is returned ONCE so the staff panel can offer Copy link — the honest fallback
    * when the email cannot go out (no address on file, demo workspace).
+   *
+   * The donor page shows the person's giving in every campaign and lets its holder change a monthly
+   * gift. So a caller limited to one campaign (a) is refused when the person gives to another
+   * campaign, and (b) never receives the URL: the link goes to the donor by email only.
    */
   sendLink: authProcedure.input(personInput).mutation(async ({ ctx, input }) => {
     const person = await personOrThrow(ctx.auth.tenant_id, input.personId);
+    const campaignLimit = pinnedCampaignId();
+    if (campaignLimit) {
+      if (await repo.hasGivingOutsideCampaign(ctx.auth.tenant_id, input.personId, campaignLimit)) {
+        throw new ForbiddenError(OUTSIDE_CAMPAIGN_GIVING_MESSAGE);
+      }
+      // Without the URL and without an address, the link would reach nobody.
+      if (!person.email) throw new BadRequestError(NO_EMAIL_FOR_LIMITED_MESSAGE);
+    }
     const slug = await tenantSlug(ctx.auth.tenant_id);
     const minted = await controller.mintLink(ctx.auth.tenant_id, input.personId, ctx.auth.user_id);
     const url = donorPortalUrl(slug, minted.token);
@@ -64,7 +82,7 @@ export const DonorPortalRouter = router({
       emailed = true;
     }
     await logStaffActivity(ctx.auth.tenant_id, ctx.auth.user_id, input.personId, 'Sent a giving-portal link');
-    return { url, emailed, expires_at: minted.expires_at };
+    return { url: campaignLimit ? null : url, emailed, expires_at: minted.expires_at };
   }),
 
   /**

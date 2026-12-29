@@ -15,8 +15,9 @@ import {
   normForm,
   slugifyRecordName,
 } from '../../../../../../libs/common/src';
-import { BadRequestError } from '../../errors/app-errors';
+import { BadRequestError, NotFoundError } from '../../errors/app-errors';
 import { BaseController } from '../../lib/base.controller';
+import { logger } from '../../logger';
 import { uniqueSlug } from '../../lib/slug';
 import { WebFormsRepo } from './repositories/web-forms.repo';
 import { PublicSubmissionRepo } from './repositories/public-submission.repo';
@@ -33,6 +34,12 @@ export { WORKSPACE_DAILY_SUBMISSION_LIMIT } from './services/public-submission.s
 /** No name: the reader may not be allowed to open the campaign of the list. */
 const OTHER_CAMPAIGN_LIST =
   'One of the lists belongs to another campaign. Remove it, and choose a list of the campaign that this form belongs to.';
+
+/** Why a draft whose sign-up sheet still has entries for staff to decide on cannot be deleted. */
+function sheetEntriesWaitingMessage(waiting: number): string {
+  const entries = waiting === 1 ? '1 sign-up sheet entry that waits' : `${waiting} sign-up sheet entries that wait`;
+  return `This form has ${entries} for review, and deleting the form would delete ${waiting === 1 ? 'it' : 'them'}. Accept or discard ${waiting === 1 ? 'it' : 'them'} first, or archive the form instead; archiving is reversible.`;
+}
 
 export class WebFormsController extends BaseController<'web_forms', WebFormsRepo> {
   private readonly campaignsRepo = new CampaignsRepo();
@@ -374,21 +381,42 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
     return this.setStatus(id, auth, 'draft', null);
   }
 
-  /** Hard delete is only allowed for a zero-response draft; everything else must be archived. */
-  public async deleteForm(id: string, auth: IAuthKeyPayload) {
-    const existing = (await this.getRepo().getOneById({ id, tenant_id: auth.tenant_id })) as
-      { status?: string } | undefined;
-    if (!existing) {
-      throw new TRPCError({ code: 'NOT_FOUND', message: 'We couldn’t find that form. It may have been deleted.' });
-    }
-    const count = await this.getRepo().countSubmissions(auth.tenant_id, id);
+  /**
+   * Hard delete is only allowed for a zero-response draft; everything else must be archived. Entries
+   * of a sign-up sheet that wait for a staff decision count as responses here: they are stored with
+   * the form and nowhere else. The volunteer gates of the form's sign-up sheet links end with it.
+   */
+  public async deleteForm(id: string, auth: IAuthKeyPayload): Promise<boolean> {
+    const repo = this.getRepo();
+    const existing = (await repo.getOneById({ id, tenant_id: auth.tenant_id })) as { status?: string } | undefined;
+    if (!existing) throw new NotFoundError('We couldn’t find that form. It may have been deleted.');
+    const count = await repo.countSubmissions(auth.tenant_id, id);
     if (existing.status !== 'draft' || count > 0) {
-      throw new TRPCError({
-        code: 'BAD_REQUEST',
-        message: 'Only a draft with no responses can be deleted. Archive it instead; archiving is reversible.',
-      });
+      throw new BadRequestError(
+        'Only a draft with no responses can be deleted. Archive it instead; archiving is reversible.',
+      );
     }
-    return this.delete(auth.tenant_id, id, auth.user_id);
+    const deleted = await repo.transaction().execute(async (trx: Transaction<Models>) => {
+      // Counted in the transaction, so an entry a tablet uploads while this runs is not deleted unseen.
+      const waiting = await repo.countSheetEntriesWaiting({ tenant_id: auth.tenant_id, form_id: id }, trx);
+      if (waiting > 0) throw new BadRequestError(sheetEntriesWaitingMessage(waiting));
+      await repo.deleteSheetLinkGates({ tenant_id: auth.tenant_id, form_id: id }, trx);
+      return repo.delete({ tenant_id: auth.tenant_id, id }, trx);
+    });
+    try {
+      await this.userActivity.log({
+        tenant_id: auth.tenant_id,
+        user_id: auth.user_id,
+        activity: 'delete',
+        entity: 'web_forms',
+        entity_id: id,
+        quantity: 1,
+        metadata: { id },
+      });
+    } catch (err: unknown) {
+      logger.error({ err }, 'Failed to log delete activity');
+    }
+    return deleted;
   }
 
   public async getFormSubmissions(id: string, tenantId: string, cursor?: number) {

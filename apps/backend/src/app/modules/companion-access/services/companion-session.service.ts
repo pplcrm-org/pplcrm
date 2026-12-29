@@ -24,6 +24,12 @@ export interface ResolvedCompanionSession {
    * that event's guest list and no turf.
    */
   joined_for_event: boolean;
+  /**
+   * The link they signed up through no longer exists. An event's check-in link is deleted with its
+   * event, so what it allowed can no longer be read. Until staff put them on a turf they can open no
+   * turf: a missing link must never count as "came in without a link".
+   */
+  join_link_gone: boolean;
 }
 
 /**
@@ -146,6 +152,7 @@ export class CompanionSessionService {
       can_roam: volunteer.can_roam ?? null,
       join_campaign_id: joinCode?.campaign_id ?? null,
       joined_for_event: joinCode?.event_id != null,
+      join_link_gone: volunteer.join_code_id != null && !joinCode,
     };
   }
 }

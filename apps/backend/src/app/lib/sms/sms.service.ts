@@ -20,6 +20,7 @@ export interface SendSmsOptions {
  * Transactional SMS via the Twilio REST API. Mirrors TransactionalEmailService:
  * plain HTTP (no SDK), and a dev mock that logs instead of sending when the
  * Twilio credentials are unset — so local dev and tests never need an account.
+ * In production there is no mock: without the credentials a send fails and logs no text.
  *
  * Send through `enqueueSms()` inside the business transaction (transactional
  * outbox) — never call `sendSms()` directly from request handlers.
@@ -31,6 +32,12 @@ export class SmsService {
 
   public async sendSms(options: SendSmsOptions): Promise<void> {
     if (!this.accountSid || !this.authToken || !this.fromNumber) {
+      // In production the text is never logged (it holds verification codes), and the message is
+      // reported as not sent, so the job that sends it fails where an operator sees it.
+      if (process.env['NODE_ENV'] === 'production') {
+        logger.error({ to: options.to }, 'SMS not sent: the Twilio account is not configured');
+        throw new InternalError('Failed to send SMS: the Twilio account is not configured');
+      }
       logger.info({ from: this.fromNumber, to: options.to, body: options.body }, '[TWILIO DEV MOCK] SMS Outbound');
       return;
     }

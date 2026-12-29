@@ -68,6 +68,53 @@ export class WebFormsRepo extends BaseRepository<'web_forms'> {
     return Number(row?.c ?? 0);
   }
 
+  /**
+   * Entries of the form's sign-up sheet links that wait for a staff decision. Deleting the form would
+   * delete them with it (`fk_stall_review_form` cascades), and they are in no other place.
+   */
+  public async countSheetEntriesWaiting(
+    input: { tenant_id: string; form_id: string },
+    trx?: Transaction<Models>,
+  ): Promise<number> {
+    const row = await (trx ?? this.db)
+      .selectFrom('stall_review_entries')
+      .select((eb) => eb.fn.countAll<string>().as('c'))
+      .where('tenant_id', '=', input.tenant_id)
+      .where('form_id', '=', input.form_id)
+      .where('status', '=', 'pending')
+      .executeTakeFirst();
+    return Number(row?.c ?? 0);
+  }
+
+  /**
+   * Ends the volunteer gate of every sign-up sheet link of the form by deleting its join code. Run this
+   * in the transaction that deletes the form. A join code belongs to no form, so without this the code
+   * on a printed sheet would go on letting new volunteers verify. The row is deleted and not only turned
+   * off: the list of join links hides a sheet's code by its `stall_links` row, which goes with the form,
+   * so a row that stayed would appear there as an ordinary turned-off link. The organizer links made for
+   * the code go with it (ON DELETE CASCADE). A volunteer who signed up through the code keeps their
+   * approval and can open no turf until staff assign one (`join_link_gone`). This module may not import
+   * companion-access, so the delete is written here.
+   */
+  public async deleteSheetLinkGates(
+    input: { tenant_id: string; form_id: string },
+    trx: Transaction<Models>,
+  ): Promise<void> {
+    const links = await trx
+      .selectFrom('stall_links')
+      .select('join_code_id')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('form_id', '=', input.form_id)
+      .execute();
+    const joinCodeIds = links.map((link) => String(link.join_code_id));
+    if (joinCodeIds.length === 0) return;
+    await trx
+      .deleteFrom('campaign_join_codes')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', 'in', joinCodeIds)
+      .execute();
+  }
+
   public async getFormSubmissions(
     tenantId: string,
     formId: string,

@@ -2,7 +2,12 @@ import { BlobServiceClient, BlobSASPermissions } from '@azure/storage-blob';
 import { env } from '../../env';
 import type { Readable } from 'stream';
 import { logger } from '../logger';
+import { assertSafeStorageKey } from './storage-key';
 
+/**
+ * Blob storage. Every method that takes a key refuses one that `assertSafeStorageKey` rejects,
+ * before any request is made.
+ */
 export class StorageService {
   /** Account-wide CORS is applied once per process — see {@link ensureCorsPolicy}. */
   private static corsApplied = false;
@@ -18,6 +23,7 @@ export class StorageService {
   }
 
   public async upload(key: string, data: Buffer, contentType: string): Promise<void> {
+    assertSafeStorageKey(key);
     await this.containerClient.createIfNotExists();
     const blockBlobClient = this.containerClient.getBlockBlobClient(key);
     await blockBlobClient.upload(data, data.length, {
@@ -26,6 +32,7 @@ export class StorageService {
   }
 
   public async uploadStream(key: string, stream: Readable, contentType: string): Promise<void> {
+    assertSafeStorageKey(key);
     await this.containerClient.createIfNotExists();
     const blockBlobClient = this.containerClient.getBlockBlobClient(key);
     await blockBlobClient.uploadStream(stream, undefined, undefined, {
@@ -70,6 +77,7 @@ export class StorageService {
    * Azure via a write SAS, so the only honest byte count is the one the account reports.
    */
   public async getSizeBytes(key: string): Promise<number | null> {
+    assertSafeStorageKey(key);
     try {
       const properties = await this.containerClient.getBlockBlobClient(key).getProperties();
       return typeof properties.contentLength === 'number' ? properties.contentLength : null;
@@ -80,6 +88,7 @@ export class StorageService {
   }
 
   public async generateWriteSasUrl(key: string, expiryMinutes = 15): Promise<string> {
+    assertSafeStorageKey(key);
     await this.containerClient.createIfNotExists();
     await this.ensureCorsPolicy();
 
@@ -100,6 +109,7 @@ export class StorageService {
    * at a time. `contentLength` is the blob's size as Azure reports it.
    */
   public async downloadStream(key: string): Promise<{ stream: NodeJS.ReadableStream; contentLength: number | null }> {
+    assertSafeStorageKey(key);
     const blockBlobClient = this.containerClient.getBlockBlobClient(key);
     const response = await blockBlobClient.download(0);
     const stream = response.readableStreamBody;
@@ -113,6 +123,7 @@ export class StorageService {
   }
 
   public async download(key: string): Promise<Buffer> {
+    assertSafeStorageKey(key);
     const blockBlobClient = this.containerClient.getBlockBlobClient(key);
     const downloadBlockBlobResponse = await blockBlobClient.download(0);
 
@@ -134,6 +145,7 @@ export class StorageService {
    * real type from its leading bytes without downloading the whole file.
    */
   public async readHead(key: string, count: number): Promise<Buffer> {
+    assertSafeStorageKey(key);
     const response = await this.containerClient.getBlockBlobClient(key).download(0, count);
     const stream = response.readableStreamBody;
     if (!stream) throw new Error('No readable stream body in blob response');
@@ -145,6 +157,7 @@ export class StorageService {
   }
 
   public async delete(key: string): Promise<void> {
+    assertSafeStorageKey(key);
     const blockBlobClient = this.containerClient.getBlockBlobClient(key);
     await blockBlobClient.deleteIfExists();
   }

@@ -324,6 +324,7 @@ describe('the subscription size after the list shrinks', () => {
         {
           items: [{ id: 'si_1', price: 'price_size_movement', quantity: 1 }],
           proration_behavior: 'always_invoice',
+          payment_behavior: 'error_if_incomplete',
           cancel_at_period_end: false,
         },
       ]);

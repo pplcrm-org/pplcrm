@@ -22,7 +22,7 @@ import { sanitizeComposedHtml } from '../../../lib/mail/sanitize-util';
 import { StorageService } from '../../../lib/storage.service';
 import { GoogleOAuthService } from '../../google-sync/google-oauth.service';
 import { MsOAuthService } from '../../ms-sync/ms-oauth.service';
-import { materializeAttachment } from '../services/attachment-materializer';
+import { ATTACHMENT_TOO_LARGE_MESSAGE, materializeAttachment } from '../services/attachment-materializer';
 import { extractBodyText, previewTextFrom } from '../services/email-body-text';
 import { attachFileToGraphDraft } from './graph-attachment-upload';
 import { type AnswerTarget, markOriginalAnswered, parseForwardTarget } from './answer-marker';
@@ -420,6 +420,8 @@ export function buildRawMime(options: {
 
 // Total attachment bytes accepted for one outbound email (see the send route's multipart loop).
 const MAX_TOTAL_ATTACHMENT_BYTES = 25 * 1024 * 1024;
+/** HTTP status for an attachment that is too large to fetch from the mail provider. */
+const HTTP_PAYLOAD_TOO_LARGE = 413;
 
 /**
  * Past the field limit the form parser cuts a field short and carries on (its default is 1 MiB),
@@ -1308,6 +1310,9 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
       if (materialized.status === 'unavailable') {
         return reply.status(404).send({ error: 'This attachment is no longer available from the mailbox.' });
       }
+      if (materialized.status === 'too_large') {
+        return reply.status(HTTP_PAYLOAD_TOO_LARGE).send({ error: ATTACHMENT_TOO_LARGE_MESSAGE });
+      }
 
       const file = await db
         .selectFrom('files')
@@ -1321,13 +1326,15 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
       }
 
       try {
-        const buffer = await storageService.download(file.storage_key);
+        // Streamed, so a large file is never held whole in this process.
+        const { stream, contentLength } = await storageService.downloadStream(file.storage_key);
         // The attachment row's own name and type. The `files` row is shared by every attachment
         // with the same bytes, so its name can be another email's — even another campaign's.
         reply.type(attachment.content_type || file.mime_type || 'application/octet-stream');
         reply.header('Content-Disposition', attachmentDisposition(attachment.filename || file.filename));
         reply.header('X-Content-Type-Options', 'nosniff');
-        return reply.send(buffer);
+        if (contentLength != null) reply.header('Content-Length', contentLength);
+        return reply.send(stream);
       } catch (_err) {
         fastify.log.error(_err);
         return reply.status(500).send({ error: 'We couldn’t download the attachment. Try again.' });
@@ -1366,6 +1373,9 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
       // the ingester rewrites `cid:` to point here rather than embedding the bytes. In Spam the
       // rewrite never happens and this path refuses anyway.
       const materialized = await materializeAttachment(db, tenantId, attachment);
+      if (materialized.status === 'too_large') {
+        return reply.status(HTTP_PAYLOAD_TOO_LARGE).send({ error: ATTACHMENT_TOO_LARGE_MESSAGE });
+      }
       if (materialized.status !== 'ok') {
         return reply.status(materialized.status === 'forbidden' ? 403 : 404).send({ error: 'Image not available' });
       }
@@ -1382,7 +1392,8 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
       }
 
       try {
-        const buffer = await storageService.download(file.storage_key);
+        // Streamed, so a large file is never held whole in this process.
+        const { stream, contentLength } = await storageService.downloadStream(file.storage_key);
         // The sender chose this type. Only raster images render inline; anything else (HTML, SVG,
         // a script) would run on our origin, so it is served as a download instead.
         const inlineType = inlineImageType(attachment.content_type || file.mime_type);
@@ -1395,7 +1406,8 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
         reply.header('X-Content-Type-Options', 'nosniff');
         // Private: inline attachments are tenant-scoped and token-gated.
         reply.header('Cache-Control', 'private, max-age=31536000');
-        return reply.send(buffer);
+        if (contentLength != null) reply.header('Content-Length', contentLength);
+        return reply.send(stream);
       } catch (_err) {
         fastify.log.error(_err);
         return reply.status(500).send({ error: 'We couldn’t load this image.' });

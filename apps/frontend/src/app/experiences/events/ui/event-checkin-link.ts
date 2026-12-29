@@ -82,9 +82,11 @@ export class EventCheckinLinkPanel {
   protected async create(): Promise<void> {
     if (this.busy.active()) return;
     using _ = this.busy.begin();
+    const eventId = this.eventId();
     try {
-      const link = await this.svc.createEventCheckinLink(this.eventId());
-      this.state.set({ status: 'ready', link });
+      const link = await this.svc.createEventCheckinLink(eventId);
+      // The page may show another event by now; its panel has loaded its own link.
+      if (this.eventId() === eventId) this.state.set({ status: 'ready', link });
       this.alerts.showSuccess('Check-in link created.');
     } catch (err: unknown) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t create the check-in link. Try again.'));
@@ -92,6 +94,9 @@ export class EventCheckinLinkPanel {
   }
 
   protected async turnOff(): Promise<void> {
+    // Read before the question: Back or Forward while it is open gives the page another event, and the
+    // link that is turned off must be the one the question named.
+    const eventId = this.eventId();
     const confirmed = await this.dialogs.confirm({
       title: 'Turn off the check-in link?',
       message: `The link for ${this.eventName()} stops working at once on every volunteer’s phone. Check-ins they have not sent yet are not saved. You can create a new link afterwards.`,
@@ -101,9 +106,11 @@ export class EventCheckinLinkPanel {
     if (!confirmed || this.busy.active()) return;
     using _ = this.busy.begin();
     try {
-      await this.svc.revokeEventCheckinLink(this.eventId());
-      this.state.set({ status: 'none' });
-      this.showQr.set(false);
+      await this.svc.revokeEventCheckinLink(eventId);
+      if (this.eventId() === eventId) {
+        this.state.set({ status: 'none' });
+        this.showQr.set(false);
+      }
       this.alerts.showSuccess('Check-in link turned off.');
     } catch (err: unknown) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t turn off the check-in link. Try again.'));

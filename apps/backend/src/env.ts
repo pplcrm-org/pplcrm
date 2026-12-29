@@ -232,6 +232,11 @@ const MIN_SECRET_LENGTH = 32;
  *    owner self-grant the top plan (finding C3).
  *  - An unset OAUTH_TOKEN_ENC_KEY makes `encryptSecret()` a pass-through, storing every
  *    tenant's Gmail/Graph refresh token in cleartext with no warning (finding H5).
+ *  - An unset SENDGRID_API_KEY or POSTMARK_SERVER_TOKEN turns the mail service into the
+ *    development mock, which writes the email to the log and reports it as sent.
+ *
+ * The Twilio values are not required: SMS is refused per message when they are absent
+ * (lib/sms/sms.service.ts).
  *
  * A deploy that cannot reach its secrets must fail loudly rather than come up degraded.
  * Mirrors the long-standing TRUST_PROXY guard above.
@@ -267,6 +272,16 @@ export function assertProductionSecrets(parsed: z.infer<typeof envSchema>): void
   if (!parsed.SENDGRID_WEBHOOK_VERIFICATION_KEY?.trim()) {
     problems.push(
       'SENDGRID_WEBHOOK_VERIFICATION_KEY must be set — without it bounce/spam-complaint events are never recorded, so suppressions and the bounce tripwires go dead.',
+    );
+  }
+  if (!parsed.SENDGRID_API_KEY?.trim()) {
+    problems.push(
+      'SENDGRID_API_KEY must be set — without it newsletters and automation emails are only written to the log, and are still recorded as sent.',
+    );
+  }
+  if (!parsed.POSTMARK_SERVER_TOKEN?.trim()) {
+    problems.push(
+      'POSTMARK_SERVER_TOKEN must be set — without it sign-up, password and notification emails are only written to the log, and are still recorded as sent.',
     );
   }
   if (!parsed.POSTMARK_WEBHOOK_TOKEN?.trim()) {

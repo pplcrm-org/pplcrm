@@ -1,6 +1,6 @@
 import { Component, computed, input, output } from '@angular/core';
 
-import type { FormField } from '@common/companion';
+import { FORM_SUBMISSION_MAX_VALUE_LENGTH, type FormField } from '@common/companion';
 
 /** Between the options a person ticked for one question, as the public form page writes them. */
 const ANSWER_SEPARATOR = ', ';
@@ -67,6 +67,7 @@ const INPUT_MODES: Readonly<Record<string, string>> = { email: 'email', mobile: 
             [attr.aria-required]="field.required"
             [attr.aria-invalid]="!!error()"
             [attr.aria-describedby]="error() ? errorId() : null"
+            [attr.maxlength]="maxLength"
             [placeholder]="field.placeholder ?? ''"
             (input)="answered.emit($any($event.target).value)"
           ></textarea>
@@ -124,6 +125,7 @@ const INPUT_MODES: Readonly<Record<string, string>> = { email: 'email', mobile: 
             [attr.aria-required]="field.required"
             [attr.aria-invalid]="!!error()"
             [attr.aria-describedby]="error() ? errorId() : null"
+            [attr.maxlength]="maxLength"
             [placeholder]="field.placeholder ?? ''"
             (input)="answered.emit($any($event.target).value)"
           />
@@ -150,6 +152,9 @@ export class StallField {
   protected readonly errorId = computed(() => `${this.controlId()}-error`);
   protected readonly inputMode = computed(() => INPUT_MODES[this.question().key] ?? 'text');
   protected readonly wide = computed(() => this.question().type === 'area' || this.question().type === 'checks');
+
+  /** The longest answer the server stores. A longer one would be refused when the tablet uploads it. */
+  protected readonly maxLength = FORM_SUBMISSION_MAX_VALUE_LENGTH;
 
   private readonly ticked = new Set<string>();
 

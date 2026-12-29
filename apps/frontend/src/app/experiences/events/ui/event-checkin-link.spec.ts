@@ -127,6 +127,31 @@ describe('EventCheckinLinkPanel', () => {
     expect(button('Create check-in link')).toBeDefined();
   });
 
+  // Q8: the event id was read after the question, so Back or Forward while it was open turned off
+  // the link of the event the page had moved to.
+  it('turns off the link of the event the question named when the page shows another event by the answer', async () => {
+    const OTHER: EventCheckinLink = { ...LINK, id: '10', code: 'DINNER26', url: 'https://go.example.org/c/DINNER26' };
+    svc.eventCheckinLink.mockImplementation((id: string) => Promise.resolve(id === '70' ? LINK : OTHER));
+    svc.revokeEventCheckinLink.mockResolvedValue(undefined);
+    dialogs.confirm.mockImplementation(async () => {
+      fixture.componentRef.setInput('eventId', '71');
+      fixture.componentRef.setInput('eventName', 'Autumn dinner');
+      fixture.detectChanges();
+      await settle();
+      return true;
+    });
+    await open();
+
+    button('Turn off link')?.click();
+    await vi.waitFor(() => expect(svc.revokeEventCheckinLink).toHaveBeenCalled());
+    await settle();
+
+    expect(dialogs.confirm.mock.calls[0]?.[0].message).toContain('Spring gala');
+    expect(svc.revokeEventCheckinLink.mock.calls).toEqual([['70']]);
+    // The other event's link is still on, and the panel still shows it.
+    expect(host.querySelector<HTMLInputElement>('input')?.value).toBe(OTHER.url);
+  });
+
   it('keeps the link on screen and says so when turning it off fails', async () => {
     svc.eventCheckinLink.mockResolvedValue(LINK);
     svc.revokeEventCheckinLink.mockRejectedValue(new Error('boom'));

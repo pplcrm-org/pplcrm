@@ -25,7 +25,25 @@ import { MsOAuthService } from '../../ms-sync/ms-oauth.service';
  *    null and say so, rather than reporting a generic failure.
  */
 
-export type MaterializeResult = { status: 'ok'; fileId: string } | { status: 'forbidden' } | { status: 'unavailable' };
+export type MaterializeResult =
+  { status: 'ok'; fileId: string } | { status: 'forbidden' } | { status: 'unavailable' } | { status: 'too_large' };
+
+const BYTES_PER_MB = 1024 * 1024;
+
+/**
+ * Largest attachment that is fetched from the mail provider on first open.
+ *
+ * Both providers return the file as base64 inside one JSON reply, so the fetch holds the whole
+ * file in memory more than once. Gmail delivers at most 50 MB and Microsoft Graph at most 150 MB;
+ * the limit is 100 MB (owner decision, 2026-12-29), and a row that records more than that is
+ * refused before the provider is asked.
+ */
+export const MAX_MATERIALIZED_ATTACHMENT_BYTES = 100 * BYTES_PER_MB;
+
+/** What the person is told when an attachment is above {@link MAX_MATERIALIZED_ATTACHMENT_BYTES}. */
+export const ATTACHMENT_TOO_LARGE_MESSAGE = `This attachment is larger than ${
+  MAX_MATERIALIZED_ATTACHMENT_BYTES / BYTES_PER_MB
+} MB, which is too large to open here. Open the message in your mail program to get the file.`;
 
 /** Deadline for provider attachment downloads — generous because payloads can be large,
  *  but a hung connection must not stall a worker slot indefinitely. */
@@ -228,6 +246,10 @@ export async function materializeAttachment(
 
   const parsed = parseProviderKey(email.provider_message_id);
   if (!parsed) return { status: 'unavailable' };
+
+  // The size the provider reported at sync. Checked before the fetch, which is what holds the
+  // file in memory; a file that is already stored is streamed and has no limit.
+  if (Number(attachment.size_bytes) > MAX_MATERIALIZED_ATTACHMENT_BYTES) return { status: 'too_large' };
 
   const campaignId = String(email.campaign_id);
 

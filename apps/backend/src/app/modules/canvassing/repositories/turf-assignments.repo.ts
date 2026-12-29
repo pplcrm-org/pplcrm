@@ -102,6 +102,28 @@ export class TurfAssignmentsRepo extends BaseRepository<'turf_assignments'> {
     return row ? this.toResolved(row) : null;
   }
 
+  /** Whether this volunteer ever had an assignment, of any status, on a turf that is now retired. */
+  public async wasOnRetiredTurf(input: {
+    tenant_id: string;
+    turf_id: string;
+    volunteer_person_id: string;
+  }): Promise<boolean> {
+    const row = await this.getSelect()
+      .innerJoin('turfs', (join) =>
+        join
+          .onRef('turfs.id', '=', 'turf_assignments.turf_id')
+          .onRef('turfs.tenant_id', '=', 'turf_assignments.tenant_id'),
+      )
+      .select('turf_assignments.id')
+      .where('turf_assignments.tenant_id', '=', input.tenant_id)
+      .where('turf_assignments.turf_id', '=', input.turf_id)
+      .where('turf_assignments.volunteer_person_id', '=', input.volunteer_person_id)
+      .where('turfs.status', '=', 'retired')
+      .limit(1)
+      .executeTakeFirst();
+    return row !== undefined;
+  }
+
   /**
    * Every turf this volunteer is assigned to, except those of an archived campaign. An expired
    * assignment is included and marked: the volunteer cannot open that turf, but it still says which

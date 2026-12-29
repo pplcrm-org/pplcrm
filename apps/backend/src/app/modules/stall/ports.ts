@@ -39,7 +39,7 @@ export interface StallFormsPort {
     slug: string,
     rawBody: unknown,
     clientIp: string,
-    opts?: { skipIpRateLimit?: boolean; skipBotCheck?: boolean; origin?: StallOrigin },
+    opts?: { fromSignUpSheet?: boolean; skipBotCheck?: boolean; origin?: StallOrigin },
   ): Promise<unknown>;
 }
 

@@ -50,6 +50,7 @@ describe('automatic sending pauses are announced', () => {
         name: 'June <update>',
         status: 'sending',
         total_recipients: RECIPIENTS,
+        delivered_count: RECIPIENTS,
         ...audit,
       })
       .execute();

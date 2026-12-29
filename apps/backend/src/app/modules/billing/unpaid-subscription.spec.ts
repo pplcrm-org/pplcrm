@@ -161,6 +161,66 @@ describe('a subscription whose payment fails', () => {
     expect(details.canModifySubscription).toBe(false);
   });
 
+  // Q4: a subscription whose first payment has not gone through gives nothing.
+  describe('a new subscription whose first payment has not gone through', () => {
+    const onFree = { subscription_plan: 'free', subscription_status: 'inactive', subscription_quantity: 1 };
+
+    it('stores nothing while Stripe waits for the payment, for a workspace without a subscription', async () => {
+      await db
+        .updateTable('tenants')
+        .set({ ...onFree, stripe_subscription_id: null })
+        .where('id', '=', tenantId)
+        .execute();
+
+      await stripeSays('incomplete');
+
+      expect(await tenant()).toMatchObject({ ...onFree, stripe_subscription_id: null });
+      expect(await hasAutomations()).toBe(false);
+      expect(sendMail).not.toHaveBeenCalled();
+    });
+
+    it('leaves a workspace alone when a subscription it does not hold expires unpaid', async () => {
+      await db
+        .updateTable('tenants')
+        .set({ ...onFree, stripe_subscription_id: null })
+        .where('id', '=', tenantId)
+        .execute();
+
+      await stripeSays('incomplete_expired');
+
+      expect(await tenant()).toMatchObject({ ...onFree, stripe_subscription_id: null });
+      expect(sendMail).not.toHaveBeenCalled();
+    });
+
+    it('moves the workspace that holds it to Free when it expires unpaid', async () => {
+      await stripeSays('incomplete_expired');
+
+      expect(await tenant()).toMatchObject({
+        subscription_plan: 'free',
+        subscription_status: 'canceled',
+        subscription_quantity: 1,
+        subscription_interval: 'month',
+        stripe_subscription_id: null,
+      });
+      expect(await hasAutomations()).toBe(false);
+    });
+
+    it('moves it to Free as well when the event names another plan than the stored one', async () => {
+      await db.updateTable('tenants').set({ subscription_plan: 'grassroots' }).where('id', '=', tenantId).execute();
+      stripeSubscriptionsRetrieve.mockResolvedValue(subscription('incomplete_expired'));
+
+      await controller.processWebhookEvent({
+        id: `evt_expired_other_${tenantId}`,
+        type: 'customer.subscription.updated',
+        created: 1_700_000_000,
+        // It lists what changed, and the price is not in it, so Stripe is asked for the subscription.
+        data: { object: subscription('active'), previous_attributes: { quantity: 2 } },
+      } as never);
+
+      expect(await tenant()).toMatchObject({ subscription_plan: 'free', stripe_subscription_id: null });
+    });
+  });
+
   it('restores the plan, seats and interval when the invoice is paid', async () => {
     await stripeSays('unpaid');
     await stripeSays('active');

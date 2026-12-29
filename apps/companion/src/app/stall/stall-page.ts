@@ -289,6 +289,13 @@ const PUBLIC_MODES: ReadonlySet<Mode> = new Set<Mode>(['form', 'thanks', 'paused
               <p class="mt-3 rounded-lg border border-warning/40 bg-warning/10 p-3" role="status">
                 {{ refusedText() }}
               </p>
+              @if (store.refusedReasons().length > 0) {
+                <ul class="mt-2 list-disc pl-5 text-left" data-refused-reasons>
+                  @for (item of store.refusedReasons(); track item.reason) {
+                    <li>{{ item.reason }}{{ item.count > 1 ? ' (' + item.count + ' entries)' : '' }}</li>
+                  }
+                </ul>
+              }
             }
           </section>
 

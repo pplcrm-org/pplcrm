@@ -18,6 +18,34 @@ const optOuts = new EmailOptOutsRepo();
 
 const SUBSCRIBE_AGAIN_FIELD = 'subscribe_again';
 
+const RATE_WINDOW_MS = 60 * 1000;
+/** Links that cannot be read, per sender address. Tokens are unguessable, so many misses are someone probing. */
+const UNREADABLE_LINKS_PER_IP = 30;
+/**
+ * Readable links, per sender address. The one-click request comes from the servers of the mail
+ * provider and link scanners open every link of a delivered email, so one address stands for many
+ * recipients, and a refused one-click request is not sent again: the person keeps getting email.
+ * The same number as the newsletter image route, for the same reason.
+ */
+const READABLE_LINKS_PER_IP = 1200;
+
+type UnsubscribeLink = { kind: 'test' } | { kind: 'person'; payload: UnsubscribeTokenPayload } | { kind: 'unreadable' };
+
+/**
+ * Reads the link, then counts the request. The signature is checked before anything is counted, so
+ * requests with links that cannot be read never use up the allowance of real ones. GET and POST
+ * are counted apart: a scanner that opens links must not stop the unsubscribe requests.
+ */
+function readLink(token: string, method: 'get' | 'post', ip: string): UnsubscribeLink {
+  const payload = token === TEST_UNSUBSCRIBE_TOKEN ? null : decodeUnsubscribeToken(token);
+  if (token !== TEST_UNSUBSCRIBE_TOKEN && !payload) {
+    checkRateLimit(`unsubscribe-unreadable:${method}:${ip}`, UNREADABLE_LINKS_PER_IP, RATE_WINDOW_MS);
+    return { kind: 'unreadable' };
+  }
+  checkRateLimit(`unsubscribe:${method}:${ip}`, READABLE_LINKS_PER_IP, RATE_WINDOW_MS);
+  return payload ? { kind: 'person', payload } : { kind: 'test' };
+}
+
 // The unsubscribe link of every newsletter and automation email: in the footer, and as RFC 8058
 // one-click in the List-Unsubscribe header. The token authenticates the request: it names exactly
 // one (tenant, person, email) and is HMAC-signed, so there is no session and no enumeration
@@ -167,14 +195,10 @@ const unsubscribeRoute: FastifyPluginCallback = (fastify, _opts, done) => {
   // GET only confirms — it never mutates (see confirmPromptPage). The actual unsubscribe is the POST
   // below, which also satisfies RFC 8058 one-click (mail clients POST `List-Unsubscribe=One-Click`).
   fastify.get<{ Params: { token: string } }>('/:token', async (request, reply) => {
-    // Tokens are unguessable, so a burst of misses is someone probing — throttle by IP.
-    checkRateLimit(`unsubscribe:${request.ip}`, 30, 60 * 1000);
-    if (request.params.token === TEST_UNSUBSCRIBE_TOKEN) return reply.code(200).type('text/html').send(testLinkPage());
-
-    const payload = decodeUnsubscribeToken(request.params.token);
-    if (!payload) {
-      return reply.code(404).type('text/html').send(NOT_VALID_PAGE);
-    }
+    const link = readLink(request.params.token, 'get', request.ip);
+    if (link.kind === 'test') return reply.code(200).type('text/html').send(testLinkPage());
+    if (link.kind === 'unreadable') return reply.code(404).type('text/html').send(NOT_VALID_PAGE);
+    const { payload } = link;
     bindRequestTenant(payload.tenantId);
 
     return reply
@@ -186,14 +210,10 @@ const unsubscribeRoute: FastifyPluginCallback = (fastify, _opts, done) => {
   fastify.post<{ Params: { token: string }; Body: Record<string, unknown> | null | undefined }>(
     '/:token',
     async (request, reply) => {
-      checkRateLimit(`unsubscribe:${request.ip}`, 30, 60 * 1000);
-      if (request.params.token === TEST_UNSUBSCRIBE_TOKEN)
-        return reply.code(200).type('text/html').send(testLinkPage());
-
-      const payload = decodeUnsubscribeToken(request.params.token);
-      if (!payload) {
-        return reply.code(404).type('text/html').send(NOT_VALID_PAGE);
-      }
+      const link = readLink(request.params.token, 'post', request.ip);
+      if (link.kind === 'test') return reply.code(200).type('text/html').send(testLinkPage());
+      if (link.kind === 'unreadable') return reply.code(404).type('text/html').send(NOT_VALID_PAGE);
+      const { payload } = link;
       bindRequestTenant(payload.tenantId);
 
       // The button on the page after an unsubscribe. A one-click request of a mail program never sends it.

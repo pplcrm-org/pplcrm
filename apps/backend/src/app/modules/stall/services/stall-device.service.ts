@@ -6,19 +6,20 @@ import {
   STALL_CLOCK_AHEAD_MS,
   STALL_ENTRY_MAX_AGE_DAYS,
   STALL_GRACE_DAYS,
-  STALL_UPLOADS_PER_DEVICE_PER_HOUR,
-  STALL_UPLOADS_PER_LINK_PER_DAY,
+  STALL_ENTRIES_PER_DEVICE_PER_HOUR,
+  STALL_ENTRIES_PER_LINK_PER_DAY,
+  StallEntryObj,
   type StallAck,
   type StallConfig,
   type StallEntryType,
   type StallLinkState,
   type StallReviewReason,
+  type StallUploadEnvelopeType,
   type StallUploadResult,
-  type StallUploadType,
 } from '../../../../../../../libs/common/src';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
-import { ForbiddenError, NotFoundError, UnauthorizedError } from '../../../errors/app-errors';
-import { checkDurableRateLimit } from '../../../lib/durable-rate-limiter';
+import { ForbiddenError, NotFoundError, TooManyRequestsError, UnauthorizedError } from '../../../errors/app-errors';
+import { consumeRateLimit, peekRateLimit } from '../../../lib/durable-rate-limiter';
 import { hasPlanFeature } from '../../../lib/plan-gate';
 import { EntryAlreadyAppliedError } from '../../../lib/stall-origin';
 import { publicClientMessageOf } from '../../../lib/public-route-errors';
@@ -53,6 +54,20 @@ const REASON_ACCESS_ENDED = 'The volunteer’s access ended before the tablet up
 const REASON_LINK_REVOKED = 'This entry was made after the sign-up sheet link was turned off.';
 const REASON_FORM_NOT_PUBLISHED = 'The form was not published when the tablet uploaded this entry.';
 const REASON_REFUSED_FALLBACK = 'The form did not accept this entry.';
+
+/** Why an entry that fails `StallEntryObj` is refused, by the part of it that failed. */
+const INVALID_ENTRY_REASONS: Readonly<Record<string, string>> = {
+  answers: 'An answer of this entry is longer than a form accepts, or it has too many answers.',
+  submitted_at: 'This entry has no valid time.',
+};
+const INVALID_ENTRY_REASON = 'This entry is not in a form the server can read.';
+
+/** One of the two counts of uploaded entries. */
+interface EntryLimit {
+  key: string;
+  max: number;
+  windowMs: number;
+}
 
 export interface StallDeviceDeps {
   repo: StallRepo;
@@ -95,6 +110,25 @@ function statusOf(err: unknown): number {
 function isRefusal(err: unknown): boolean {
   const status = statusOf(err);
   return status < HTTP_SERVER_ERROR_MIN && status !== HTTP_TOO_MANY_REQUESTS;
+}
+
+/** The answer for one entry: what became of it, and for an entry that cannot be read, why. */
+type EntryOutcome = Pick<StallAck, 'status' | 'reason'>;
+
+/**
+ * Counts `entries` uploaded entries against each limit, or refuses them all. The limits are checked
+ * before anything is counted, so a batch that is refused uses up none of what is left: the tablet
+ * sends it again later. The shared limiter counts one at a time, so each entry is one call.
+ */
+async function countUploadedEntries(entries: number, limits: readonly EntryLimit[]): Promise<void> {
+  if (entries === 0) return;
+  for (const limit of limits) {
+    const counted = await peekRateLimit(limit.key, limit.windowMs);
+    if (counted + entries > limit.max) throw new TooManyRequestsError(TOO_MANY_UPLOADS);
+  }
+  for (const limit of limits) {
+    for (let entry = 0; entry < entries; entry++) await consumeRateLimit(limit.key, limit.max, limit.windowMs);
+  }
 }
 
 /**
@@ -143,8 +177,15 @@ export class StallDeviceService {
    * Every entry is answered by its own id. The tablet deletes an entry only for `accepted`,
    * `duplicate` and `review`: in all three the server has it. A whole-request refusal (401, 403, 404,
    * 429) leaves everything on the tablet.
+   *
+   * `body` has passed the envelope check only. Each entry is checked by itself here, and one that
+   * fails is answered `refused` with the reason while the others of the request are saved.
    */
-  public async upload(code: string, sessionToken: string | null, body: StallUploadType): Promise<StallUploadResult> {
+  public async upload(
+    code: string,
+    sessionToken: string | null,
+    body: StallUploadEnvelopeType,
+  ): Promise<StallUploadResult> {
     const { link, form } = await this.resolveLink(code);
     const device = await this.resolveDevice(sessionToken, link.tenant_id);
     const now = new Date();
@@ -155,18 +196,15 @@ export class StallDeviceService {
       throw new ForbiddenError(WAITING_FOR_APPROVAL);
     }
 
-    await checkDurableRateLimit(
-      `stall-upload:device:${link.tenant_id}:${device.session_id}`,
-      STALL_UPLOADS_PER_DEVICE_PER_HOUR,
-      HOUR_MS,
-      TOO_MANY_UPLOADS,
-    );
-    await checkDurableRateLimit(
-      `stall-upload:link:${link.tenant_id}:${link.id}`,
-      STALL_UPLOADS_PER_LINK_PER_DAY,
-      DAY_MS,
-      TOO_MANY_UPLOADS,
-    );
+    // Entries, not requests: a tablet with a connection sends each entry in a request of its own.
+    await countUploadedEntries(body.entries.length, [
+      {
+        key: `stall-entries:device:${link.tenant_id}:${device.session_id}`,
+        max: STALL_ENTRIES_PER_DEVICE_PER_HOUR,
+        windowMs: HOUR_MS,
+      },
+      { key: `stall-entries:link:${link.tenant_id}:${link.id}`, max: STALL_ENTRIES_PER_LINK_PER_DAY, windowMs: DAY_MS },
+    ]);
 
     await this.deps.repo.reportWaiting({
       tenant_id: link.tenant_id,
@@ -181,12 +219,27 @@ export class StallDeviceService {
       : 0;
     const acks: StallAck[] = [];
     // One after the other: two entries of one person in the same batch must not race for the person row.
-    for (const entry of body.entries) acks.push({ op_id: entry.op_id, status: await this.applyEntry(context, entry) });
+    for (const raw of body.entries) acks.push({ op_id: raw.op_id, ...(await this.applyRawEntry(context, raw)) });
 
     const held = acks.filter((ack) => ack.status === 'review').length;
     if (device.ended_at && held > 0 && heldBefore === 0) await this.tellAdminsOfHeldEntries(context, held);
 
     return { acks, link: device.ended_at ? 'closed' : await this.linkState(link, form) };
+  }
+
+  /**
+   * Checks one entry by itself before anything is done with it. One that fails is `refused`: the
+   * tablet keeps it and shows the volunteer that it was not taken, and goes on with the others.
+   */
+  private async applyRawEntry(
+    context: StallContext,
+    raw: StallUploadEnvelopeType['entries'][number],
+  ): Promise<EntryOutcome> {
+    const parsed = StallEntryObj.safeParse(raw);
+    if (parsed.success) return { status: await this.applyEntry(context, parsed.data) };
+    const failed = parsed.error.issues[0]?.path[0];
+    const reason = (typeof failed === 'string' ? INVALID_ENTRY_REASONS[failed] : undefined) ?? INVALID_ENTRY_REASON;
+    return { status: 'refused', reason };
   }
 
   /** What becomes of one entry. Never throws: a failure is `retry`, and the tablet keeps the entry. */
@@ -219,7 +272,7 @@ export class StallDeviceService {
     if (!tenant) throw new NotFoundError(LINK_REFUSAL);
     try {
       await this.deps.webForms.submitFormPublic(tenant, form.slug, entry.answers, '', {
-        skipIpRateLimit: true,
+        fromSignUpSheet: true,
         skipBotCheck: true,
         origin: {
           submittedAt,

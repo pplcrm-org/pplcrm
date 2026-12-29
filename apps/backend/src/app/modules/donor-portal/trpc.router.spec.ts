@@ -119,7 +119,10 @@ describe('staff actions on a donor’s private link', () => {
     const link = await links.resolveByToken(token);
     return link != null && String(link.tenant_id) === at.tenantId && String(link.person_id) === personId;
   };
-  const tokenOf = (url: string): string => new URL(url).pathname.split('/').pop() ?? '';
+  const tokenOf = (url: string | null): string => {
+    if (url == null) throw new Error('expected the link to be returned');
+    return new URL(url).pathname.split('/').pop() ?? '';
+  };
   const activity = async (at: Office): Promise<string[]> =>
     (await db.selectFrom('user_activity').select('activity').where('tenant_id', '=', at.tenantId).execute()).map(
       (row) => row.activity,
@@ -174,6 +177,138 @@ describe('staff actions on a donor’s private link', () => {
 
     expect(await opens(theirs, uma, token)).toBe(true);
     expect([...(await mails(ours)), ...(await mails(theirs)), ...(await activity(ours))]).toEqual([]);
+  });
+
+  // P2-2: the donor page shows giving in every campaign and lets its holder change a monthly gift.
+  describe('a caller limited to one campaign', () => {
+    let editorToken: string;
+    let editorId: string;
+    let otherCampaign: string;
+
+    beforeEach(async () => {
+      editorId = rand();
+      otherCampaign = rand();
+      editorToken = `donor-link-editor-${rand()}`;
+      const by = { tenant_id: ours.tenantId, createdby_id: ours.userId, updatedby_id: ours.userId };
+      await db
+        .insertInto('campaigns')
+        .values({ ...by, id: otherCampaign, admin_id: ours.userId, name: 'By-election', kind: 'election' })
+        .execute();
+      // No campaign assigned, so the Editor is limited to the office campaign.
+      await db
+        .insertInto('authusers')
+        // 'user' is the stored name of the Editor role.
+        .values({
+          ...by,
+          id: editorId,
+          email: `ed-${editorId}@example.com`,
+          password: 'x',
+          role: 'user',
+          verified: true,
+        })
+        .execute();
+      await db
+        .insertInto('sessions')
+        .values({
+          id: rand(),
+          session_id: hashToken(editorToken),
+          user_id: editorId,
+          tenant_id: ours.tenantId,
+          ip_address: '127.0.0.1',
+          status: 'active',
+          expires_at: new Date(Date.now() + 60 * 60 * 1000),
+        })
+        .execute();
+    });
+    afterEach(async () => {
+      await db.deleteFrom('donation_receipts').where('tenant_id', '=', ours.tenantId).execute();
+      await db.deleteFrom('donation_pledges').where('tenant_id', '=', ours.tenantId).execute();
+      await db.deleteFrom('donations').where('tenant_id', '=', ours.tenantId).execute();
+    });
+
+    const editor = () =>
+      DonorPortalRouter.createCaller({
+        auth: { tenant_id: ours.tenantId, user_id: editorId, session_id: editorToken },
+      } as never);
+    const gift = (personId: string, campaignId: string) =>
+      db
+        .insertInto('donations')
+        .values({ tenant_id: ours.tenantId, campaign_id: campaignId, person_id: personId, amount: 2500 })
+        .execute();
+    const liveLinks = async (personId: string): Promise<number> =>
+      (await links.statusForPerson({ tenant_id: ours.tenantId, person_id: personId })).live_count;
+
+    it('gets the link emailed to the donor, and is not given the link itself', async () => {
+      const dana = await donor(ours, 'dana@example.com');
+      await gift(dana, ours.campaignId);
+
+      const sent = await editor().sendLink({ personId: dana });
+
+      expect(sent).toMatchObject({ url: null, emailed: true });
+      expect(await mails(ours)).toHaveLength(1);
+      expect(await liveLinks(dana)).toBe(1);
+    });
+
+    it('is refused when the donor has a gift in another campaign, and no link is made', async () => {
+      const dana = await donor(ours, 'dana@example.com');
+      await gift(dana, otherCampaign);
+
+      await expect(editor().sendLink({ personId: dana })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+
+      expect(await liveLinks(dana)).toBe(0);
+      expect(await mails(ours)).toEqual([]);
+      // The owner is not limited, and still gets the link to copy.
+      expect((await staff(ours).sendLink({ personId: dana })).url).toContain('/g/');
+    });
+
+    it('is refused when the donor has a monthly gift in another campaign', async () => {
+      const dana = await donor(ours, 'dana@example.com');
+      await db
+        .insertInto('donation_pledges')
+        .values({
+          tenant_id: ours.tenantId,
+          campaign_id: otherCampaign,
+          person_id: dana,
+          monthly_amount: 1000,
+          createdby_id: ours.userId,
+          updatedby_id: ours.userId,
+        })
+        .execute();
+
+      await expect(editor().sendLink({ personId: dana })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+      expect(await liveLinks(dana)).toBe(0);
+    });
+
+    it('is refused when the donor has an issued receipt of another campaign', async () => {
+      const dana = await donor(ours, 'dana@example.com');
+      await db
+        .insertInto('donation_receipts')
+        .values({
+          tenant_id: ours.tenantId,
+          kind: 'acknowledgement',
+          year: 2026,
+          serial: 1,
+          receipt_number: 'A-2026-0001',
+          person_id: dana,
+          campaign_id: otherCampaign,
+          donor_name: 'Dana',
+          amount_cents: 2500,
+          eligible_cents: 2500,
+          issuer_snapshot: JSON.stringify({}),
+          createdby_id: ours.userId,
+          updatedby_id: ours.userId,
+        })
+        .execute();
+
+      await expect(editor().sendLink({ personId: dana })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+      expect(await liveLinks(dana)).toBe(0);
+    });
+
+    it('is refused when the donor has no email address, because the link would reach nobody', async () => {
+      const dana = await donor(ours, null);
+      await expect(editor().sendLink({ personId: dana })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+      expect(await liveLinks(dana)).toBe(0);
+    });
   });
 
   it('on the Free plan a link can no longer be sent, but can still be stopped', async () => {

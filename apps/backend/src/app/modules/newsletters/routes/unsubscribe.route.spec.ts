@@ -328,6 +328,35 @@ describe('unsubscribe route (automation emails)', () => {
     const row = await subscriptionRow();
     expect(row?.status).toBe('subscribed');
   });
+
+  // P2-7. One-click requests come from the servers of the mail provider, so one address sends
+  // those of many recipients, and a refused one is not sent again.
+  describe('many requests from one address', () => {
+    const post = (link: string, remoteAddress: string) =>
+      app.inject({ method: 'POST', url: `/api/unsubscribe/${link}`, remoteAddress });
+    const get = (link: string, remoteAddress: string) =>
+      app.inject({ method: 'GET', url: `/api/unsubscribe/${link}`, remoteAddress });
+
+    it('accepts more than 30 real links in a minute', async () => {
+      const provider = '203.0.113.7';
+      for (let i = 0; i < 35; i++) expect((await get(token, provider)).statusCode).toBe(200);
+      for (let i = 0; i < 35; i++) expect((await post(token, provider)).statusCode).toBe(200);
+      expect((await subscriptionRow())?.status).toBe('unsubscribed');
+    });
+
+    it('refuses the 31st link that cannot be read, and still accepts a real one', async () => {
+      const prober = '203.0.113.8';
+      const bad = `${token.slice(0, -2)}xx`;
+      for (let i = 0; i < 30; i++) expect((await get(bad, prober)).statusCode).toBe(404);
+      expect((await get(bad, prober)).statusCode).toBe(429);
+
+      // GET and POST are counted apart, and real links are not counted with the unreadable ones.
+      expect((await post(bad, prober)).statusCode).toBe(404);
+      expect((await get('test', prober)).statusCode).toBe(200);
+      expect((await post(token, prober)).statusCode).toBe(200);
+      expect((await subscriptionRow())?.status).toBe('unsubscribed');
+    });
+  });
 });
 
 /**

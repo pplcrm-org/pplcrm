@@ -12,10 +12,14 @@ import { CompanionSessionService } from '../gate/companion-api';
 import { NoConnectionError, RESULTS_TIMEOUT_MS, type Reply, request, retryDelayMs } from '../offline/request';
 import { type StallQueuedEntry, type StallState, readQueue, readState, writeQueue, writeState } from './stall-storage';
 
+const HTTP_BAD_REQUEST = 400;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
 const HTTP_GONE = 410;
+const HTTP_TOO_LARGE = 413;
+/** Shown for an entry the server would not read at all (400 or 413 for that entry alone). */
+const UNREADABLE_ENTRY_REASON = 'An answer in this entry is too long or cannot be read.';
 
 /** How often an open sheet asks whether its link still takes entries, and for changes to the form. */
 const CONFIG_REFRESH_MS = 2 * 60 * 1000;
@@ -61,6 +65,15 @@ export class StallStore {
   public readonly waiting = computed(() => this.queue().length);
   /** Of those, entries the server said it will not take any more. */
   public readonly refused = computed(() => this.queue().filter((entry) => entry.refused).length);
+  /** Each reason the server gave for refusing an entry, with how many entries it applies to. */
+  public readonly refusedReasons = computed<{ reason: string; count: number }[]>(() => {
+    const counts = new Map<string, number>();
+    for (const entry of this.queue()) {
+      if (!entry.refused || !entry.refused_reason) continue;
+      counts.set(entry.refused_reason, (counts.get(entry.refused_reason) ?? 0) + 1);
+    }
+    return [...counts].map(([reason, count]) => ({ reason, count }));
+  });
   public readonly config = computed<StallConfig | null>(() => this.state()?.config ?? null);
   public readonly code = computed<string | null>(() => this.state()?.code ?? null);
   public readonly hasPin = computed(() => this.state()?.pin != null);
@@ -109,7 +122,7 @@ export class StallStore {
     if (!session || !queue.some((entry) => entry.refused && entry.code === code)) return;
     const next = queue.map((entry) => {
       if (!entry.refused || entry.code !== code) return entry;
-      const { refused: _refused, ...kept } = entry;
+      const { refused: _refused, refused_reason: _reason, ...kept } = entry;
       return { ...kept, session };
     });
     if (writeQueue(next)) this.queue.set(next);
@@ -206,7 +219,7 @@ export class StallStore {
 
   /** Offers the entries that were set aside to the server again, for after staff restored the link or the access. */
   public async retryRefused(): Promise<void> {
-    const next = readQueue().map(({ refused: _refused, ...entry }) => entry);
+    const next = readQueue().map(({ refused: _refused, refused_reason: _reason, ...entry }) => entry);
     writeQueue(next);
     this.queue.set(next);
     await this.sync();
@@ -257,13 +270,21 @@ export class StallStore {
       if (first.code === this.state()?.code) this.access.set('gone');
       return true;
     }
+    if (reply.status === HTTP_BAD_REQUEST || reply.status === HTTP_TOO_LARGE) {
+      // The server will not read this request, and would answer the same every time it is sent
+      // again. Sent one by one, the entries show which of them it will not read. That one is set
+      // aside, where the volunteer sees it counted, and the others go on.
+      if (batch.length > 1) return this.uploadOneByOne(batch);
+      this.setAside((entry) => entry.op_id === first.op_id, UNREADABLE_ENTRY_REASON);
+      return true;
+    }
     if (!reply.ok || !isUploadResult(reply.body)) return this.tryLater();
 
     this.failures = 0;
     this.access.set('ok');
     if (first.code === this.state()?.code) this.closed.set(reply.body.link === 'closed');
     const acks = new Map(reply.body.acks.map((ack) => [ack.op_id, ack.status]));
-    this.applyAcks(acks);
+    this.applyAcks(acks, new Map(reply.body.acks.map((ack) => [ack.op_id, ack.reason])));
     // An entry answered `retry`, or not answered at all, would be sent again at once without a pause.
     const allSettled = batch.every((entry) => {
       const status = acks.get(entry.op_id);
@@ -272,11 +293,25 @@ export class StallStore {
     return allSettled ? true : this.tryLater();
   }
 
-  private applyAcks(acks: ReadonlyMap<string, StallAck['status']>): void {
+  /** Sends each entry of a batch the server would not read in a request of its own. */
+  private async uploadOneByOne(batch: StallQueuedEntry[]): Promise<boolean> {
+    for (const entry of batch) {
+      if (!(await this.uploadBatch([entry]))) return false;
+    }
+    return true;
+  }
+
+  private applyAcks(
+    acks: ReadonlyMap<string, StallAck['status']>,
+    reasons: ReadonlyMap<string, string | undefined> = new Map(),
+  ): void {
     const next = readQueue().flatMap((entry): StallQueuedEntry[] => {
       const status = acks.get(entry.op_id);
       if (status != null && SERVER_HAS_IT.has(status)) return [];
-      if (status === 'refused') return [{ ...entry, refused: true }];
+      if (status === 'refused') {
+        const reason = reasons.get(entry.op_id);
+        return [reason ? { ...entry, refused: true, refused_reason: reason } : { ...entry, refused: true }];
+      }
       return [entry];
     });
     // If the write fails the entries stay stored and are sent again; the server answers `duplicate`.
@@ -285,8 +320,11 @@ export class StallStore {
   }
 
   /** Marks entries the server will not take now. They stay stored and counted. */
-  private setAside(matches: (entry: StallQueuedEntry) => boolean): void {
-    const next = readQueue().map((entry) => (matches(entry) ? { ...entry, refused: true as const } : entry));
+  private setAside(matches: (entry: StallQueuedEntry) => boolean, reason?: string): void {
+    const next = readQueue().map((entry): StallQueuedEntry => {
+      if (!matches(entry)) return entry;
+      return reason ? { ...entry, refused: true, refused_reason: reason } : { ...entry, refused: true };
+    });
     writeQueue(next);
     this.queue.set(next);
   }

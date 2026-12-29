@@ -89,6 +89,12 @@ export class MailboxSyncSettings extends TRPCService implements OnInit {
   protected readonly isSyncing = signal(false);
   protected readonly connectError = signal<string | null>(null);
   protected readonly lastSyncResult = signal<{ inserted: number } | null>(null);
+  /**
+   * The mailbox the open disconnect question is about: its campaign and the address the question names.
+   * Kept from the moment the button was pressed, so the answer disconnects that mailbox even when the
+   * page shows another campaign by then.
+   */
+  protected readonly disconnectAsked = signal<{ campaignId: string; address: string | null } | null>(null);
   private pollingTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor() {
@@ -154,6 +160,10 @@ export class MailboxSyncSettings extends TRPCService implements OnInit {
   }
 
   protected async forceFullResync() {
+    // Read before the question: a link to another campaign's mailbox can be followed while it is open,
+    // and the mailbox that is reset must be the one that was on screen when the button was pressed.
+    const campaignId = this.campaignId();
+    const shown = (): boolean => this.target()?.id === campaignId;
     const confirmed = await this.dialogs.confirm({
       title: 'Re-sync recent mail',
       message:
@@ -163,24 +173,39 @@ export class MailboxSyncSettings extends TRPCService implements OnInit {
     });
     if (!confirmed) return;
 
-    this.isSyncing.set(true);
-    this.lastSyncResult.set(null);
+    if (shown()) {
+      this.isSyncing.set(true);
+      this.lastSyncResult.set(null);
+    }
     try {
-      const campaignId = this.campaignId();
       await this.sync.resetSync.mutate({ campaignId });
       await this.sync.syncNow.mutate({ campaignId });
-      await this.loadStatus();
+      if (shown()) await this.loadStatus();
     } catch {
       this.alertSvc.showError('We couldn’t start the re-sync. Try again.');
-      this.isSyncing.set(false);
+      if (shown()) this.isSyncing.set(false);
     }
   }
 
+  /** Remembers which mailbox the disconnect question is about, then asks it. */
+  protected askDisconnect(dialog: MailboxDisconnectDialog): void {
+    const campaignId = this.target()?.id;
+    if (!campaignId) return;
+    this.disconnectAsked.set({ campaignId, address: this.status()?.email ?? null });
+    dialog.open();
+  }
+
   protected async disconnect(deleteEmails: boolean): Promise<void> {
+    const asked = this.disconnectAsked();
+    if (!asked) return;
+    this.disconnectAsked.set(null);
     try {
-      await this.sync.disconnect.mutate({ campaignId: this.campaignId(), removeLocalEmails: deleteEmails });
-      this.status.set({ connected: false, email: null, syncedAt: null });
-      this.lastSyncResult.set(null);
+      await this.sync.disconnect.mutate({ campaignId: asked.campaignId, removeLocalEmails: deleteEmails });
+      // The page may show another campaign's mailbox by now; that one is still connected.
+      if (this.target()?.id === asked.campaignId) {
+        this.status.set({ connected: false, email: null, syncedAt: null });
+        this.lastSyncResult.set(null);
+      }
       this.alertSvc.showSuccess(`${this.provider()} account disconnected.`);
     } catch {
       this.alertSvc.showError('We couldn’t disconnect the mailbox. Try again.');

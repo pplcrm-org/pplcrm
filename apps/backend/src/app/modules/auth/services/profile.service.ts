@@ -43,9 +43,12 @@ import { normalizeE164 } from '../../../lib/sms/phone';
 import { logger } from '../../../logger';
 import { assertReauthenticated } from '../reauth';
 import { AVATAR_ALLOWED_TYPES, AVATAR_MAX_BYTES } from '../auth-constants';
+import { runAcrossTenants } from '../../../lib/tenant-context';
 import { AuthServiceBase } from './auth-service-base';
 import type { AuthServiceDeps } from './auth-service-base';
 import type { AuthUserAdminService } from './user-admin.service';
+
+const EMAIL_IN_USE_MESSAGE = 'That email address is already in use.';
 
 /** The signed-in user's own account: profile, email change, avatar, tour progress. */
 export class AuthProfileService extends AuthServiceBase {
@@ -417,10 +420,11 @@ export class AuthProfileService extends AuthServiceBase {
     if (data.email) {
       const nextEmail = data.email.toLowerCase();
       if (nextEmail !== existingUser.email.toLowerCase()) {
-        const other = await this.getRepo().getByEmail(nextEmail, { columns: ['id'] });
+        // An address belongs to one account in all of pplCRM, so every workspace is read. Only the id.
+        const other = await runAcrossTenants(() => this.getRepo().getByEmail(nextEmail, { columns: ['id'] }));
         const otherUser = other as AuthUsersType | undefined;
         if (otherUser && String(otherUser.id) !== userId) {
-          throw new ConflictError('That email address is already in use.');
+          throw new ConflictError(EMAIL_IN_USE_MESSAGE);
         }
         row['email'] = nextEmail;
         row['verified'] = false;
@@ -467,89 +471,99 @@ export class AuthProfileService extends AuthServiceBase {
 
     let updated = existingUser;
     if (Object.keys(row).length > 0) {
-      updated = await this.getRepo()
-        .transaction()
-        .execute(async (trx) => {
-          if (isRoleChange) await this.userAdmin.lockForStaffChange(auth, existingUser, trx);
+      const write = (): Promise<AuthUsersType> =>
+        this.getRepo()
+          .transaction()
+          .execute(async (trx) => {
+            if (isRoleChange) await this.userAdmin.lockForStaffChange(auth, existingUser, trx);
 
-          const result = await this.getRepo().update(
-            {
-              tenant_id: auth.tenant_id,
-              id: userId,
-              row: row as OperationDataType<'authusers', 'update'>,
-            },
-            trx,
-          );
-          if (!result) throw new InternalError('Update failed');
-          const updatedUser = result as AuthUsersType;
-
-          await this.userAdmin.ensureAtLeastOneOwner(auth.tenant_id, trx, userId);
-
-          if (row['email']) {
-            const oldEmail = existingUser.email;
-            const nextEmail = row['email'];
-
-            // The new address only has to be proven readable. This code must never be usable to set
-            // a password (finding N-3), so it is minted as an email-verification code.
-            const codeObj = await this.getRepo().addPasswordResetCode(userId, 'email-verify', trx);
-            const code = codeObj?.password_reset_code;
-
-            if (!isOwnEmailChange) {
-              await this.sessions.deleteByUserId(userId, auth.tenant_id, trx);
-            }
-
-            await this.mailService.enqueueMail(
+            const result = await this.getRepo().update(
               {
-                to: nextEmail as string,
                 tenant_id: auth.tenant_id,
-                ...verifyNewAddressEmail({ code, byOwner: isOwnEmailChange }),
-              },
-              trx,
-            );
-
-            await this.mailService.enqueueMail(
-              {
-                to: oldEmail,
-                tenant_id: auth.tenant_id,
-                ...addressChangingEmail({
-                  firstName: existingUser.first_name,
-                  newEmail: String(nextEmail),
-                  byOwner: isOwnEmailChange,
-                }),
-              },
-              trx,
-            );
-          }
-
-          const skipKeys = ['id', 'tenant_id', 'createdby_id', 'updatedby_id', 'created_at', 'updated_at', 'password'];
-          const changes: Record<string, unknown> = {};
-          for (const key of Object.keys(row)) {
-            if (skipKeys.includes(key)) continue;
-            const oldVal = (existingUser as Record<string, unknown>)[key];
-            const newVal = (row as Record<string, unknown>)[key];
-            if (oldVal !== newVal) {
-              changes[key] = { from: oldVal ?? null, to: newVal ?? null };
-            }
-          }
-          await this.userActivity.log(
-            {
-              tenant_id: auth.tenant_id,
-              user_id: auth.user_id,
-              activity: 'update',
-              entity: 'authusers',
-              entity_id: userId,
-              quantity: 1,
-              metadata: {
                 id: userId,
-                entity_label: `${updatedUser.first_name} ${updatedUser.last_name || ''}`.trim(),
-                changes,
+                row: row as OperationDataType<'authusers', 'update'>,
               },
-            },
-            trx,
-          );
+              trx,
+            );
+            if (!result) throw new InternalError('Update failed');
+            const updatedUser = result as AuthUsersType;
 
-          return updatedUser;
-        });
+            await this.userAdmin.ensureAtLeastOneOwner(auth.tenant_id, trx, userId);
+
+            if (row['email']) {
+              const oldEmail = existingUser.email;
+              const nextEmail = row['email'];
+
+              // The new address only has to be proven readable. This code must never be usable to set
+              // a password (finding N-3), so it is minted as an email-verification code.
+              const codeObj = await this.getRepo().addPasswordResetCode(userId, 'email-verify', trx);
+              const code = codeObj?.password_reset_code;
+
+              if (!isOwnEmailChange) {
+                await this.sessions.deleteByUserId(userId, auth.tenant_id, trx);
+              }
+
+              await this.mailService.enqueueMail(
+                {
+                  to: nextEmail as string,
+                  tenant_id: auth.tenant_id,
+                  ...verifyNewAddressEmail({ code, byOwner: isOwnEmailChange }),
+                },
+                trx,
+              );
+
+              await this.mailService.enqueueMail(
+                {
+                  to: oldEmail,
+                  tenant_id: auth.tenant_id,
+                  ...addressChangingEmail({
+                    firstName: existingUser.first_name,
+                    newEmail: String(nextEmail),
+                    byOwner: isOwnEmailChange,
+                  }),
+                },
+                trx,
+              );
+            }
+
+            const skipKeys = [
+              'id',
+              'tenant_id',
+              'createdby_id',
+              'updatedby_id',
+              'created_at',
+              'updated_at',
+              'password',
+            ];
+            const changes: Record<string, unknown> = {};
+            for (const key of Object.keys(row)) {
+              if (skipKeys.includes(key)) continue;
+              const oldVal = (existingUser as Record<string, unknown>)[key];
+              const newVal = (row as Record<string, unknown>)[key];
+              if (oldVal !== newVal) {
+                changes[key] = { from: oldVal ?? null, to: newVal ?? null };
+              }
+            }
+            await this.userActivity.log(
+              {
+                tenant_id: auth.tenant_id,
+                user_id: auth.user_id,
+                activity: 'update',
+                entity: 'authusers',
+                entity_id: userId,
+                quantity: 1,
+                metadata: {
+                  id: userId,
+                  entity_label: `${updatedUser.first_name} ${updatedUser.last_name || ''}`.trim(),
+                  changes,
+                },
+              },
+              trx,
+            );
+
+            return updatedUser;
+          });
+      updated = await this.refusingTakenEmail(EMAIL_IN_USE_MESSAGE, write);
     }
 
     await this.syncProfile(auth, userId, profileData);

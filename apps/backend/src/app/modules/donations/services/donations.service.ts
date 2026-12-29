@@ -953,6 +953,8 @@ export class DonationsService {
       invoiceId: string | null;
       status: ReversedStatus;
       dispute?: DisputeReport;
+      /** When Stripe says it happened. Without it the reversal is dated now. */
+      at?: Date;
     },
   ): Promise<boolean> {
     const donation = await this.getRepo().findByPaymentIntentOrInvoice(tenantId, opts.paymentIntentId, opts.invoiceId);
@@ -978,14 +980,17 @@ export class DonationsService {
         if (dispute && dispute.id in lostDisputesOf(locked)) return;
         const part = dispute ? disputedCents(locked, dispute) : locked.amount;
         const isPartOfGift = part < locked.amount - locked.refunded_amount;
-        await this.reverseLockedGift(trx, tenantId, userId, locked, opts.status, isPartOfGift ? part : undefined);
+        await this.reverseLockedGift(trx, tenantId, userId, locked, opts.status, {
+          disputedPart: isPartOfGift ? part : undefined,
+          at: opts.at,
+        });
       });
     return true;
   }
 
   /**
    * Take a gift whose row is locked out of the totals. `disputedPart` is set when a chargeback covers
-   * only that much of it.
+   * only that much of it. `at` is when Stripe says it happened; without it the reversal is dated now.
    */
   private async reverseLockedGift(
     trx: Transaction<Models>,
@@ -993,14 +998,15 @@ export class DonationsService {
     userId: string,
     donation: Selectable<Models['donations']>,
     status: ReversedStatus,
-    disputedPart?: number,
-    returnKind: ReturnKind = status === DONATION_STATUS.disputed ? 'chargeback' : 'refund',
+    details: { disputedPart?: number; returnKind?: ReturnKind; at?: Date } = {},
   ): Promise<void> {
+    const { disputedPart, at } = details;
+    const returnKind = details.returnKind ?? (status === DONATION_STATUS.disputed ? 'chargeback' : 'refund');
     await this.getRepo().setStatusAndRefundedAt(trx, {
       tenant_id: tenantId,
       id: donation.id,
       status,
-      refunded_at: new Date(),
+      refunded_at: at ?? new Date(),
     });
     await this.getRepo().recordReturnsUpTo(trx, {
       tenant_id: tenantId,
@@ -1008,6 +1014,7 @@ export class DonationsService {
       // The bank holds a disputed amount from the day the chargeback is opened.
       totalCents: disputedPart === undefined ? donation.amount : donation.refunded_amount + disputedPart,
       kind: returnKind,
+      at,
     });
 
     const verb = status === DONATION_STATUS.refunded ? 'refunded' : 'disputed (chargeback)';
@@ -1047,11 +1054,21 @@ export class DonationsService {
     tenantId: string,
     userId: string,
     donation: Selectable<Models['donations']>,
-    change: { returnedCents: number; status: 'succeeded' | 'disputed'; cause: KeptAmountChange; activity: string },
+    change: {
+      returnedCents: number;
+      status: 'succeeded' | 'disputed';
+      cause: KeptAmountChange;
+      activity: string;
+      /** When Stripe says it happened. Without it the return is dated now. */
+      at?: Date;
+    },
   ): Promise<void> {
     const returnKind = change.cause === 'partly charged back' ? 'chargeback' : 'refund';
     if (change.returnedCents >= donation.amount) {
-      await this.reverseLockedGift(trx, tenantId, userId, donation, DONATION_STATUS.refunded, undefined, returnKind);
+      await this.reverseLockedGift(trx, tenantId, userId, donation, DONATION_STATUS.refunded, {
+        returnKind,
+        at: change.at,
+      });
       return;
     }
     // While a chargeback is open, the history also holds the disputed amount, which is not in `returnedCents`.
@@ -1064,6 +1081,7 @@ export class DonationsService {
       donation_id: donation.id,
       totalCents: Math.min(donation.amount, change.returnedCents + heldCents),
       kind: returnKind,
+      at: change.at,
     });
     await this.getRepo().setReturnedAmount(trx, {
       tenant_id: tenantId,
@@ -1110,7 +1128,7 @@ export class DonationsService {
   public async recordPartialRefund(
     tenantId: string,
     userId: string,
-    opts: { paymentIntentId: string | null; invoiceId: string | null; refundedCents: number },
+    opts: { paymentIntentId: string | null; invoiceId: string | null; refundedCents: number; at?: Date },
   ): Promise<boolean> {
     const { paymentIntentId, invoiceId, refundedCents } = opts;
     const found = await this.getRepo().findByPaymentIntentOrInvoice(tenantId, paymentIntentId, invoiceId);
@@ -1130,6 +1148,7 @@ export class DonationsService {
           status: donation.status === DONATION_STATUS.disputed ? DONATION_STATUS.disputed : DONATION_STATUS.succeeded,
           cause: 'partly refunded',
           activity: `${money(refundedCents)} of a ${money(donation.amount)} donation refunded`,
+          at: opts.at,
         });
       });
     return true;
@@ -1143,7 +1162,7 @@ export class DonationsService {
   public async recordLostDispute(
     tenantId: string,
     userId: string,
-    opts: { paymentIntentId: string | null; dispute: DisputeReport },
+    opts: { paymentIntentId: string | null; dispute: DisputeReport; at?: Date },
   ): Promise<boolean> {
     const { paymentIntentId, dispute } = opts;
     const found = await this.getRepo().findByPaymentIntentOrInvoice(tenantId, paymentIntentId, null);
@@ -1166,6 +1185,7 @@ export class DonationsService {
           status: DONATION_STATUS.succeeded,
           cause: 'partly charged back',
           activity: `${money(cents)} of a ${money(donation.amount)} donation charged back`,
+          at: opts.at,
         });
       });
     return true;
@@ -1184,7 +1204,7 @@ export class DonationsService {
   public async undoFailedRefund(
     tenantId: string,
     userId: string,
-    opts: { paymentIntentId: string | null; refundedCents: number },
+    opts: { paymentIntentId: string | null; refundedCents: number; at?: Date },
   ): Promise<boolean> {
     const found = await this.getRepo().findByPaymentIntentOrInvoice(tenantId, opts.paymentIntentId, null);
     if (!found) return false;
@@ -1208,6 +1228,7 @@ export class DonationsService {
           activity: isLess
             ? `A refund of ${money(storedCents - returnedCents)} on ${gift} failed`
             : `${money(opts.refundedCents)} of ${gift} refunded`,
+          at: opts.at,
         });
       });
     return true;
@@ -1221,7 +1242,7 @@ export class DonationsService {
   public async restoreDisputedDonation(
     tenantId: string,
     userId: string,
-    opts: { paymentIntentId: string | null; invoiceId: string | null },
+    opts: { paymentIntentId: string | null; invoiceId: string | null; at?: Date },
   ): Promise<boolean> {
     const donation = await this.getRepo().findByPaymentIntentOrInvoice(tenantId, opts.paymentIntentId, opts.invoiceId);
     if (!donation) return false;
@@ -1244,6 +1265,7 @@ export class DonationsService {
           donation_id: donation.id,
           totalCents: locked.refunded_amount,
           kind: 'chargeback',
+          at: opts.at,
         });
 
         // Deliberately NO automatic receipt reissue on a won chargeback: the cancelled receipt's

@@ -270,6 +270,25 @@ describe('BillingController cancel/resume (live Stripe mode)', () => {
       expect(await countStaffSeats(tenantId, db)).toBe(1);
     });
 
+    // P2-4: a user whose own account deletion is scheduled can still work and returns by signing
+    // in, so the seat stays taken until the account is deleted.
+    it('counts a user whose account deletion is scheduled, for invitations and for a smaller plan', async () => {
+      const { tenantId } = await seed({ subscription_plan: 'free', stripe_subscription_id: null });
+      const leaving = await addUsers(tenantId, 2, { deletion_scheduled_at: new Date(Date.now() + 86_400_000) });
+      expect(await countStaffSeats(tenantId, db)).toBe(2);
+      await expect(assertSeatAvailable(tenantId, 'inviting another', db)).rejects.toThrow('all of which are in use');
+
+      const paid = await seed({ subscription_plan: 'movement' });
+      await addUsers(paid.tenantId, 6, { deletion_scheduled_at: new Date(Date.now() + 86_400_000) });
+      await expect(controller.switchPlan({ tenant_id: paid.tenantId, user_id: '1' }, 'grassroots')).rejects.toThrow(
+        'Grassroots plan includes 5',
+      );
+
+      // Deactivating, unlike scheduling a deletion, frees the seat.
+      await db.updateTable('authusers').set({ deactivated_at: new Date() }).where('id', '=', leaving[0]).execute();
+      expect(await countStaffSeats(tenantId, db)).toBe(1);
+    });
+
     it('applies the Free seats to invitations as soon as a cancellation is planned', async () => {
       const { tenantId } = await seed();
       await addUsers(tenantId, 2);

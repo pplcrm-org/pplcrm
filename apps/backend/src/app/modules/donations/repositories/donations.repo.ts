@@ -906,17 +906,27 @@ export class DonationsRepo extends BaseRepository<'donations'> {
    * Add what changed to the history of returns, so that it ends at `totalCents`. Nothing is added when it
    * already does, such as when a chargeback that was entered at its opening is lost. Call it with the
    * gift's row locked.
+   *
+   * `at` is when the money moved: the time of the Stripe event, which can be handled hours or days
+   * later (a retry, an operator's re-queue). The accounting journal files the return by this date.
+   * Without it the return is dated now.
    */
   public async recordReturnsUpTo(
     trx: Transaction<Models>,
-    input: { tenant_id: string; donation_id: string; totalCents: number; kind: 'refund' | 'chargeback' },
+    input: {
+      tenant_id: string;
+      donation_id: string;
+      totalCents: number;
+      kind: 'refund' | 'chargeback';
+      at?: Date;
+    },
   ): Promise<void> {
-    const { totalCents, ...row } = input;
+    const { totalCents, at, ...row } = input;
     const amount = totalCents - (await this.sumReturns(trx, input.tenant_id, input.donation_id));
     if (amount === 0) return;
     await trx
       .insertInto('donation_returns')
-      .values({ ...row, amount })
+      .values({ ...row, amount, ...(at ? { created_at: at } : {}) })
       .execute();
   }
 

@@ -372,6 +372,63 @@ describe('volunteer addresses that take a device session', () => {
     );
   });
 
+  describe('a turf that staff retired', () => {
+    const RETIRED = 'This turf was retired. Tell your organizer what you recorded.';
+    /** One door result, as a phone that had no signal sends it later. */
+    const results = (): object => ({
+      ops: [
+        { op_id: `op-${rand()}-${rand()}`, type: 'door_outcome', payload: { household_id: '1', outcome: 'no_answer' } },
+      ],
+    });
+    const retire = async (turfId: string): Promise<void> => {
+      const where = { tenant: ours.tenantId, turf: turfId };
+      await db
+        .updateTable('turf_assignments')
+        .set({ status: 'revoked' })
+        .where('tenant_id', '=', where.tenant)
+        .where('turf_id', '=', where.turf)
+        .execute();
+      await db
+        .updateTable('turfs')
+        .set({ status: 'retired' })
+        .where('tenant_id', '=', where.tenant)
+        .where('id', '=', where.turf)
+        .execute();
+    };
+
+    it('answers 410 to the volunteer who was on it, for its doors and for results recorded before', async () => {
+      await retire(ours.mine);
+
+      expect(await ask('GET', `/turf/${ours.mine}`, ours.sam.session)).toEqual({
+        status: 410,
+        body: { error: RETIRED },
+      });
+      expect(await ask('POST', `/turf/${ours.mine}/results`, ours.sam.session, results())).toEqual({
+        status: 410,
+        body: { error: RETIRED },
+      });
+    });
+
+    it('answers 404 to a volunteer who was never on it, as for a turf that does not exist', async () => {
+      await retire(ours.mine);
+
+      expect((await ask('GET', `/turf/${ours.mine}`, ours.kim.session)).status).toBe(404);
+      expect((await ask('GET', `/turf/${ours.retired}`, ours.sam.session)).status).toBe(404);
+      expect((await ask('GET', '/turf/999999999', ours.sam.session)).status).toBe(404);
+    });
+
+    it('answers 404 to a volunteer who was taken off a turf that is still in use', async () => {
+      await db
+        .updateTable('turf_assignments')
+        .set({ status: 'revoked' })
+        .where('tenant_id', '=', ours.tenantId)
+        .where('turf_id', '=', ours.mine)
+        .execute();
+
+      expect((await ask('POST', `/turf/${ours.mine}/results`, ours.sam.session, results())).status).toBe(404);
+    });
+  });
+
   it('a street is claimed and released by the volunteer on that turf only', async () => {
     const url = `/turf/${ours.mine}/segment`;
     expect([403, 404]).toContain((await ask('POST', url, ours.kim.session, { street_key: 'elm' })).status);

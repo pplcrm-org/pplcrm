@@ -27,7 +27,7 @@ import { hashPassword } from '../../../lib/password-hash';
 import { tombstoneAuthUser } from '../../../lib/tombstone-user';
 import { logger } from '../../../logger';
 import { DEMO_MODE_INVITES_BLOCKED_MESSAGE, assertNotDemoMode } from '../../demo/demo-guard';
-import { AuthServiceBase } from './auth-service-base';
+import { AuthServiceBase, EMAIL_HAS_ACCOUNT_MESSAGE } from './auth-service-base';
 
 /** Administering the workspace's users: invitations, deactivation, deletion, the users list. */
 export class AuthUserAdminService extends AuthServiceBase {
@@ -120,8 +120,11 @@ export class AuthUserAdminService extends AuthServiceBase {
     if (!authUser.deactivated_at && !authUser.deletion_scheduled_at) {
       throw new BadRequestError('This account is already active.');
     }
-    // A deactivated account holds no seat, so bringing it back takes one, like an invitation.
-    await assertSeatAvailable(auth.tenant_id, 'reactivating this one', this.getRepo().db);
+    // A deactivated account holds no seat, so bringing it back takes one, like an invitation. An
+    // account that is only due for deletion still holds its seat (countStaffSeats).
+    if (authUser.deactivated_at) {
+      await assertSeatAvailable(auth.tenant_id, 'reactivating this one', this.getRepo().db);
+    }
 
     await repo.transaction().execute(async (trx) => {
       const reactivated = await trx
@@ -547,61 +550,63 @@ export class AuthUserAdminService extends AuthServiceBase {
     const password = await hashPassword(tempPassword);
     const repo = this.getRepo();
 
-    const created = await repo.transaction().execute(async (trx) => {
-      const row = {
-        tenant_id: auth.tenant_id,
-        email,
-        password,
-        first_name: input.first_name,
-        // Also on the profile below. The activity log, team leads, lists and emails read it from here.
-        last_name: input.last_name ?? null,
-        role,
-        campaign_id: campaignId,
-        verified: false,
-        createdby_id: auth.user_id,
-        updatedby_id: auth.user_id,
-      } as OperationDataType<'authusers', 'insert'>;
-      const user = await repo.add({ row }, trx);
-      if (!user) throw new InternalError('User creation failed');
-
-      const profileRow = {
-        id: user.id,
-        tenant_id: auth.tenant_id,
-        auth_id: user.id,
-        last_name: input.last_name ?? null,
-        createdby_id: auth.user_id,
-        updatedby_id: auth.user_id,
-      } as OperationDataType<'profiles', 'insert'>;
-      await this.profiles.add({ row: profileRow }, trx);
-
-      // An invitation is activated by setting a password, so its code is a password-reset code.
-      const codeObj = await repo.addPasswordResetCode(user.id, 'password-reset', trx);
-      await this.enqueueInviteEmail(trx, {
-        to: email,
-        tenantId: auth.tenant_id,
-        firstName: input.first_name,
-        inviterName: auth.name,
-        code: codeObj?.password_reset_code,
-      });
-
-      await this.userActivity.log(
-        {
+    const created = await this.refusingTakenEmail(EMAIL_HAS_ACCOUNT_MESSAGE, () =>
+      repo.transaction().execute(async (trx) => {
+        const row = {
           tenant_id: auth.tenant_id,
-          user_id: auth.user_id,
-          activity: 'create',
-          entity: 'authusers',
-          entity_id: String(user.id),
-          quantity: 1,
-          metadata: {
-            id: String(user.id),
-            entity_label: `${user.first_name} ${input.last_name || ''}`.trim(),
-          },
-        },
-        trx,
-      );
+          email,
+          password,
+          first_name: input.first_name,
+          // Also on the profile below. The activity log, team leads, lists and emails read it from here.
+          last_name: input.last_name ?? null,
+          role,
+          campaign_id: campaignId,
+          verified: false,
+          createdby_id: auth.user_id,
+          updatedby_id: auth.user_id,
+        } as OperationDataType<'authusers', 'insert'>;
+        const user = await repo.add({ row }, trx);
+        if (!user) throw new InternalError('User creation failed');
 
-      return user;
-    });
+        const profileRow = {
+          id: user.id,
+          tenant_id: auth.tenant_id,
+          auth_id: user.id,
+          last_name: input.last_name ?? null,
+          createdby_id: auth.user_id,
+          updatedby_id: auth.user_id,
+        } as OperationDataType<'profiles', 'insert'>;
+        await this.profiles.add({ row: profileRow }, trx);
+
+        // An invitation is activated by setting a password, so its code is a password-reset code.
+        const codeObj = await repo.addPasswordResetCode(user.id, 'password-reset', trx);
+        await this.enqueueInviteEmail(trx, {
+          to: email,
+          tenantId: auth.tenant_id,
+          firstName: input.first_name,
+          inviterName: auth.name,
+          code: codeObj?.password_reset_code,
+        });
+
+        await this.userActivity.log(
+          {
+            tenant_id: auth.tenant_id,
+            user_id: auth.user_id,
+            activity: 'create',
+            entity: 'authusers',
+            entity_id: String(user.id),
+            quantity: 1,
+            metadata: {
+              id: String(user.id),
+              entity_label: `${user.first_name} ${input.last_name || ''}`.trim(),
+            },
+          },
+          trx,
+        );
+
+        return user;
+      }),
+    );
 
     const db = repo.db;
     try {

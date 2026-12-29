@@ -3,7 +3,7 @@ import { BaseRepository } from '../../../lib/base.repo';
 import { StorageService } from '../../../lib/storage.service';
 import { GoogleOAuthService } from '../../google-sync/google-oauth.service';
 import { MsOAuthService } from '../../ms-sync/ms-oauth.service';
-import { materializeAttachment } from './attachment-materializer';
+import { MAX_MATERIALIZED_ATTACHMENT_BYTES, materializeAttachment } from './attachment-materializer';
 
 // Attachments synced without their payload are fetched here, on first click. What matters:
 // the spam refusal cannot be bypassed, an unreachable provider reports honestly instead of as a
@@ -165,6 +165,59 @@ describe('materializeAttachment (integration)', () => {
     expect(uploadSpy).not.toHaveBeenCalled();
     // And nothing was recorded: spam payloads never enter the storage account.
     expect(await attachmentFileId(attachment.id)).toBeNull();
+  });
+
+  it('refuses an attachment above the size limit without contacting the provider', async () => {
+    const attachment = await seedDeferredAttachment({ folderId: INBOX, providerId: 'google:MSG_HUGE' });
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const result = await materializeAttachment(db, tenantId, {
+      ...attachment,
+      size_bytes: String(MAX_MATERIALIZED_ATTACHMENT_BYTES + 1),
+    });
+
+    expect(result.status).toBe('too_large');
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(uploadSpy).not.toHaveBeenCalled();
+    expect(await attachmentFileId(attachment.id)).toBeNull();
+  });
+
+  it('fetches an attachment of exactly the size limit', async () => {
+    const attachment = await seedDeferredAttachment({ folderId: INBOX, providerId: 'google:MSG_AT_LIMIT' });
+    stubGmail(Buffer.from('bytes'));
+
+    const result = await materializeAttachment(db, tenantId, {
+      ...attachment,
+      size_bytes: String(MAX_MATERIALIZED_ATTACHMENT_BYTES),
+    });
+
+    expect(result.status).toBe('ok');
+  });
+
+  it('keeps a sender-chosen path out of the storage key, and the name as received for display', async () => {
+    const hostile = 'a/../../../catalog/boundaries/x.geojson';
+    const attachment = await seedDeferredAttachment({ folderId: INBOX, providerId: 'google:MSG_PATH' });
+    await db
+      .updateTable('email_attachments')
+      .set({ filename: hostile })
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', attachment.id)
+      .execute();
+    stubGmail(Buffer.from('sender bytes'), hostile);
+
+    const result = await materializeAttachment(db, tenantId, { ...attachment, filename: hostile });
+
+    expect(result.status).toBe('ok');
+    const [key] = uploadSpy.mock.calls[0] as [string];
+    expect(key).toMatch(/^emails\/attachments\/[0-9a-f-]{36}_x\.geojson$/);
+    const file = await db
+      .selectFrom('files')
+      .select(['filename', 'storage_key'])
+      .where('tenant_id', '=', tenantId)
+      .executeTakeFirstOrThrow();
+    expect(file.storage_key).toBe(key);
+    expect(file.filename).toBe(hostile);
   });
 
   it('fetches, stores and remembers an Inbox attachment on first request', async () => {

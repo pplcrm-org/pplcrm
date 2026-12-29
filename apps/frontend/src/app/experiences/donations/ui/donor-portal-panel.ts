@@ -7,6 +7,7 @@ import { CanWriteDirective } from '@uxcommon/write-access';
 
 import { AuthService } from '../../../auth/auth-service';
 import { DonationsService } from '../../../services/api/donations-service';
+import { getUserErrorMessage } from '../../../services/api/user-message';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
 
 /** What `donorPortal.getLinkStatus` reports for one person. Dates arrive as Date or ISO string. */
@@ -16,6 +17,9 @@ interface PortalLinkStatus {
   last_used_at: Date | string | null;
   expires_at: Date | string | null;
 }
+
+/** Shown when a link was made but the server did not return it and did not email it. */
+const LINK_NOT_SHOWN_MESSAGE = 'Link created. Only an admin or owner can copy it.';
 
 /**
  * The giving-portal panel on the person record's Donations tab. Narrates the link state honestly:
@@ -163,10 +167,12 @@ export class DonorPortalPanel {
       const res = await this.donations.sendPortalLink(personId);
       // The link opens this donor's giving history, so it must not appear on another person's page.
       if (this.personId() === personId) this.lastUrl.set(res.url);
-      this.copy(res.url);
+      // The server keeps the link from a user who is limited to one campaign.
+      if (res.url == null) this.alerts.showInfo(LINK_NOT_SHOWN_MESSAGE);
+      else this.copy(res.url);
       await this.load(this.personId());
-    } catch {
-      this.alerts.showError('We couldn’t create the link. Try again.');
+    } catch (err) {
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t create the link. Try again.'));
     } finally {
       this.busy.set(false);
     }
@@ -213,12 +219,15 @@ export class DonorPortalPanel {
       if (this.personId() === personId) this.lastUrl.set(res.url);
       if (res.emailed) {
         this.alerts.showSuccess('Portal link emailed to the donor.');
+      } else if (res.url == null) {
+        this.alerts.showInfo(LINK_NOT_SHOWN_MESSAGE);
       } else {
         this.alerts.showInfo('Link created, but this person has no email on file. Copy it instead.');
       }
       await this.load(this.personId());
-    } catch {
-      this.alerts.showError('We couldn’t send the link. Try again.');
+    } catch (err) {
+      // The server says why when it refuses, for example a donor who also gives to another campaign.
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t send the link. Try again.'));
     } finally {
       this.busy.set(false);
     }

@@ -291,6 +291,61 @@ export class DonorPortalRepo extends BaseRepository<'persons'> {
       .execute();
   }
 
+  /**
+   * Whether the donor page of this person shows anything of a campaign other than `campaignId`: a
+   * gift, a monthly gift, or an issued receipt. A receipt for a whole year has no campaign of its
+   * own, so it is judged by the gifts it lists.
+   */
+  public async hasGivingOutsideCampaign(tenantId: string, personId: string, campaignId: string): Promise<boolean> {
+    const gift = await this.db
+      .selectFrom('donations')
+      .select('id')
+      .where('tenant_id', '=', tenantId)
+      .where('person_id', '=', personId)
+      .where('campaign_id', '!=', campaignId)
+      .limit(1)
+      .executeTakeFirst();
+    if (gift) return true;
+
+    const pledge = await this.db
+      .selectFrom('donation_pledges')
+      .select('id')
+      .where('tenant_id', '=', tenantId)
+      .where('person_id', '=', personId)
+      .where('campaign_id', '!=', campaignId)
+      .limit(1)
+      .executeTakeFirst();
+    if (pledge) return true;
+
+    const receipt = await this.db
+      .selectFrom('donation_receipts')
+      .select('donation_receipts.id')
+      .where('donation_receipts.tenant_id', '=', tenantId)
+      .where('donation_receipts.person_id', '=', personId)
+      .where('donation_receipts.status', '=', 'issued')
+      .where((eb) =>
+        eb.or([
+          eb.and([
+            eb('donation_receipts.campaign_id', 'is not', null),
+            eb('donation_receipts.campaign_id', '!=', campaignId),
+          ]),
+          eb.exists(
+            eb
+              .selectFrom('donation_receipt_items')
+              .innerJoin('donations', 'donations.id', 'donation_receipt_items.donation_id')
+              .select('donation_receipt_items.id')
+              .whereRef('donation_receipt_items.receipt_id', '=', 'donation_receipts.id')
+              .where('donation_receipt_items.tenant_id', '=', tenantId)
+              .where('donations.tenant_id', '=', tenantId)
+              .where('donations.campaign_id', '!=', campaignId),
+          ),
+        ]),
+      )
+      .limit(1)
+      .executeTakeFirst();
+    return receipt != null;
+  }
+
   public findReceiptForDownload(
     tenantId: string,
     receiptId: string,
