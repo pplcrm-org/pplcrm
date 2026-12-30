@@ -173,6 +173,9 @@ export async function addCanvassTurf(client: Client, ws: SeededWorkspace): Promi
   const session = randomBytes(32).toString('hex');
   const by = [ws.tenantId, ws.owner.id];
 
+  // Canvassing comes with the Campaign add-on, not with a plan.
+  await client.query("UPDATE tenants SET campaign_addon_status = 'active' WHERE id = $1", [ws.tenantId]);
+
   const householdId = await insertId(
     client,
     `INSERT INTO households (tenant_id, createdby_id, updatedby_id, campaign_id, street_num, street1, city, lat, lng)
