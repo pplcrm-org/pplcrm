@@ -60,6 +60,20 @@ describe('indexes', () => {
     const covered = new Set(rows.map((r) => `${r.tbl}.${r.col}`));
     expect(NOW_COVERED.filter(([table, column]) => !covered.has(`${table}.${column}`))).toEqual([]);
   });
+
+  it('none is on an expression that row-level security keeps the application from searching by', async () => {
+    // `->`, `->>`, lower() and upper() are not leakproof, and neither are the operators of GIN and GiST
+    // indexes used for text search. A unique index still does its work, so only the others count.
+    const { rows } = await sql<{ name: string }>`
+      select c.relname::text as name
+      from pg_index i
+      join pg_class c on c.oid = i.indexrelid
+      join pg_class t on t.oid = i.indrelid
+      join pg_am am on am.oid = c.relam
+      where c.relnamespace = 'public'::regnamespace and t.relrowsecurity and not i.indisunique
+        and (am.amname in ('gin', 'gist') or pg_get_expr(i.indexprs, i.indrelid) ~ '->|lower\\(|upper\\(')`.execute(db);
+    expect(rows).toEqual([]);
+  });
 });
 
 describe('migration connections', () => {

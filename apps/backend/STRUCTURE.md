@@ -65,6 +65,8 @@ apps/
           2026-12-26-z-event-checkin-links.ts
           2026-12-27-donation-page-gifts.ts
           2026-12-28-donation-returns.ts
+          2026-12-30-a-active-jobs-index.ts
+          2026-12-30-b-workspace-scoped-file-keys.ts
           schema.sql
         config/
           email-folders.config.ts

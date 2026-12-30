@@ -47,7 +47,7 @@ The tasks only the owner can do, or must decide, in the suggested order. The sec
 
 - [ ] 16. **Try the volunteer app on real phones**, including an iPhone (Safari).
 - [ ] 17. **Read the privacy policy's wording** on Turnstile and on visit counting.
-- [ ] 18. **Decide whether to delete the test data** in production. See §8.
+- [ ] 18. **Delete all test data** in production before the first real user. Required (decided 2026-12-30). See §8.
 - [ ] 19. **Send a test alert from the uptime checker** and confirm that one text and one email arrive. See §10.
 - [ ] 20. **Publish the Zapier app.**
 
@@ -303,14 +303,17 @@ Verify each is registered in the respective **live** dashboard and its signing s
       `npm run boundary-catalog -- build` then `npm run boundary-catalog -- upload` against the
       **production** storage account (`pplcrmcadstorage`). See the `published-boundary-catalog`
       memory for per-map licence notes.
-- [ ] Decide whether to **wipe test data**. There's a test owner account (user id 1, tenant 1, manually
-      verified — re-point it to `hello@pplcrm.com` if kept) plus any test forms/donations/jobs created
-      during the smoke test. The DB has no
-      real users yet, so a clean reset is cheap and avoids test artifacts in production.
+- [ ] **Wipe all test data before launch. Required: decided by the owner on 2026-12-30.** This covers every
+      workspace, including the test owner account (user id 1, tenant 1) and the test forms, donations and jobs. - Why it is required: unsubscribes from before `2026-12-26-email-opt-outs.ts` were stored for one campaign
+      only and were not copied to `email_opt_outs`. If contacts were kept, other campaigns could still email
+      people who had unsubscribed. - Either rebuild the database from the migrations, or empty the tables but keep `kysely_migration`,
+      `kysely_migration_lock` and the `ops_watchdog` row of `ops_heartbeats` (the health check needs it). - In blob storage, keep the `catalog/boundaries/` files (first item of this section).
+
       _Snapshot 2026-07-21: 2 tenants, 8 authusers, 121 persons, 20 form_submissions, 30 donations._
+
 - [x] Clear failed `background_jobs` rows — **done 2026-07-21** (38 exhausted test-period rows deleted;
       remaining rows are `completed` + future-`run_at` scheduled work, not stuck). Other test data kept
-      for now per owner decision — the wipe question above stays open until real launch.
+      for now; the wipe above removes it before launch.
 - [ ] **Migrations become forward-only once there's real data.** The current baseline was pre-ship
       re-squashed; after go-live, never delete/regenerate applied migrations — new change = new dated file
       (see `pplcrm-migrations`).
