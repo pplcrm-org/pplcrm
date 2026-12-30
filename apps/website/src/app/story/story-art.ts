@@ -4,8 +4,6 @@ import type { ShiftRow, StoryArt as Art } from './story-types';
 
 /** Sample monthly totals for the donations chart, as bar heights in its 160-unit viewBox. */
 const CHART_BARS = [46, 58, 58, 74, 82, 104, 118, 150].map((height, index) => ({ height, x: index * 52 }));
-/** Sample monthly gifts of one person: the same amount five times, then a larger one. */
-const GIFT_BARS = [60, 60, 60, 60, 60, 140].map((height, index) => ({ height, x: index * 70 }));
 
 /** Draws the illustration that goes with a piece of copy. All of them show sample data. */
 @Component({
@@ -46,41 +44,6 @@ const GIFT_BARS = [60, 60, 60, 60, 60, 140].map((height, index) => ({ height, x:
             <rect y="34" width="160" height="9" rx="4.5" />
           </svg>
           <span class="self-start rounded-full bg-mint px-3.5 py-1.5 text-sm font-semibold">Delivered</span>
-        </div>
-      }
-      @case ('gifts') {
-        <svg viewBox="0 0 400 150" role="img" [attr.aria-label]="item.label" class="w-full">
-          @for (bar of giftBars; track bar.x) {
-            <rect
-              [attr.x]="bar.x"
-              [attr.y]="150 - bar.height"
-              width="50"
-              [attr.height]="bar.height"
-              rx="8"
-              [class]="$last ? 'fill-mint' : 'fill-primary'"
-            />
-          }
-        </svg>
-      }
-      @case ('ticket') {
-        <div class="flex items-stretch rounded-[18px] bg-night text-white">
-          <div class="flex flex-1 flex-col gap-2 p-6">
-            <strong class="text-[26px] leading-tight tracking-tight">{{ item.event }}</strong>
-            <span class="text-white/85">{{ item.guest }}</span>
-          </div>
-          <div class="flex items-center border-l-2 border-dashed border-[#6f9bbd] px-5 font-bold text-mint">
-            {{ item.status }}
-          </div>
-        </div>
-      }
-      @case ('home') {
-        <div class="flex flex-col gap-4 rounded-[14px] bg-white p-6">
-          <strong class="text-[22px]">{{ item.address }}</strong>
-          <ul class="flex flex-wrap gap-2 font-semibold">
-            @for (tag of item.tags; track tag) {
-              <li class="rounded-full px-4 py-2" [class]="$first ? 'bg-mint' : 'bg-[#d5e6f2]'">{{ tag }}</li>
-            }
-          </ul>
         </div>
       }
       @case ('shifts') {
@@ -136,7 +99,6 @@ export class StoryArt {
   public readonly art = input.required<Art>();
 
   protected readonly chartBars = CHART_BARS;
-  protected readonly giftBars = GIFT_BARS;
 
   protected openSpots(shift: ShiftRow): readonly number[] {
     return Array.from({ length: shift.open }, (_, index) => index);

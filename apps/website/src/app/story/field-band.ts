@@ -14,7 +14,8 @@ import type { FieldStory } from './story-types';
         <div>
           <h2 class="story-display">{{ story().heading }}</h2>
           <p class="mt-7 max-w-[400px] text-xl leading-normal text-white/85">
-            Open your route before you head out. Your visits are saved on your phone and sync when you’re back online.
+            Open your route before you head out. Your visits are saved on your phone. When you’re back online, each
+            answer is added to that person’s record.
           </p>
           <a routerLink="/canvassing" class="story-more mt-5 text-[17px] text-mint">See canvassing →</a>
         </div>

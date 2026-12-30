@@ -9,7 +9,7 @@ import { CAMPAIGN_ADDON, PLANS_BY_KEY, emailCapForQuantity, priceForQuantity, su
   host: { class: 'block' },
   template: `
     <section class="story story-wrap px-6 py-20 md:py-[104px]">
-      <h2 class="story-display max-w-[900px]">Add as many people as you like on every paid plan</h2>
+      <h2 class="story-display max-w-[900px]">You pay for your subscribers, not for everyone you know</h2>
       <div class="mt-14 grid gap-x-8 gap-y-12 sm:grid-cols-2 xl:grid-cols-4">
         <div class="border-t-4 border-sky pt-6">
           <h3 class="text-xl font-bold">Free</h3>
@@ -38,11 +38,15 @@ import { CAMPAIGN_ADDON, PLANS_BY_KEY, emailCapForQuantity, priceForQuantity, su
       <div class="mt-12 flex flex-wrap items-center gap-x-7 gap-y-4">
         <a routerLink="/pricing" class="btn btn-outline btn-lg rounded-field text-base">Calculate your price</a>
         <p class="text-base-content/75">
-          Prices are in US dollars per month. Paid plans cost more as your subscriber count grows. The add-on goes with
-          either paid plan.
-          <a routerLink="/pricing" fragment="subscribers" class="font-semibold text-primary hover:underline"
-            >Who counts as a subscriber?</a
+          On paid plans, all your other contacts are free. Prices are in US dollars per month. Paid plans cost more as
+          your subscriber count grows. The add-on goes with either paid plan.
+          <a routerLink="/pricing" fragment="separate-tools" class="font-semibold text-primary hover:underline"
+            >Compare the cost of separate tools</a
           >
+          or see
+          <a routerLink="/pricing" fragment="subscribers" class="font-semibold text-primary hover:underline"
+            >who counts as a subscriber</a
+          >.
         </p>
       </div>
     </section>
