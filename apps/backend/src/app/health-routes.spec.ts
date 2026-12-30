@@ -4,6 +4,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { healthRoutes } from './health-routes';
 import { BaseRepository } from './lib/base.repo';
+import { DB_TEST_LOCKS, useExclusiveDbLock } from './lib/test-utils/exclusive-db-lock';
+
+// The specs that run the watchdog write the same row in `ops_heartbeats`, and hold this lock while they do.
+useExclusiveDbLock(DB_TEST_LOCKS.BACKGROUND_JOB_QUEUE);
 
 /**
  * The two answers that the uptime monitor and the deployment act on. An "ok" given while the database or the
