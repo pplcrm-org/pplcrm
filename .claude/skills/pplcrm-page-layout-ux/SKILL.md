@@ -15,10 +15,13 @@ the orientation rules (below) fall out for free.
 view. It owns the page padding, the loading/error/not-found states, and a
 content slot. The page is one white surface: nothing on it stands in a box of its own. **Do not hand-roll a page frame** — pass inputs to this and project your body into it.
 
-Key inputs (`detail-layout.ts`): `title` (required), `gate` (required), `eyebrow`, `crumbs`,
-`icon`, `hasRecord`, `error`, `notFoundTitle`, `notFoundText`, `showDelete`, `deleteText`, `btn1Text`, `btn1Icon`,
+Key inputs (`detail-layout.ts`): `title` (required), `gate` (required), `eyebrow`, `subtitle`, `crumbs`,
+`icon`, `statusChip`, `hasRecord`, `error`, `notFoundTitle`, `notFoundText`, `loadFailedText`, `showDelete`,
+`deleteText`, `btn1Text`, `btn1Icon`, the avatar inputs `avatarName` (a person: `pc-user-avatar` with the
+person's colour) / `avatarStatus` (its badge) / `avatarText` (the plain circle of a record that is not a person),
 plus the pager inputs `positionLabel`/`hasPrev`/`hasNext`/`prevLabel`/`nextLabel`. Outputs: `save`
-(the primary/Edit button), `delete`, `prevRecord`, `nextRecord`.
+(the primary/Edit button), `delete`, `retry`, `prevRecord`, `nextRecord`. Slots passed on to the header:
+`[pc-title-suffix]`, `[pc-actions-prefix]`, `[pc-actions-suffix]`, `[pc-overflow-extra]` (more items in the ⋯ menu).
 
 It internally renders `pc-detail-header`, which renders `pc-breadcrumbs`. You almost never
 reference the header or breadcrumbs directly on a page — you feed the layout and it wires them.
@@ -53,14 +56,15 @@ its own — the gate already publishes `loaded`, and the layout reads it.
 
 What the layout renders, in the order it decides:
 
-| Situation                                        | Body                                                                                                                    |
-| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| first load, past the gate's 300ms delay          | skeleton, held for the gate's minimum                                                                                   |
-| the load failed (`error` set)                    | error alert                                                                                                             |
-| first load, still inside the 300ms delay         | nothing — page chrome only                                                                                              |
-| load finished and returned no record             | `pc-empty-state` with `notFoundTitle` / `notFoundText` and a "Back to {first crumb}" link; the header hides its buttons |
-| a record is on screen and a refetch is in flight | that record, dimmed to 60%                                                                                              |
-| otherwise                                        | your projected body                                                                                                     |
+| Situation                                          | Body                                                                                                                    |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| first load, past the gate's 300ms delay            | skeleton, held for the gate's minimum                                                                                   |
+| the load failed (`error` set)                      | error alert                                                                                                             |
+| the load called `gate.fail()`, no record on screen | `pc-load-failed` with `loadFailedText`, the server's reason and Try again, which emits `(retry)`                        |
+| first load, still inside the 300ms delay           | nothing — page chrome only                                                                                              |
+| load finished and returned no record               | `pc-empty-state` with `notFoundTitle` / `notFoundText` and a "Back to {first crumb}" link; the header hides its buttons |
+| a record is on screen and a refetch is in flight   | that record, dimmed to 60%                                                                                              |
+| otherwise                                          | your projected body                                                                                                     |
 
 Why it is built this way (the numbers are not arbitrary — don't re-tune them casually):
 
@@ -94,8 +98,8 @@ The pattern lives in `apps/frontend/src/app/services/record-navigation.service.t
 
 1. **The grid captures the filtered id set** on record open. `datagrid/controllers/record-links.controller.ts`
    (`captureRecordNavContext`, reached through `datagrid.ts`) calls
-   `selectAllMatching()` then `recordNav.setContext(entityKey, ids, count)`, keyed by the grid's
-   own stripped list path (e.g. `/teams`). It is persisted to
+   `fetchCtrl.matchingSelectionForNav()` then `recordNav.setContext(entityKey, ids, matched)`, keyed by the grid's
+   own stripped list path (e.g. `/people`). It is persisted to
    `sessionStorage` so a deep-link/refresh survives.
 
 2. **The detail page consumes it** via the `injectRecordNavigation(noun, id)` helper.
@@ -122,8 +126,9 @@ Then bind the handle straight through to the layout (`company-view.html`):
 The pager renders **inside the detail header** (`pc-detail-header`), left of the action
 buttons — matching the design source. The navbar breadcrumb strip shows the trail only; the
 header deliberately publishes a null pager to `BreadcrumbsService` so there is no duplicate.
-`J`/`K` keys navigate next/prev while the page is open — but **only when `positionLabel` is set**
-and the focus isn't in an input/textarea/select/contenteditable (`detail-layout.ts`). If the user
+`J`/`K` keys navigate next/prev while the page is open — but **only when `positionLabel` is set**,
+the focus isn't in an input/textarea/select/contenteditable, no dialog is open and no Ctrl/⌘/Alt key
+is held (`detail-layout.ts`). If the user
 deep-linked straight to a record (no grid handoff), `positionLabel` is `null`, the pager is
 hidden, and J/K do nothing. That's intended: no fake "1 of 1".
 
@@ -181,13 +186,13 @@ header's Cancel action, nothing else. The sanctioned exceptions, all cases where
 routerLink cannot do the job:
 
 - **Empty-state CTAs** — the icon + sentence + action idiom may route "back" as its
-  action (deliveries-plan's "Back to requests").
+  action (`pc-detail-layout`'s own not-found state: "Back to {first crumb}").
 - **End-of-flow CTAs** — a wizard's done/error screen offering "Back to import history"
   is a forward action, not header nav.
 - **Responsive pane switches** — on a phone the top bar shows no trail, so a page whose list and record
   become two screens has its own way back (the email client's back button, the Forms page's "All forms").
-- **Navbar-less public pages** — tokenized routes (`/r/:token`, public events/forms)
-  have no crumb strip to lean on.
+- **Navbar-less public pages** — tokenized routes (the donor portal `/g/:token`, public
+  events/forms, the volunteer app's `/t/:token`) have no crumb strip to lean on.
 
 **Title-suffix slot**: tone-colored badges beside the title (a `pc-status-badge`, task
 priority badges) project via `[pc-title-suffix]` — the `statusChip` input is fixed
@@ -228,14 +233,15 @@ Placement: inside the Activity tab panel on tabbed views
 
 `entity` and `entityId` are `input.required` (`record-activities.ts`). **`entity` is the DB
 table name, not the route** — `'persons'` (route is `/people`), `'companies'`, `'teams'`,
-`'households'`. `entityId` is the record id from the view's required `input` (`id()`, or `id()!`
-where the surrounding template hasn't null-guarded). Match the table name or the activity feed
-loads nothing.
+`'households'`. `entityId` is the id of the record on screen (`c.id` inside
+`@if (company(); as c)`), not the view's `id()` input: while the next record loads, `id()` already
+names that one. Match the table name or the activity feed loads nothing.
 
 ## AlertService vs confirm-dialog vs neither
 
 - **`AlertService` (toast)** — fire-and-forget feedback after an action resolves. `showSuccess` /
-  `showError` / `showInfo`, each takes a single string (`alert-service.ts`). Use for "Company
+  `showError` / `showInfo`, each takes one string; `showSuccess` and `showError` also take one
+  optional action button, e.g. `{ label: 'Undo', run }` (`alert-service.ts`). Use for "Company
   deleted", load failures, copy-to-clipboard confirmations. Never `window.alert`, never an inline
   banner (CLAUDE.md §4).
 - **`ConfirmDialogService`** (imported in views from `../../../services/shared-dialog.service`,
@@ -246,10 +252,10 @@ loads nothing.
 
   ```ts
   const confirmed = await this.dialogs.confirm({
-    title: 'Delete Company',
-    message: 'Are you sure you want to delete this company? This action cannot be undone.',
+    title: deleteTitle('company', this.company()?.name), // shared/delete-title.ts
+    message: 'Employees keep their person records. Only the employer grouping clears.',
     variant: 'danger',
-    confirmText: 'Delete',
+    confirmText: 'Delete company',
   });
   if (!confirmed) return;
   ```
@@ -289,16 +295,17 @@ Every page must answer three orientation questions:
       `eyebrow`; a leading `icon` if the entity has one.
 - [ ] **Where was I?** Breadcrumb trail is real hierarchy, first crumb links back to the list, last
       crumb is this record with no link, no fake "Home".
-- [ ] **Where am I going?** Counts shown before clicks — tab labels carry counts
-      (`Employees (${employeeCount()})`, see `company-view.ts`); prev/next pager shows "N of M
+- [ ] **Where am I going?** Counts shown before clicks — tabs carry counts
+      (`{ id: 'people', label: 'People', badge: this.employeeCount() || undefined }`, see
+      `company-view.ts`); prev/next pager shows "N of M
       filtered" when a grid handed off context.
 - [ ] `pc-detail-layout` is the frame (no hand-rolled page shell), fed `[gate]="_loading"` and a
       bare `[hasRecord]="!!record()"` — never a hand-derived loading/not-found boolean; body
       guarded on the record existing.
 - [ ] Prev/next wired via `injectRecordNavigation` + bound through to the layout, or deliberately
       omitted (fine — pager self-hides with no context).
-- [ ] `<pc-record-activities>` present with the correct **DB table name** as `entity` and `id()` as
-      `entityId`.
+- [ ] `<pc-record-activities>` present with the correct **DB table name** as `entity` and the id of
+      the record on screen as `entityId`.
 - [ ] Destructive actions go through `ConfirmDialogService.confirm({ variant: 'danger' })`; feedback
       via `AlertService` toasts — never `window.alert` or inline banners.
 - [ ] **Semantic DaisyUI tokens only** — `text-base-content`, `bg-primary`, `badge-neutral`, etc.

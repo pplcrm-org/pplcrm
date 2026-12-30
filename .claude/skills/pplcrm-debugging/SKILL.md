@@ -26,10 +26,12 @@ description: "Tracing a failed request through the backend error plumbing (AppEr
    failed call from the browser's network tab.
 
 2. **A background-job "support code" or `[ref:…]`** (e.g. `A1B2C3D4`, 8 characters) → a job has no
-   request. `apps/backend/src/app/lib/jobs/worker.ts` makes its own `correlationId`
-   (`Math.random().toString(36).slice(2, 10).toUpperCase()`), surfaced via
-   `oauthSvc.recordSyncError(... 'Sync failed — support code: ${correlationId}')` for a mailbox
-   sync, or stored as a `[ref:…]` prefix of `background_jobs.error` for any other job.
+   request. A job that is given up gets its own `correlationId`
+   (`Math.random().toString(36).slice(2, 10).toUpperCase()`). For a mailbox sync the failure hooks
+   in `apps/backend/src/app/jobs/handlers/sync.handlers.ts` make it and store
+   `'The sync failed. Support code: ${correlationId}'` on the connection (`recordSyncError`); for
+   any other job `apps/backend/src/app/lib/jobs/worker.ts` makes it and stores it as a `[ref:…]`
+   prefix of `background_jobs.error`.
 
 Grep the logs for the literal id in both cases (see below).
 
@@ -60,7 +62,7 @@ A procedure throws → the client shows a toast. Every hop:
    if there's a cause, `logger.error({ err: error.cause, path, reqId }, 'tRPC Error Cause')`. **The
    `'tRPC Error Cause'` line is the gold** — its serialized stack points at the file:line that
    actually threw. A 4xx (refused request) gets one `warn` line with `code`, `path`, `reqId` and
-   `message`, and no stack. The formatter then adds `requestId` to the `data` the client receives;
+   `message` (plus `cause`, the message of the error the `AppError` wraps, when there is one), and no stack. The formatter then adds `requestId` to the `data` the client receives;
    for refused input it also adds `isZodError` and, when the schema rule that failed has a message
    written for people, `validationMessage` (`validationMessageFor` in
    `apps/backend/src/app/lib/validation-message.ts`; Zod's own texts are left out). (`errorFormatter` also collapses all sign-in failures to a
@@ -69,6 +71,10 @@ A procedure throws → the client shows a toast. Every hop:
    is wrapped into `ApiError(msg, err)`, then `errorSvc.handle(finalErr)`. For an
    `INTERNAL_SERVER_ERROR`, `msg` is the server's message followed by `Reference: <requestId>`. For
    refused input it is `validationMessage`, or "Check the information you entered and try again."
+   A request that got **no reply** (offline, outage) becomes a `NoReplyError` instead, with a fixed
+   text from `noReplyMessage` in `user-message.ts`: "We can’t reach pplCRM. …" for a read, "We
+   couldn’t confirm that this went through. …" for a write. The server logged nothing for it, and
+   it never signs the user out.
    A page turns the error into text with `getUserErrorMessage(err, 'We couldn’t save the …')`, never with
    `err.message`: for an `INTERNAL_SERVER_ERROR` or a browser error that gives the page's own words (in
    development too, so read the real cause in the console), for a refusal the server's reason. The lint
@@ -106,10 +112,11 @@ grep '3F2A9C1B7D4E'               # incoming request, tRPC Error, tRPC Error Cau
 grep -A20 "tRPC Error Cause"      # the stack that actually threw — start here
 grep "tRPC Error"                 # the mapped/sanitized error the client saw
 
-# A user's background-sync "support code" (worker.ts logs correlationId + userId):
+# A user's background-sync "support code" (sync.handlers.ts logs correlationId + tenantId + campaignId):
 grep -i "A1B2C3D4"                # matches the correlationId field in the log line
-                                  # (the 'support code' sentence itself goes to the DB token record, not the log)
-grep "sync permanently failed"    # all MS/Google sync deaths (worker.ts)
+                                  # (the 'Support code' sentence itself goes to the DB token record, not the log)
+grep "sync permanently failed"    # all MS/Google sync deaths (jobs/handlers/sync.handlers.ts)
+grep "Job exceeded maximum attempts"   # any other job given up; the line has the [ref:…] code as correlationId
 
 # REST/webhook path:
 grep "Unhandled error"            # jsend-error-handler.plugin.ts
@@ -123,8 +130,8 @@ line has no `reqId` only when the procedure was called without an HTTP request (
 ## Silent-failure traps specific to this codebase
 
 1. **Aborted requests are toasted-swallowed by design.** `trpc-service.ts` guards the handler with
-   `if (!meta?.skipErrorHandler && !isAbortError(err))` — an aborted in-flight request produces **no
-   toast and no error surfaced**. `TRPCService.abort()` fires on component
+   `if (!isAbortError(err))` — an aborted in-flight request produces **no
+   toast, no sign-out and no error surfaced**. `TRPCService.abort()` fires on component
    teardown and superseded loads. If a load "silently does nothing," confirm it wasn't aborted before
    hunting for a thrown error. Callers can also opt out entirely via `context.skipErrorHandler`; those calls go to
    `ErrorService.leaveToCaller`, so a spec that replaces `ErrorService` must provide that method too.
@@ -150,8 +157,9 @@ line has no `reqId` only when the procedure was called without an HTTP request (
    `.catch` before assuming the request never fired.
 
 4. **A preloaded chunk that failed to import poisons that route for the whole session.** `app.config.ts`
-   uses `withPreloading(PreloadAllModules)`, so every lazy route is `import()`ed in the background after
-   first paint — and Angular's `PreloadAllModules` swallows preload failures (`catchError(() => of(null))`).
+   uses `withPreloading(PreloadWhenSignedIn)` (`routing/preload-when-signed-in.ts`), so for a signed-in
+   user every lazy route without `data: { skipPreload: true }` is `import()`ed in the background — and the
+   strategy swallows preload failures (`catchError(() => EMPTY)`).
    Per the module spec a failed module URL stays failed in the document's module map, so the user's later
    click on that route fails **instantly, with no network request**, while the chunk is perfectly healthy on
    the server. On app.pplcrm.com (Cloudflare Pages, `/*  /index.html  200`) a momentarily missing chunk comes

@@ -28,10 +28,12 @@ grid + form-editor model is gone; `forms-grid.ts` and `form-editor.ts` were dele
 ## Where things live
 
 - **Shared model** — `libs/common/src/lib/schemas/web-forms.schema.ts`: `FormFieldObj`
-  (`{ key,label,type:'text'|'area'|'select'|'checks',options?,placeholder?,help?,on,required }`),
+  (`{ key,label,type:'text'|'area'|'select'|'checks'|'checkbox',options?,placeholder?,help?,on,required }`;
+  `checkbox` is one yes/no box, submitted as `'yes'`),
   `FORM_TEMPLATES`, `fieldsForTemplate(type)`, and **`normForm(rawFields)`** — the single source of
   truth that coerces stored JSON into a valid `FormField[]`, guarantees name+email exist, **forces
-  email on+required**, and appends the standard optional catalog (mobile/street1/city/zip). Both API
+  email on+required**, and appends the standard optional catalog (`FORM_STANDARD_CATALOG`:
+  mobile/street1/city/zip, and the `yard_sign` checkbox that makes a delivery request). Both API
   and editor call it, so the preview always matches what saves. New lifecycle schemas: `CreateFormObj`,
   `UpdateFormObj`, `FormSubmissionObj`. Legacy `AddWebFormObj`/`UpdateWebFormObj` still exist for the
   donation path.
@@ -40,8 +42,11 @@ grid + form-editor model is gone; `forms-grid.ts` and `form-editor.ts` were dele
   whose `submitFormPublic` is a sequence of stage calls — the stages that touch no database are
   functions in `services/public-submission.stages.ts`, the steps inside the write transaction are
   functions in `services/public-submission.writes.ts`). **`submitFormPublic` carries the `forms` plan gate
-  (2026-07-27)** — `assertPlanFeature(db, tenantId, 'forms')` right after the published-status
-  check, so BOTH the keyless embed and the keyed server-side submit are covered by one call. The
+  (2026-07-27)** — right after the published-status check, so BOTH the keyless embed and the keyed
+  server-side submit are covered in one place. A visitor gets the "This form is closed" notice
+  (`hasPlanFeature` → `closedError`, a `PublicPageClosedError`); a submission with the workspace's
+  own API key, and a sign-up sheet entry, get `assertPlanFeature(db, tenantId, 'forms')`, which names
+  the plan. The
   tRPC router gates authoring only, which meant a downgraded tenant could not edit a form but every
   already-embedded form kept quietly accepting submissions. Consequence for specs: a tenant row must
   seed `subscription_plan: 'grassroots'` or every submission test fails on the gate. **List
@@ -84,7 +89,7 @@ draft starts with in `draftFields`, and the preview follows.
   `modules/web-forms/routes/donation-page.ts`. The amount on the thank-you page comes from a signed address
   (`paid-amount-link.ts`); without a valid signature the page names no amount.
 - **Any other address on the public domain** shows "Page not found" (`routing/public-domain-route.ts`, the first entry in
-  `app.routes.ts`). Add a new supporter page there, in `PUBLIC_ROUTE_PREFIXES`, and in the list in `index.html`.
+  `app.routes.ts`). Add a new supporter page there, in `PUBLIC_ROUTE_PREFIXES` (`routing/public-routes.ts`), and in the list in `index.html`.
 
 ## Fields on the public pages
 
@@ -103,13 +108,14 @@ draft starts with in `draftFields`, and the preview follows.
   `FORM_SUBMISSION_MAX_FIELDS` answers, `FORM_SUBMISSION_MAX_KEY_LENGTH` per key,
   `FORM_SUBMISSION_MAX_VALUE_LENGTH` per answer; scalars coerced to string, objects/arrays
   rejected) and (b) **drops every key the form's own `fields` list does not claim**, via
-  `allowedPayloadKeys` + the `PAYLOAD_KEY_ALIASES` table (both, and `DONATION_ALWAYS_FIELDS`, live
-  in `services/public-submission.stages.ts`). Consequences: adding a field to a
+  `allowedPayloadKeys` + the `ANSWER_KEY_ALIASES` table (`allowedPayloadKeys` and
+  `DONATION_ALWAYS_FIELDS` live in `services/public-submission.stages.ts`, the alias table in
+  `lib/public-submission.ts`). Consequences: adding a field to a
   template is not enough for its answer to be stored — the key must be in that form's saved
   `fields`; and a stale embed's extra hidden input is discarded silently rather than erroring.
   `email` and the `_hp` honeypot are always accepted; donation forms additionally always accept
-  `DONATION_ALWAYS_FIELDS`, which must stay in step with `alwaysEnabled` in
-  `routes/web-forms-public.route.ts`. The route also caps the body at 64 KiB, under the server-wide
+  `DONATION_ALWAYS_FIELDS`, which must stay in step with `ALWAYS_REQUIRED` in
+  `routes/donation-page.ts`. The route also caps the body at 64 KiB, under the server-wide
   1 MiB limit.
 - **Matching an existing person is a LINK, not permission to edit them.** When the submitted email
   matches a contact, the submit path may only fill a `first_name`, `last_name` or `mobile` that is
@@ -118,23 +124,28 @@ draft starts with in `draftFields`, and the preview follows.
   the `form_submissions` row instead), and does not run an UPDATE at all when nothing needs
   filling. A brand-new person is still created with a household resolved or created from the
   submitted address — that path must not be broken while tightening this one.
-- **Two rate limits, on purpose.** The in-memory per-IP window (5/minute, `lib/rate-limiter.ts`)
+- **Two rate limits per visitor, on purpose.** The in-memory per-IP window (5/minute, `lib/rate-limiter.ts`)
   smooths bursts; a durable per-tenant-per-IP window (30/hour, `lib/durable-rate-limiter.ts`,
   counters in Postgres) bounds sustained abuse across deploys and replicas. The durable one fails
   OPEN on a database error, which is why the in-memory one is kept in front of it. Specs that
   submit repeatedly must clear `rate_limits` rows keyed `web-form-submit:<tenantId>:%`.
+  Two more durable limits count per workspace, whatever the address: accepted submissions in a day
+  (`WORKSPACE_DAILY_SUBMISSION_LIMIT` = 10,000, key `web-form-day:<tenantId>`) and donation checkouts
+  started in an hour (30, key `donation-checkout:<tenantId>`). A submission with the workspace's API
+  key and a sign-up sheet entry skip the visitor and daily limits (`skipsVisitorLimits`).
 - **Two field shapes coexist.** New forms store `FormField[]` objects; donation/older forms store the
   legacy `string[]` (`"mobile:required"`). Any code reading `web_forms.fields` must handle both — see
   the required-field validation in `submitFormPublic` and `normForm` (which silently drops non-object
   entries).
 - **A gift remembers its donation page (2026-12-27).** `donations.web_form_id` and
   `donation_pledges.web_form_id` (nullable). The form id travels like `formMailJobId`: Stripe metadata `formId`
-  (in Mock Mode the one-time success address carries `form_id`), then `resolveGiftPage` in `donations.service.ts`,
+  (in Mock Mode the success address carries `form_id`), then `resolveGiftPage` in `donations.service.ts`,
   which keeps only a donation-type form of the same workspace and otherwise stores null without failing. A monthly
   installment copies its pledge's value. Staff-entered gifts, staff checkouts and older gifts are null (no
   backfill). `donations.getPageTotals` (ledger rules: succeeded gifts, `kept_amount`, per currency, campaign pin)
   feeds **Gifts** and **Raised** on the Donation pages tab and the page view.
-  A public monthly gift in Mock Mode records no pledge at all, so it shows in no total.
+  A public monthly gift in Mock Mode is recorded as a pledge: its success address carries
+  `monthly_amount_cents` and `mock_sub_id`, and the success route confirms a pledge when both are there.
 - **Donations are separate, on purpose.** `form_type ∈ donation|recurring_donation` keeps the legacy
   `add`/`update` path, the Stripe checkout in `submitFormPublic`, and the `/donation-pages`
   (fundraising) UI. **Since 2026-12-27 donation pages are NOT in the Forms list or pane**: they are the
@@ -211,7 +222,7 @@ Things that will bite you here:
 - **Only real form templates are cards (2026-12-26).** Donation pages, event pages and volunteer shifts
   used to be cards in the same grid that jumped into another module's editor, whose Cancel then landed on
   that module's list. They are now plain links under "Made somewhere else" (`ELSEWHERE_LINKS`) to
-  `/donations`, `/events` and `/shifts`, where each has its own New button. Don't add a card that
+  `/donations/pages`, `/events` and `/shifts`, where each has its own New button. Don't add a card that
   leaves the Forms flow.
 - **Below `lg` the list and a form are two screens** (`sideBySide`, `showsList`, `showsForm` in
   `forms-page.ts`): `/forms` is the list, `/forms/:id` is that form alone with an "All forms" link, because
@@ -344,8 +355,13 @@ A published non-donation form can be shown on a volunteer's tablet at a stall (`
   off. Staff accept (same `submitFormPublic`, original tablet time) or discard (answers erased) in
   `ui/form-stall-review.ts`, shown above the responses. Links are managed in
   `ui/form-stall-links.ts` (the form's **Sign-up sheet** tab).
-- **Limits**: 25 entries a request, 40 upload requests an hour per device session, 400 a day per
-  link (durable limiter), 512 KiB body. Constants in `stall.schema.ts`.
+- **Limits**: 25 entries a request; entries, not requests, are counted: 1,000 an hour per device
+  session and 10,000 a day per link (durable limiter); 512 KiB body. Constants in `stall.schema.ts`.
+  An entry sets `fromSignUpSheet`, which skips the limits per visitor address and per workspace but
+  keeps the daily limit on emails to one address: anyone at the stall can type any address.
+- **Deleting a draft form** is refused while one of its sheet entries waits for review
+  (`countSheetEntriesWaiting`, counted in the delete transaction); the delete also removes the
+  volunteer gates of the form's sheet links (`deleteSheetLinkGates`).
 - **`answerErrors()`** moved to `libs/common/src/lib/public-answer-errors.ts` so the tablet checks
   an entry with the same rules as the public page.
 - Tests: `modules/stall/stall.spec.ts`, `apps/companion/src/app/stall/*.spec.ts`,

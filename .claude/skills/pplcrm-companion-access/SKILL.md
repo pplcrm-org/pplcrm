@@ -21,14 +21,14 @@ The companion tables live in the squashed baseline (`_migrations/schema.sql`), n
 dated migration — the old `2026-07-12-companion-apps.ts` no longer exists. New columns
 need a new dated file (see `pplcrm-migrations`).
 
-| Table                        | What it is                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `companion_volunteers`       | One row per (tenant, person) ever sent a link. `status`: `invited` → `verified` (code confirmed, awaiting admin) → `approved` \| `revoked`. Carries the hashed verify code + attempt count.                                                                                                                                                                                                                                                              |
-| `companion_sessions`         | A verified device. Only `sha256(token)` stored (`lib/token-hash.ts`); raw token returned once; 30-day expiry; `revoked_at` set for all rows on volunteer revoke.                                                                                                                                                                                                                                                                                         |
-| `companion_ops`              | Idempotency ledger for the companion apps: PK `(tenant_id, op_id)`, `scope` 'canvass'/'deliveries'/'stall'/'checkin' (the check constraint was widened by `2026-12-26-stall-sign-up.ts` and `2026-12-26-z-event-checkin-links.ts`). Insert `ON CONFLICT DO NOTHING`; a conflict means "already applied". Plus `result` jsonb (2026-08-01) — what the op RETURNED, so a retry can be answered with it. See "Retrying an op that already succeeded" below. |
-| `campaign_join_codes`        | A shareable QR/typeable code that puts a **stranger** into this gate. `code` is 8 Crockford-ish chars (no 0/O/1/I) and UNIQUE **globally** — a scan has no tenant context, so the code resolves it. `turf_id` set = everyone who scans lands on that turf; null = they land on the turf picker. `status`/`expires_at`/`max_uses`/`use_count` bound it. Migration `2026-07-28-zz-companion-join-codes.ts`.                                                |
-| `companion_approval_tokens`  | One-tap "approve this volunteer" links, minted **per admin** so `approved_by` records who actually tapped. sha256 only, 72-hour TTL, single use (`markUsedForVolunteer` burns every outstanding row for that volunteer once anyone decides).                                                                                                                                                                                                             |
-| `companion_organizer_tokens` | The credential behind `/o/:token`, the organizer's launch page. sha256 only, 12-hour TTL, **multi-use but scoped to ONE `join_code_id`** — it can approve the people who scanned that poster and nothing else in the workspace. `revoked_at` set by `revokeForJoinCode` whenever the code is rotated or revoked. Migration `2026-07-28-zzz-street-claims-organizer.ts`.                                                                                  |
+| Table                        | What it is                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `companion_volunteers`       | One row per (tenant, person) ever sent a link. `status`: `invited` → `verified` (code confirmed, awaiting admin) → `approved` \| `revoked`. Carries the hashed verify code + attempt count.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `companion_sessions`         | A verified device. Only `sha256(token)` stored (`lib/token-hash.ts`); raw token returned once; 30-day expiry; `revoked_at` set for all rows on volunteer revoke.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `companion_ops`              | Idempotency ledger for the companion apps: PK `(tenant_id, op_id)`, `scope` 'canvass'/'deliveries'/'stall'/'checkin' (the check constraint was widened by `2026-12-26-stall-sign-up.ts` and `2026-12-26-z-event-checkin-links.ts`). Insert `ON CONFLICT DO NOTHING`; a conflict means "already applied". Plus `result` jsonb (2026-08-01) — what the op RETURNED, so a retry can be answered with it. See "Retrying an op that already succeeded" below.                                                                                                                                                                                                                                                                                                          |
+| `campaign_join_codes`        | A shareable QR/typeable code that puts a **stranger** into this gate. `code` is 8 Crockford-ish chars (no 0/O/1/I) and UNIQUE **globally** — a scan has no tenant context, so the code resolves it. `turf_id` set = everyone who scans lands on that turf; null = they land on the turf picker. `status`/`expires_at` bound it, and so do two counters (`2026-12-19-h-volunteer-link-limits.ts`): `verified_count` = people who verified through it, against `max_uses` (always set: starts at `JOIN_LINK_START_LIMIT` 200, raised 100 at a time to `JOIN_LINK_MAX_LIMIT` 500); `use_count` = sign-up requests, against 3 × `max_uses` (`JOIN_LINK_REQUESTS_PER_VOLUNTEER`), which bounds the codes it can send. `event_id` set = an event check-in link (below). |
+| `companion_approval_tokens`  | One-tap "approve this volunteer" links, minted **per admin** so `approved_by` records who actually tapped. sha256 only, 72-hour TTL, single use (`markUsedForVolunteer` burns every outstanding row for that volunteer once anyone decides).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `companion_organizer_tokens` | The credential behind `/o/:token`, the organizer's launch page. sha256 only, 12-hour TTL, **multi-use but scoped to ONE `join_code_id`** — it can approve the people who scanned that poster and nothing else in the workspace. `revoked_at` set by `revokeForJoinCode` whenever the code is rotated or revoked.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 The nightly `prune_retention` job deletes `companion_sessions`, `companion_approval_tokens`,
 `companion_organizer_tokens` and `turf_segment_claims` 90 days after their `expires_at`
@@ -53,7 +53,7 @@ duplicate path reads it back. Three things to keep true:
 
 - **The claim cannot return it.** `onConflict(...).doNothing().returning('op_id')` yields
   `undefined` on a conflict, so the duplicate branch needs its own tenant-scoped SELECT
-  (`CanvassingController.duplicateAck`). There is no way to fold it into the one statement.
+  (`CompanionResultsService.duplicateAck` in the canvassing module). There is no way to fold it into the one statement.
 - **Generic on purpose.** It is "what this op returned", not `result_person_id`, so the next
   op type that hands something back is a change to the Zod shape, not another migration.
 - **A missing/odd value parses to "returned nothing"**, never a throw — rows written before
@@ -61,17 +61,29 @@ duplicate path reads it back. Three things to keep true:
   (`CanvassStore.quarantineUnresolvable`), which is what un-wedges phones already in the field.
 
 Assignments carry the volunteer identity: `turf_assignments.volunteer_person_id`
-(+ `expires_at`) and `delivery_routes.volunteer_person_id`. An assignment without a
-person yields the gate's `unassigned` state — staff must (re)assign.
+(+ `expires_at`). An assignment without a
+person yields the gate's `unassigned` state — staff must (re)assign. Deleting the
+person does that: the foreign keys of `2026-12-19-a-volunteer-access-foreign-keys.ts`
+delete their `companion_volunteers` row with its sessions and approval tokens, and
+set the assignment's `volunteer_person_id` to NULL (the row stays as turf history).
 
-**Assignment auto-sends the link**: both `assignTurf` (canvassing) and
-`assignVolunteer` (deliveries) enqueue the volunteer's personal `/t/` / `/r/` URL
+**Assignment auto-sends the link**: `assignTurf` (canvassing, for canvass and delivery
+turfs alike) enqueues the volunteer's personal `/t/` URL
 by email and/or SMS via `lib/mail/volunteer-link-notify.ts` inside the assignment
 transaction (URL base `env.companionUrl` / `COMPANION_URL`; prod
 `https://go.pplcrm.com`), returning `sent: { email, sms }` so the UI can warn when
 the person has no contacts on file.
 
 ## Backend (`apps/backend/src/app/modules/companion-access/`)
+
+`CompanionAccessController` is a facade; the code is in `services/`:
+`access-session.service.ts` (`getAccess`, `verifyStart`, `verifyConfirm`, `endSession`,
+`resolveLink`), `companion-session.service.ts` (`requireSession`, `resolveSession`),
+`join.service.ts` (`joinStart`, `attachJoinCode`), `join-codes.service.ts` (the join
+link admin and the organizer page), `volunteer-approval.service.ts`,
+`event-checkin-links.service.ts` and `companion-access-lookups.service.ts` (shared
+reads such as `joinCodeLive`). The canvassing module calls `CompanionSessionService`
+directly.
 
 Public REST at `/api/companion` (`routes/companion-public.route.ts`, per-IP limited):
 
@@ -81,12 +93,22 @@ Public REST at `/api/companion` (`routes/companion-public.route.ts`, per-IP limi
   (`CompanionAccessPayload` in `libs/common/.../companion-access.schema.ts`). Errors
   return a uniform `{state:'dead'}` — never leak why a link failed. Contacts are only
   ever masked (`maskEmail`/`maskPhone` in `lib/sms/phone.ts`).
-- `POST /verify/start {kind, token, channel}` — 6-digit code, hashed at rest, 10-min
-  TTL, 3 sends/15 min/token (`checkRateLimit`), delivered via the transactional
+- `POST /verify/start {kind, token, channel}` — 6-digit code, hashed at rest
+  (`hashVerificationCode(volunteer.id, code)` in `verification-code-hash.ts`), 10-min
+  TTL, 3 sends/15 min/token and 20 codes a day per volunteer (both
+  `checkDurableRateLimit`, counted in Postgres because each send can cost an SMS),
+  refused for a suspended tenant, delivered via the transactional
   outbox: `enqueueMail` or `enqueueSms` inside the same transaction as the code write.
-- `POST /verify/confirm {kind, token, code}` — 5 wrong attempts kills the code;
+  With `kind='join'` a resend goes only to the contact the person typed
+  (`joinClaimCovers` in `join-claim.ts`; anything else gets `JOIN_RESEND_REFUSAL`) and
+  counts against that destination's own limit (below).
+- `POST /verify/confirm {kind, token, code}` — 15 confirms/15 min/token; 5 wrong
+  attempts kills the code;
   success mints the session (raw token returned once) and, on first verification,
-  emails every tenant admin/owner. The session is minted even while
+  emails and bell-notifies every tenant admin/owner. On the join path the first
+  verification also takes one of the link's places (`takeJoinLinkPlace` →
+  `verified_count`): a link that filled up meanwhile answers `JOIN_LINK_FULL` (409), and
+  admins are told at 80% and when full (`notifyAdminsOfLinkLimit`). The session is minted even while
   `pending_approval` — it is simply unusable until approval, so the gate just polls
   `GET /access` until `ready`; the volunteer never re-enters a code.
 - `POST /session/end` (+ session header) → `{ok:true}` — "End shift on this device".
@@ -107,11 +129,16 @@ channel, claim}` — the QR path. See below.
   turf-scoped code names (idempotent, roam policy not consulted — the code is the
   organizer's authorization) and answers which turf the app should open. Does not
   bump `use_count` (that counts sign-ups). `JoinPage` calls it once the gate is
-  ready and hands off to `/canvass?turf=…`.
+  ready and hands off to `/canvass?turf=…`. It also makes the code the volunteer's own
+  `join_code_id` when their own link's campaign is archived, or they have none and all
+  their turfs are in archived campaigns (`followActiveCampaign`), so they have an
+  active campaign to browse again.
 - `GET|POST /approve/:token` — approve-by-text. GET says who is asking; POST carries
   `{decision: 'approve'|'decline'}` and delegates to the same `approveVolunteer` /
   `revokeVolunteer` the CRM calls, so logging, session revocation and the join-code
   turf placement never fork.
+- `GET /organizer/:token`, `POST /organizer/:token/decide` — the organizer's launch
+  page (`/o/:token`, below).
 
 **Two of the four `kind`s are not capability links.** `join` names an ORGANIZATION, not
 a person, so it grants nothing on its own; `session` carries no token at all (the
@@ -122,16 +149,29 @@ send + confirm a code.
 
 ### The QR join path (`/j/:code`)
 
-The only public endpoint that writes into `persons`. `joinStart`, in one transaction:
-per-IP burst limit -> durable per-code daily ceiling -> `bumpUseCount` **first** (the
-`max_uses` guard is in the UPDATE's own WHERE, so two simultaneous scans of the last
-slot cannot both win) -> match an existing person by normalized email or by
+The only public endpoint that writes into `persons`. `joinStart` (`JoinService`):
+per-IP burst limit (30/15 min) -> resolve the code, which must be live and have sign-up
+requests left (`joinCodeTakesRequests`) -> durable per-code daily ceiling (400) ->
+tenant not suspended -> normalize the contact -> `assertJoinDestinationAllowed`
+(`join-destination-limit.ts`: 5 codes an hour and 10 a day to one email or number,
+checked before anything is looked up) -> closed/full check (below). Then, in one
+transaction: `JoinCodesRepo.countRequest` **first** (the
+request-limit guard is in the UPDATE's own WHERE, so two simultaneous scans of the last
+slot cannot both win) -> `findOrCreateJoiner`: match an existing person by normalized
+email or by
 raw-or-E.164 mobile -> else create them in `tenants.placeholder_household_id` with
 `volunteer_status='prospective'` -> `ensureForPerson` -> `setVerifyCode` ->
 `setJoinClaim` -> enqueue the code.
 
-Every refusal — unknown code, revoked, expired, exhausted, suspended tenant,
-previously-revoked volunteer — answers with the **single** `JOIN_REFUSAL` message.
+A **full** link (`joinLinkFull`: `verified_count >= max_uses`) still lets a volunteer
+who verified before sign in on a new phone (`returningVolunteer`); only new people are
+refused. `accessForJoin` puts `full: true` on `need_identity` so the page can say so.
+An admin raises the limit with `joinCodes.raiseLimit`, which sends the limit it saw and
+gets a `CONFLICT` when someone else changed it first.
+
+Every refusal — unknown code, revoked, expired, exhausted, full, suspended tenant,
+previously-revoked volunteer — answers with the **single** `JOIN_REFUSAL` message
+(an archived campaign answers `JOIN_CLOSED`, which says nothing the page does not show).
 Distinguishing them would make this an oracle for which codes exist and who is already
 in the database. (Response _shape_ is identical whether or not the person existed; the
 amount of work differs by one INSERT, an accepted timing residual documented in the
@@ -147,9 +187,10 @@ placement moment is `attachJoinCode` (`POST /join/attach`) when they open the li
 both paths share `ensureTurfAssignment`, so "being placed" can never mean two
 different things.
 
-**The guard**: `CompanionAccessController.requireSession(sessionToken, {tenant_id,
-volunteer_person_id})` — call it from any companion data endpoint after resolving the
-capability token (see canvassing `getCompanionTurf` / deliveries `getPublicRoute`).
+**The guard**: `CompanionSessionService.requireSession(sessionToken, {tenant_id,
+volunteer_person_id})` (`services/companion-session.service.ts`; the controller has a
+method of the same name that delegates) — call it from any companion data endpoint
+after resolving the capability token (see canvassing `getCompanionTurf`).
 Throws `UnauthorizedError` (no/invalid/mismatched session → gate re-verifies) or
 `ForbiddenError` (valid but unapproved). Let those status codes (401/403) reach the
 client — the gate needs them to render the right state; keep uniform 404 for dead
@@ -157,9 +198,12 @@ tokens.
 
 **The other direction**: `resolveSession(sessionToken)` answers "who is this?" with no
 capability link at all, returning
-`{ tenant_id, volunteer_id, person_id, can_roam, join_campaign_id }` (the last one is the
+`{ tenant_id, volunteer_id, person_id, can_roam, join_campaign_id, joined_for_event,
+join_link_gone }` (`join_campaign_id` is the
 campaign their join code named, provenance a roaming volunteer with no assignment yet is
-scoped to — see `pplcrm-canvassing` → `roamableCampaigns()`).
+scoped to; `joined_for_event` = they signed up through an event check-in code;
+`join_link_gone` = the link they joined through was deleted — see `pplcrm-canvassing` →
+`roamableCampaigns()`).
 It exists because turf tokens are hashed and can never be handed back out, so a
 volunteer switching turfs has no link to present — the session is the credential, and
 an active `turf_assignments` row is the per-turf authorization on top of it. Same
@@ -185,10 +229,12 @@ with **Approve** inline. It polls at the gate's 20 s cadence.
 Minted by `joinCodes.sendToMyPhone` (admin/owner), which texts **the caller's own
 `profiles.mobile`** — never a typed destination, because this credential can approve
 volunteers. No mobile on file returns `{status:'no_mobile'}` rather than throwing; the
-panel narrates "add one to your profile" (§3, guide don't error).
+panel narrates "add one to your profile" (§3, guide don't error). Five sends an hour per
+user (`ORGANIZER_SEND_LIMIT`, counted in Postgres).
 
 `profiles.mobile` is set by the user themselves on the **Profile page** (`experiences/profile`,
-the `mobile` key on `UpdateAuthUserObj` → `AuthController.syncProfile`). It is stored
+the `mobile` key on `UpdateAuthUserObj` → `ProfileService.syncProfile` in
+`modules/auth/services/profile.service.ts`). It is stored
 E.164-normalized and `updateUser` refuses a number `normalizeE164` can't reach — so anything
 in that column is textable, and the two SMS senders never have to re-validate it.
 
@@ -208,8 +254,8 @@ Rotating kills whatever is printed on the poster, which is why the UI confirms f
 
 Admin tRPC (`companionAccess` router): `getAll`, `pendingCount`, `approve(id)`,
 `revoke(id)`, `setRoam(id, can_roam)` (admin/owner only; revoke cascades to every session). Mutations are
-plan-gated via `planFeatureGate('companions')` — Movement-only, matching the two
-companion surfaces (turf assignments and delivery routes are both Movement-gated, so
+plan-gated via `planFeatureGate('companions')` — Movement-only, matching the
+companion surface (canvassing, which holds the turf assignments, is Movement-gated, so
 approvals below Movement would be a dead end); reads stay open. Staff-side volunteer
 management (teams, volunteer-events) is a separate `volunteers` gate at Grassroots.
 
@@ -332,9 +378,9 @@ no token and no text, which is correct: they couldn't approve anyway.
   optional (absent for `kind='session'`), and `verifyToken` is the internal swap that
   puts the join claim in the credential slot.
 - **Companion routes** (`app.routes.ts`): `/` (`HomePage` — type-your-join-code),
-  `/t/:token`, `/r/:token` (a "link has moved" notice since Phase 4), `/j/:code` (QR join), `/c/:code` (event check-in at the door), `/a/:token` (`ApprovePage` —
+  `/t/:token`, `/r/:token` (a "link has moved" notice since Phase 4), `/j/:code` (QR join), `/s/:code` (sign-up sheet on a tablet), `/c/:code` (event check-in at the door), `/a/:token` (`ApprovePage` —
   approve-by-text, deliberately in the companion app so an SMS opens a thumb-sized page
-  with no sign-in), and `/canvass` (session-first; no URL credential at all).
+  with no sign-in), `/o/:token` (the organizer's launch page), and `/canvass` (session-first; no URL credential at all).
   `/canvass` exists because turf tokens are hashed: once someone joins by QR there is
   no `/t/:token` to hand them. The **root must stay a real page**: the CRM's join card
   prints "Can't scan? Enter this code at `<host>`", so letting `/` fall through to the
@@ -344,29 +390,29 @@ no token and no text, which is correct: they couldn't approve anyway.
   `/j/:code`.
 - **Admin page** `/volunteer-access`
   (`apps/frontend/src/app/experiences/volunteer-access/`), a pc-table with
-  Approve/Revoke; sidebar ADMIN entry with a pendingCount badge (loaded in
+  Approve/Revoke; sidebar entry "Approvals" under the "Volunteers" heading (`adminOnly`,
+  shortcut `r`) with a pendingCount badge (loaded in
   `layout/sidebar/sidebar.ts` like the other badges).
 
 ## Traps
 
 - The intentionally un-tenant-scoped queries here are
   `CompanionSessionsRepo.findByTokenHash`, `JoinCodesRepo.resolveByCode`,
-  `ApprovalTokensRepo.resolveByToken` and
+  `ApprovalTokensRepo.resolveByToken`, `OrganizerTokensRepo.resolveByToken` and
   `CompanionVolunteersRepo.findByJoinClaim` — in every case the token/code IS the
   credential and is what resolves the tenant. Same pattern as
-  `delivery_routes.findByTokenHash`; listed in `pplcrm-tenant-safety`.
+  `TurfAssignmentsRepo.resolveByToken`; listed in `pplcrm-tenant-safety`.
 - Verification codes and sessions store **hashes only**; if you ever need to show a
   token again, you can't — mint a new one.
 - The limits per address and per phone are in-process (SECURITY-REVIEW §4.1 caveat applies) and do not
   count refused requests, because phones keep asking: 300 a minute per address on `/api/companion`, 600
   per address and 120 per device session on the canvassing routes. Sending and guessing codes have their
   own limits per link and per volunteer in Postgres; never loosen those for a busy address.
-- `resolveLink`'s route branch enforces the delivery link's 30-day expiry only
-  while the Workspace → App policy allows (`app.volunteer_links_expire`, default
-  ON — `lib/volunteer-link-policy.ts`); keep it in lockstep with
-  `DeliveriesController.isTokenUsable` or the gate and the data endpoint will
-  disagree about whether a link is dead. Turf `expires_at` is unaffected
-  (per-assignment, staff-set).
+- `resolveLink` answers null for `kind='route'` (the driving-route links are retired),
+  and for a turf link past its `expires_at`. That expiry is written at assignment by
+  `turfAssignmentExpiry` in `lib/volunteer-link-policy.ts` (30 days, or the end of the
+  campaign's last day when that is sooner); there is no workspace setting that turns
+  it off.
 - **Merging two people can take companion access away.** `PersonsRepo.mergePersons`
   re-points `companion_volunteers.person_id` from the source person to the target.
   When BOTH people already have a volunteer row, `UNIQUE (tenant_id, person_id)`

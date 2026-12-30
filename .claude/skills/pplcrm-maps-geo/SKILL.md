@@ -1,6 +1,6 @@
 ---
 name: pplcrm-maps-geo
-description: Maps and geocoding — the single `<pc-map>` Google Maps primitive (placeholder-safe, and the only thing that draws boundaries), the household geocoding transactional-outbox job, the `geocode_cache` memo, the boundary-set/feature/household_districts tables and the point-in-polygon matcher, and the geocode-status chip contract. USE WHEN adding a map to any page (household card, canvassing turfs, delivery routes), drawing or uploading boundaries, reading a household's electoral areas, surfacing geocode status, wiring a geocoding/boundary background job, or configuring the Google Maps API key. EXAMPLES: 'draw turf polygons on a map', 'why is my map a grey placeholder in tests', 'what does geocoding_status mean', 'which district is this household in'.
+description: Maps and geocoding — the single `<pc-map>` Google Maps primitive (placeholder-safe, and the only thing that draws boundaries), the household geocoding transactional-outbox job, the `geocode_cache` memo, the boundary-set/feature/household_districts tables and the point-in-polygon matcher, and the geocode-status chip contract. USE WHEN adding a map to any page (household card, canvassing turfs, delivery outings), drawing or uploading boundaries, reading a household's electoral areas, surfacing geocode status, wiring a geocoding/boundary background job, or configuring the Google Maps API key. EXAMPLES: 'draw turf polygons on a map', 'why is my map a grey placeholder in tests', 'what does geocoding_status mean', 'which district is this household in'.
 ---
 
 # Maps & geocoding (§6 / §13 / §14)
@@ -72,7 +72,7 @@ Every drawing payload is plain `PcLatLng` values and string ids — no Google SD
 object ever leaves the component.
 
 **There is no `DrawingManager`.** Google removed it: `@types/google.maps`
-(pinned at Maps JS API **3.65**) marks `google.maps.drawing.DrawingManager`
+(`^3.67.1` in `package.json`) marks `google.maps.drawing.DrawingManager`
 `@deprecated` — "no longer available in the Maps JavaScript API as of version
 3.65". `<pc-map>` therefore places vertices from raw map `click` events itself
 and renders the shape in progress as a `Polyline` plus one marker per vertex.
@@ -116,22 +116,34 @@ helper — **never invent your own labels**, and never hide the row:
 | `failed`         | **Address problem** | warning (attention)  |
 | `skipped`        | **Not geocoded**    | neutral (plan-gated) |
 
+A `pending` / null address reads **Waiting: daily limit** (still info) when the chip's second
+argument `overLimit` is true: today's paid lookups are used up and the address is looked up on a
+later day. The backend answers that with `isWaitingForGeocodeLimit` (`lib/gis/geocode-queue.ts`).
+
 Canvassing readiness and delivery coverage read these same states.
 
 **`skipped` = plan-gated, not broken.** Real (paid) geocoding is Movement-only
 (cost control): households on lower tiers are never sent to the Google Geocoding
 API — the enqueue helper marks them `skipped`. Mock/test/no-key geocoding is free
-and stays ungated (demo/dev/CI still get pins). The gate + per-tenant daily budget
-(`GEOCODE_DAILY_BUDGET`, spreads big imports over days) live in the ONE enqueue
-helper `apps/backend/src/app/lib/gis/geocode-queue.ts` — both `HouseholdRepo.addMany`
-and the single-address update path call it. The plan check is `planAllowsGeocoding`
-(`@common`, min plan `GEOCODING_MIN_PLAN = 'movement'`).
+and stays ungated (demo/dev/CI still get pins). The gate lives in the ONE enqueue
+helper `apps/backend/src/app/lib/gis/geocode-queue.ts` (`enqueueGeocodeJobs`) — both
+`HouseholdRepo.addMany` and the single-address update path call it. The plan check is
+`planAllowsGeocoding` (`@common`, min plan `GEOCODING_MIN_PLAN = 'movement'`).
+
+**Two daily limits on paid requests**, counted when a request is about to be made, not when a
+job is queued (`lib/gis/geocode-limits.ts`, `takeGeocodeRequest`): one per workspace
+(`GEOCODE_DAILY_BUDGET`, default 25,000) and one for all workspaces together
+(`GEOCODE_DAILY_BUDGET_ALL_WORKSPACES`, default 50,000). The counts are `rate_limits` rows per
+UTC day; a count that cannot be written means no request. When a limit is used up,
+`handleGeocodeHousehold` moves the waiting jobs to later days in turn order
+(`moveGeocodeJobsToLaterDays`), so they wait and never fail. A workspace that is suspended, paused
+or scheduled for deletion is `on_hold` (`geocodeStanding`) and its jobs are postponed.
 
 ## Geocoding runs as a transactional-outbox job
 
 A household address change enqueues `geocode_household` **inside the write's
 transaction** (see `households/controller.ts` + `households.repo.ts`). The worker
-handler `handleGeocodeHousehold` calls `geocodeAndMapHousehold`
+handler `handleGeocodeHousehold` (`jobs/handlers/maintenance.handlers.ts`) calls `geocodeAndMapHousehold`
 (`apps/backend/src/app/lib/gis/geocoding.ts`), which:
 
 1. Skips + marks `failed` if the address is blank/incomplete.
@@ -141,8 +153,13 @@ handler `handleGeocodeHousehold` calls `geocodeAndMapHousehold`
    (`lib/gis/geocode-address.ts`) — **unless** `isMockOrTestGeocode()`
    (`!apiKey || apiKey.includes('mock') || NODE_ENV==='test'`), which returns
    deterministic dev coordinates, skips the cache and never touches the network.
-   `null` (ZERO_RESULTS) marks the household `failed`; a transient error
-   re-throws so the worker retries.
+   `null` (ZERO_RESULTS) marks the household `failed`. `geocodeAddress` throws one
+   of three errors (`lib/gis/geocode-errors.ts`) and none of them marks the household
+   failed: `GeocodeLimitReachedError` (a daily limit is used up), `GeocodePausedError`
+   (Google refuses the key or account, or failed 5 times in a row over all workspaces;
+   the state is one `ops_heartbeats` row, `lib/gis/geocode-provider-state.ts`, and the
+   handler moves every waiting lookup past the pause) and `GeocodeTemporaryError`
+   (no answer this time; the handler rethrows it as `OutsideServiceError`).
 3. Sets lat/lng, `formatted_address`, `type` and `geocoding_status = 'success'`.
 4. Calls `matchHouseholdBoundaries` (`lib/gis/boundary-match.ts`) to write one
    `household_districts` row per required boundary layer — point-in-polygon in
@@ -179,8 +196,8 @@ re-run even when already enriched; the first-load auto-queue does not.
 ## Electoral geography — `boundary_sets` / `boundary_features` / `household_districts`
 
 `households.district`, `households.precinct` and `households.ward` **no longer
-exist** (dropped in `2026-08-02-e-drop-legacy-geography.ts`, along with
-`turfs.ward`). Three text columns could hold three answers, but one US address
+exist** (dropped, along with `turfs.ward`, by a migration since folded into the
+`schema.sql` baseline). Three text columns could hold three answers, but one US address
 is simultaneously in a congressional district, both state legislative districts,
 a council district and a precinct — so each pass overwrote the last.
 
@@ -196,8 +213,8 @@ headed with the campaign's word for its areas (`electoral_area`), then one
 column per other map, headed with that map's own `label` and carrying the field
 name `area_set_<boundary set id>`. Built by `listAreaSetColumns` /
 `areaSetLateralSelects` / `areaSetOuterSelects` / `areaSetRefs` in
-`modules/households/electoral-areas.ts`, selected by both `persons.repo.ts` and
-`households.repo.ts`, and served to the browser by the `boundaries.areaColumns`
+`modules/households/electoral-areas.ts`, selected by both `persons-grid-query.repo.ts` and
+`households-grid-query.repo.ts`, and served to the browser by the `boundaries.areaColumns`
 tRPC query (frontend: `services/area-columns.service.ts`). Seat-area maps are
 visible by default and subdivision/locality maps start hidden — decided by
 `role`, never by the map's name. The CSV export already did the same thing
@@ -312,8 +329,8 @@ moved to `point-in-polygon.ts` and are re-exported from `geocoding.ts`.
 ## Adding a new geo/Google background job
 
 Same rules as `pplcrm-trpc-backend`'s outbox section: add the payload to the
-discriminated union in `lib/jobs/job-payloads.ts`, a handler, wire it in
-`lib/jobs/job-handlers.ts`, and insert the job row inside the triggering
+discriminated union in `lib/jobs/job-payloads.ts`, a handler in `jobs/handlers/`, wire it in
+`jobs/job-handlers.ts`, and insert the job row inside the triggering
 transaction. Always gate real API calls behind the `isMockOrTest` check so tests
 and un-keyed environments never hit the network.
 

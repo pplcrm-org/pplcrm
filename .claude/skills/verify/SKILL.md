@@ -32,8 +32,9 @@ await page.addInitScript(() => {
 ## Auth: throwaway tenant
 
 1. **Sign up** at `/signup`: as of 2026-08-23 (observed live) this is a **3-step wizard**
-   (Account → Organization → Contact), no longer a single form — advance each step with its
-   **"Continue"** button (`getByRole('button', { name: /Continue/ })`); skipping the
+   (Account → Organization → Contact), no longer a single form — advance steps 1 and 2 with
+   the **"Continue"** button (`getByRole('button', { name: /Continue/ })`) and submit step 3
+   with **"Create workspace"**; steps 2 and 3 also have **"Skip for now"**. Skipping the
    organization-kind step still seeds a demo dataset, so a fresh workspace opens in demo mode.
    Step 1 has the labelled fields "First name", "Organization name", "Email address" and
    "Password" (use `getByLabel`). The address shows the step (`?step=2`, `?step=3`); a reload
@@ -79,15 +80,17 @@ await page.addInitScript(() => {
    instead"** (ghost button) to get to it. Distinct from the post-sign-in **passkey upsell
    interstitial** (still on `/signin`) — dismiss that one with **"Skip for now"**.
 
-**Trap — rate limits**: `signUp` allows **5/hour** per IP, `signIn` **10 failed/15min** per IP
+**Trap — rate limits**: `signUp` allows **5/hour** per IP and **3/hour** per email address, `signIn` **10 failed/15min** per IP
 and **10/15min** per IP and account ("Too many attempts" banner with a countdown). Failed attempts count, so don't burn signups
 on retries — **reuse** the previous run's throwaway owner (reconstruct its password from its
 timestamp) and only sign up when none exists.
 
-**Trap — seat limit**: a fresh tenant is on the free plan = **1 seat**, so "Invite user" is
-disabled (explained-disabled tooltip). To test invites, bump the throwaway tenant:
-`UPDATE tenants SET subscription_plan = 'grassroots' WHERE id = <n>;` (3 seats;
-'representative' = 10).
+**Trap — "Invite user" disabled**: a fresh tenant still holds its demo data, and inviting is
+locked during the demo (explained-disabled tooltip) — remove the demo data first. After that
+the limit is seats: the free plan has **2**, and an invitation takes a seat right away. For
+more, bump the throwaway tenant:
+`UPDATE tenants SET subscription_plan = 'grassroots' WHERE id = <n>;` (5 seats;
+'movement' = unlimited).
 
 Clean up: `DELETE FROM tenants WHERE id=<n>` does **not** cascade everywhere
 (`campaign_person_facts` FK blocks it). Leave the throwaway tenant and say so in the
