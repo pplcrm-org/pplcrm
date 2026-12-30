@@ -230,6 +230,14 @@ surfaces `#0b1220`–`#1a2b45`). Every token differs between them, which is exac
   icons; color returns only to _say_ something — `success` when a number is good news, `error`
   when it needs attention, `warning` for unsaved/dirty state. Decorative rainbow = "assembled
   from parts".
+- **The one exception: the circle behind a person's initials** (chosen by the owner, 2026-12-30).
+  `pc-user-avatar` gives each name one of six quiet colours (`--color-avatar-1..6` in `themes.css`),
+  so a long list is easier to scan. The colour means nothing, and the tokens are for that circle
+  only: not for companies, tags, tiles or charts. What the circle _says_ is its badge
+  (`avatarStatusOf(person)`: do not contact, then volunteer, then staff), which has a shape and a
+  label besides its colour. Always draw a person with `pc-user-avatar`, never a hand-made circle,
+  or the same person gets two colours. On a detail page pass `avatarName`; `avatarText` is the plain
+  circle for a record that is not a person.
 - No `tailwind.config.js` exists or should exist — Tailwind v4 is configured in CSS. New tokens
   are a theme change in `themes.css`, made in **both** theme blocks, not a one-off utility.
 - **Elevation is not the same operation in the two themes, so it needs its own token — never

@@ -27,6 +27,7 @@ import {
 } from '@frontend/shared/components/datagrid/datagrid.tokens';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
+import { avatarStatusOf } from '@uxcommon/components/user-avatar/user-avatar';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { keepSetup } from '../../../layout/setup-return-bar';
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
@@ -107,6 +108,7 @@ export class PersonsGrid implements OnInit {
       editable: false,
       doorColumn: true,
       initials: true,
+      avatarStatus: avatarStatusOf,
       noHide: true,
       width: 220,
       minWidth: 160,

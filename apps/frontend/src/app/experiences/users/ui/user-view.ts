@@ -14,7 +14,6 @@ import {
   isEmailChangePending,
 } from '../../../../../../../libs/common/src';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
-import { initialsOf } from '@uxcommon/components/user-avatar/user-avatar';
 import { Icon } from '@uxcommon/components/icons/icon';
 import { RecordActivities } from '@experiences/activity/ui/record-activities/record-activities';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
@@ -330,8 +329,6 @@ export class UserViewComponent {
     const name = tokens.join(' ').trim();
     return name || user.email;
   });
-
-  protected readonly initials = computed(() => (this.detail() ? initialsOf(this.displayName()) : null));
 
   protected readonly crumbs = computed<PcBreadcrumb[]>(() => [
     { label: 'Users', route: '/users' },

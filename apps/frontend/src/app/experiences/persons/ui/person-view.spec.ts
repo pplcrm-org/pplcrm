@@ -367,11 +367,19 @@ describe('PersonView', () => {
     expect(mockVolunteerSvc.getHistoryForPerson).toHaveBeenCalledWith('p1', QUIET);
 
     expect(component['fullName']()).toBe('John A Doe');
-    expect(component['initials']()).toBe('JD');
     expect(component['tags']()).toContain('volunteer');
     expect(component['issues']()).toContain('environment');
     expect(component['activityData']().emails).toHaveLength(1);
     expect(component['activityData']().newsletters).toHaveLength(1);
+  });
+
+  it('moves the badge beside the name when the standing of this person is saved', async () => {
+    await fixture.whenStable();
+    component['onStandingSaved']({ personId: 'someone-else', change: { do_not_contact: true } });
+    expect(component['avatarStatus']()).not.toBe('do-not-contact');
+
+    component['onStandingSaved']({ personId: 'p1', change: { do_not_contact: true } });
+    expect(component['avatarStatus']()).toBe('do-not-contact');
   });
 
   describe('tags and issues', () => {

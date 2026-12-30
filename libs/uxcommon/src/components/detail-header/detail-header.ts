@@ -7,6 +7,7 @@ import { PcBreadcrumb } from '../breadcrumbs/breadcrumbs';
 import { BreadcrumbsService } from '../breadcrumbs/breadcrumbs.service';
 import { FormActions, type SignalFormRoot } from '../form-actions/form-actions';
 import { Menu, MenuTrigger } from '../../directives/menu.directive';
+import { type AvatarStatus, UserAvatarComponent } from '../user-avatar/user-avatar';
 import { CAN_WRITE } from '../../write-access';
 
 /** Below Tailwind `sm` (640px) the header stacks and has no room for inline action buttons. */
@@ -14,14 +15,16 @@ const MOBILE_ACTIONS_QUERY = '(max-width: 639.98px)';
 
 @Component({
   selector: 'pc-detail-header',
-  imports: [Icon, FormActions, Menu, MenuTrigger, NgTemplateOutlet],
+  imports: [Icon, FormActions, Menu, MenuTrigger, NgTemplateOutlet, UserAvatarComponent],
   // Block, so the vertical spacing a page puts between its sections also applies to this one.
   host: { class: 'block' },
   template: `
     <div class="flex flex-col gap-2">
       <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div class="flex min-w-0 items-center gap-3">
-          @if (avatarText()) {
+          @if (avatarName() !== null) {
+            <pc-user-avatar [name]="avatarName() ?? ''" [status]="avatarStatus()" [size]="12" [besideName]="true" />
+          } @else if (avatarText()) {
             <span
               class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary"
               aria-hidden="true"
@@ -224,6 +227,10 @@ export class DetailHeader {
   public form = input<SignalFormRoot>();
   public icon = input<PcIconNameType | null | undefined>();
   public iconSize = input<number>(5);
+  /** The name of the person this record is about: draws their circle, left of the title. Outranks avatarText(). */
+  public avatarName = input<string | null>(null);
+  /** The badge on that circle. */
+  public avatarStatus = input<AvatarStatus | null>(null);
   /** Optional initials shown in a circular avatar left of the title (e.g. "JB"). Takes precedence over icon(). */
   public avatarText = input<string | null>(null);
   public isLoading = input.required<boolean>();

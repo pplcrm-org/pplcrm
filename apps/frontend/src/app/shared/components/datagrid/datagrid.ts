@@ -53,6 +53,7 @@ import {
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
+import { UserAvatarComponent } from '@uxcommon/components/user-avatar/user-avatar';
 import { CAN_WRITE } from '@uxcommon/write-access';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { DateFormatService } from '../../services/date-format.service';
@@ -136,6 +137,7 @@ import { UndoManager } from './undo-redo-mgr';
     DataGridFilterChipsComponent,
     DataGridBulkBarComponent,
     ModalShell,
+    UserAvatarComponent,
   ],
   templateUrl: './datagrid.html',
   host: { '(document:pointerdown)': 'onDocumentPointerDown($event)' },
@@ -1430,11 +1432,9 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     return col.dot?.(this.getCellValue(row, col)) ?? null;
   }
 
-  /** The first letters of the first and the last word of a name. */
-  protected initialsOf(name: unknown): string {
-    const words = typeof name === 'string' ? name.trim().split(/\s+/).filter(Boolean) : [];
-    const last = words.length > 1 ? words.at(-1) : '';
-    return `${words[0]?.charAt(0) ?? '?'}${last?.charAt(0) ?? ''}`.toUpperCase();
+  /** A door cell's text as a name, for the circle before it. */
+  protected nameOf(value: unknown): string {
+    return typeof value === 'string' ? value : '';
   }
 
   // canNext/canPrev are computed
