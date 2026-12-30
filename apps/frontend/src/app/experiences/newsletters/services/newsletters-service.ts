@@ -94,6 +94,11 @@ export class NewslettersService extends AbstractAPIService<'newsletters', Update
     await this.api.newsletters.delete.mutate(id, CALLER_SHOWS_FAILURE);
   }
 
+  /** The same for the people who clicked one link. */
+  public createLinkClickersList(id: string, url: string): Promise<CreateClickersListResultType> {
+    return this.api.newsletters.createLinkClickersList.mutate({ id, url }, CALLER_SHOWS_FAILURE);
+  }
+
   public createClickersList(id: string): Promise<CreateClickersListResultType> {
     return this.api.newsletters.createClickersList.mutate(id, CALLER_SHOWS_FAILURE);
   }

@@ -1,3 +1,4 @@
+import { GIVING_PAGE_URL_FIELD } from '../../../../../../libs/common/src';
 import { escapeHtml } from '../html-escape';
 import {
   NO_CLICK_TRACKING,
@@ -21,6 +22,13 @@ interface MergePerson {
   home_phone?: string | null;
   /** The recipient's own unsubscribe link, for `{UnsubscribeUrl}`. */
   unsubscribeUrl?: string;
+  /** The recipient's own giving page, for `{GivingPageUrl}`. */
+  givingPageUrl?: string;
+}
+
+/** Whether an email needs the recipient's own giving page link, which has to be made for it. */
+export function asksForGivingPage(step: { html_content: string | null; plain_text_content: string | null }): boolean {
+  return [step.html_content, step.plain_text_content].some((part) => part != null && GIVING_PAGE_RE.test(part));
 }
 
 /**
@@ -28,6 +36,8 @@ interface MergePerson {
  * `{FirstName|fallback}`, which means the same here as in a newsletter.
  */
 const MERGE_TOKEN_RE = /\{\{(first_name|last_name)\}\}|(?<!\{)\{([a-zA-Z0-9_]+)(?:\|([^{}]*))?\}(?!\})/g;
+
+const GIVING_PAGE_RE = new RegExp(`\\{${GIVING_PAGE_URL_FIELD}(?:\\||\\})`, 'i');
 
 // Both run on the sanitizer's output only. It writes every attribute in double quotes and every
 // literal `<` in text as `&lt;`, which is what makes these two patterns sufficient.
@@ -47,6 +57,8 @@ function fillTokens(content: string, person: MergePerson, encode: (value: string
     (_token, older: string | undefined, field: string | undefined, fallback: string | undefined) => {
       if (older === 'first_name') return encode(person.first_name || 'there');
       if (older === 'last_name') return encode(person.last_name || '');
+      // Not typed by anyone, and encoding a complete address for an href would break the link.
+      if (field?.toLowerCase() === GIVING_PAGE_URL_FIELD.toLowerCase()) return person.givingPageUrl ?? fallback ?? '';
       const value = mergeFieldValue(field ?? '', {
         email: person.email,
         firstName: person.first_name,

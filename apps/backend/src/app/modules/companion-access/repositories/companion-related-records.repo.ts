@@ -246,6 +246,23 @@ export class CompanionRelatedRecordsRepo extends BaseRepository<'tenants'> {
     return match.executeTakeFirst();
   }
 
+  /**
+   * Somebody whose access to the volunteer app was approved is an active volunteer (§15). Fills an empty
+   * status and moves 'prospective' on; staff chose 'inactive' and 'former' by hand, so those stay.
+   */
+  public async activateVolunteer(
+    input: { tenant_id: string; id: string; user_id: string },
+    trx: Transaction<Models>,
+  ): Promise<void> {
+    await trx
+      .updateTable('persons')
+      .set({ volunteer_status: 'active', updated_at: new Date(), updatedby_id: input.user_id })
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.id)
+      .where((eb) => eb.or([eb('volunteer_status', 'is', null), eb('volunteer_status', '=', 'prospective')]))
+      .execute();
+  }
+
   /** Adds a person and returns the new id. Throws when the insert returns no row. */
   public insertPerson(row: Insertable<Models['persons']>, trx: Transaction<Models>): Promise<Pick<PersonRow, 'id'>> {
     return trx.insertInto('persons').values(row).returning('id').executeTakeFirstOrThrow();

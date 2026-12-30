@@ -1,5 +1,6 @@
 import type { Kysely, Transaction } from 'kysely';
 
+import type { DoorResultTrigger, EventAttendanceTriggerStatus } from '../../../../../libs/common/src';
 import type { Models } from '../../../../../libs/common/src/lib/kysely.models';
 
 /**
@@ -80,11 +81,24 @@ export type DomainEvent =
   | (PersonEvent & { eventId: string; type: 'volunteer.signed_up' })
   | (PersonEvent & { status: string; type: 'volunteer.shift_status_changed' })
   | (PersonEvent & { eventId: string; type: 'event.registered' })
+  /** A registration that became attended or no-show. A walk-in announces it too, after `event.registered`. */
+  | (PersonEvent & {
+      eventId: string;
+      status: EventAttendanceTriggerStatus;
+      triggerKey?: string;
+      type: 'event.attendance_changed';
+    })
+  /** What a canvasser recorded about a resident. One survey can announce several results. */
+  | (PersonEvent & { result: DoorResultTrigger; triggerKey?: string; type: 'door.result_recorded' })
+  /** Any gift that was paid, also a later one of a monthly pledge. Announced in its transaction. */
+  | (PersonEvent & { donationId: string; type: 'donation.received' })
   /**
    * A donor's first gift. Later gifts announce nothing. Announced by a background job, which can run
    * twice: `triggerKey` is the same both times.
    */
   | (PersonEvent & { triggerKey?: string; type: 'donation.first_gift_recorded' })
+  /** A monthly gift that was paid until now could not be collected. Announced by a background job. */
+  | (PersonEvent & { triggerKey?: string; type: 'donation.monthly_gift_failed' })
   | (PersonEvent & { stripeEventType: string; type: 'payment.event' })
   | (PersonEvent & { formId: string; type: 'web_form.submitted' })
   | (PersonEvent & { type: 'sign.delivered' });

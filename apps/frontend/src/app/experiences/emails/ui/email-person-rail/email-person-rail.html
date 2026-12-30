@@ -65,8 +65,29 @@
       <pc-icon name="clock" [size]="4" class="shrink-0 text-base-content/50"></pc-icon>
       <span>This email was sent {{ email()!.date_sent | timeAgo:{ style: 'long' } }}</span>
     </div>
+    } @if (prefersPhone()) {
+    <div class="flex items-center gap-2">
+      <pc-icon name="phone" [size]="4" class="shrink-0 text-base-content/50"></pc-icon>
+      <span>Prefers a phone call</span>
+    </div>
     }
   </div>
+
+  @if (standing(); as facts) {
+  <!-- Campaign standing -->
+  <div class="flex flex-col gap-1 text-xs" data-testid="rail-standing">
+    <span class="pc-eyebrow">Campaign standing</span>
+    @if (facts.campaign) {
+    <span class="text-faint">In {{ facts.campaign }}</span>
+    } @if (facts.support) {
+    <span><span class="text-muted">Support:</span> {{ facts.support }}</span>
+    } @if (facts.given) {
+    <span><span class="text-muted">Given:</span> {{ facts.given }}</span>
+    } @if (facts.knockedAt) {
+    <span><span class="text-muted">Last knock:</span> {{ facts.knockedAt | timeAgo:{ style: 'long' } }}</span>
+    }
+  </div>
+  }
 
   <!-- Tags -->
   <div class="flex flex-col gap-1.5">

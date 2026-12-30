@@ -176,6 +176,17 @@ export class WorkflowsRepo extends BaseRepository<'workflows'> {
       .executeTakeFirst();
   }
 
+  /** The campaign whose facts the conditions of one automation read, or null. */
+  public async findConditionsCampaign(input: { tenant_id: string; id: string }): Promise<string | null> {
+    const row = await this.db
+      .selectFrom('workflows')
+      .select('conditions_campaign_id')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', '=', input.id)
+      .executeTakeFirst();
+    return row?.conditions_campaign_id == null ? null : String(row.conditions_campaign_id);
+  }
+
   /** Write a workflow's status, recording who changed it. */
   public async setWorkflowStatus(
     input: { tenant_id: string; id: string; status: 'active' | 'paused'; user_id: string },
@@ -202,12 +213,12 @@ export class WorkflowsRepo extends BaseRepository<'workflows'> {
       except_workflow_id?: string;
     },
     trx?: Transaction<Models> | Kysely<Models>,
-  ): Promise<Pick<WorkflowRow, 'id' | 'name' | 'conditions'>[]> {
+  ): Promise<Pick<WorkflowRow, 'id' | 'name' | 'conditions' | 'conditions_campaign_id'>[]> {
     const db = trx || this.db;
     const triggerEventId = input.trigger_event_id;
     let query = db
       .selectFrom('workflows')
-      .select(['id', 'name', 'conditions'])
+      .select(['id', 'name', 'conditions', 'conditions_campaign_id'])
       .where('tenant_id', '=', input.tenant_id)
       .where('trigger_type', '=', input.trigger_type)
       .where('status', '=', 'active');

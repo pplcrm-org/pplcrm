@@ -38,6 +38,8 @@
         <pc-detail-item label="Phone" [value]="c.phone" [copyable]="true"></pc-detail-item>
       </pc-section>
 
+      <pc-group-giving [companyId]="c.id"></pc-group-giving>
+
       <!-- Google enrichment card (§7) -->
       <pc-section title="Google enrichment">
         <span pc-section-actions>

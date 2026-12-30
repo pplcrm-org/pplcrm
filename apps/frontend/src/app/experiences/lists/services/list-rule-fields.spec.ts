@@ -165,7 +165,12 @@ const PERSONS_COLUMN_MAPPING_KEYS = [
   'last_knock_days',
   'last_newsletter_open_days',
   'last_event_days',
+  'last_attended_days',
+  'last_no_show_days',
   'last_shift_days',
+  'referral_count',
+  'survey_issues',
+  'preferred_contact',
 ];
 
 const HOUSEHOLDS_COLUMN_MAPPING_KEYS = [
@@ -285,6 +290,7 @@ describe('rule-builder field parity with the backend columnMapping', () => {
       senior: choice,
       deceased: yesNo,
       has_active_pledge: yesNo,
+      preferred_contact: choice,
       name: text,
       first_name: text,
       last_name: text,

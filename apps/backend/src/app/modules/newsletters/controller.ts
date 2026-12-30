@@ -519,7 +519,7 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
     return this.reportService.getBounces(tenant_id, id);
   }
 
-  public createClickersList(auth: IAuthKeyPayload, id: string): Promise<CreateClickersListResultType> {
-    return this.reportService.createClickersList(auth, id);
+  public createClickersList(auth: IAuthKeyPayload, id: string, url?: string): Promise<CreateClickersListResultType> {
+    return this.reportService.createClickersList(auth, id, url);
   }
 }

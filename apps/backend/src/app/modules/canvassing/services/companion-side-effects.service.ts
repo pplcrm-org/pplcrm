@@ -1,6 +1,7 @@
 import type {
   CompanionPersonResult,
   CompanionSurveyType,
+  DoorResultTrigger,
   KnockResponse,
   SupportLevel,
   VotingStatus,
@@ -34,13 +35,35 @@ const KNOCK_RESPONSE_TO_VOTING: Partial<Record<KnockResponse, VotingStatus>> = {
 };
 
 /**
- * Task-name prefix for "Error in data" reports. Also the dedupe key — one open review task
- * per person, matched by this prefix rather than by a flag column.
+ * The door results that ask somebody to correct the record. `prefix` starts the task's name and is
+ * also the dedupe key: one open task of a kind per person, matched by it rather than by a flag column.
  */
-const DATA_ERROR_TASK_PREFIX = 'Check door data:';
+const REVIEW_TASKS: Partial<Record<CompanionPersonResult, { prefix: string; withNote: string; withoutNote: string }>> =
+  {
+    data_error: {
+      prefix: 'Check door data:',
+      withNote: 'A canvasser flagged this record at the door:',
+      withoutNote: 'A canvasser flagged this record at the door without saying what was wrong.',
+    },
+    moved: {
+      prefix: 'Check address:',
+      withNote:
+        'A canvasser was told that this person has moved. Find their new address, or take them out of the household:',
+      withoutNote:
+        'A canvasser was told that this person has moved. Find their new address, or take them out of the household.',
+    },
+  };
+
+/** The answers of a survey that can start an automation. The others say how somebody votes, not for whom. */
+const KNOCK_RESPONSE_TO_TRIGGER: Partial<Record<KnockResponse, DoorResultTrigger>> = {
+  supporter: 'supporter',
+  undecided: 'undecided',
+  non_supporter: 'non_supporter',
+};
 
 const POSTGRES_UNIQUE_VIOLATION = '23505';
 const EMAIL_SAVEPOINT = 'door_email';
+const DOOR_RESULT_SAVEPOINT = 'door_result';
 const SUBSCRIBED_SAVEPOINT = 'door_subscribed';
 
 // Said without "unsubscribed": a volunteer does not need to know what the person did before.
@@ -78,9 +101,8 @@ export class CompanionSideEffectsService extends CanvassingService {
   /**
    * The writes a one-tap person code triggers, in the op's transaction.
    *
-   * `not_home` / `moved` / `refused` are reports of a visit and change nothing about the
-   * person — the knock row IS the record. The two that do change something are corrections
-   * to the file, and both were previously impossible to make from a doorstep:
+   * `not_home` / `refused` are reports of a visit and change nothing about the person — the knock
+   * row IS the record. The others are corrections to the file:
    *
    * - **deceased** stamps `deceased_at` and sets `do_not_contact`. Sending one more letter
    *   to a dead person is the single most damaging thing a campaign's data can do, so the
@@ -91,6 +113,8 @@ export class CompanionSideEffectsService extends CanvassingService {
    *   worse than leaving it alone. It opens a task for the campaign admin instead, so a
    *   human with the full record decides. One open task per person at a time — a family of
    *   four with a wrong address should not become four identical tasks.
+   * - **moved** opens a task to check the address in the same way. The volunteer rarely knows the
+   *   new one, so the person stays in the household until staff decide.
    */
   public async applyPersonResultSideEffects(
     trx: Transaction<Models>,
@@ -101,6 +125,7 @@ export class CompanionSideEffectsService extends CanvassingService {
       actor: string;
       result: CompanionPersonResult;
       note: string | null;
+      op_id: string;
     },
   ): Promise<void> {
     const { tenant_id, person_id, actor, result, note } = input;
@@ -119,7 +144,12 @@ export class CompanionSideEffectsService extends CanvassingService {
       return;
     }
 
-    if (result !== 'data_error') return;
+    // Recorded at each visit, so a second "not home" is a new result.
+    if (result === 'not_home' || result === 'moved') {
+      await this.announceDoorResult(trx, { ...input, result });
+    }
+    const review = REVIEW_TASKS[result];
+    if (!review) return;
 
     const open = await trx
       .selectFrom('tasks')
@@ -127,7 +157,7 @@ export class CompanionSideEffectsService extends CanvassingService {
       .where('tenant_id', '=', tenant_id)
       .where('person_id', '=', person_id)
       .where('status', 'in', [...TASK_OPEN_STATUSES])
-      .where('name', 'like', `${DATA_ERROR_TASK_PREFIX}%`)
+      .where('name', 'like', `${review.prefix}%`)
       .executeTakeFirst();
     if (open) return;
 
@@ -152,10 +182,8 @@ export class CompanionSideEffectsService extends CanvassingService {
       .insertInto('tasks')
       .values({
         tenant_id,
-        name: `${DATA_ERROR_TASK_PREFIX} ${who}`.slice(0, 200),
-        details: note?.trim()
-          ? `A canvasser flagged this record at the door:\n\n${note.trim()}`
-          : 'A canvasser flagged this record at the door without saying what was wrong.',
+        name: `${review.prefix} ${who}`.slice(0, 200),
+        details: note?.trim() ? `${review.withNote}\n\n${note.trim()}` : review.withoutNote,
         status: 'todo',
         priority: 'low',
         person_id,
@@ -166,6 +194,32 @@ export class CompanionSideEffectsService extends CanvassingService {
         updatedby_id: actor,
       } as OperationDataType<'tasks', 'insert'>)
       .execute();
+  }
+
+  /**
+   * Starts the `door_result` automations, in the op's transaction. A fault in one must not lose what
+   * the volunteer recorded, and a repeated op starts none twice.
+   */
+  private async announceDoorResult(
+    trx: Transaction<Models>,
+    input: { tenant_id: string; person_id: string; op_id: string; result: DoorResultTrigger },
+  ): Promise<void> {
+    try {
+      await inSavepoint(trx, DOOR_RESULT_SAVEPOINT, () =>
+        emitDomainEvent(
+          {
+            type: 'door.result_recorded',
+            tenantId: input.tenant_id,
+            personId: input.person_id,
+            result: input.result,
+            triggerKey: `door:${input.op_id}`,
+          },
+          trx,
+        ),
+      );
+    } catch (err: unknown) {
+      logger.error({ err, tenant_id: input.tenant_id }, 'Failed to announce a door result');
+    }
   }
 
   /** The follow-up writes a survey triggers (spec §3.5) — all in the op's transaction. */
@@ -412,6 +466,19 @@ export class CompanionSideEffectsService extends CanvassingService {
           .where('id', '=', personId)
           .where('volunteer_status', 'is', null)
           .execute();
+      }
+
+      // Last, so that the conditions of an automation see everything this survey changed. Somebody who
+      // asked not to be contacted starts nothing.
+      if (!survey.set_dnc) {
+        const told = { tenant_id, person_id: personId, op_id: input.op_id };
+        const stance = survey.support && KNOCK_RESPONSE_TO_TRIGGER[survey.support];
+        if (stance && survey.support !== previous?.response) {
+          await this.announceDoorResult(trx, { ...told, result: stance });
+        }
+        if (survey.wants_volunteer && !previous?.wants_volunteer) {
+          await this.announceDoorResult(trx, { ...told, result: 'wants_volunteer' });
+        }
       }
     }
 

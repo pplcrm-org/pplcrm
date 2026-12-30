@@ -12,7 +12,9 @@ import { idSchema, queryBuilderNodeSchema } from './core.schema';
 // whose members enroll). `sign_delivered` fires when a household's yard-sign request
 // reaches 'delivered', enrolling the requester; its trigger_event_id is always null.
 // `event_registered` fires when a person registers for an event (new or existing person);
-// its trigger_event_id holds the event id, null meaning "any event".
+// its trigger_event_id holds the event id, null meaning "any event". `event_attendance` fires when
+// a registration becomes attended or no-show, `door_result` when a canvasser records something
+// about a resident, and `monthly_gift_failed` once when a donor's monthly gift falls behind.
 export const WORKFLOW_TRIGGER_TYPES = [
   'manual',
   'web_form_submitted',
@@ -30,7 +32,28 @@ export const WORKFLOW_TRIGGER_TYPES = [
   'volunteer_signup',
   'sign_delivered',
   'event_registered',
+  'event_attendance',
+  'door_result',
+  'monthly_gift_failed',
 ] as const;
+
+/**
+ * What the `event_attendance` trigger can wait for, stored in its trigger_event_id. null means any.
+ * Marked at the door or by staff on the event page.
+ */
+export const EVENT_ATTENDANCE_TRIGGER_STATUSES = ['attended', 'no_show'] as const;
+export type EventAttendanceTriggerStatus = (typeof EVENT_ATTENDANCE_TRIGGER_STATUSES)[number];
+
+/** What a canvasser can record about a person that starts the `door_result` trigger. null means any. */
+export const DOOR_RESULT_TRIGGERS = [
+  'supporter',
+  'undecided',
+  'non_supporter',
+  'wants_volunteer',
+  'not_home',
+  'moved',
+] as const;
+export type DoorResultTrigger = (typeof DOOR_RESULT_TRIGGERS)[number];
 
 export type WorkflowTriggerType = (typeof WORKFLOW_TRIGGER_TYPES)[number];
 
@@ -54,7 +77,8 @@ const messageClassSchema = z.enum(WORKFLOW_MESSAGE_CLASSES);
 // unsubscribe: classing it as marketing would make the trigger unusable (the recipient just
 // revoked the subscription marketing requires). `sign_delivered` and `event_registered` are
 // here because both respond to something the recipient themselves asked for (a yard sign,
-// an event spot).
+// an event spot), as do `event_attendance` and `monthly_gift_failed`. `door_result` is not here: the
+// campaign knocked on their door, they did not write to it.
 const RELATIONSHIP_LOCKED_TRIGGERS: ReadonlySet<WorkflowTriggerType> = new Set([
   'web_form_submitted',
   'donation_recorded',
@@ -65,6 +89,8 @@ const RELATIONSHIP_LOCKED_TRIGGERS: ReadonlySet<WorkflowTriggerType> = new Set([
   'new_unsubscriber',
   'sign_delivered',
   'event_registered',
+  'event_attendance',
+  'monthly_gift_failed',
 ]);
 
 // Triggers that are re-solicitation by definition — always marketing, not switchable.
@@ -74,7 +100,7 @@ const MARKETING_LOCKED_TRIGGERS: ReadonlySet<WorkflowTriggerType> = new Set(['su
 
 /**
  * The class a trigger forces, or null when the author may choose (ambiguous triggers:
- * manual, contact_created, tag_added, list_joined, new_subscriber, date_arrives).
+ * manual, contact_created, tag_added, list_joined, new_subscriber, date_arrives, door_result).
  * Accepts any string so backend rows with unexpected trigger values degrade to "ambiguous".
  */
 export function lockedMessageClassForTrigger(trigger: string): WorkflowMessageClass | null {
@@ -183,6 +209,8 @@ export const WorkflowObj = z.object({
   message_class: messageClassSchema.default('marketing'),
   status: workflowStatusSchema.default('draft'),
   conditions: queryBuilderNodeSchema.nullable().optional(),
+  /** The campaign whose support levels, gifts and knocks the conditions read. */
+  conditions_campaign_id: idSchema.nullable().optional(),
   exit_conditions: z.array(z.enum(WORKFLOW_EXIT_CONDITIONS)).nullable().optional(),
   createdby_id: z.string(),
   updatedby_id: z.string(),
@@ -200,6 +228,8 @@ export const AddWorkflowObj = z.object({
   message_class: messageClassSchema.optional(),
   status: workflowStatusSchema.default('draft').optional(),
   conditions: queryBuilderNodeSchema.nullable().optional(),
+  /** The campaign whose support levels, gifts and knocks the conditions read. */
+  conditions_campaign_id: idSchema.nullable().optional(),
   exit_conditions: z.array(z.enum(WORKFLOW_EXIT_CONDITIONS)).nullable().optional(),
 });
 

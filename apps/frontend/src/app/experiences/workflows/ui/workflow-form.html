@@ -209,7 +209,9 @@
                 [value]="payload().trigger_event_id"
                 (change)="setLapsedDays($event)"
               />
-              <span class="text-base-content/70">days (no opens or clicks)</span>
+              <span class="text-base-content/70"
+                >days (no email read, gift, event, shift, form or talk at the door)</span
+              >
             </div>
             } @if (payload().trigger_type === 'date_arrives') {
             <div class="mt-3 flex flex-col gap-2 text-xs">
@@ -653,12 +655,34 @@
               <div class="mt-3">
                 <pc-query-builder
                   [group]="conditions()"
-                  [fields]="conditionFields"
+                  [fields]="conditionFields()"
+                  [tagSvc]="tagsSvc"
                   [showSummary]="false"
                   (changed)="onConditionsChange()"
                 ></pc-query-builder>
                 @if (!hasConditions()) {
                 <p class="mt-2 text-xs text-faint">No conditions. Everyone the trigger applies to enters.</p>
+                } @if (asksConditionsCampaign()) {
+                <label class="mt-3 flex flex-col gap-1 text-xs">
+                  <span class="text-base-content/70">Campaign these conditions are about</span>
+                  <select
+                    class="select select-sm w-full max-w-xs text-xs"
+                    data-testid="conditions-campaign"
+                    (change)="setConditionsCampaign($any($event.target).value)"
+                  >
+                    @if (isUnknownChoice(conditionsCampaignId() ?? '', conditionsCampaigns())) {
+                    <option [value]="conditionsCampaignId()" [selected]="true">
+                      {{ unknownChoiceLabel('campaigns') }}
+                    </option>
+                    } @for (opt of conditionsCampaigns(); track opt.id) {
+                    <option [value]="opt.id" [selected]="opt.id === conditionsCampaignId()">{{ opt.name }}</option>
+                    }
+                  </select>
+                  <span class="text-faint">
+                    Support, votes, gifts, door knocks, survey answers, events and electoral areas belong to one
+                    campaign.
+                  </span>
+                </label>
                 }
               </div>
             </section>

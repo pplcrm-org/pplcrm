@@ -235,6 +235,34 @@ describe('CompanionAccessController', () => {
     expect(json).not.toContain('0142142');
   });
 
+  const volunteerStatus = async (): Promise<string | null | undefined> =>
+    (
+      await db
+        .selectFrom('persons')
+        .select('volunteer_status')
+        .where('tenant_id', '=', s.tenantId)
+        .where('id', '=', s.personId)
+        .executeTakeFirst()
+    )?.volunteer_status;
+
+  it.each([
+    { before: 'prospective', after: 'active' },
+    { before: 'former', after: 'former' },
+    { before: 'inactive', after: 'inactive' },
+  ])('approval turns the volunteer status $before into $after', async ({ before, after }) => {
+    await db
+      .updateTable('persons')
+      .set({ volunteer_status: before })
+      .where('tenant_id', '=', s.tenantId)
+      .where('id', '=', s.personId)
+      .execute();
+    await controller.verifyStart('turf', s.token, 'email');
+    await controller.verifyConfirm('turf', s.token, await lastCodeFromOutbox(db, s.tenantId), 'vitest');
+    const [volunteer] = await controller.getAllVolunteers(s.tenantId);
+    await controller.approveVolunteer(adminAuth, String(volunteer?.id));
+    expect(await volunteerStatus()).toBe(after);
+  });
+
   it('runs the full journey: code → pending approval → admin approves → ready; new device for an approved volunteer is ready immediately', async () => {
     // Send an email code.
     const start = await controller.verifyStart('turf', s.token, 'email');
@@ -274,6 +302,8 @@ describe('CompanionAccessController', () => {
 
     await expect(controller.requireSession(confirm.sessionToken, link)).resolves.toBeUndefined();
     expect((await controller.getAccess('turf', s.token, confirm.sessionToken)).state).toBe('ready');
+    // Whoever may use the volunteer app is a volunteer on the People page too.
+    expect(await volunteerStatus()).toBe('active');
 
     // A new device for the now-approved volunteer: one code, ready immediately.
     const start2 = await controller.verifyStart('turf', s.token, 'sms');

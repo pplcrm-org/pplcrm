@@ -279,4 +279,59 @@ describe('handleDetectLapsedSupporters', () => {
     expect(enrolled).toContain(quiet);
     expect(enrolled.includes(reader)).toBe(expected);
   });
+
+  it('leaves out people who gave, sent in a form or came to an event, though they read no email', async () => {
+    const [giver, longAgo, guest, noShow, writer, quiet] = await addQuietPeople('Dana', 6);
+    const gift = (person_id: string | undefined, days: number) => ({
+      tenant_id: tenantId,
+      campaign_id: campaignId,
+      person_id,
+      amount: 1000,
+      status: 'succeeded',
+      created_at: daysAgo(days),
+    });
+    await trx
+      .insertInto('donations')
+      .values([gift(giver, 10), gift(longAgo, 200)])
+      .execute();
+    const eventId = rand();
+    await trx
+      .insertInto('events')
+      .values({
+        id: eventId,
+        tenant_id: tenantId,
+        campaign_id: campaignId,
+        name: 'Rally',
+        slug: `rally-${eventId}`,
+        start_time: daysAgo(20),
+        end_time: daysAgo(19),
+        ...audit,
+      })
+      .execute();
+    const registration = (person_id: string | undefined, status: string) => ({
+      tenant_id: tenantId,
+      event_id: eventId,
+      person_id,
+      status,
+      created_at: daysAgo(120),
+      ...audit,
+    });
+    await trx
+      .insertInto('event_registrations')
+      .values([registration(guest, 'attended'), registration(noShow, 'no_show')])
+      .execute();
+    const form = await trx
+      .insertInto('web_forms')
+      .values({ tenant_id: tenantId, campaign_id: campaignId, name: 'Survey', slug: `survey-${rand()}`, ...audit })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await trx
+      .insertInto('form_submissions')
+      .values({ tenant_id: tenantId, form_id: form.id, person_id: writer, answers: '{}' })
+      .execute();
+
+    const workflowId = await addWorkflow(null);
+    await handleDetectLapsedSupporters(trx);
+    expect([...(await enrolledIn(workflowId))].sort()).toEqual([longAgo, noShow, quiet].sort());
+  });
 });

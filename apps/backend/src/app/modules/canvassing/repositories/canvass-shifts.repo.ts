@@ -2,7 +2,7 @@ import { sql } from 'kysely';
 
 import { BaseRepository } from '../../../lib/base.repo';
 import { loadTenantTimeZone, localMidnightUtc } from '../../../lib/local-time';
-import { turfInCallersCampaign } from '../lib/turf-pin';
+import { turfInCallersCampaign } from '../../../lib/turf-pin';
 import {
   POSITION_MAX_ACCURACY_M,
   SHIFT_STALE_CLOSE_MS,

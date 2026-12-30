@@ -1031,6 +1031,21 @@ export class BaseRepository<T extends keyof Models> {
     );
   }
 
+  /** One rule on what a person answered: somebody matches when any one of their answers does. */
+  private buildAnswerRuleExpression(
+    eb: AnyEB,
+    answers: RawBuilder<{ answer: string }>,
+    op: string,
+    val: unknown,
+  ): Expression<SqlBool> {
+    const given = eb.selectFrom(sql`(${answers})`.as('given')).select('given.answer');
+    if (op === 'isEmpty' || op === 'empty') return eb.not(eb.exists(given));
+    if (op === 'isNotEmpty' || op === 'notempty') return eb.exists(given);
+    return eb.exists(
+      given.where((inner: AnyEB) => this.buildRuleExpression(inner, { col: 'given.answer' }, op, val) ?? sql`true`),
+    );
+  }
+
   private buildGroupExpression(
     eb: AnyEB,
     group: QueryBuilderGroupNode,
@@ -1061,6 +1076,9 @@ export class BaseRepository<T extends keyof Models> {
           }
 
           const mappedOp = node.op === 'eq' ? 'equals' : node.op === 'neq' ? 'notEquals' : node.op;
+          if ('answerLookup' in mapping) {
+            return this.buildAnswerRuleExpression(eb, mapping.answerLookup, mappedOp, node.value);
+          }
           if ('tagLookup' in mapping) {
             return this.buildTagRuleExpression(eb, mapping.tagLookup, mappedOp, node.value);
           }
@@ -1089,8 +1107,14 @@ export interface TagRuleLookup {
   tenantId: string;
 }
 
-/** What a rule's field name stands for: a column, or a lookup of the record's tags. */
-type RuleMapping = { col: string; isCast?: boolean; numeric?: boolean } | { tagLookup: TagRuleLookup };
+/**
+ * What a rule's field name stands for: a column, a lookup of the record's tags, or a query that gives
+ * the person's answers, one `answer` per row.
+ */
+type RuleMapping =
+  | { col: string; isCast?: boolean; numeric?: boolean }
+  | { tagLookup: TagRuleLookup }
+  | { answerLookup: RawBuilder<{ answer: string }> };
 
 export type JoinedQueryParams = {
   searchStr?: string;

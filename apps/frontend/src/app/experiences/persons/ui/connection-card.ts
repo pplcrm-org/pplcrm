@@ -19,6 +19,8 @@ type ConnectionRow = {
   to_first_name: string | null;
   to_last_name: string | null;
   created_at: Date | string;
+  /** They are spouses, and the CRM has them in two households. */
+  spouse_elsewhere?: boolean;
 };
 
 @Component({
@@ -43,6 +45,11 @@ type ConnectionRow = {
             <span class="min-w-0 text-xs text-muted truncate">{{ connection().notes }}</span>
           }
         </div>
+        @if (connection().spouse_elsewhere) {
+          <p class="mt-1 text-xs text-muted">
+            In another household. If they live together, edit one of them and choose the same household.
+          </p>
+        }
       </div>
 
       <!-- Remove -->

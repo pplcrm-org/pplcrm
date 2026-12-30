@@ -31,6 +31,8 @@ const sendTestSchema = z.object({
   fromEmail: z.email().optional(),
 });
 
+const MAX_LINK_LENGTH = 2048;
+
 export const NewslettersRouter = router({
   ...crud,
 
@@ -66,6 +68,11 @@ export const NewslettersRouter = router({
   createClickersList: authProcedure
     .input(idSchema)
     .mutation(({ input, ctx }) => newsletters.createClickersList(ctx.auth, input)),
+
+  /** The same for one link of the newsletter. */
+  createLinkClickersList: authProcedure
+    .input(z.object({ id: idSchema, url: z.string().min(1).max(MAX_LINK_LENGTH) }))
+    .mutation(({ input, ctx }) => newsletters.createClickersList(ctx.auth, input.id, input.url)),
 
   send: authProcedure
     .input(idSchema)

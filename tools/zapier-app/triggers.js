@@ -53,6 +53,55 @@ const DELETED_OUTPUT_FIELDS = [
 
 const DELETED_SAMPLE = { id: '42', email: 'alex@example.com', first_name: 'Alex', last_name: 'Rivera' };
 
+const WHO_OUTPUT_FIELDS = [
+  { key: 'person_id', label: 'Person ID' },
+  { key: 'first_name', label: 'First name' },
+  { key: 'last_name', label: 'Last name' },
+  { key: 'email', label: 'Email' },
+];
+
+const WHO_SAMPLE = { person_id: '42', first_name: 'Alex', last_name: 'Rivera', email: 'alex@example.com' };
+
+const DONATION_OUTPUT_FIELDS = [
+  { key: 'donation_id', label: 'Donation ID' },
+  ...WHO_OUTPUT_FIELDS,
+  { key: 'amount', label: 'Amount' },
+  { key: 'currency', label: 'Currency' },
+  { key: 'is_monthly', label: 'Part of a monthly gift', type: 'boolean' },
+  { key: 'donated_at', label: 'Donated at' },
+];
+
+const DONATION_SAMPLE = {
+  donation_id: '7',
+  ...WHO_SAMPLE,
+  amount: '50.00',
+  currency: 'CAD',
+  is_monthly: false,
+  donated_at: '2026-08-01T12:00:00Z',
+};
+
+const FORM_OUTPUT_FIELDS = [
+  { key: 'form_id', label: 'Form ID' },
+  { key: 'form_name', label: 'Form name' },
+  ...WHO_OUTPUT_FIELDS,
+];
+
+const FORM_SAMPLE = { form_id: '3f0c1d52-6a53-4c6e-9d3c-0d4b7a1e2f10', form_name: 'Volunteer sign-up', ...WHO_SAMPLE };
+
+const REGISTRATION_OUTPUT_FIELDS = [
+  { key: 'event_id', label: 'Event ID' },
+  { key: 'event_name', label: 'Event name' },
+  { key: 'event_start', label: 'Event start' },
+  ...WHO_OUTPUT_FIELDS,
+];
+
+const REGISTRATION_SAMPLE = {
+  event_id: '9',
+  event_name: 'Town hall',
+  event_start: '2026-09-01T23:00:00Z',
+  ...WHO_SAMPLE,
+};
+
 // REST hooks: Zapier generates a hook URL per Zap, we register it with the backend and get
 // back a subscription id, which Zapier stores (bundle.subscribeData) and returns on turn-off.
 const performSubscribe = (eventType) => async (z, bundle) => {
@@ -90,6 +139,9 @@ const performList = (shape) => async (z) => {
   return persons;
 };
 
+// The API has no endpoint for recent gifts, form responses or registrations, so the editor shows the sample.
+const performSample = (sample) => async () => [{ id: 'sample', ...sample }];
+
 const hookTrigger = ({ key, noun, label, description, shape, outputFields, sample }) => ({
   key,
   noun,
@@ -99,7 +151,7 @@ const hookTrigger = ({ key, noun, label, description, shape, outputFields, sampl
     performSubscribe: performSubscribe(key),
     performUnsubscribe,
     perform,
-    performList: performList(shape),
+    performList: shape ? performList(shape) : performSample(sample),
     outputFields,
     sample,
   },
@@ -150,6 +202,30 @@ const triggers = {
     shape: 'tag',
     outputFields: TAG_OUTPUT_FIELDS,
     sample: TAG_SAMPLE,
+  }),
+  donation_received: hookTrigger({
+    key: 'donation_received',
+    noun: 'Donation',
+    label: 'New Donation',
+    description: 'Fires when a donation is received, monthly payments included.',
+    outputFields: DONATION_OUTPUT_FIELDS,
+    sample: DONATION_SAMPLE,
+  }),
+  form_submitted: hookTrigger({
+    key: 'form_submitted',
+    noun: 'Form Response',
+    label: 'New Form Response',
+    description: 'Fires when someone submits a form. The answers are not included.',
+    outputFields: FORM_OUTPUT_FIELDS,
+    sample: FORM_SAMPLE,
+  }),
+  event_registered: hookTrigger({
+    key: 'event_registered',
+    noun: 'Event Registration',
+    label: 'New Event Registration',
+    description: 'Fires when someone registers for an event.',
+    outputFields: REGISTRATION_OUTPUT_FIELDS,
+    sample: REGISTRATION_SAMPLE,
   }),
 };
 

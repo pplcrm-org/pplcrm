@@ -1,4 +1,5 @@
 import type { Selectable, Transaction } from 'kysely';
+import { sql } from 'kysely';
 import { BaseRepository } from '../../../lib/base.repo';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 
@@ -37,6 +38,8 @@ export class PersonConnectionsRepo extends BaseRepository<'person_connections'> 
         'fp.last_name as from_last_name',
         'tp.first_name as to_first_name',
         'tp.last_name as to_last_name',
+        // Spouses are usually at one address. When they are not, one of the two addresses may be old.
+        sql<boolean>`pc.relation_type = 'spouse' AND fp.household_id <> tp.household_id`.as('spouse_elsewhere'),
       ])
       .where('pc.tenant_id', '=', tenant_id)
       .where((eb) =>

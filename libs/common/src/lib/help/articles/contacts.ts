@@ -89,7 +89,7 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
           '**Tasks**: the tasks about this person, open ones first. The number on the tab counts the open ones. Select **New task** at the top of the profile to add one, and the check mark beside a task to finish or reopen it. See [Tasks: list and board](/help/tasks).',
           '**Emails**: messages exchanged with this person through the [Inbox](/inbox), followed by their newsletter engagement (opens, clicks, bounces).',
           '**Donations**: every gift on record, showing date, amount, method (card or manual, with a “· monthly” note for pledge-linked gifts), and what the donor was sent — the tax receipt number where one has been issued, otherwise the donation receipt that went out when the gift arrived. Click the chip to open the gift. An active monthly pledge also lights up a “Monthly donor” chip beside the name.',
-          '**Volunteer**: their shift history and hours.',
+          '**Volunteer**: their shifts, their canvassing outings and the hours of both.',
           '**Events**: event registrations and attendance.',
           '**Activity**: the running history of this record, pairing the interactions you log (calls, door knocks, notes, meetings) with the audit trail of edits, newest first. It sits last, as it does on every record.',
         ],
@@ -170,6 +170,10 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
       {
         kind: 'p',
         text: 'The household page shows a map. Clicking it opens the location in your maps app, with the address and its area labelled on top. A status chip always tells you where geocoding stands: **Located** (the pin is set), **Locating…** (still working in the background), **Waiting: daily limit** (today’s address lookups are used up; this one runs on a later day), **Address problem** (the address could not be found or looked up; open Edit, correct it and save, or press **Try again** if it is already right), or **Not geocoded** (geocoding is a Movement feature and your plan is below it — the address is saved and fine, it just wasn’t placed on the map). Geocoded households power canvassing turfs and delivery coverage, so a clean address pays off downstream. What each state costs and when a **Locating…** household resolves is spelled out in [Geocoding, boundary matching, and what each costs](/help/geocoding-and-costs). Below the map are the household’s details, **Campaign standing** with this home’s **yard sign** request in the campaign you are working in, and the door notes. Set the yard sign right there if a sign went up outside the app (see [Deliveries](/help/deliveries)).',
+      },
+      {
+        kind: 'p',
+        text: '**Giving** adds up the gifts of everyone who lives there and says how many of them give monthly. A company page does the same for its people. It is left out when nobody there has given. You see only gifts to campaigns you can open.',
       },
       { kind: 'h2', id: 'do-not-contact', text: 'When a household asks not to be contacted' },
       {

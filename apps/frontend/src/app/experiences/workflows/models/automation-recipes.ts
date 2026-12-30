@@ -129,6 +129,23 @@ export const AUTOMATION_RECIPES: readonly AutomationRecipe[] = [
     ],
   },
   {
+    id: 'monthly-gift-failed',
+    icon: 'exclamation-triangle',
+    title: 'Rescue a monthly gift',
+    description: 'When a monthly payment fails, send the donor the link where they can update their card.',
+    name: 'Rescue a monthly gift',
+    trigger_type: 'monthly_gift_failed',
+    trigger_event_id: null,
+    steps: [
+      emailStep('We could not collect your monthly gift', [
+        'Hi {{first_name}},',
+        'Your monthly gift could not be collected this time. This is often because a card has expired.',
+        'You can update your card here: {GivingPageUrl}',
+        'If you have already done so, there is nothing you need to do. Thank you for your support.',
+      ]),
+    ],
+  },
+  {
     id: 'reengage-lapsed',
     icon: 'calendar',
     title: 'Re-engage quiet supporters',

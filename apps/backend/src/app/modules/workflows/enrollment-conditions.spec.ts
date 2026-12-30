@@ -100,4 +100,79 @@ describe('the conditions of an automation', () => {
       expect(await starts({ rules: [rule('first_name', 'at_least', 'Dana')] })).toBe(false);
     });
   });
+
+  describe('the rules of a smart list', () => {
+    const CAMPAIGN_RULE = { rules: [rule('support_level', 'eq', 'strong')] };
+
+    async function startsIn(campaignId: string | null, conditions: object): Promise<boolean> {
+      const id = await addAutomation(w, { trigger_type: 'manual', conditions });
+      await db.updateTable('workflows').set({ conditions_campaign_id: campaignId }).where('id', '=', id).execute();
+      await new WorkflowsController().triggerWorkflow(w.tenantId, dana, 'manual', null);
+      return (await enrolledIn(w, id)).includes(dana);
+    }
+
+    beforeEach(async () => {
+      await db
+        .insertInto('campaign_person_facts')
+        .values({
+          tenant_id: w.tenantId,
+          campaign_id: w.campaignId,
+          person_id: dana,
+          support_level: 'strong',
+          createdby_id: w.userId,
+          updatedby_id: w.userId,
+        })
+        .execute();
+    });
+    afterEach(async () => {
+      await db.deleteFrom('campaign_person_facts').where('tenant_id', '=', w.tenantId).execute();
+    });
+
+    it('read the support level of the campaign the conditions are about', async () => {
+      expect(await startsIn(w.campaignId, CAMPAIGN_RULE)).toBe(true);
+      expect(await startsIn(w.campaignId, { rules: [rule('support_level', 'eq', 'against')] })).toBe(false);
+    });
+
+    it('know nothing about a campaign when none was chosen', async () => {
+      expect(await startsIn(null, CAMPAIGN_RULE)).toBe(false);
+    });
+
+    it('read the tags of the contact', async () => {
+      const by = { tenant_id: w.tenantId, createdby_id: w.userId, updatedby_id: w.userId };
+      const tagged = { rules: [rule('tags', 'equals', 'vip')] };
+      expect(await startsIn(w.campaignId, tagged)).toBe(false);
+      const tag = await db
+        .insertInto('tags')
+        .values({ ...by, name: 'vip', type: 'tag' })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      await db
+        .insertInto('map_peoples_tags')
+        .values({ ...by, person_id: dana, tag_id: tag.id })
+        .execute();
+      expect(await startsIn(w.campaignId, tagged)).toBe(true);
+    });
+
+    it('combine with a name rule in one group and in a group inside', async () => {
+      const supportIsStrong = CAMPAIGN_RULE.rules[0];
+      expect(await startsIn(w.campaignId, { conjunction: 'AND', rules: [YES, supportIsStrong] })).toBe(true);
+      expect(await startsIn(w.campaignId, { conjunction: 'AND', rules: [NO, supportIsStrong] })).toBe(false);
+      expect(await startsIn(w.campaignId, { conjunction: 'OR', rules: [NO, supportIsStrong] })).toBe(true);
+      const inside = { kind: 'group', conjunction: 'OR', rules: [NO, supportIsStrong] };
+      expect(await startsIn(w.campaignId, { conjunction: 'AND', rules: [YES, inside] })).toBe(true);
+    });
+
+    it('are met by nobody when a number is asked for and none is given', async () => {
+      expect(await startsIn(w.campaignId, { rules: [rule('last_donation_days', 'lte', 'soon')] })).toBe(false);
+    });
+
+    it('leave the transaction of the caller usable', async () => {
+      const id = await addAutomation(w, { trigger_type: 'manual', conditions: CAMPAIGN_RULE });
+      await db.updateTable('workflows').set({ conditions_campaign_id: w.campaignId }).where('id', '=', id).execute();
+      await db.transaction().execute(async (trx: never) => {
+        await new WorkflowsController().triggerWorkflow(w.tenantId, dana, 'manual', null, trx);
+      });
+      expect(await enrolledIn(w, id)).toEqual([dana]);
+    });
+  });
 });

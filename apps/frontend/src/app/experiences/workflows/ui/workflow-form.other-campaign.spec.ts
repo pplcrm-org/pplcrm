@@ -79,6 +79,7 @@ describe('editing an automation that uses records of a campaign that is not sele
       ensureLoaded: () => Promise.resolve(),
       campaigns: signal(campaigns),
       activeCampaignId: signal(OFFICE),
+      seatLabel: signal('Riding'),
     };
     const query = (rows: { campaign_id: string }[]) => ({
       query: (options: { campaignId?: string }) => answer(rows, options.campaignId),

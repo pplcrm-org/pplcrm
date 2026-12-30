@@ -40,6 +40,9 @@ export const NotificationPreferencesObj = z.object({
    *  user who started it" to notify instead. */
   donor_pledge_cancelled: z.boolean().default(true),
   donor_pledge_cancelled_in_app: z.boolean().default(true),
+  /** A donor's monthly gift could not be collected. Sent to every active admin/owner. */
+  donor_pledge_failed: z.boolean().default(true),
+  donor_pledge_failed_in_app: z.boolean().default(true),
   // No `import_summary_in_app` twin: imports have never produced an in-app notification, only
   // the email (see import.handlers.ts). A toggle governing nothing is worse than no toggle.
   import_summary: z.boolean().default(true),

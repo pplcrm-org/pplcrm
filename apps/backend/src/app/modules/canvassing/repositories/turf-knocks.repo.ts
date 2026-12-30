@@ -7,7 +7,7 @@ import { HAS_SURVEY_ANSWERS, toSurveyAnswers, type SurveyAnswers } from '../../.
 import { localDateStartUtc, localDayAndHourReader } from '../../../lib/local-time';
 import { CONVERSATION } from '../../../lib/undone-knock';
 import { knockStands, lastUndoPerDoor } from '../lib/standing-knock';
-import { turfInCallersCampaign } from '../lib/turf-pin';
+import { turfInCallersCampaign } from '../../../lib/turf-pin';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 
 export interface TurfProgress {

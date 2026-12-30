@@ -1,7 +1,7 @@
 import type { RawBuilder } from 'kysely';
 import { sql } from 'kysely';
 
-import { pinnedCampaignId } from '../../../lib/tenant-context';
+import { pinnedCampaignId } from './tenant-context';
 
 /**
  * Condition for tables that hang off a turf and carry no campaign of their own (turf_knocks,

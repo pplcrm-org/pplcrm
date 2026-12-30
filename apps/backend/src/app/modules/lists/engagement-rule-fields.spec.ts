@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { sql } from 'kysely';
@@ -265,6 +266,10 @@ async function seed(db: typeof BaseRepository.dbInstance): Promise<Seed> {
 }
 
 async function cleanup(db: typeof BaseRepository.dbInstance, tenantId: string): Promise<void> {
+  await db.deleteFrom('canvass_shifts').where('tenant_id', '=', tenantId).execute();
+  await db.deleteFrom('person_connections').where('tenant_id', '=', tenantId).execute();
+  await db.deleteFrom('form_submissions').where('tenant_id', '=', tenantId).execute();
+  await db.deleteFrom('web_forms').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('volunteer_shifts').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('volunteer_events').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('event_registrations').where('tenant_id', '=', tenantId).execute();
@@ -392,6 +397,89 @@ describe('activity-history rule fields (engagement-stats laterals + numeric oper
   it('last_knock_days reads the household door through the campaign turf', async () => {
     expect(await matchingPersonIds('last_knock_days', 'lte', '10')).toEqual([s.personActive]);
     expect(await matchingPersonIds('last_knock_days', 'isEmpty', '')).toEqual([s.personQuiet]);
+  });
+
+  it('last_attended_days and last_no_show_days read the date of the event, in its campaign only', async () => {
+    expect(await matchingPersonIds('last_attended_days', 'equals', '15')).toEqual([s.personActive]);
+    expect(await matchingPersonIds('last_attended_days', 'isNotEmpty', '', s.campaignB)).toEqual([]);
+    expect(await matchingPersonIds('last_no_show_days', 'isNotEmpty', '')).toEqual([]);
+
+    await db
+      .updateTable('event_registrations')
+      .set({ status: 'no_show' })
+      .where('tenant_id', '=', s.tenantId)
+      .execute();
+    expect(await matchingPersonIds('last_attended_days', 'isNotEmpty', '')).toEqual([]);
+    expect(await matchingPersonIds('last_no_show_days', 'lte', '20')).toEqual([s.personActive]);
+  });
+
+  it('last_shift_days counts a canvassing outing as volunteering', async () => {
+    expect(await matchingPersonIds('last_shift_days', 'isEmpty', '')).toEqual([s.personQuiet]);
+    const turf = await db
+      .selectFrom('turfs')
+      .select('id')
+      .where('tenant_id', '=', s.tenantId)
+      .executeTakeFirstOrThrow();
+    await db
+      .insertInto('canvass_shifts')
+      .values({
+        tenant_id: s.tenantId,
+        turf_id: turf.id,
+        campaign_id: s.campaignA,
+        volunteer_person_id: s.personQuiet,
+        canvasser_name: 'Quinn',
+        started_at: daysAgo(2),
+        last_activity_at: daysAgo(2),
+        ended_at: daysAgo(2),
+      })
+      .execute();
+    expect(await matchingPersonIds('last_shift_days', 'lte', '3')).toEqual([s.personQuiet]);
+  });
+
+  it('referral_count counts each referred person once, from either side of the connection', async () => {
+    expect(await matchingPersonIds('referral_count', 'equals', '0')).toEqual([s.personActive, s.personQuiet].sort());
+    const by = { tenant_id: s.tenantId, createdby_id: s.userId, updatedby_id: s.userId };
+    await db
+      .insertInto('person_connections')
+      .values([
+        { ...by, from_person_id: s.personQuiet, to_person_id: s.personActive, relation_type: 'referred_by' },
+        { ...by, from_person_id: s.personActive, to_person_id: s.personQuiet, relation_type: 'referred_to' },
+      ])
+      .execute();
+    expect(await matchingPersonIds('referral_count', 'equals', '1')).toEqual([s.personActive]);
+    expect(await matchingPersonIds('referral_count', 'gte', '2')).toEqual([]);
+  });
+
+  it('survey_issues finds what was said at the door and on a survey form, in that campaign only', async () => {
+    await db
+      .updateTable('turf_knocks')
+      .set({ person_id: s.personActive, issues: ['Housing', 'Transit'] })
+      .where('tenant_id', '=', s.tenantId)
+      .execute();
+    const formId = randomUUID();
+    const by = { tenant_id: s.tenantId, createdby_id: s.userId, updatedby_id: s.userId };
+    await db
+      .insertInto('web_forms')
+      .values({ ...by, id: formId, campaign_id: s.campaignA, name: 'Survey', slug: `survey-${formId}` })
+      .execute();
+    await db
+      .insertInto('form_submissions')
+      .values({
+        tenant_id: s.tenantId,
+        form_id: formId,
+        person_id: s.personQuiet,
+        answers: JSON.stringify({ issues: 'Child care, Transit' }),
+      })
+      .execute();
+
+    expect(await matchingPersonIds('survey_issues', 'contains', 'transit')).toEqual(
+      [s.personActive, s.personQuiet].sort(),
+    );
+    expect(await matchingPersonIds('survey_issues', 'equals', 'Housing')).toEqual([s.personActive]);
+    expect(await matchingPersonIds('survey_issues', 'equals', 'Child care')).toEqual([s.personQuiet]);
+    expect(await matchingPersonIds('survey_issues', 'isEmpty', '')).toEqual([]);
+    // What people told one campaign stays with it.
+    expect(await matchingPersonIds('survey_issues', 'isNotEmpty', '', s.campaignB)).toEqual([]);
   });
 
   // field2-4: an undone result is not a visit for a smart list either.

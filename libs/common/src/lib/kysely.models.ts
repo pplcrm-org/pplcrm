@@ -2191,6 +2191,8 @@ export interface Workflows extends RecordType {
   message_class: Generated<'relationship' | 'marketing'>;
   // Spec §16 ONLY ENROLL IF — a QueryBuilder group node (see core.schema QueryBuilderGroupNode).
   conditions: Json | null;
+  /** The campaign whose facts `conditions` reads. NULL: facts of a campaign count as unknown. */
+  conditions_campaign_id: string | null;
   /** Sequence-level goals (WorkflowExitCondition[] as jsonb) that end an enrollment early. */
   exit_conditions: Json | null;
 }

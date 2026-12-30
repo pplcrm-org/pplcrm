@@ -77,11 +77,12 @@ export const ANY_ELECTORAL_AREA_FIELD = 'any_electoral_area';
 /**
  * The activity-history fields (2026-08-20), computed server-side per person (or household, for
  * knock recency): days since the last donation / door knock / newsletter open / event
- * registration / volunteer shift, plus dollars given this calendar year. All compare as
+ * registration / attended or missed event / volunteering (a shift or a canvassing outing), plus dollars
+ * given this calendar year and how many people they referred. All compare as
  * NUMBERS (the backend maps them with `numeric: true`), and NULL means "never happened", which
  * the is set / is not set operators read as has-happened / never. Donations, knocks and event
- * registrations are facts of the active campaign context; newsletter opens and shifts are
- * workspace-wide.
+ * registrations are facts of the active campaign context; newsletter opens, volunteering and referrals
+ * are workspace-wide.
  */
 export const NUMERIC_RULE_FIELDS = [
   'last_donation_days',
@@ -89,13 +90,23 @@ export const NUMERIC_RULE_FIELDS = [
   'last_knock_days',
   'last_newsletter_open_days',
   'last_event_days',
+  'last_attended_days',
+  'last_no_show_days',
   'last_shift_days',
+  'referral_count',
 ] as const;
 
 /** `EXISTS` over active recurring pledges, cast to a yes/no by the repo like do_not_contact. */
 export const ACTIVE_PLEDGE_CHOICES: RuleChoice[] = [
   { value: 'true', label: 'Yes, gives every month' },
   { value: 'false', label: 'No active pledge' },
+];
+
+/** The values the person form saves in `persons.preferred_contact`. */
+export const PREFERRED_CONTACT_CHOICES: RuleChoice[] = [
+  { value: 'email', label: 'Email' },
+  { value: 'mobile', label: 'Mobile phone' },
+  { value: 'home_phone', label: 'Home phone' },
 ];
 
 /** Field name → the label shown in the picker and in the definition sentence. */
@@ -117,7 +128,12 @@ export const RULE_FIELD_LABELS: Record<string, string> = {
   last_knock_days: 'Last door knock (days ago)',
   last_newsletter_open_days: 'Last newsletter open (days ago)',
   last_event_days: 'Last event registration (days ago)',
-  last_shift_days: 'Last volunteer shift (days ago)',
+  last_attended_days: 'Last event attended (days ago)',
+  last_no_show_days: 'Last event missed (days ago)',
+  last_shift_days: 'Last volunteered (days ago)',
+  referral_count: 'People referred',
+  survey_issues: 'Issues named in surveys',
+  preferred_contact: 'Preferred contact',
   name: 'Full name',
   first_name: 'First name',
   last_name: 'Last name',
@@ -152,6 +168,7 @@ export const RULE_FIELD_CHOICES: Record<string, RuleChoice[]> = {
   senior: SENIOR_CHOICES,
   deceased: DECEASED_CHOICES,
   has_active_pledge: ACTIVE_PLEDGE_CHOICES,
+  preferred_contact: PREFERRED_CONTACT_CHOICES,
 };
 
 /**
@@ -173,7 +190,7 @@ export function ruleOpUsesSetWording(field: string): boolean {
 }
 
 /** Yes/no fields the backend computes for everyone, so there is never a missing value. */
-const ALWAYS_ANSWERED_FIELDS = ['do_not_contact', 'deceased', 'has_active_pledge'];
+const ALWAYS_ANSWERED_FIELDS = ['do_not_contact', 'deceased', 'has_active_pledge', 'referral_count'];
 
 /** Both names read the same joined tag row on the backend; `tag` appears only in older definitions. */
 const TAG_RULE_FIELDS = ['tags', 'issues', 'tag'];

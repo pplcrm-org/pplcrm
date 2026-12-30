@@ -1,6 +1,17 @@
 import type { PcIconNameType } from '@icons/icons.index';
 import type { WorkflowExitCondition, WorkflowSendCondition, WorkflowStepKind, WorkflowTriggerType } from '@common';
-import type { QueryBuilderGroupNode, QueryBuilderRuleNode } from '@common';
+import type { DoorResultTrigger, QueryBuilderGroupNode } from '@common';
+import { describeListDefinition } from '../../lists/services/list-definition';
+
+/** What a canvasser recorded, in the words of the volunteer app. */
+export const DOOR_RESULT_LABELS: Record<DoorResultTrigger, string> = {
+  supporter: 'Supporter',
+  undecided: 'Undecided',
+  non_supporter: 'Not a supporter',
+  wants_volunteer: 'Wants to volunteer',
+  not_home: 'Not home',
+  moved: 'Moved',
+};
 
 /** The headings the picker lists the triggers under. */
 export const TRIGGER_GROUPS = [
@@ -112,7 +123,7 @@ export const TRIGGER_CARDS: readonly TriggerCardMeta[] = [
     group: 'contacts',
     icon: 'calendar',
     title: 'Supporter goes quiet',
-    description: 'A subscriber has not opened or clicked for a while.',
+    description: 'A subscriber has not read, given, come, volunteered or answered for a while.',
   },
   {
     type: 'event_registered',
@@ -120,6 +131,29 @@ export const TRIGGER_CARDS: readonly TriggerCardMeta[] = [
     icon: 'add-ticket',
     title: 'Event registration',
     description: 'Someone registers for an event.',
+  },
+  {
+    type: 'event_attendance',
+    group: 'activity',
+    icon: 'add-ticket',
+    title: 'Event attendance',
+    description: 'A guest is marked attended or no-show, at the door or by staff.',
+  },
+  {
+    type: 'door_result',
+    group: 'activity',
+    icon: 'map-pin',
+    title: 'Door result',
+    description: 'A canvasser records what a resident said, or that they were not home.',
+    note: 'An answer that was given before and is only saved again does not count.',
+  },
+  {
+    type: 'monthly_gift_failed',
+    group: 'activity',
+    icon: 'exclamation-triangle',
+    title: 'Monthly gift fails',
+    description: 'A donor’s monthly payment could not be collected.',
+    note: 'Write {GivingPageUrl} in an email to give each donor the link where they can update their card.',
   },
   {
     type: 'sign_delivered',
@@ -320,12 +354,7 @@ export function buildRecipeSentence(
 
 function summarizeConditions(conditions?: QueryBuilderGroupNode | null): string | null {
   if (!conditions || !Array.isArray(conditions.rules) || conditions.rules.length === 0) return null;
-  const rules = conditions.rules
-    .filter((r): r is QueryBuilderRuleNode => r.kind === 'rule')
-    .map((r) => `${r.field.replace(/_/g, ' ')} ${r.op.replace(/_/g, ' ')} ${r.value ?? ''}`.trim());
-  if (rules.length === 0) return null;
-  const joiner = conditions.conjunction === 'OR' ? ' or ' : ' and ';
-  return `If ${rules.join(joiner)}`;
+  return `If ${describeListDefinition({ advancedFilterModel: conditions })}`;
 }
 
 /** Whether an automation runs, in words. `draft` is one that was never switched on; `paused` was switched off. */

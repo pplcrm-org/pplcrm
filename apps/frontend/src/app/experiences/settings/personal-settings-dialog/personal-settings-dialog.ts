@@ -97,6 +97,14 @@ const NOTIF_ROWS: NotifRow[] = [
     defaultOn: true,
   },
   {
+    key: 'donor_pledge_failed',
+    label: 'Monthly gift could not be collected',
+    helper: 'When a donor’s monthly payment fails, for example because their card expired',
+    emailKey: 'donor_pledge_failed',
+    inAppKey: 'donor_pledge_failed_in_app',
+    defaultOn: true,
+  },
+  {
     key: 'import_summary',
     editorsOnly: true,
     label: 'Import summary',
@@ -283,6 +291,8 @@ export class PersonalSettingsDialog {
         statements_ready_in_app: p['statements_ready_in_app'] ?? true,
         donor_pledge_cancelled: p['donor_pledge_cancelled'] ?? true,
         donor_pledge_cancelled_in_app: p['donor_pledge_cancelled_in_app'] ?? true,
+        donor_pledge_failed: p['donor_pledge_failed'] ?? true,
+        donor_pledge_failed_in_app: p['donor_pledge_failed_in_app'] ?? true,
         import_summary: p['import_summary'] ?? true,
         companion_approval_sms: p['companion_approval_sms'] ?? true,
       },

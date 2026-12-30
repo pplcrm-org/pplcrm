@@ -20,6 +20,7 @@ import {
 } from '../../households/electoral-areas';
 import { PERSON_OPTED_OUT_SQL } from '../../../lib/email-opt-outs.repo';
 import { listMemberIds } from '../../../lib/list-campaign';
+import { surveyIssueAnswers } from '../../../lib/survey-issues';
 import {
   PERSON_STATS_RULE_FIELDS,
   personStatsLateral,
@@ -218,6 +219,8 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
        * the caller can tell a capped answer from a complete one.
        */
       idsOnly?: { limit: number };
+      /** Backend-only. Look at these people alone: whether they meet the conditions of an automation. */
+      personIds?: readonly string[];
     },
     trx?: Transaction<Models>,
   ): Promise<{ rows: Record<string, unknown>[]; count: number }> {
@@ -319,6 +322,7 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
             .on('csub.campaign_id', '=', campaignId),
         )
         .where('households.tenant_id', '=', tenantId)
+        .$if(input.personIds != null, (q) => q.where('persons.id', 'in', [...(input.personIds ?? [])]))
         .$if(!!volunteerStatus?.length, (q) => q.where('persons.volunteer_status', 'in', volunteerStatus ?? []))
         .$if(!!options.listId, (qb) =>
           qb.where('persons.id', 'in', (eb: AnyEB) =>
@@ -396,8 +400,10 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
         tag: { tagLookup: { ...tagLookup, type: 'tag' as const } },
         tags: { tagLookup: { ...tagLookup, type: 'tag' as const } },
         issues: { tagLookup: { ...tagLookup, type: 'issue' as const } },
+        survey_issues: { answerLookup: surveyIssueAnswers(campaignId) },
         company_name: { col: 'companies.name' },
         notes: { col: 'persons.notes' },
+        preferred_contact: { col: 'persons.preferred_contact' },
         country: { col: 'households.country' },
         // Structured person status (§15) — the first-class replacements for the
         // retired `volunteer` / `staff` tags. NULL means "not one", which the

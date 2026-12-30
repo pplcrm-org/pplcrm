@@ -32,6 +32,7 @@ import {
   lockedMessageClassForTrigger,
   parseDateArrivesConfig,
   workflowStepProblem,
+  DOOR_RESULT_TRIGGERS,
 } from '@common';
 import type {
   QueryBuilderGroupNode,
@@ -59,6 +60,7 @@ import { formatNumber } from '@uxcommon/number-text';
 import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { RecordActivities } from '@experiences/activity/ui/record-activities/record-activities';
+import { listRuleFields } from '@experiences/lists/services/list-rule-builder-fields';
 import { TagsService } from '@experiences/tags/services/tags-service';
 import { FormsService } from '@experiences/forms/services/forms-service';
 import { ListsService } from '@experiences/lists/services/lists-service';
@@ -75,6 +77,7 @@ import { WorkflowsService } from '../services/workflows-service';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { CAN_WRITE, CanWriteDirective, WriteFieldsDirective } from '@uxcommon/write-access';
 import {
+  DOOR_RESULT_LABELS,
   EXIT_CONDITION_OPTIONS,
   SEND_CONDITION_OPTIONS,
   SequenceStep,
@@ -109,7 +112,16 @@ interface CampaignOptionRow extends OptionRow {
 }
 
 /** What a dropdown of this page chooses from. */
-type ChoiceSource = 'tags' | 'forms' | 'lists' | 'shift statuses' | 'events' | 'team members' | 'campaigns';
+type ChoiceSource =
+  | 'tags'
+  | 'forms'
+  | 'lists'
+  | 'shift statuses'
+  | 'attendance'
+  | 'door results'
+  | 'events'
+  | 'team members'
+  | 'campaigns';
 
 /** Choices that belong to one campaign: the server sends an Editor those of their own campaign only. */
 const CAMPAIGN_CHOICES: readonly ChoiceSource[] = ['forms', 'lists', 'events', 'campaigns'];
@@ -214,7 +226,7 @@ export class WorkflowFormComponent implements OnInit {
   private readonly workflowsSvc = inject(WorkflowsService);
   private readonly alertSvc = inject(AlertService);
   private readonly volunteerEventsSvc = inject(ShiftsService);
-  private readonly tagsSvc = inject(TagsService);
+  protected readonly tagsSvc = inject(TagsService);
   private readonly formsSvc = inject(FormsService);
   private readonly listsSvc = inject(ListsService);
   private readonly usersSvc = inject(UserService);
@@ -357,11 +369,28 @@ export class WorkflowFormComponent implements OnInit {
 
   // ONLY ENROLL IF — reuses the shared query-builder (person scalar fields the backend evaluates).
   protected readonly conditions = signal<QueryBuilderGroupNode>(emptyConditions());
-  protected readonly conditionFields: QueryBuilderField[] = [
-    textConditionField('first_name', 'First name'),
-    textConditionField('last_name', 'Last name'),
-    textConditionField('email', 'Email'),
-  ];
+  /** The rules of a smart list of people, so that anything a list can ask, an automation can too. */
+  protected readonly conditionFields = computed<QueryBuilderField[]>(() =>
+    listRuleFields('people', this.campaignContext.seatLabel()).map((field) =>
+      FIRST_EDITOR_FIELDS.includes(field.name) ? { ...field, retiredOperators: FIRST_EDITOR_OPS } : field,
+    ),
+  );
+  /** The campaign stored with the conditions. Null until one is chosen or saved. */
+  private readonly storedConditionsCampaignId = signal<string | null>(null);
+  /** The campaign whose support levels, gifts and knocks the conditions read. */
+  protected readonly conditionsCampaignId = computed(
+    () => this.storedConditionsCampaignId() ?? this.campaignContext.activeCampaignId(),
+  );
+  protected readonly conditionsCampaigns = computed<OptionRow[]>(() =>
+    this.campaignContext.campaigns().map((campaign) => ({ id: String(campaign.id), name: campaign.name })),
+  );
+  /** With one campaign there is nothing to choose, unless the stored one is another. */
+  protected readonly asksConditionsCampaign = computed(
+    () =>
+      this.hasConditions() &&
+      (this.conditionsCampaigns().length > 1 ||
+        this.isUnknownChoice(this.conditionsCampaignId() ?? '', this.conditionsCampaigns())),
+  );
 
   protected readonly payload = signal<{
     name: string;
@@ -400,7 +429,7 @@ export class WorkflowFormComponent implements OnInit {
       trigger: JSON.stringify([trigger_type, trigger_event_id]),
       'email type': message_class,
       status,
-      conditions: JSON.stringify(this.conditionsForSave()),
+      conditions: JSON.stringify([this.conditionsForSave(), this.storedConditionsCampaignId()]),
       'exit conditions': JSON.stringify(this.exitConditions()),
       steps: JSON.stringify(this.toStepPayload()),
     };
@@ -452,6 +481,8 @@ export class WorkflowFormComponent implements OnInit {
       t === 'web_form_submitted' ||
       t === 'list_joined' ||
       t === 'volunteer_shift_status' ||
+      t === 'event_attendance' ||
+      t === 'door_result' ||
       t === 'event_registered'
     );
   });
@@ -466,6 +497,10 @@ export class WorkflowFormComponent implements OnInit {
         return this.staticPeopleLists();
       case 'volunteer_shift_status':
         return SHIFT_STATUS_OPTIONS;
+      case 'event_attendance':
+        return ATTENDANCE_OPTIONS;
+      case 'door_result':
+        return DOOR_RESULT_OPTIONS;
       case 'event_registered':
         return this.events();
       default:
@@ -482,6 +517,10 @@ export class WorkflowFormComponent implements OnInit {
         return 'lists';
       case 'volunteer_shift_status':
         return 'shift statuses';
+      case 'event_attendance':
+        return 'attendance';
+      case 'door_result':
+        return 'door results';
       case 'event_registered':
         return 'events';
       default:
@@ -1012,6 +1051,10 @@ export class WorkflowFormComponent implements OnInit {
     this.conditions.set({ ...this.conditions() });
   }
 
+  protected setConditionsCampaign(id: string): void {
+    this.storedConditionsCampaignId.set(id || null);
+  }
+
   protected hasConditions(): boolean {
     return this.conditions().rules.length > 0;
   }
@@ -1064,6 +1107,7 @@ export class WorkflowFormComponent implements OnInit {
               ...raw,
               trigger_event_id: raw.trigger_event_id ? raw.trigger_event_id : null,
               conditions,
+              conditions_campaign_id: conditions ? this.conditionsCampaignId() : null,
               exit_conditions: this.exitConditions().length > 0 ? this.exitConditions() : null,
             };
             // Read together, before the first await: a step read that returns while the
@@ -1378,6 +1422,8 @@ export class WorkflowFormComponent implements OnInit {
       if (cond != null && typeof cond === 'object' && (cond as { kind?: unknown }).kind === 'group') {
         this.conditions.set(cond as unknown as QueryBuilderGroupNode);
       }
+      const conditionsCampaign = record.conditions_campaign_id;
+      this.storedConditionsCampaignId.set(conditionsCampaign == null ? null : String(conditionsCampaign));
       const exits = (record as Record<string, unknown>)['exit_conditions'];
       if (Array.isArray(exits)) {
         const known = EXIT_CONDITION_OPTIONS.map((o) => o.value as string);
@@ -1541,24 +1587,28 @@ function wholeNumberIn(typed: string, min: number, max: number): number | null {
   return Math.min(max, Math.max(min, parsed));
 }
 
-const CONDITION_OPS = [
+/**
+ * The first editor asked about a name or an email only, with comparisons of its own. A stored condition
+ * that uses one still opens with it and works as before. "Is at least" compares numbers, and a name is
+ * none, so that one is met by nobody.
+ */
+const FIRST_EDITOR_FIELDS: readonly string[] = ['first_name', 'last_name', 'email'];
+const FIRST_EDITOR_OPS = [
   { value: 'is', label: 'is' },
   { value: 'is_not', label: 'is not' },
-  { value: 'contains', label: 'contains' },
-];
-
-/**
- * "Is at least" compares numbers, and a name or an email is none, so such a condition is met by nobody.
- * The editor offered it once. A stored condition that uses it still opens with it, and can be changed.
- */
-const RETIRED_TEXT_CONDITION_OPS = [
   { value: 'at_least', label: 'is at least' },
   { value: 'gte', label: 'is at least' },
 ];
 
-function textConditionField(name: string, label: string): QueryBuilderField {
-  return { name, label, inputType: 'text', operators: CONDITION_OPS, retiredOperators: RETIRED_TEXT_CONDITION_OPS };
-}
+const ATTENDANCE_OPTIONS: OptionRow[] = [
+  { id: 'attended', name: 'Attended' },
+  { id: 'no_show', name: 'No-show' },
+];
+
+const DOOR_RESULT_OPTIONS: OptionRow[] = DOOR_RESULT_TRIGGERS.map((id) => ({ id, name: DOOR_RESULT_LABELS[id] }));
+
+/** Rules that ask whether there is a value, and so have none of their own. */
+const VALUELESS_OPS: readonly string[] = ['isEmpty', 'isNotEmpty'];
 
 const SHIFT_STATUS_OPTIONS: OptionRow[] = [
   { id: 'attended', name: 'Attended' },
@@ -1599,6 +1649,10 @@ function emptyConditions(): QueryBuilderGroupNode {
 function pruneBlankRules(group: QueryBuilderGroupNode): QueryBuilderGroupNode {
   const rules = group.rules
     .map((node) => (node.kind === 'group' ? pruneBlankRules(node) : node))
-    .filter((node) => (node.kind === 'group' ? node.rules.length > 0 : String(node.value ?? '').trim() !== ''));
+    .filter((node) =>
+      node.kind === 'group'
+        ? node.rules.length > 0
+        : VALUELESS_OPS.includes(node.op) || String(node.value ?? '').trim() !== '',
+    );
   return { ...group, rules };
 }

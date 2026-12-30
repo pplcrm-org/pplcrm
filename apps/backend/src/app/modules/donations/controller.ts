@@ -230,6 +230,11 @@ export class DonationsController extends BaseController<'donations', DonationsRe
     return this.getRepo().getPersonDonationsList(tenantId, personId);
   }
 
+  /** What the people of one household or company gave together. */
+  public async getGroupGiving(tenantId: string, group: { household_id: string } | { company_id: string }) {
+    return this.getRepo().getGroupGiving(tenantId, group);
+  }
+
   public async getPersonCumulativeDonations(tenantId: string, personId: string, year: number): Promise<number> {
     return this.getRepo().getPersonCumulativeDonations(tenantId, personId, year);
   }

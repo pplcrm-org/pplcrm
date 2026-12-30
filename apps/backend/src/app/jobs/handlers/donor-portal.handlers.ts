@@ -1,5 +1,8 @@
 import { givingPageEmail } from '../../lib/mail/messages/supporter';
-import { pledgeCancelledEmail } from '../../lib/mail/messages/staff';
+import { emitDomainEvent } from '../../lib/domain-events';
+import { pledgeCancelledEmail, pledgePaymentFailedEmail } from '../../lib/mail/messages/staff';
+import type { EmailContent } from '../../lib/mail/email-content';
+import { oncePerJob } from './triggers.handlers';
 import { formatMoney, toWorkspaceCurrency } from '@common';
 import type { Kysely, Transaction } from 'kysely';
 
@@ -119,6 +122,58 @@ export async function handleNotifyDonorPledgeCancelled(
   job: JobPayloadOf<'notify-donor-pledge-cancelled'>,
   db: Kysely<Models>,
 ): Promise<void> {
+  const pledge = await describePledge(db, job.tenant_id, job.pledge_id);
+  if (!pledge) return;
+  const how = job.source === 'portal' ? 'on their giving page' : 'through the payment provider';
+  const summary = `${pledge.donorName} cancelled their ${pledge.amount} gift ${how}.`;
+  await alertAdmins(db, job.tenant_id, {
+    preference: 'donor_pledge_cancelled',
+    title: 'Monthly pledge cancelled',
+    summary,
+    email: (firstName) => pledgeCancelledEmail({ firstName, summary }),
+  });
+}
+
+/**
+ * A monthly gift could not be collected, for example because the card expired. The payment provider
+ * tries again by itself, so the alert says what staff can do meanwhile. The same preference pair rule
+ * as above, with donor_pledge_failed.
+ *
+ * The automations start first: they repeat safely by their key, and the alert is one transaction.
+ */
+export async function handleNotifyDonorPledgeFailed(
+  job: JobPayloadOf<'notify-donor-pledge-failed'>,
+  db: Kysely<Models>,
+  jobId?: string,
+): Promise<void> {
+  const pledge = await describePledge(db, job.tenant_id, job.pledge_id);
+  // Paid or cancelled since: nothing is left to follow up.
+  if (!pledge || pledge.status !== 'past_due') return;
+  if (pledge.personId) {
+    const [, triggerKey] = oncePerJob(jobId, pledge.personId);
+    await emitDomainEvent({
+      type: 'donation.monthly_gift_failed',
+      tenantId: job.tenant_id,
+      personId: pledge.personId,
+      triggerKey,
+    });
+  }
+  const summary =
+    `${pledge.donorName}’s ${pledge.amount} gift could not be collected. The payment is tried again automatically. ` +
+    'If their card has changed, send them their giving page from their contact record so that they can update it.';
+  await alertAdmins(db, job.tenant_id, {
+    preference: 'donor_pledge_failed',
+    title: 'Monthly gift could not be collected',
+    summary,
+    email: (firstName) => pledgePaymentFailedEmail({ firstName, summary }),
+  });
+}
+
+async function describePledge(
+  db: Kysely<Models>,
+  tenantId: string,
+  pledgeId: string,
+): Promise<{ donorName: string; amount: string; personId: string | null; status: string } | null> {
   const pledge = await db
     .selectFrom('donation_pledges')
     .leftJoin('persons', 'persons.id', 'donation_pledges.person_id')
@@ -126,24 +181,38 @@ export async function handleNotifyDonorPledgeCancelled(
       'donation_pledges.monthly_amount',
       'donation_pledges.currency',
       'donation_pledges.person_id',
+      'donation_pledges.status',
       db.fn.coalesce('persons.first_name', 'donation_pledges.first_name').as('first_name'),
       db.fn.coalesce('persons.last_name', 'donation_pledges.last_name').as('last_name'),
     ])
-    .where('donation_pledges.tenant_id', '=', job.tenant_id)
-    .where('donation_pledges.id', '=', job.pledge_id)
+    .where('donation_pledges.tenant_id', '=', tenantId)
+    .where('donation_pledges.id', '=', pledgeId)
     .executeTakeFirst();
-  if (!pledge) return;
+  if (!pledge) return null;
+  return {
+    donorName: [pledge.first_name, pledge.last_name].filter(Boolean).join(' ') || 'A donor',
+    amount: `${formatMoney(Number(pledge.monthly_amount), toWorkspaceCurrency(pledge.currency))}/month`,
+    personId: pledge.person_id == null ? null : String(pledge.person_id),
+    status: String(pledge.status),
+  };
+}
 
-  const donorName = [pledge.first_name, pledge.last_name].filter(Boolean).join(' ') || 'A donor';
-  const amount = `${formatMoney(Number(pledge.monthly_amount), toWorkspaceCurrency(pledge.currency))}/month`;
-  const how = job.source === 'portal' ? 'on their giving page' : 'through the payment provider';
-  const summary = `${donorName} cancelled their ${amount} gift ${how}.`;
-
+/** Bell and email to every active admin and owner, each behind the reader's own preference. */
+async function alertAdmins(
+  db: Kysely<Models>,
+  tenantId: string,
+  alert: {
+    preference: 'donor_pledge_cancelled' | 'donor_pledge_failed';
+    title: string;
+    summary: string;
+    email: (firstName: string | null) => EmailContent;
+  },
+): Promise<void> {
   const admins = await db
     .selectFrom('authusers')
     .leftJoin('profiles', 'profiles.auth_id', 'authusers.id')
     .select(['authusers.id', 'authusers.email', 'authusers.first_name', 'profiles.preferences as profile_preferences'])
-    .where('authusers.tenant_id', '=', job.tenant_id)
+    .where('authusers.tenant_id', '=', tenantId)
     .where('authusers.role', 'in', ['admin', 'owner'])
     .where('authusers.deactivated_at', 'is', null)
     .where('authusers.deleted_at', 'is', null)
@@ -156,26 +225,26 @@ export async function handleNotifyDonorPledgeCancelled(
     const notificationsRepo = new NotificationsRepo();
     const staffMail = new TransactionalEmailService({ defaultAudience: 'staff' });
     for (const admin of admins) {
-      if (notificationEnabled(admin.profile_preferences, 'donor_pledge_cancelled_in_app')) {
+      if (notificationEnabled(admin.profile_preferences, `${alert.preference}_in_app`)) {
         await notificationsRepo.pushNotification(
           {
-            tenant_id: job.tenant_id,
+            tenant_id: tenantId,
             user_id: String(admin.id),
-            title: 'Monthly pledge cancelled',
-            message: summary,
+            title: alert.title,
+            message: alert.summary,
             type: 'donations',
             link: '/donations/pledges',
           },
           trx,
         );
       }
-      if (notificationEnabled(admin.profile_preferences, 'donor_pledge_cancelled') && admin.email) {
+      if (notificationEnabled(admin.profile_preferences, alert.preference) && admin.email) {
         await staffMail.enqueueMail(
           {
             to: admin.email,
-            ...pledgeCancelledEmail({ firstName: admin.first_name, summary }),
+            ...alert.email(admin.first_name),
             notificationSettingsLink: true,
-            tenant_id: job.tenant_id,
+            tenant_id: tenantId,
           },
           trx,
         );

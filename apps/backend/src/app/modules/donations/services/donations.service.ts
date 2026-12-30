@@ -15,7 +15,9 @@ import { z } from 'zod';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../../env';
 import { BadRequestError } from '../../../errors/app-errors';
+import { emitDomainEvent } from '../../../lib/domain-events';
 import { dateColumnString } from '../../../lib/pdf/pdf-common';
+import { inSavepoint } from '../../../lib/savepoint';
 import { getStripe, isMockMode } from '../../../lib/stripe-platform-client';
 import { runAcrossTenants } from '../../../lib/tenant-context';
 import { logger } from '../../../logger';
@@ -55,6 +57,8 @@ export interface PaymentPageDonor {
   name?: string | null;
   email?: string | null;
 }
+
+const GIFT_ANNOUNCEMENT_SAVEPOINT = 'gift_announcement';
 
 /**
  * Attempts of the job that starts the automations of a first gift. More than the usual three, which end
@@ -930,8 +934,26 @@ export class DonationsService {
           );
         }
 
+        if (personId) await this.announceGift(trx, tenantId, String(personId), String(inserted.id));
+
         return inserted;
       });
+  }
+
+  /** Tells Zapier about a gift, in the gift's transaction. A failure must not lose the gift. */
+  private async announceGift(
+    trx: Transaction<Models>,
+    tenantId: string,
+    personId: string,
+    donationId: string,
+  ): Promise<void> {
+    try {
+      await inSavepoint(trx, GIFT_ANNOUNCEMENT_SAVEPOINT, () =>
+        emitDomainEvent({ type: 'donation.received', tenantId, personId, donationId }, trx),
+      );
+    } catch (err: unknown) {
+      logger.error({ err, tenantId, donationId }, 'Failed to announce a donation');
+    }
   }
 
   /**

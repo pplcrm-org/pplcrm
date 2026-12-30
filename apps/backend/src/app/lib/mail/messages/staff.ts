@@ -310,6 +310,15 @@ export function pledgeCancelledEmail(input: { firstName: string | null; summary:
   });
 }
 
+export function pledgePaymentFailedEmail(input: { firstName: string | null; summary: string }): EmailContent {
+  return composeEmail({
+    subject: 'A monthly gift could not be collected',
+    heading: 'A monthly gift could not be collected',
+    greet: input.firstName,
+    body: [input.summary, button('View monthly gifts', `${env.appUrl}/donations/pledges`)],
+  });
+}
+
 export function volunteerWaitingEmail(input: { volunteerName: string; url: string }): EmailContent {
   return composeEmail({
     subject: `${input.volunteerName} is waiting for your approval`,

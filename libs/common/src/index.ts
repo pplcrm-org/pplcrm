@@ -787,6 +787,8 @@ export type {
   WorkflowStepConfigType,
   WorkflowRunType,
   WorkflowSendCondition,
+  DoorResultTrigger,
+  EventAttendanceTriggerStatus,
   WorkflowExitCondition,
   WorkflowMessageClass,
   DateArrivesConfigType,
@@ -794,6 +796,8 @@ export type {
 } from './lib/schemas/workflows.schema';
 export {
   WORKFLOW_SEND_CONDITIONS,
+  DOOR_RESULT_TRIGGERS,
+  EVENT_ATTENDANCE_TRIGGER_STATUSES,
   WORKFLOW_EXIT_CONDITIONS,
   WORKFLOW_MESSAGE_CLASSES,
   DATE_ARRIVES_MAX_DAYS_BEFORE,
@@ -954,7 +958,7 @@ export {
 } from './lib/preflight-lint';
 export type { PreflightInput } from './lib/preflight-lint';
 export { TEMPLATE_PLACEHOLDER_LINES, TEMPLATE_PROMPT_PHRASES } from './lib/newsletter-template-prompts';
-export { MERGE_FIELD_NAMES, type MergeFieldName } from './lib/merge-fields';
+export { GIVING_PAGE_URL_FIELD, MERGE_FIELD_NAMES, type MergeFieldName } from './lib/merge-fields';
 
 export {
   SPECIAL_FOLDERS,
