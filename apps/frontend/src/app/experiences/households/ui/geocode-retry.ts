@@ -47,7 +47,7 @@ export class GeocodeRetry {
     try {
       const result = await this.households.retryGeocoding(id);
       if (result.geocoding_status === 'skipped') {
-        this.alerts.showWarn('Address lookups need the Campaign add-on.');
+        this.alerts.showWarn('Address lookups need Movement or the Campaign add-on.');
       } else if (result.geocoding_over_limit) {
         this.alerts.showSuccess('Your address lookups are used up for now. This address is looked up on a later day.');
       } else {

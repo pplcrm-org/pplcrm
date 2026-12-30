@@ -140,7 +140,7 @@ export class ImportsPage {
    * path (toast → History) and never render that screen. One quiet line for the whole page, not
    * a per-row badge: it appears while any recently completed people/households import created
    * households (i.e. involved addresses), and only for workspaces with address locating,
-   * which comes with the Campaign add-on (and is on in a demo workspace, matching the backend's
+   * which comes with Movement and the Campaign add-on (and is on in a demo workspace, matching the backend's
    * geocode queue). Other workspaces get no note: their imports skip geocoding by design, and
    * we don't advertise the absence. Deliberately number-free, like the wizard's note.
    */

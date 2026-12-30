@@ -285,7 +285,7 @@ async function endCampaignAddon(tenant: TenantBillingRow, reason: AddonEndReason
   }
 }
 
-/** Look up the addresses that were saved without the add-on. Never throws. */
+/** Look up the addresses that waited for more lookups. Never throws. */
 async function queueLookups(tenantId: string): Promise<void> {
   try {
     await queueSkippedHouseholds(tenantsRepo.db, tenantId);

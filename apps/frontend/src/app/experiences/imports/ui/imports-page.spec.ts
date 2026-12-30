@@ -445,7 +445,7 @@ describe('ImportsPage', () => {
       const text = await renderImportsTabWith([recentQualifyingItem], 'movement');
 
       expect(component['showGeocodePacingNote']()).toBe(true);
-      expect(text).toContain('Imported addresses are located gradually');
+      expect(text).toContain('We place imported addresses on the map');
     });
 
     it('shows the note for a households import too', async () => {
@@ -458,7 +458,7 @@ describe('ImportsPage', () => {
       const text = await renderImportsTabWith([recentQualifyingItem], 'free');
 
       expect(component['showGeocodePacingNote']()).toBe(false);
-      expect(text).not.toContain('Imported addresses are located gradually');
+      expect(text).not.toContain('We place imported addresses on the map');
     });
 
     it('stays silent when the import created no households (no addresses involved)', async () => {

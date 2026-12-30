@@ -647,7 +647,7 @@ export class BillingWebhookService {
     }
     // A landing on Free: link verified sending domains to the shared subuser that will send its mail.
     await queueFreeTierDomainAssociation(tenantsRepo.db, tenantId);
-    // Addresses saved without the Campaign add-on are looked up once the workspace has it.
+    // Addresses saved without address lookups are looked up once the workspace has them.
     await this.queueSkippedLookups(tenantId);
 
     if (!notify) return;

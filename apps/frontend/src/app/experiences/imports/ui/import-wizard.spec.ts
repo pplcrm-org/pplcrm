@@ -549,7 +549,7 @@ describe('ImportWizard', () => {
     expect(component['fileName']()).toBeNull();
   });
 
-  it('shows the address-locating note only for address-mapped people/household imports with the Campaign add-on', async () => {
+  it('shows the address-locating note only for address-mapped people/household imports on a plan with lookups', async () => {
     userSignal.set({ tenant_plan: 'grassroots', tenant_campaign_addon: true });
     await createComponent();
     await uploadFile('First Name,Street\nAmira,12 Main St\n');
@@ -557,9 +557,11 @@ describe('ImportWizard', () => {
     expect(component['mapping']()).toContain('street1');
     expect(component['showGeocodePacingNote']()).toBe(true);
 
-    // Without the Campaign add-on the note is absent — those imports skip geocoding by design.
-    userSignal.set({ tenant_plan: 'movement' });
+    // Without address lookups the note is absent — those imports skip geocoding by design.
+    userSignal.set({ tenant_plan: 'grassroots' });
     expect(component['showGeocodePacingNote']()).toBe(false);
+    userSignal.set({ tenant_plan: 'movement' });
+    expect(component['showGeocodePacingNote']()).toBe(true);
 
     // No address column mapped → nothing to locate → no note.
     userSignal.set({ tenant_plan: 'grassroots', tenant_campaign_addon: true });

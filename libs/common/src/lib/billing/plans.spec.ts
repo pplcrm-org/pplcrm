@@ -416,9 +416,12 @@ describe('the limits that are enforced', () => {
       expect(bullets, key).toContain(`${Number(plan.storageBytes) / GB} GB`);
       expect(bullets, key).toMatch(new RegExp(`\\b${plan.seats} staff seats`));
     }
+    expect(PLANS_BY_KEY.movement.features.join('\n')).toContain(
+      `${PLANS_BY_KEY.movement.addressLookups} address lookups a month`,
+    );
     const addon = CAMPAIGN_ADDON.features.join('\n');
     expect(addon).toContain(`${CAMPAIGN_ADDON.seats} more staff seats`);
-    expect(addon).toContain(CAMPAIGN_ADDON.addressLookupsPerMonth.toLocaleString('en-US'));
+    expect(addon).toContain(CAMPAIGN_ADDON.addressLookups.toLocaleString('en-US'));
   });
 
   it('keep synced mail after a downgrade for as long as the Help Center states', () => {

@@ -226,8 +226,8 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
         items: [
           '**Free** includes contact management, CSV import and export, reports and newsletters. The shared inbox requires **Movement**, and the mobile field tools require the **Campaign add-on**.',
           '**Grassroots** adds a third staff seat, forms, donations, automations, lists, volunteer teams, events and API access.',
-          '**Movement** adds the shared inbox and includes **5** staff seats. Each seat after that is **$20 a month**, or $200 a year with annual billing.',
-          '**Campaign add-on** adds canvassing, delivery outings, field reports, the volunteer app for unlimited volunteers, **10,000 address lookups a month** and **5** more staff seats. It costs **$99 a month** with either paid plan.',
+          '**Movement** adds the shared inbox and includes **5** staff seats. Each seat after that is **$20 a month**, or $200 a year with annual billing. It also has **500 address lookups a month**, which show the riding or district of a household.',
+          '**Campaign add-on** adds canvassing, delivery outings, field reports, the volunteer app for unlimited volunteers, **10,000** more address lookups a month and **5** more staff seats. It costs **$99 a month** with either paid plan.',
           '**Enterprise**: for federations, parties, and multi-office operations with custom needs. Pricing is negotiated directly. Reach out from the [Billing](/workspace/billing) page.',
         ],
       },

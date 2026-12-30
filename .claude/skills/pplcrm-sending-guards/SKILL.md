@@ -374,8 +374,8 @@ const authProcedure = baseAuthProcedure.use(planFeatureGate('forms'));
 web-forms, donations, workflows, lists, canvassing, deliveries, companion-access, teams,
 volunteer-events. Unknown/missing plan values fail closed to `free`.
 
-**The Campaign add-on (2026-12-30).** Canvassing, deliveries, companion access and address lookups are not in any
-plan. They come with `CAMPAIGN_ADDON` ($99 a month, 5 seats, 10,000 lookups a calendar month), a separate monthly
+**The Campaign add-on (2026-12-30).** Canvassing, deliveries and companion access are not in any
+plan. They come with `CAMPAIGN_ADDON` ($99 a month, 5 seats, 10,000 address lookups a calendar month on top of the plan's: `addressLookupsPerMonth`), a separate monthly
 Stripe subscription beside either paid plan (`billing/campaign-addon.ts`, `tenants.campaign_addon_*`). Check these
 features with `workspaceAllowsFeature({ plan, demoModeAt, campaignAddon }, feature)` / `planFeatureGate(...)`, or
 `workspaceHasFeature(user, feature)` in the frontend, never with `planAllowsFeature`, whose type refuses them.

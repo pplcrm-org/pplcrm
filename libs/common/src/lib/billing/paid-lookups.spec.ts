@@ -1,20 +1,22 @@
 import { describe, expect, it } from 'vitest';
 
-import { effectivePlanKeyForFeature, workspaceAllowsGeocoding } from './plans';
+import { addressLookupsPerMonth, effectivePlanKeyForFeature, workspaceAllowsGeocoding } from './plans';
 
 /** Each address lookup is billed to us, so a workspace that does not pay for them must not start one. */
 describe('what a plan pays for', () => {
   it.each([
-    ['movement', true, true],
-    ['grassroots', true, true],
-    ['movement', false, false],
-    ['grassroots', false, false],
-    ['free', true, false],
-    ['enterprise', false, true],
-    ['a plan that no longer exists', true, false],
-    [null, true, false],
-  ])('looks up addresses on the plan %s with the Campaign add-on %s: %s', (plan, campaignAddon, allowed) => {
-    expect(workspaceAllowsGeocoding({ plan, demoModeAt: null, campaignAddon })).toBe(allowed);
+    ['movement', true, 10_500],
+    ['grassroots', true, 10_000],
+    ['movement', false, 500],
+    ['grassroots', false, 0],
+    ['free', true, 0],
+    ['enterprise', false, 10_000],
+    ['a plan that no longer exists', true, 0],
+    [null, true, 0],
+  ])('on the plan %s with the Campaign add-on %s: %s address lookups a month', (plan, campaignAddon, lookups) => {
+    const access = { plan, demoModeAt: null, campaignAddon };
+    expect(addressLookupsPerMonth(access)).toBe(lookups);
+    expect(workspaceAllowsGeocoding(access)).toBe(lookups > 0);
   });
 
   it('opens every feature in demo mode except the API, which stays with the plan that is paid', () => {

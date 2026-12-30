@@ -17,10 +17,11 @@
  *    scriptable write endpoint is the cheapest way to bulk-load a junk list into shared sending
  *    infrastructure) are the paid step-up (Grassroots and up); the field-ops surface — both
  *    companion apps (canvassing & deliveries), companion volunteer access & monitoring, yard
- *    signs, turf cutting, walk lists & routes, field reports, route optimization, address lookups — is
+ *    signs, turf cutting, walk lists & routes, field reports, route optimization — is
  *    the CAMPAIGN ADD-ON (see below). The shared inbox is Movement-only since 2026-12-30, when
  *    Grassroots also went from 5 staff seats to 3: Movement is the plan for a team that works
- *    together, an office included.
+ *    together, an office included. So it also has 500 address lookups a month, which is what shows an
+ *    office the riding of a caller. The add-on brings the 10,000 that canvassing needs.
  *  - Campaign add-on (2026-12-30): $99 a month at any list size, on either paid plan. An office or a
  *    small campaign needs field tools only before an election, so they are bought for some months and
  *    then removed, instead of being part of Movement all year. Always billed by the month, for annual
@@ -180,6 +181,11 @@ export interface PlanDef {
   /** Whether more seats can be bought, at `EXTRA_SEAT_MONTHLY_PRICE` each. */
   readonly sellsExtraSeats: boolean;
   /**
+   * Google address lookups in one calendar month (UTC), billed to us one by one. The Campaign add-on
+   * brings more on top. What a workspace has is `addressLookupsPerMonth`.
+   */
+  readonly addressLookups: number;
+  /**
    * CSV import cap: data rows one uploaded file may contain (enforced by the import job's
    * counting pass before anything is written; the wizard mirrors it client-side). Flat per tier
    * like seats/storage — 5,000 on Free, 100,000 on every paid tier (operator decision
@@ -250,6 +256,7 @@ export const PLANS: readonly PlanDef[] = [
     storageBytes: 1 * GB,
     seats: 2,
     sellsExtraSeats: false,
+    addressLookups: 0,
     importRowsPerFile: 5_000,
     purchasable: false,
     featured: false,
@@ -277,6 +284,7 @@ export const PLANS: readonly PlanDef[] = [
     storageBytes: 10 * GB,
     seats: 3,
     sellsExtraSeats: false,
+    addressLookups: 0,
     importRowsPerFile: 100_000,
     purchasable: true,
     featured: false,
@@ -305,6 +313,7 @@ export const PLANS: readonly PlanDef[] = [
     storageBytes: 200 * GB,
     seats: 5,
     sellsExtraSeats: true,
+    addressLookups: 500,
     importRowsPerFile: 100_000,
     purchasable: true,
     featured: true,
@@ -316,6 +325,7 @@ export const PLANS: readonly PlanDef[] = [
       'Save 2 months with annual billing',
       'Up to 200,000 email subscribers · 8× emails/month',
       '5 staff seats, then $20/month each · 200 GB storage',
+      '500 address lookups a month, to find ridings and districts',
       'Priority support & onboarding',
     ],
   },
@@ -329,6 +339,7 @@ export const PLANS: readonly PlanDef[] = [
     storageBytes: null,
     seats: null,
     sellsExtraSeats: false,
+    addressLookups: 10_000,
     importRowsPerFile: 100_000,
     purchasable: false,
     featured: false,
@@ -354,8 +365,8 @@ export const CAMPAIGN_ADDON = {
   monthlyPrice: 99,
   /** Staff seats it adds to the plan's. */
   seats: 5,
-  /** Google address lookups in one calendar month (UTC). Enforced in lib/gis/geocode-limits.ts. */
-  addressLookupsPerMonth: 10_000,
+  /** Google address lookups it adds to the plan's, in one calendar month (UTC). */
+  addressLookups: 10_000,
   features: [
     'Door-to-door canvassing',
     'Yard signs and deliveries',
@@ -687,12 +698,19 @@ export function staffSeatLimit(
 }
 
 /**
- * Whether paid (Google) address lookups may be made for a workspace. They come with the field tools,
- * which need them to put doors on a map; without this check every import would be billed to us.
- * Mock/test lookups are free and stay open.
+ * How many paid (Google) address lookups a workspace may make in one calendar month (UTC): the plan's
+ * and the add-on's. Enforced in lib/gis/geocode-limits.ts. Without this limit every import would be
+ * billed to us. Mock/test lookups are free and are not counted.
  */
+export function addressLookupsPerMonth(access: WorkspaceAccess): number {
+  const plan = PLANS_BY_KEY[effectivePlanKey(access.plan, access.demoModeAt)];
+  const hasAddon = hasCampaignTools(access) && plan.purchasable;
+  return plan.addressLookups + (hasAddon ? CAMPAIGN_ADDON.addressLookups : 0);
+}
+
+/** Whether paid (Google) address lookups may be made for a workspace at all. */
 export function workspaceAllowsGeocoding(access: WorkspaceAccess): boolean {
-  return hasCampaignTools(access);
+  return addressLookupsPerMonth(access) > 0;
 }
 
 /**

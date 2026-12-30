@@ -430,7 +430,7 @@ export class ImportWizard {
   /**
    * Whether the completion screen mentions address locating (Task J disclosure). Shown only
    * when this import actually mapped an address column (people/households create households
-   * from addresses) AND the workspace has address locating, which comes with the Campaign add-on
+   * from addresses) AND the workspace has address locating, which comes with Movement and the Campaign add-on
    * (and is on in a demo workspace, matching the backend's geocode queue). Other workspaces get no note at all — their imports skip geocoding by design, and we don't
    * advertise the absence. Deliberately number-free: no user-facing copy states the daily
    * lookup budget's size.

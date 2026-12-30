@@ -982,6 +982,7 @@ export {
   staffSeatLimit,
   workspaceAllowsFeature,
   workspaceAllowsGeocoding,
+  addressLookupsPerMonth,
   getPlanDef,
   planDisplayName,
   bracketIndexForSubscribers,

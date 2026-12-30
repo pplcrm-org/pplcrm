@@ -18,10 +18,10 @@ interface GeocodeChipSpec {
  * DB status → chip:
  *  - `success`            → **Located** (success — done)
  *  - `pending` / `null`   → **Locating…** (info — in progress)
- *                           With `overLimit`: **Waiting: lookup limit** — today's paid lookups are
- *                           used up, so this address is looked up on a later day.
+ *                           With `overLimit`: **Waiting: lookup limit** — the paid lookups of
+ *                           today or this month are used up, so this address is looked up on a later day.
  *  - `failed`             → **Address problem** (warning — needs attention)
- *  - `skipped`            → **Not geocoded** (neutral — geocoding is a Movement feature; the
+ *  - `skipped`            → **Not geocoded** (neutral — lookups need Movement or the Campaign add-on; the
  *                           address is fine, it just wasn't sent to the geocoder on this plan)
  */
 export function geocodeChipSpec(status: PcGeocodeStatus | string, overLimit = false): GeocodeChipSpec {

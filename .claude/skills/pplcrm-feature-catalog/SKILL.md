@@ -95,12 +95,12 @@ delivery route, `/j/:code` QR join, `/s/:code` sign-up sheet, `/c/:code` event c
 
 ## Plan gating (`plans.ts`: GATED_FEATURES, CAMPAIGN_ADDON, plan-gate.ts)
 
-| Minimum plan    | Features                                                                                                                                                                                                                                                        |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Free            | Core CRM: 10,000 people, households/companies unlimited, newsletters (1,000 subscribers, warm-up), imports/exports, dupes, tasks, activity, demo workspace.                                                                                                     |
-| Grassroots      | Forms, API/Zapier, donations, automations, lists, volunteer mgmt (teams/events).                                                                                                                                                                                |
-| Movement        | Shared inbox, 5 staff users then $20 a month each (Grassroots: 3, no extras), data-region choice, Google company lookups.                                                                                                                                       |
-| Campaign add-on | +$99 a month beside either paid plan: canvassing, deliveries, volunteer app (unlimited volunteers), sign-up sheet mode for forms, door check-in links for events, 10,000 address lookups a month, 5 more staff users. Removable any month; data stays viewable. |
+| Minimum plan    | Features                                                                                                                                                                                                                                                             |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Free            | Core CRM: 10,000 people, households/companies unlimited, newsletters (1,000 subscribers, warm-up), imports/exports, dupes, tasks, activity, demo workspace.                                                                                                          |
+| Grassroots      | Forms, API/Zapier, donations, automations, lists, volunteer mgmt (teams/events).                                                                                                                                                                                     |
+| Movement        | Shared inbox, 5 staff users then $20 a month each (Grassroots: 3, no extras), data-region choice, Google company lookups, 500 address lookups a month (riding/district of a household).                                                                              |
+| Campaign add-on | +$99 a month beside either paid plan: canvassing, deliveries, volunteer app (unlimited volunteers), sign-up sheet mode for forms, door check-in links for events, 10,000 more address lookups a month, 5 more staff users. Removable any month; data stays viewable. |
 
 Gates block mutations only (reads stay open on downgrade) — except the inbox, which blocks
 reads and purges synced mail 30 days after downgrade. Demo workspaces gate as Movement with the add-on.

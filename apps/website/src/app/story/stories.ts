@@ -24,6 +24,7 @@ interface Samples {
     readonly visit: string;
     readonly answer: string;
   };
+  readonly movement: string;
   readonly campaign: string;
 }
 
@@ -72,6 +73,7 @@ const GENERAL: Samples = {
     visit: 'She asks a volunteer at her door for a yard sign',
     answer: 'Wants a sign',
   },
+  movement: 'Adds a shared inbox, so your team can answer email together.',
   campaign: 'Adds canvassing, deliveries and an app for your volunteers.',
 };
 
@@ -83,7 +85,7 @@ const AUDIENCE_SAMPLES: Record<OrgMode, Samples> = {
       when: 'December',
       label: 'Household',
       event: 'Her daughter Sofia signs up from the same address',
-      result: 'They share one household record, so whoever calls next knows about them both.',
+      result: 'They share one household record, which also shows the riding they live in.',
       link: { label: 'Contacts and households', path: '/features/contacts' },
     },
     questions: [
@@ -101,6 +103,7 @@ const AUDIENCE_SAMPLES: Record<OrgMode, Samples> = {
       visit: 'She tells a visitor at her door that she’d like to help',
       answer: 'Wants to volunteer',
     },
+    movement: 'Adds a shared inbox for your team, and finds the riding for 500 new addresses a month.',
     campaign: 'Adds door-to-door visits and an app for your volunteers. Keep election work in a separate workspace.',
   },
   campaign: {
@@ -215,7 +218,7 @@ function storyWith(samples: Samples): PageStory {
     field: { heading: samples.field.heading, answer: samples.field.answer },
     plans: {
       grassroots: 'Adds lists, forms, donations, events, volunteer shifts and automated emails.',
-      movement: 'Adds a shared inbox, so your team can answer email together.',
+      movement: samples.movement,
       campaign: samples.campaign,
     },
     closing: {

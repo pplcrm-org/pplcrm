@@ -23,7 +23,7 @@ const controller = new BoundariesController();
  * configuration, and one redrawn ward changes which turf every door falls in.
  *
  * There is deliberately no plan gate here. The gate that exists next door
- * (`planAllowsGeocoding`) controls spend on the Google Geocoding API; nothing in this router calls
+ * (`addressLookupsPerMonth`) controls spend on the Google Geocoding API; nothing in this router calls
  * a paid service, because matching re-reads coordinates already on file. Gating a free operation
  * would restrict a workspace without any cost behind the restriction. The abuse ceiling is instead
  * the caps in `boundaries.schema.ts`, which bound the CPU one workspace can ask for.

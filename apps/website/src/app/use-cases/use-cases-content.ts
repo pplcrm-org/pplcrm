@@ -256,6 +256,10 @@ export const USE_CASES: readonly UseCase[] = [
         title: 'Mailbox access',
         body: 'Tasks are available on Free. Connecting the office’s Gmail or Outlook mailbox requires Movement.',
       },
+      {
+        title: 'Ridings and wards',
+        body: 'Movement looks up 500 new addresses a month and matches them to your boundary maps. Add a ward map if we don’t include yours.',
+      },
     ],
   },
   {

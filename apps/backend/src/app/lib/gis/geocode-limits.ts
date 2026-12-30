@@ -1,7 +1,7 @@
 import type { Kysely, Transaction } from 'kysely';
 import { sql } from 'kysely';
 
-import { CAMPAIGN_ADDON } from '@common';
+import { addressLookupsPerMonth, campaignAddonIsOn } from '@common';
 
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../env';
@@ -11,7 +11,7 @@ import { GeocodeLimitReachedError } from './geocode-errors';
 
 /**
  * The limits on paid geocoding requests to Google: per day, one per workspace and one for all
- * workspaces together; and per calendar month (UTC), what the Campaign add-on includes.
+ * workspaces together; and per calendar month (UTC), what its plan and the Campaign add-on include.
  *
  * The daily counts are rows in `rate_limits`, one per key and day; the monthly one is on the `tenants`
  * row, because the rows of `rate_limits` are deleted after two days. They count requests about to be made,
@@ -32,6 +32,9 @@ function workspaceKey(tenantId: string): string {
 export interface GeocodeDailyLimits {
   workspace: number;
   allWorkspaces: number;
+}
+
+export interface GeocodeLimits extends GeocodeDailyLimits {
   /** One workspace's lookups in a calendar month. */
   workspaceMonth: number;
 }
@@ -40,8 +43,25 @@ export function geocodeDailyLimits(): GeocodeDailyLimits {
   return {
     workspace: env.geocodeDailyBudget,
     allWorkspaces: env.geocodeDailyBudgetAllWorkspaces,
-    workspaceMonth: CAMPAIGN_ADDON.addressLookupsPerMonth,
   };
+}
+
+/** All three limits for one workspace, with what it pays for now. */
+export async function geocodeLimitsFor(
+  db: Kysely<Models> | Transaction<Models>,
+  tenantId: string,
+): Promise<GeocodeLimits> {
+  const tenant = await db
+    .selectFrom('tenants')
+    .select(['subscription_plan', 'demo_mode_at', 'campaign_addon_status'])
+    .where('id', '=', tenantId)
+    .executeTakeFirst();
+  const workspaceMonth = addressLookupsPerMonth({
+    plan: tenant?.subscription_plan,
+    demoModeAt: tenant?.demo_mode_at,
+    campaignAddon: campaignAddonIsOn(tenant?.campaign_addon_status),
+  });
+  return { ...geocodeDailyLimits(), workspaceMonth };
 }
 
 /** Midnight UTC at the start of the day `now` is in. */
@@ -109,9 +129,10 @@ async function addOne(trx: Transaction<Models>, key: string, day: Date, limit: n
  */
 export async function takeGeocodeRequest(
   tenantId: string,
-  limits: GeocodeDailyLimits = geocodeDailyLimits(),
+  givenLimits?: GeocodeLimits,
   now: Date = new Date(),
 ): Promise<void> {
+  const limits = givenLimits ?? (await geocodeLimitsFor(BaseRepository.dbInstance, tenantId));
   const day = geocodeDayStart(now);
   const refuse = (scope: GeocodeLimitScope): never => {
     throw new GeocodeLimitReachedError(
@@ -131,9 +152,10 @@ export async function takeGeocodeRequest(
 export async function geocodeLimitEnds(
   db: Kysely<Models> | Transaction<Models>,
   tenantId: string,
-  limits: GeocodeDailyLimits = geocodeDailyLimits(),
+  givenLimits?: GeocodeLimits,
   now: Date = new Date(),
 ): Promise<Date | null> {
+  const limits = givenLimits ?? (await geocodeLimitsFor(db, tenantId));
   const month = await db
     .selectFrom('tenants')
     .select('address_lookup_count')

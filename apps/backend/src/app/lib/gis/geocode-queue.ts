@@ -10,7 +10,7 @@ import { LONG_STATEMENT_TIMEOUT_MS, withStatementTimeout } from '../statement-ti
 import { runAcrossTenants } from '../tenant-context';
 import { isMockOrTestGeocode } from './geocode-address';
 import type { GeocodeLimitScope } from './geocode-errors';
-import type { GeocodeDailyLimits } from './geocode-limits';
+import type { GeocodeDailyLimits, GeocodeLimits } from './geocode-limits';
 import { geocodeDailyLimits, geocodeLimitEnds, nextGeocodeMonthStart } from './geocode-limits';
 
 type Db = Kysely<Models> | Transaction<Models>;
@@ -69,7 +69,7 @@ export async function hasWaitingGeocodeJob(db: Db, tenantId: string, householdId
 /** Whether a workspace may have paid lookups made for it now. */
 export type GeocodeStanding =
   | 'allowed'
-  /** It does not have the Campaign add-on. */
+  /** Neither its plan nor the Campaign add-on gives it lookups. */
   | 'plan'
   /** It is suspended, paused or scheduled for deletion. */
   | 'on_hold';
@@ -97,7 +97,7 @@ export async function geocodeStanding(db: Db, tenantId: string): Promise<Geocode
   return 'allowed';
 }
 
-/** Mark households "Not geocoded": the workspace does not have the Campaign add-on. */
+/** Mark households "Not geocoded": the workspace has no address lookups. */
 export async function markGeocodingSkipped(db: Db, tenantId: string, householdIds: string[]): Promise<void> {
   await db
     .updateTable('households')
@@ -109,15 +109,18 @@ export async function markGeocodingSkipped(db: Db, tenantId: string, householdId
 }
 
 /**
- * Look up the addresses marked "Not geocoded" once the workspace has the Campaign add-on.
- * Returns how many were queued. Safe to call after any billing change: it does nothing without the
- * add-on, and a household that is already queued is not queued again.
+ * Look up the addresses marked "Not geocoded" once the workspace has address lookups, and the ones
+ * that wait for the next month once it has more of them. Returns how many were queued. Safe to call
+ * after any billing change: it does nothing without lookups, and a household that is already queued is
+ * not queued again.
  *
  * The jobs are due now. When a daily limit is used up, the first one refused moves the rest to later
  * days (`moveGeocodeJobsToLaterDays`).
  */
 export async function queueSkippedHouseholds(db: Db, tenantId: string): Promise<number> {
-  if ((await geocodeStanding(db, tenantId)) === 'plan') return 0;
+  const standing = await geocodeStanding(db, tenantId);
+  if (standing === 'plan') return 0;
+  if (standing === 'allowed') await bringForwardFromNextMonth(db, tenantId);
   const result = await withStatementTimeout(db, LONG_STATEMENT_TIMEOUT_MS, (trx) =>
     sql`
       WITH queued AS (
@@ -138,6 +141,24 @@ export async function queueSkippedHouseholds(db: Db, tenantId: string): Promise<
   return queued;
 }
 
+/** Start what waits for the next month as soon as the limits allow, now that they may be higher. */
+async function bringForwardFromNextMonth(db: Db, tenantId: string): Promise<void> {
+  const now = new Date();
+  const nextMonth = nextGeocodeMonthStart(now);
+  const startAt = (await geocodeLimitEnds(db, tenantId, undefined, now)) ?? now;
+  if (startAt >= nextMonth) return;
+  await withStatementTimeout(db, LONG_STATEMENT_TIMEOUT_MS, (trx) =>
+    trx
+      .updateTable('background_jobs')
+      .set({ run_at: startAt })
+      .where('tenant_id', '=', tenantId)
+      .where('status', '=', 'pending')
+      .where(IS_GEOCODE_JOB)
+      .where('run_at', '>=', nextMonth)
+      .execute(),
+  );
+}
+
 /**
  * Enqueue geocoding for a set of households belonging to one tenant. The single place both the bulk
  * import (`HouseholdRepo.addMany`) and the single-address edit (`households/controller.ts`) enqueue
@@ -146,9 +167,9 @@ export async function queueSkippedHouseholds(db: Db, tenantId: string): Promise<
  * Rules:
  *  - **Mock/test/no key** (`isMockOrTestGeocode`): geocoding is free (deterministic dev coords), so
  *    enqueue immediately for everyone regardless of plan — demo/dev/CI still get map pins & turfs.
- *  - **Real Google key**: geocoding costs money, so it comes with the Campaign add-on (demo-mode
+ *  - **Real Google key**: geocoding costs money, so it comes with Movement and the Campaign add-on (demo-mode
  *    tenants are exempt — the sample workspace is a handful of households and needs its pins).
- *    Workspaces without it are never sent to the API: their households are marked `skipped` (the chip shows "Not geocoded")
+ *    Other workspaces are never sent to the API: their households are marked `skipped` (the chip shows "Not geocoded")
  *    and no job is enqueued.
  *  - **Allowed tenants**: the jobs may run now, or from the next day or month when a limit is already
  *    used up. The limits themselves are enforced when a request is made (`geocode-limits.ts`).
@@ -157,7 +178,7 @@ export async function enqueueGeocodeJobs(
   db: Db,
   tenantId: string,
   householdIds: string[],
-  limits: GeocodeDailyLimits = geocodeDailyLimits(),
+  limits?: GeocodeLimits,
 ): Promise<void> {
   const ids = householdIds.map(String).filter(Boolean);
   if (ids.length === 0) return;
