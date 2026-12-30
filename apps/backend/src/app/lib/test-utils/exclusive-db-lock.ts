@@ -35,6 +35,9 @@ export const DB_TEST_LOCKS = {
    * A whole-table sweep is also on the receiving end of the hazard, not just the causing end: its
    * statement blocks on any row a concurrent claimer holds in an open transaction. That is how
    * job-handlers.spec.ts's prune_retention test hit the 5s timeout before it took this lock.
+   *
+   * It also covers the `ops_watchdog` row of `ops_heartbeats`, which every run of the watchdog writes:
+   * a spec that runs the watchdog on the database, or that asserts on that row, takes this lock.
    */
   BACKGROUND_JOB_QUEUE: 81_400_001,
   /** The `receipt_counters` table: counter-concurrency specs commit real transactions and read
