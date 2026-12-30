@@ -30,6 +30,11 @@ need a new dated file (see `pplcrm-migrations`).
 | `companion_approval_tokens`  | One-tap "approve this volunteer" links, minted **per admin** so `approved_by` records who actually tapped. sha256 only, 72-hour TTL, single use (`markUsedForVolunteer` burns every outstanding row for that volunteer once anyone decides).                                                                                                                                                                                                             |
 | `companion_organizer_tokens` | The credential behind `/o/:token`, the organizer's launch page. sha256 only, 12-hour TTL, **multi-use but scoped to ONE `join_code_id`** — it can approve the people who scanned that poster and nothing else in the workspace. `revoked_at` set by `revokeForJoinCode` whenever the code is rotated or revoked. Migration `2026-07-28-zzz-street-claims-organizer.ts`.                                                                                  |
 
+The nightly `prune_retention` job deletes `companion_sessions`, `companion_approval_tokens`,
+`companion_organizer_tokens` and `turf_segment_claims` 90 days after their `expires_at`
+(`VOLUNTEER_ACCESS_GRACE_DAYS` in `jobs/handlers/maintenance.handlers.ts`). It must stay longer than
+`STALL_GRACE_DAYS`: a stall tablet whose access ended is still recognised by its session row.
+
 `companion_volunteers` also carries the QR-join handshake: `join_claim_hash` +
 `join_claim_expires_at` (30 min, one live claim per person — a second scan replaces the
 first) and `join_code_id` (provenance, kept after the claim is burned).

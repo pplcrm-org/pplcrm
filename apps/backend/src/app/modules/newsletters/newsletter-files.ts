@@ -65,6 +65,22 @@ export async function findNewsletterFiles(
   return files;
 }
 
+/** The files attached to these newsletters themselves, without those a resend takes from its original. */
+export async function findNewsletterFileIds(
+  db: Kysely<Models>,
+  tenantId: string,
+  newsletterIds: readonly string[],
+): Promise<string[]> {
+  const rows = await db
+    .selectFrom('files')
+    .select('id')
+    .where('tenant_id', '=', tenantId)
+    .where('entity_type', '=', 'newsletter')
+    .where('entity_id', 'in', newsletterIds)
+    .execute();
+  return rows.map((row) => String(row.id));
+}
+
 /** The refusal for files that are too large together, or null when they can be sent. */
 export function newsletterFilesRefusal(files: readonly NewsletterFile[]): string | null {
   if (!newsletterFilesTooLarge(files)) return null;

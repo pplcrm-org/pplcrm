@@ -77,9 +77,8 @@ export class TurfSegmentClaimsRepo extends BaseRepository<'turf_segment_claims'>
   /**
    * Who is on this turf's streets right now.
    *
-   * Expiry is filtered here rather than swept by a job: a claim is only ever read on the
-   * way into a payload, so an expired row costs nothing until someone cleans it up, and
-   * a background sweep would be a moving part with no reader waiting on it.
+   * Expiry is filtered here and never left to a job: the nightly `prune_retention` job removes
+   * claims only 90 days after they expire, to keep the table small.
    */
   public async activeForTurf(
     input: { tenant_id: string; turf_id: string },
