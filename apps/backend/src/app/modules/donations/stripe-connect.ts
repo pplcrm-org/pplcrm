@@ -75,6 +75,16 @@ export async function getConnectedAccountId(tenantId: string): Promise<string | 
   return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
 
+/** Every Stripe account the workspace has had: those it disconnected, then the current one. */
+export async function getStripeAccountIds(tenantId: string): Promise<Array<{ id: string; current: boolean }>> {
+  const current = await getConnectedAccountId(tenantId);
+  const previous = asAccountIdList(await readSetting(tenantId, STRIPE_PREVIOUS_ACCOUNT_IDS_KEY));
+  return [
+    ...previous.filter((id) => id !== current).map((id) => ({ id, current: false })),
+    ...(current ? [{ id: current, current: true }] : []),
+  ].filter(({ id }) => !id.startsWith('acct_mock_'));
+}
+
 /** Fast checkout-path gate: cached status only, no Stripe round-trip. Mock mode always passes so
  * local dev works without keys. */
 export async function getCachedConnectState(
@@ -300,7 +310,7 @@ async function countChargeableMonthlyGifts(tenantId: string): Promise<number> {
 const ENDED_SUBSCRIPTION_STATUSES = ['canceled', 'incomplete_expired'];
 const STRIPE_PAGE_SIZE = 100;
 
-function isAccountAccessLost(err: unknown): boolean {
+export function isAccountAccessLost(err: unknown): boolean {
   if (typeof err !== 'object' || err === null) return false;
   const type = 'type' in err ? err.type : undefined;
   const code = 'code' in err ? err.code : undefined;

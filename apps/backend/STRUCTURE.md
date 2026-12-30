@@ -490,6 +490,7 @@ apps/
             donation-time.ts
             gift-currency.ts
             stripe-connect.ts
+            stripe-journal.ts
             trpc.router.ts
           donor-portal/
             repositories/

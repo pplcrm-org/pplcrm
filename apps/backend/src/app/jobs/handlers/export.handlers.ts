@@ -55,6 +55,7 @@ import {
   eventArchiveCondition,
 } from '../../modules/volunteer-events/repositories/volunteer-events.repo';
 import { WebFormsRepo } from '../../modules/web-forms/repositories/web-forms.repo';
+import { stripeJournalRows, type JournalRow } from '../../modules/donations/stripe-journal';
 import { DonationsRepo } from '../../modules/donations/repositories/donations.repo';
 import { WorkflowsRepo } from '../../modules/workflows/repositories/workflows.repo';
 
@@ -509,6 +510,12 @@ async function buildExportQuery(
 }
 
 /** Whether the export row still exists and has not been failed by the stale-export sweep. */
+/** Reads on from `rows` when the query has given its last row. */
+async function* followedBy(query: AsyncIterable<unknown>, rows: readonly JournalRow[]): AsyncGenerator<unknown> {
+  yield* query;
+  yield* rows;
+}
+
 async function exportStillWanted(exportsRepo: ExportsRepo, exportId: string, tenantId: string): Promise<boolean> {
   const row = await exportsRepo.getById(exportId, tenantId);
   return row != null && row.status !== 'failed';
@@ -547,6 +554,13 @@ export async function handleExportCsv(payload: JobPayloadOf<'export_csv'>, db: K
     const opts = payload.options;
     const filterProblem = await exportFilterProblem(db, tenantId, table, opts);
     if (filterProblem) throw new Error(filterProblem);
+    // Read before the file is started and before the long query is open: Stripe can be slow or down.
+    const journal = isQuickBooks ? payload.quickbooks : null;
+    // The role can have changed since the export was asked for. Only admins are limited to no campaign.
+    if (journal?.stripe && (await resolveExportCampaignPin(db, tenantId, payload.user_id)) != null) {
+      throw new Error('Stripe fees and payouts were asked for by someone who is not an admin now');
+    }
+    const stripeRows = journal ? await stripeJournalRows(tenantId, journal) : [];
     const storageKey = `exports/${tenantId}/${exportId}.csv`;
 
     // Deleted (or failed by the stale-export sweep) while the filters were checked: write nothing,
@@ -587,7 +601,7 @@ export async function handleExportCsv(payload: JobPayloadOf<'export_csv'>, db: K
                 : matchingIdBatches(source, table, payload.entity, tenantId, opts, payload.user_id),
             ),
           )
-        : Readable.from(query.stream());
+        : Readable.from(followedBy(query.stream(), stripeRows));
       const csvStream = new CsvTransformStream(csvColumns);
       // pipe() passes on rows but not errors. Unhandled, a failed query stops the whole process.
       rowSource.on('error', (err) => csvStream.destroy(err));

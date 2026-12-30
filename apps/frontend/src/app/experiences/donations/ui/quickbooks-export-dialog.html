@@ -35,27 +35,48 @@
       } }
     </div>
 
+    <ng-template #accountField let-account>
+      <div class="flex flex-col gap-1.5">
+        <label class="text-sm font-semibold text-base-content/80" [for]="account.id">{{ account.label }}</label>
+        <input
+          [id]="account.id"
+          type="text"
+          class="input w-full text-sm"
+          [class.input-error]="account.field().touched() && account.field().invalid()"
+          [formField]="account.field"
+        />
+        @if (account.field().touched() && account.field().invalid()) {
+        <p class="flex items-center gap-1 text-xs text-error">
+          <pc-icon name="exclamation-triangle" [size]="3"></pc-icon>
+          {{ account.field().errors()[0]?.message }}
+        </p>
+        }
+      </div>
+    </ng-template>
+
     @for (account of accounts; track account.id) {
-    <div class="flex flex-col gap-1.5">
-      <label class="text-sm font-semibold text-base-content/80" [for]="account.id">{{ account.label }}</label>
+    <ng-container [ngTemplateOutlet]="accountField" [ngTemplateOutletContext]="{ $implicit: account }" />
+    } @if (canExportStripe()) {
+    <label class="flex cursor-pointer items-start gap-2 text-sm">
       <input
-        [id]="account.id"
-        type="text"
-        class="input w-full text-sm"
-        [class.input-error]="account.field().touched() && account.field().invalid()"
-        [formField]="account.field"
+        id="qb-stripe"
+        type="checkbox"
+        class="checkbox checkbox-sm mt-0.5"
+        [formField]="settingsForm.includeStripe"
       />
-      @if (account.field().touched() && account.field().invalid()) {
-      <p class="flex items-center gap-1 text-xs text-error">
-        <pc-icon name="exclamation-triangle" [size]="3"></pc-icon>
-        {{ account.field().errors()[0]?.message }}
-      </p>
-      }
-    </div>
+      <span>
+        <span class="font-semibold text-base-content/80">Include Stripe fees and payouts</span>
+        <span class="block text-xs text-muted"
+          >Enters what Stripe and pplCRM kept, and each transfer to your bank.</span
+        >
+      </span>
+    </label>
+    } @for (account of shownStripeAccounts(); track account.id) {
+    <ng-container [ngTemplateOutlet]="accountField" [ngTemplateOutletContext]="{ $implicit: account }" />
     }
     <p class="text-xs text-muted">
-      Each account must already be in your QuickBooks chart of accounts, spelled the same way. Stripe’s fees are not in
-      the file.
+      Each account must already be in your QuickBooks chart of accounts, spelled the same way. @if
+      (!settingsForm.includeStripe().value()) { Stripe’s fees and payouts are not in the file. }
     </p>
 
     <div class="flex flex-col gap-1.5">

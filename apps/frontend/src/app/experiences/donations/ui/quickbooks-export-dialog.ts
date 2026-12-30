@@ -1,5 +1,7 @@
-import { Component, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { FormField, form, required, validate } from '@angular/forms/signals';
+import { isPrivilegedRole } from '@common';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
@@ -10,19 +12,29 @@ import {
   quickBooksExportSettings,
   type QuickBooksExportSettings,
 } from '../../../../../../../libs/common/src';
+import { AuthService } from '../../../auth/auth-service';
 import { DonationsService } from '../../../services/api/donations-service';
 import { getUserErrorMessage } from '../../../services/api/user-message';
 import { focusFirstInvalidField } from '../../../services/focus-first-invalid-field';
 
 const STORAGE_KEY = 'pplcrm.quickbooks-export';
 
-type RememberedSettings = Omit<QuickBooksExportSettings, 'from' | 'to'>;
+/** The form's own shape: the Stripe accounts keep their names while the option is off. */
+type DialogSettings = Omit<QuickBooksExportSettings, 'stripe'> & {
+  includeStripe: boolean;
+  feeAccount: string;
+  bankAccount: string;
+};
+type RememberedSettings = Omit<DialogSettings, 'from' | 'to'>;
 
 const FIRST_SETTINGS: RememberedSettings = {
   dateFormat: 'MM/DD/YYYY',
   cardAccount: 'Stripe Clearing',
   otherAccount: 'Undeposited Funds',
   incomeAccount: 'Donations',
+  includeStripe: false,
+  feeAccount: 'Stripe Fees',
+  bankAccount: 'Checking',
 };
 
 /** The accounts and date format of the last export made in this browser. */
@@ -31,8 +43,8 @@ function rememberedSettings(): RememberedSettings {
     const stored: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
     const parsed = quickBooksExportSettings.safeParse(stored);
     if (!parsed.success) return FIRST_SETTINGS;
-    const { from: _from, to: _to, ...settings } = parsed.data;
-    return settings;
+    const { from: _from, to: _to, stripe, ...settings } = parsed.data;
+    return { ...FIRST_SETTINGS, ...settings, ...stripe, includeStripe: stripe !== undefined };
   } catch {
     return FIRST_SETTINGS;
   }
@@ -58,19 +70,22 @@ function lastMonth(): Pick<QuickBooksExportSettings, 'from' | 'to'> {
   selector: 'pc-quickbooks-export-dialog',
   // Only a dialog: out of the flow, so that a page's spacing does not count it as a block.
   host: { class: 'absolute' },
-  imports: [FormField, Icon, ModalShell],
+  imports: [FormField, Icon, ModalShell, NgTemplateOutlet],
   templateUrl: './quickbooks-export-dialog.html',
 })
 export class QuickBooksExportDialog {
   private readonly donationsSvc = inject(DonationsService);
   private readonly alertSvc = inject(AlertService);
+  private readonly auth = inject(AuthService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly dlgRef = viewChild.required<ModalShell>('dlg');
   private readonly _loading = createLoadingGate();
 
   protected readonly dateFormats = QUICKBOOKS_DATE_FORMATS;
   protected readonly submitting = signal(false);
-  private readonly settings = signal<QuickBooksExportSettings>({ ...lastMonth(), ...FIRST_SETTINGS });
+  private readonly settings = signal<DialogSettings>({ ...lastMonth(), ...FIRST_SETTINGS });
+  /** Payouts show the workspace's bank side. The server refuses them to anyone else too. */
+  protected readonly canExportStripe = computed(() => isPrivilegedRole(this.auth.getUser()?.role));
   protected readonly settingsForm = form(this.settings, (p) => {
     required(p.from, { message: 'Choose the first day.' });
     required(p.to, { message: 'Choose the last day.' });
@@ -84,6 +99,13 @@ export class QuickBooksExportDialog {
         value().trim() ? undefined : { kind: 'account', message: 'Enter the account’s name in QuickBooks.' },
       );
     }
+    for (const account of [p.feeAccount, p.bankAccount]) {
+      validate(account, ({ value, valueOf }) =>
+        !valueOf(p.includeStripe) || value().trim()
+          ? undefined
+          : { kind: 'account', message: 'Enter the account’s name in QuickBooks.' },
+      );
+    }
   });
 
   protected readonly accounts = [
@@ -91,9 +113,21 @@ export class QuickBooksExportDialog {
     { id: 'qb-other', label: 'Account for cash, checks and transfers', field: this.settingsForm.otherAccount },
     { id: 'qb-income', label: 'Account for donation income', field: this.settingsForm.incomeAccount },
   ];
+  private readonly stripeAccounts = [
+    { id: 'qb-fees', label: 'Account for Stripe and pplCRM fees', field: this.settingsForm.feeAccount },
+    { id: 'qb-bank', label: 'Bank account that receives payouts', field: this.settingsForm.bankAccount },
+  ];
+  protected readonly shownStripeAccounts = computed(() =>
+    this.settingsForm.includeStripe().value() ? this.stripeAccounts : [],
+  );
 
   public open(): void {
-    this.settings.set({ ...lastMonth(), ...rememberedSettings() });
+    const remembered = rememberedSettings();
+    this.settings.set({
+      ...lastMonth(),
+      ...remembered,
+      includeStripe: remembered.includeStripe && this.canExportStripe(),
+    });
     this.settingsForm().reset();
     this.dlgRef().show();
   }
@@ -101,7 +135,11 @@ export class QuickBooksExportDialog {
   protected async submit(): Promise<void> {
     if (this.submitting()) return;
     this.settingsForm().markAsTouched();
-    const parsed = quickBooksExportSettings.safeParse(this.settings());
+    const { includeStripe, feeAccount, bankAccount, ...settings } = this.settings();
+    const parsed = quickBooksExportSettings.safeParse({
+      ...settings,
+      ...(includeStripe ? { stripe: { feeAccount, bankAccount } } : {}),
+    });
     if (this.settingsForm().invalid() || !parsed.success) {
       focusFirstInvalidField(this.host.nativeElement);
       return;
