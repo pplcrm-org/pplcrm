@@ -161,7 +161,11 @@ describe('address lookups queued after a plan change', () => {
     await queueSkippedHouseholds(db, tenantId);
     await addNewsletterJob();
 
-    const first = await runAcrossTenants(() => claimNextPendingJob(db, 'w', IN_FLIGHT_CAP));
+    // Other spec files queue jobs in the same database meanwhile, and those can be claimed first.
+    let first = await runAcrossTenants(() => claimNextPendingJob(db, 'w', IN_FLIGHT_CAP));
+    while (first && String(first.tenant_id) !== tenantId) {
+      first = await runAcrossTenants(() => claimNextPendingJob(db, 'w', IN_FLIGHT_CAP));
+    }
 
     expect(typeOf(first?.payload)).toBe(OTHER_WORKSPACE);
   });
