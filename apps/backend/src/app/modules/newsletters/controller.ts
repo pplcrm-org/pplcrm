@@ -13,7 +13,9 @@ import type { Models, OperationDataType } from '../../../../../../libs/common/sr
 import type { Transaction } from 'kysely';
 
 import { BaseController } from '../../lib/base.controller';
+import { purgeUnreferencedFiles } from '../../lib/file-references';
 import { shortName } from '../../lib/newsletter-audience';
+import { StorageService } from '../../lib/storage.service';
 import { logger } from '../../logger';
 import { CampaignsRepo } from '../campaigns/repositories/campaigns.repo';
 import { NewsletterEventsRepo } from './repositories/newsletter-events.repo';
@@ -21,6 +23,7 @@ import { NEWSLETTER_STATUS_CHANGE_ALLOWED_FROM, NewslettersRepo } from './reposi
 import { NEWSLETTER_CLIENT_STATUSES } from '../../../../../../libs/common/src';
 import { BadRequestError, ConflictError, NotFoundError } from '../../errors/app-errors';
 import { RECORD_GONE_MESSAGE } from '../../lib/base.repo';
+import { findNewsletterFileIds } from './newsletter-files';
 import { OTHER_CAMPAIGN_LIST_MESSAGE, readTargetListIds, notPeopleListsMessage } from './target-lists';
 import { NewsletterDuplicateService } from './services/newsletter-duplicate.service';
 import { NewsletterReportService } from './services/newsletter-report.service';
@@ -372,19 +375,25 @@ export class NewslettersController extends BaseController<'newsletters', Newslet
    * Only a draft can be deleted: a scheduled newsletter would silently not go out, and one that was sent
    * takes its report with it. It also keeps the original of a resend, which has always been sent: the
    * resend leaves out the people who opened the original.
+   *
+   * The files attached to the drafts are deleted too, once the deletion is saved: they belong to
+   * no other record, and they count toward the storage quota.
    */
   private async deleteDrafts(tenant_id: string, ids: string[]): Promise<boolean> {
     if (ids.length === 0) return false;
     // Checked first, so that the refusal below never names a newsletter of another campaign.
     await this.getRepo().assertWithinPin({ tenant_id, ids });
-    return this.getRepo()
+    const { deleted, fileIds } = await this.getRepo()
       .transaction()
       .execute(async (trx) => {
         const newsletters = await this.getRepo().lockForDeletion({ tenant_id, ids }, trx);
         const kept = newsletters.find((newsletter) => newsletter.status !== 'draft');
         if (kept) throw new ConflictError(deletionRefusal(kept.name, kept.status));
-        return this.getRepo().deleteMany({ tenant_id, ids }, trx);
+        const attached = await findNewsletterFileIds(trx, tenant_id, ids);
+        return { deleted: await this.getRepo().deleteMany({ tenant_id, ids }, trx), fileIds: attached };
       });
+    if (deleted) await purgeUnreferencedFiles(this.getRepo().db, new StorageService(), tenant_id, fileIds);
+    return deleted;
   }
 
   /**

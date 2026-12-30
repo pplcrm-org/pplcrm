@@ -94,12 +94,12 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           {
             title: 'Create the accounts',
             detail:
-              'The file names three accounts: one for card gifts, one for cash, checks and bank transfers, and one for donation income. Each must already be in your QuickBooks chart of accounts, spelled the same way. For a subaccount, write the parent, a colon and the name.',
+              'The file names three accounts: one for card gifts, one for cash, checks and bank transfers, and one for donation income. Each must already be in your QuickBooks chart of accounts, spelled the same way. For a subaccount, write the parent, a colon and the name. To include Stripe’s fees and payouts you need two more: an expense account for the fees and the bank account that receives the payouts.',
           },
           {
             title: 'Make the file',
             detail:
-              'Choose the first and last day, the date format and the accounts. pplCRM starts with last month and remembers your accounts in this browser. Download the file from **Import / export → Exports** when it is ready.',
+              'Choose the first and last day, the date format and the accounts. Administrators and owners can turn on **Include Stripe fees and payouts**. pplCRM starts with last month and remembers your accounts in this browser. Download the file from **Import / export → Exports** when it is ready.',
           },
           {
             title: 'Import it',
@@ -111,11 +111,15 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          'Use a separate account, such as **Stripe Clearing**, for card gifts. Stripe’s fees and the pplCRM platform fee are not in the file. Enter them, and each payout to your bank, against that account.',
-          'Import each period once. An entry keeps the same number in every export: **G-** and the gift’s ID, or **R-** for a refund. If you import a period again, for example after you entered a late check, import only the numbers that are new.',
+          'Use a separate account, such as **Stripe Clearing**, for card gifts. With **Include Stripe fees and payouts** on, the fees and payouts are taken from that account, so what is left in it is the money Stripe still holds for you. Without it, enter them yourself.',
+          'A fee entry has everything kept from one payment: Stripe’s fee, the pplCRM platform fee and any tax. The description shows each part. The fee for a chargeback is included too.',
+          'A payout is entered on the day Stripe created it. It can reach your bank a few days later. Match it to the bank deposit in QuickBooks, and do not enter the deposit a second time.',
+          'If your bank feed or another app already brings Stripe’s fees or payouts into QuickBooks, leave the option off, or they are counted twice.',
+          'Other movements in Stripe, such as a balance adjustment or money you added yourself, are not in the file. If the card account does not agree with your Stripe balance, look for them in your Stripe dashboard.',
+          'Import each period once. An entry keeps the same number in every export: **G-** and the gift’s ID, **R-** for a refund, **F-** for a fee or **P-** for a payout. If you import a period again, for example after you entered a late check, import only the numbers that are new.',
           'A chargeback is entered when it opens and entered back if you win it. A refund that failed is entered back too.',
           'pplCRM did not store the dates of partial refunds made before this export was added. They are dated by the last change to the gift, so check older ones against Stripe.',
-          'If you take gifts in more than one currency, check how your QuickBooks company handles the **Currency** column before you import.',
+          'If you take gifts in more than one currency, check how your QuickBooks company handles the **Currency** column before you import. Stripe states its fees and payouts in the currency of your Stripe balance, which can differ from the gift’s.',
         ],
       },
       { kind: 'h2', id: 'processor', text: 'Set up Stripe' },

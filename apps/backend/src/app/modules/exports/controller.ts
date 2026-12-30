@@ -3,7 +3,7 @@ import type { IAuthKeyPayload } from '../../../../../../libs/common/src/lib/auth
 import type { LogInstantExportInputType, QueueExportInputType } from '../../../../../../libs/common/src';
 import { ExportsRepo } from './repositories/exports.repo';
 import { StorageService } from '../../lib/storage.service';
-import { BadRequestError } from '../../errors/app-errors';
+import { BadRequestError, ForbiddenError } from '../../errors/app-errors';
 import { exportFailureText } from '../../lib/failure-text';
 import { logger } from '../../logger';
 import { exportFilterProblem } from './export-filters';
@@ -96,6 +96,12 @@ export class ExportsController {
     const quickbooks = isQuickBooks ? (input.quickbooks ?? null) : null;
     if (isQuickBooks && !quickbooks) {
       throw new BadRequestError('Choose the dates and accounts for QuickBooks.');
+    }
+    // Payouts show the workspace's bank side, across all campaigns: the rule of the Stripe dashboard link.
+    if (quickbooks?.stripe && !isPrivilegedRole(auth.role)) {
+      throw new ForbiddenError(
+        'Only admins and owners can export Stripe fees and payouts. Clear that option and try again.',
+      );
     }
 
     // Refuse here as well as in the job: the Exports page shows a failed job without its reason.

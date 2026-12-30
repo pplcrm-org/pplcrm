@@ -374,6 +374,22 @@ export class CanvassShiftsRepo extends BaseRepository<'canvass_shifts'> {
       .execute();
   }
 
+  /**
+   * Nightly purge: blank the last-position mirror that each shift row carries. The row outlives the
+   * day, so without this the position where the volunteer was last seen would too. Returns rows changed.
+   */
+  public async clearLastPositionsBefore(
+    input: { tenant_id: string; cutoff: Date },
+    trx?: Transaction<Models>,
+  ): Promise<number> {
+    const result = await this.getUpdate(trx)
+      .set({ last_lat: null, last_lng: null, last_accuracy_m: null, last_ping_at: null })
+      .where('tenant_id', '=', input.tenant_id)
+      .where('last_ping_at', '<', input.cutoff)
+      .executeTakeFirst();
+    return Number(result.numUpdatedRows ?? 0n);
+  }
+
   /** Nightly purge: drop yesterday's coordinates for one tenant. Returns rows deleted. */
   public async deletePingsBefore(
     input: { tenant_id: string; cutoff: Date },

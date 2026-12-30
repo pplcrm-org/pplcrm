@@ -23,6 +23,8 @@ export const quickBooksExportSettings = z
     /** Where cash, checks and bank transfers arrive. */
     otherAccount: accountName,
     incomeAccount: accountName,
+    /** Set to include Stripe's fees and payouts. They show the bank side, so only admins may ask. */
+    stripe: z.object({ feeAccount: accountName, bankAccount: accountName }).optional(),
   })
   .refine((settings) => settings.from <= settings.to, {
     message: 'The first day must not be after the last day',

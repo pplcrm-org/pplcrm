@@ -96,7 +96,7 @@ describe('handlePurgeCanvassPings', () => {
     tenantIds = [];
     vi.mocked(scheduleNextRun).mockClear();
 
-    const { closeStale, closeOpenBefore, deletePingsBefore } = CanvassShiftsRepo.prototype;
+    const { clearLastPositionsBefore, closeStale, closeOpenBefore, deletePingsBefore } = CanvassShiftsRepo.prototype;
     vi.spyOn(CanvassShiftsRepo.prototype, 'closeStale').mockImplementation(async function (
       this: CanvassShiftsRepo,
       tenantId,
@@ -108,6 +108,12 @@ describe('handlePurgeCanvassPings', () => {
       input,
     ) {
       if (tenantIds.includes(input.tenant_id)) await closeOpenBefore.call(this, input);
+    });
+    vi.spyOn(CanvassShiftsRepo.prototype, 'clearLastPositionsBefore').mockImplementation(async function (
+      this: CanvassShiftsRepo,
+      input,
+    ) {
+      return tenantIds.includes(input.tenant_id) ? clearLastPositionsBefore.call(this, input) : 0;
     });
     vi.spyOn(CanvassShiftsRepo.prototype, 'deletePingsBefore').mockImplementation(async function (
       this: CanvassShiftsRepo,
@@ -155,6 +161,58 @@ describe('handlePurgeCanvassPings', () => {
 
     for (const id of workspaces) expect(await oldPositions(id)).toBe(0);
     expect(scheduleNextRun).toHaveBeenCalledTimes(1);
+  });
+
+  /** Ends the workspace's shift and gives it a last position from `at`. */
+  const endShiftLastSeen = async (tenantId: string, at: Date): Promise<void> => {
+    await db
+      .updateTable('canvass_shifts')
+      .set({
+        started_at: at,
+        last_activity_at: at,
+        ended_at: at,
+        end_reason: 'finished',
+        distance_walked_m: 1200,
+        last_lat: 43.5,
+        last_lng: -79.5,
+        last_accuracy_m: 8,
+        last_ping_at: at,
+      })
+      .where('tenant_id', '=', tenantId)
+      .execute();
+  };
+
+  const shiftOf = (tenantId: string) =>
+    db
+      .selectFrom('canvass_shifts')
+      .select(['last_lat', 'last_lng', 'last_accuracy_m', 'last_ping_at', 'distance_walked_m'])
+      .where('tenant_id', '=', tenantId)
+      .executeTakeFirstOrThrow();
+
+  it('blanks the last position on a shift of an earlier day, also when no positions are left to delete', async () => {
+    const tenantId = await addWorkspace();
+    await endShiftLastSeen(tenantId, THREE_DAYS_AGO);
+    // As left by every run before the shift row was covered.
+    await db.deleteFrom('canvass_location_pings').where('tenant_id', '=', tenantId).execute();
+
+    await handlePurgeCanvassPings(db);
+
+    expect(await shiftOf(tenantId)).toEqual({
+      last_lat: null,
+      last_lng: null,
+      last_accuracy_m: null,
+      last_ping_at: null,
+      distance_walked_m: 1200,
+    });
+  });
+
+  it('keeps the last position on a shift of today', async () => {
+    const tenantId = await addWorkspace();
+    await endShiftLastSeen(tenantId, new Date());
+
+    await handlePurgeCanvassPings(db);
+
+    expect(await shiftOf(tenantId)).toMatchObject({ last_lat: 43.5, last_lng: -79.5 });
   });
 
   it('plans the next run when a workspace fails', async () => {
