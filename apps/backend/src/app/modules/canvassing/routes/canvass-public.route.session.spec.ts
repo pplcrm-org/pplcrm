@@ -29,6 +29,10 @@ interface Workspace {
   campaignId: string;
   /** Assigned to `sam`. */
   mine: string;
+  /** Opens `mine` at /t/<link>. */
+  link: string;
+  /** The one door on `mine`. */
+  door: string;
   /** In the same campaign, assigned to nobody. */
   free: string;
   retired: string;
@@ -117,6 +121,11 @@ async function workspace(): Promise<Workspace> {
   const free = await turf('Oak Street', campaignId, 'draft');
   const retired = await turf('Ash Street', campaignId, 'retired');
   const otherCampaign = await turf('Fir Street', secondCampaign, 'draft');
+  const link = generateToken();
+  await db
+    .insertInto('turf_households')
+    .values({ ...by, turf_id: mine, household_id: householdId, walk_order: 1 })
+    .execute();
   const sam = await volunteer(tenantId, userId, householdId, 'Sam');
   const kim = await volunteer(tenantId, userId, householdId, 'Kim');
   await db
@@ -124,12 +133,12 @@ async function workspace(): Promise<Workspace> {
     .values({
       ...by,
       turf_id: mine,
-      token_hash: hashToken(generateToken()),
+      token_hash: hashToken(link),
       status: 'active',
       volunteer_person_id: sam.personId,
     })
     .execute();
-  return { tenantId, userId, campaignId, mine, free, retired, otherCampaign, sam, kim };
+  return { tenantId, userId, campaignId, mine, link, door: householdId, free, retired, otherCampaign, sam, kim };
 }
 
 async function remove(tenantId: string): Promise<void> {
@@ -141,6 +150,8 @@ async function remove(tenantId: string): Promise<void> {
     'canvass_location_pings',
     'canvass_shifts',
     'turf_segment_claims',
+    'turf_knocks',
+    'turf_households',
     'turf_assignments',
     'turfs',
     'user_activity',
@@ -233,6 +244,61 @@ describe('volunteer addresses that take a device session', () => {
       for (const [method, url, payload] of everyAddress())
         expect((await ask(method, url, ours.sam.session, payload)).status, `${method} ${url}`).toBe(403);
       await nothingWritten();
+    });
+  });
+
+  // The add-on is bought by the month, so it can end while a volunteer is at a door.
+  describe('a workspace without the Campaign add-on', () => {
+    const setAddon = (status: string | null) =>
+      db.updateTable('tenants').set({ campaign_addon_status: status }).where('id', '=', ours.tenantId).execute();
+    const doors = (): readonly (readonly ['GET' | 'POST', string, object | undefined])[] => [
+      ['GET', `/t/${ours.link}`, undefined],
+      ['GET', `/turf/${ours.mine}`, undefined],
+      ['GET', '/my-turfs', undefined],
+      ['POST', '/claim', { turf_id: ours.free }],
+    ];
+    const OFF = { status: 403, body: { error: 'This workspace has turned off its volunteer app.' } };
+
+    it.each([null, 'canceled', 'unpaid'])('hands out no doors and no turfs (status: %s)', async (status) => {
+      await setAddon(status);
+      for (const [method, url, payload] of doors())
+        expect(await ask(method, url, ours.sam.session, payload), `${method} ${url}`).toEqual(OFF);
+      expect(await turfsOf(ours.sam)).toEqual([ours.mine]);
+    });
+
+    it('does not open with the Movement plan alone', async () => {
+      await setAddon(null);
+      await db.updateTable('tenants').set({ subscription_plan: 'movement' }).where('id', '=', ours.tenantId).execute();
+      expect(await ask('GET', `/turf/${ours.mine}`, ours.sam.session)).toEqual(OFF);
+    });
+
+    it.each(['active', 'past_due'])('works while the add-on is %s, also after it was off', async (status) => {
+      await setAddon(null);
+      await setAddon(status);
+      for (const [method, url, payload] of doors())
+        expect((await ask(method, url, ours.sam.session, payload)).status, `${method} ${url}`).toBe(200);
+    });
+
+    it.each(['link', 'session'] as const)('still saves the results a phone had recorded (by %s)', async (by) => {
+      await setAddon(null);
+      const op = {
+        op_id: `op-${rand()}-${rand()}`,
+        type: 'door_outcome',
+        payload: { household_id: ours.door, outcome: 'no_answer' },
+      };
+      const url = by === 'link' ? `/t/${ours.link}/results` : `/turf/${ours.mine}/results`;
+      expect((await ask('POST', url, ours.sam.session, { ops: [op] })).status).toBe(200);
+      const saved = await db
+        .selectFrom('turf_knocks')
+        .select(['household_id', 'outcome'])
+        .where('tenant_id', '=', ours.tenantId)
+        .execute();
+      expect(saved.map((k) => [String(k.household_id), k.outcome])).toEqual([[ours.door, 'no_answer']]);
+    });
+
+    it('changes nothing for another workspace', async () => {
+      await setAddon(null);
+      expect((await ask('GET', `/turf/${theirs.mine}`, theirs.sam.session)).status).toBe(200);
     });
   });
 

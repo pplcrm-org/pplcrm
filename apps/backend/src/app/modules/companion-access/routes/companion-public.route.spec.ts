@@ -328,4 +328,43 @@ describe('companion-public route (session guard + anti-probing contract)', () =>
     expect(res.statusCode).toBe(400);
     expect((res.json() as { error: string }).error).toBe('Invalid request.');
   });
+
+  describe('without the Campaign add-on', () => {
+    beforeEach(() =>
+      db.updateTable('tenants').set({ campaign_addon_status: null }).where('id', '=', tenantId).execute(),
+    );
+    const access = async (query: string, session?: string) =>
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/api/companion/access?${query}`,
+          headers: session == null ? {} : { 'x-companion-session': session },
+        })
+      ).json();
+
+    it('shows the join link as inactive to a stranger, and the app as closed to a volunteer', async () => {
+      expect(await access(`kind=join&token=${joinCode}`)).toEqual({ state: 'dead' });
+      expect(await access('kind=session', sessionToken)).toEqual({ state: 'dead' });
+    });
+
+    it('signs up nobody, sends no code and places nobody', async () => {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/companion/join/start',
+        payload: { code: joinCode, first_name: 'Nia', last_name: 'New', email: `nia-${rand()}@example.com` },
+      });
+      expect(res.statusCode).toBe(404);
+      expect((await attach({ 'x-companion-session': sessionToken })).statusCode).toBe(404);
+      const people = await db.selectFrom('persons').select('id').where('tenant_id', '=', tenantId).execute();
+      expect(people.map((p) => String(p.id))).toEqual([personId]);
+      const jobs = await db.selectFrom('background_jobs').select('id').where('tenant_id', '=', tenantId).execute();
+      expect(jobs).toEqual([]);
+    });
+
+    it('opens again as soon as the add-on is back', async () => {
+      await db.updateTable('tenants').set({ campaign_addon_status: 'active' }).where('id', '=', tenantId).execute();
+      expect(await access(`kind=join&token=${joinCode}`)).toMatchObject({ state: 'need_identity' });
+      expect(await access('kind=session', sessionToken)).toMatchObject({ state: 'ready' });
+    });
+  });
 });

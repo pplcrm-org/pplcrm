@@ -223,6 +223,11 @@ export async function addCanvassTurf(client: Client, ws: SeededWorkspace): Promi
   return { id, linkToken, session, householdId, address: '12 Elm Street' };
 }
 
+/** What the workspace looks like once the paid month of its Campaign add-on is over. */
+export async function endCampaignAddon(client: Client, tenantId: string): Promise<void> {
+  await client.query('UPDATE tenants SET campaign_addon_status = NULL WHERE id = $1', [tenantId]);
+}
+
 /** What a phone holds after its volunteer entered the verification code (companion gate/companion-api.ts). */
 export function companionStorage(origin: string, session: string): BrowserContextOptions['storageState'] {
   const stored = { token: session, expiresAt: new Date(Date.now() + SESSION_MS).toISOString() };
