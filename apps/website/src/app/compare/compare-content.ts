@@ -26,7 +26,7 @@ export const COMPARISONS: readonly Comparison[] = [
     source: 'https://mailchimp.com/help/about-your-contacts/',
     alternative:
       'Yes. Subscribed, unsubscribed and non-subscribed contacts all count towards your monthly limit. Archived and cleaned contacts don’t. Older plans may work differently.',
-    crm: 'No, as long as they’ve unsubscribed from all your emails. Suppressed addresses and people marked “Do not contact” don’t count either. Everyone else with a primary email address does, even if they haven’t opted in.',
+    crm: 'No. You pay for people who are subscribed to your newsletters, each counted once. People who unsubscribed, contacts who never subscribed, suppressed addresses and people marked “Do not contact” don’t count.',
     path: '/pricing',
     link: 'Calculate your price',
   },
