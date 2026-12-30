@@ -254,7 +254,7 @@ export const USE_CASES: readonly UseCase[] = [
       },
       {
         title: 'Mailbox access',
-        body: 'Tasks are available on Free. Connecting the office’s Gmail or Outlook mailbox requires Grassroots or Movement.',
+        body: 'Tasks are available on Free. Connecting the office’s Gmail or Outlook mailbox requires Movement.',
       },
     ],
   },

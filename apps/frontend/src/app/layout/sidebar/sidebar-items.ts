@@ -19,7 +19,7 @@ export interface ISidebarItem {
    * Workspace → Modules instead of navigating. */
   dimmed?: boolean;
   /** Transient: set at runtime by Sidebar when the entry's feature is above the tenant's
-   * plan (the shared inbox on Free). Rendered dimmed like an off module, but the click
+   * plan (the shared inbox below Movement). Rendered dimmed like an off module, but the click
    * toast and tooltip point at Billing rather than Workspace → Modules. */
   planLocked?: boolean;
   favourite?: boolean;

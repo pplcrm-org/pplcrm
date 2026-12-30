@@ -250,8 +250,8 @@ describe('Usage Limits System', () => {
     const settingsVal = typeof settingsRow.value === 'string' ? JSON.parse(settingsRow.value) : settingsRow.value;
     expect(settingsVal.seats_100).toBe(true);
 
-    // 2. Now let's change plan to grassroots, which has a seats limit of 5.
-    // Since 2 seats < 90% of 5 seats (90% of 5 is 4.5), it should reset the flags!
+    // 2. Now let's change plan to grassroots, which has a seats limit of 3.
+    // Since 2 seats < 90% of 3 seats (90% of 3 is 2.7), it should reset the flags!
     await db.updateTable('tenants').set({ subscription_plan: 'grassroots' }).where('id', '=', tenantId).execute();
 
     // Run check again

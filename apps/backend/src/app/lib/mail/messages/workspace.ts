@@ -124,6 +124,10 @@ export function paymentFailedEmail(input: { firstName: string | null; amountCent
   });
 }
 
+/** The same words whichever plan the workspace moved down to. */
+const inboxClosed = (deletedOn: string): string =>
+  `The shared inbox is closed. We'll delete the email synced from your mailbox on ${deletedOn}, and it can't be recovered after that. Upgrade before then to keep it.`;
+
 export function planChangedEmail(input: {
   firstName: string | null;
   planName: string;
@@ -131,6 +135,8 @@ export function planChangedEmail(input: {
   subscribers: number;
   seats: number;
   emails: number;
+  /** The day synced mail is deleted, when the new plan has no shared inbox. */
+  inboxDeletedOn: string | null;
   /** "[MOCK] " where Stripe is not connected. */
   prefix: string;
 }): EmailContent {
@@ -146,6 +152,7 @@ export function planChangedEmail(input: {
         ['Team members', upTo(input.seats)],
         ['Emails a month', upTo(input.emails)],
       ]),
+      input.inboxDeletedOn !== null && inboxClosed(input.inboxDeletedOn),
       button('View your plan', billingUrl()),
     ],
   });
@@ -176,8 +183,7 @@ export function movedToFreeEmail(input: MovedToFreeInput): EmailContent {
   const changes = [
     tooManyUsers &&
       `Only owners can sign in. You have ${plural(tooManyUsers.users, 'user')}, including pending invitations, and the Free plan allows ${count(tooManyUsers.users - tooManyUsers.toRemove)}. To let everyone else sign in, restore your paid plan. Or deactivate or delete ${plural(tooManyUsers.toRemove, 'user')}, and those who remain can sign in.`,
-    inboxDeletedOn &&
-      `The shared inbox is closed. We'll delete the email synced from your mailbox on ${inboxDeletedOn}, and it can't be recovered after that. Upgrade before then to keep it.`,
+    inboxDeletedOn && inboxClosed(inboxDeletedOn),
     overCap &&
       `You can't send newsletters yet. You have ${count(overCap.subscribers)} email subscribers and the Free plan allows ${count(overCap.cap)}. To send again, upgrade or shorten your list.`,
     input.publishedForms > 0 && `${plural(input.publishedForms, 'published form')} stopped accepting responses.`,

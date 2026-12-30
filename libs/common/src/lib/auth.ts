@@ -79,7 +79,7 @@ export interface IAuthUser {
 
   /**
    * Resolved plan key ('free' when unknown/absent — fails closed). Rides on the session so the
-   * sidebar and plan-gated pages (the shared inbox is Grassroots+) can present a lock honestly
+   * sidebar and plan-gated pages (the shared inbox is Movement+) can present a lock honestly
    * before any billing query resolves. Refreshed the same way as `tenant_plan_selected` after a
    * plan change.
    */

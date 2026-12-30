@@ -610,8 +610,8 @@ export class BillingWebhookService {
 
     if (!tenant) return;
 
-    // 0. Keep the synced-inbox purge schedule in step with the plan: a downgrade to Free starts
-    // the 30-day deletion clock, an upgrade (including inside the window) cancels it. Runs
+    // 0. Keep the synced-inbox purge schedule in step with the plan: a downgrade below Movement
+    // starts the 30-day deletion clock, an upgrade (including inside the window) cancels it. Runs
     // regardless of `notify` — it's an idempotent state mirror, not a notification.
     try {
       await syncInboxPurgeSchedule(tenantsRepo.db, tenantId);
@@ -649,6 +649,8 @@ export class BillingWebhookService {
     }
 
     const { price, subscribers, seats, emails } = getPlanLimits(planName, quantity, interval);
+    // Set on a move to Grassroots, which has no inbox. The Stripe portal gives no warning of it.
+    const inboxDeletedOn = await this.inboxDeletionDate(tenantId);
     const mailService = new TransactionalEmailService({ defaultAudience: 'account' });
     await mailService.sendMail({
       to: admin.email,
@@ -659,8 +661,21 @@ export class BillingWebhookService {
         subscribers,
         seats,
         emails,
+        inboxDeletedOn,
         prefix: isMock ? MOCK_PREFIX : '',
       }),
+    });
+  }
+
+  /** The day the workspace's synced mail will be deleted, as an email states it. Null when none is due. */
+  private async inboxDeletionDate(tenantId: string): Promise<string | null> {
+    const row = await billingRepo.findInboxPurgeSchedule(tenantId);
+    if (row?.inbox_purge_scheduled_at == null) return null;
+    return new Date(row.inbox_purge_scheduled_at).toLocaleDateString('en-US', {
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: 'UTC',
     });
   }
 
@@ -684,11 +699,7 @@ export class BillingWebhookService {
     const impact = await this.getDowngradeImpact({ tenant_id: tenantId });
     const subscribers = await countEmailableSubscribers(tenantId, db);
     const overCap = exceededSubscriberCap('free', 1, subscribers);
-    const tenantRow = await billingRepo.findInboxPurgeSchedule(tenantId);
-    const purgeAt = tenantRow?.inbox_purge_scheduled_at ? new Date(tenantRow.inbox_purge_scheduled_at) : null;
-    const purgeDateLabel = purgeAt
-      ? purgeAt.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
-      : null;
+    const inboxDeletedOn = await this.inboxDeletionDate(tenantId);
 
     const usersToRemove = await countUsersBeyondFree(tenantId, db);
 
@@ -701,7 +712,7 @@ export class BillingWebhookService {
         overCap: overCap == null ? null : { subscribers, cap: overCap },
         tooManyUsers:
           usersToRemove === 0 ? null : { users: await countStaffSeats(tenantId, db), toRemove: usersToRemove },
-        inboxDeletedOn: purgeDateLabel,
+        inboxDeletedOn,
         publishedForms: impact.publishedForms,
         apiKeys: impact.apiKeys,
         activeAutomations: impact.activeAutomations,

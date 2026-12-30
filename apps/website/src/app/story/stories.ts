@@ -36,7 +36,7 @@ const GENERAL: Samples = {
   field: { heading: 'You can canvass without a signal', answer: 'Wants a sign', plan: 'Canvassing is' },
   donations: 'People can give once or every month through Stripe. Each gift shows up on the donor’s record.',
   newsletter: 'What we got done this month',
-  movement: 'Adds maps, canvassing and deliveries.',
+  movement: 'Adds the shared inbox, maps, canvassing and deliveries.',
 };
 
 const AUDIENCE_SAMPLES: Record<OrgMode, Samples> = {
@@ -58,7 +58,7 @@ const AUDIENCE_SAMPLES: Record<OrgMode, Samples> = {
     donations:
       'Set up a separate workspace for your campaign, and keep its donations away from your office’s casework. People can give through Stripe.',
     newsletter: 'Your December riding update',
-    movement: 'Adds maps of your riding, door-to-door visits and deliveries.',
+    movement: 'Adds the shared inbox, maps of your riding and door-to-door visits.',
   },
   campaign: {
     ...GENERAL,
@@ -70,7 +70,7 @@ const AUDIENCE_SAMPLES: Record<OrgMode, Samples> = {
     question: 'Could I get a yard sign?',
     answer: 'Of course! We’ll drop it off on Thursday.',
     newsletter: 'Three weeks to go',
-    movement: 'Adds maps, canvassing and yard sign deliveries.',
+    movement: 'Adds the shared inbox, maps, canvassing and yard sign deliveries.',
   },
   nonprofit: {
     ...GENERAL,
@@ -97,7 +97,7 @@ const AUDIENCE_SAMPLES: Record<OrgMode, Samples> = {
       plan: 'Home visits are',
     },
     newsletter: 'This Sunday at church',
-    movement: 'Adds maps, home visits and flyer drop-offs.',
+    movement: 'Adds the shared inbox, maps, home visits and flyer drop-offs.',
   },
 };
 
@@ -209,10 +209,10 @@ function storyWith(samples: Samples): PageStory {
           art: { kind: 'email', subject: samples.newsletter },
         },
       ],
-      planNote: `Every plan includes newsletters. The shared inbox, donations, volunteer shifts and automatic welcome emails start with Grassroots. ${samples.field.plan} part of Movement.`,
+      planNote: `Every plan includes newsletters. Donations, volunteer shifts and automatic welcome emails start with Grassroots. ${samples.field.plan} part of Movement, and so is the shared inbox.`,
     },
     plans: {
-      grassroots: 'Adds the shared inbox, forms, donations and volunteer shifts.',
+      grassroots: 'Adds forms, donations, volunteer shifts and automated emails.',
       movement: samples.movement,
     },
     closing: {

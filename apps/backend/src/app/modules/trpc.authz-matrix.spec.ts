@@ -355,6 +355,8 @@ const SIGNED_IN_MUTATIONS: readonly string[] = [
   'persons.add',
   'persons.attachTag',
   'persons.attachTagToMany',
+  'persons.checkDuplicateEmails',
+  'persons.countNewSubscribers',
   'persons.delete',
   'persons.deleteMany',
   'persons.detachTag',

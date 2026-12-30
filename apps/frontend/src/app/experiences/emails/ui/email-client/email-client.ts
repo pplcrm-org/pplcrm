@@ -102,10 +102,10 @@ export class EmailClient {
   protected mobileView = this.stateStore.mobilePanelView;
 
   /**
-   * The shared inbox is Grassroots+ (demo workspaces gate as the top tier via
+   * The shared inbox is Movement+ (demo workspaces gate as the top tier via
    * `effectivePlanKey` — the seeded demo inbox is part of the test drive). Mirrors the
-   * server's `inboxAccessGate`, which blocks the emails endpoints outright on Free: rendering
-   * the client would only produce a wall of "requires Grassroots" toasts, so the page swaps to
+   * server's `inboxAccessGate`, which blocks the emails endpoints outright below it: rendering
+   * the client would only produce a wall of "requires Movement" toasts, so the page swaps to
    * an upgrade panel instead. The `g i` chord and the dimmed sidebar entry keep the module
    * discoverable.
    */

@@ -11,7 +11,7 @@ import { scheduleNextRun } from '../../lib/jobs/reschedule';
 import { handleGoogleSync, handleMsSync, handleScheduleSyncJobs } from './sync.handlers';
 
 /**
- * The shared inbox is a Grassroots+ feature (plans.ts GATED_FEATURES.inbox) that is checked
+ * The shared inbox is a Movement+ feature (plans.ts GATED_FEATURES.inbox) that is checked
  * TWICE by design: once when `handleScheduleSyncJobs` fans out sync jobs for every connected
  * mailbox, and again inside `handleGoogleSync`/`handleMsSync` when a queued job actually runs --
  * so a downgrade that happens between enqueue and processing still stops the sync, even for a
@@ -146,7 +146,7 @@ describe('handleScheduleSyncJobs (enqueue-time plan gate)', () => {
   });
 
   it('enqueues one job per connected mailbox for a tenant at/above the plan, and does not duplicate on a second scheduler tick', async () => {
-    const { tenantId, campaignId } = await seedTenant(ctx.trx, 'grassroots');
+    const { tenantId, campaignId } = await seedTenant(ctx.trx, 'movement');
     await seedGoogleToken(ctx.trx, tenantId, campaignId);
     await seedMsToken(ctx.trx, tenantId, campaignId);
 
@@ -188,8 +188,8 @@ describe('a mailbox that needs reconnecting', () => {
   });
 
   it('finishes its job without an error, is not scheduled again, and resumes once the mark is cleared', async () => {
-    const { tenantId, campaignId } = await seedTenant(ctx.trx, 'grassroots');
-    const other = await seedTenant(ctx.trx, 'grassroots');
+    const { tenantId, campaignId } = await seedTenant(ctx.trx, 'movement');
+    const other = await seedTenant(ctx.trx, 'movement');
     await seedGoogleToken(ctx.trx, tenantId, campaignId);
     await seedGoogleToken(ctx.trx, other.tenantId, other.campaignId);
     await ctx.trx
@@ -223,7 +223,7 @@ describe('a mailbox that needs reconnecting', () => {
   });
 
   it('still throws a temporary failure, so the job is retried', async () => {
-    const { tenantId, campaignId } = await seedTenant(ctx.trx, 'grassroots');
+    const { tenantId, campaignId } = await seedTenant(ctx.trx, 'movement');
     await seedGoogleToken(ctx.trx, tenantId, campaignId);
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('fetch failed')));
     const payload: JobPayloadOf<'google_sync'> = { type: 'google_sync', tenantId, campaignId, requestedBy: 'system' };
@@ -234,7 +234,7 @@ describe('a mailbox that needs reconnecting', () => {
   });
 
   it('is skipped for Microsoft as well', async () => {
-    const { tenantId, campaignId } = await seedTenant(ctx.trx, 'grassroots');
+    const { tenantId, campaignId } = await seedTenant(ctx.trx, 'movement');
     await seedMsToken(ctx.trx, tenantId, campaignId);
     await ctx.trx
       .updateTable('ms_oauth_tokens')
@@ -278,7 +278,7 @@ describe('handleGoogleSync / handleMsSync (processing-time plan gate)', () => {
   });
 
   it('handleGoogleSync proceeds to sync for a tenant still on a plan with the shared inbox', async () => {
-    const { tenantId, campaignId } = await seedTenant(ctx.trx, 'grassroots');
+    const { tenantId, campaignId } = await seedTenant(ctx.trx, 'movement');
     const payload: JobPayloadOf<'google_sync'> = { type: 'google_sync', tenantId, campaignId, requestedBy: 'system' };
 
     await handleGoogleSync(payload, ctx.trx);

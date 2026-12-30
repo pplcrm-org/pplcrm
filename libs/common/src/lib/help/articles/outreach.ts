@@ -304,7 +304,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'plan-features', text: 'Plan-gated features' },
       {
         kind: 'p',
-        text: 'Some features are enforced by plan: the shared inbox (mailbox sync), forms, donations, automations, lists, volunteer management (teams and events) and API access (including Zapier) need **Grassroots** or higher; canvassing, deliveries and companion volunteer access need **Movement**. Moving to the Free plan turns these off — and synced inbox email is scheduled for deletion 30 days after the downgrade (see [Plans and billing](/help/settings)). See your options under [Workspace → Billing](/workspace/billing).',
+        text: 'Some features are enforced by plan: forms, donations, automations, lists, volunteer management (teams and events) and API access (including Zapier) need **Grassroots** or higher; the shared inbox (mailbox sync), canvassing, deliveries and companion volunteer access need **Movement**. Moving to a smaller plan turns off what it doesn’t include. When that closes the shared inbox, synced email is scheduled for deletion 30 days after the downgrade (see [Plans and billing](/help/settings)). See your options under [Workspace → Billing](/workspace/billing).',
       },
     ],
   },
@@ -416,8 +416,8 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       {
         kind: 'callout',
         tone: 'info',
-        title: 'The shared inbox is a Grassroots feature',
-        text: 'Gmail and Microsoft mailbox connections require **Grassroots** or higher. The demo includes a sample inbox. Moving to Free locks the inbox and stops sync. Synced copies are scheduled for deletion **30 days** after the downgrade. Upgrade before deletion to keep them. See [Plans and billing](/help/settings).',
+        title: 'The shared inbox is a Movement feature',
+        text: 'Gmail and Microsoft mailbox connections require **Movement**. The demo includes a sample inbox. Moving to Grassroots or Free locks the inbox and stops sync. Synced copies are scheduled for deletion **30 days** after the downgrade. Upgrade before deletion to keep them. See [Plans and billing](/help/settings).',
       },
       {
         kind: 'callout',

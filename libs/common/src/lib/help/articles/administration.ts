@@ -224,9 +224,9 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          '**Free** includes contact management, CSV import and export, reports and newsletters. The shared inbox and mobile field tools require a paid plan.',
-          '**Grassroots** adds shared inboxes, forms, donations, automations, lists, volunteer teams, events and API access.',
-          '**Movement** adds unlimited staff and companion volunteers, canvassing, delivery outings, address lookups and field reporting.',
+          '**Free** includes contact management, CSV import and export, reports and newsletters. The shared inbox and mobile field tools require **Movement**.',
+          '**Grassroots** adds a third staff seat, forms, donations, automations, lists, volunteer teams, events and API access.',
+          '**Movement** adds the shared inbox, unlimited staff and companion volunteers, canvassing, delivery outings, address lookups and field reporting.',
           '**Enterprise**: for federations, parties, and multi-office operations with custom needs. Pricing is negotiated directly. Reach out from the [Billing](/workspace/billing) page.',
         ],
       },
@@ -271,11 +271,11 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'When the downgrade takes effect, you keep your contacts. With more than **10,000 contacts** you can still view, edit and export all of them, but you can’t add or import more people until you are under the limit or upgrade. Published forms stop accepting responses, API keys, webhooks and automations stop working, and the shared inbox locks. If you have more than **1,000 email subscribers**, unsubscribe people to get down to the Free limit or upgrade before sending newsletters.',
+        text: 'When the downgrade takes effect, you keep your contacts. With more than **10,000 contacts** you can still view, edit and export all of them, but you can’t add or import more people until you are under the limit or upgrade. Published forms stop accepting responses, API keys, webhooks and automations stop working, and the shared inbox locks if you had Movement. If you have more than **1,000 email subscribers**, unsubscribe people to get down to the Free limit or upgrade before sending newsletters.',
       },
       {
         kind: 'p',
-        text: '**Synced mailbox messages are scheduled for deletion 30 days after the downgrade.** Upgrading after deletion won’t restore them.',
+        text: '**Synced mailbox messages are scheduled for deletion 30 days after the downgrade.** This also applies when you move from Movement to Grassroots. Upgrading after deletion won’t restore them.',
       },
       {
         kind: 'callout',

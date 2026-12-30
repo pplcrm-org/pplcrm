@@ -85,11 +85,11 @@ async function seedTenant(label: string): Promise<SeededTenant> {
       id: tenantId,
       name: `IDOR Probe ${label}`,
       // A paid plan on purpose: the donations router gates mutations and the emails router gates
-      // BOTH reads and mutations behind Grassroots+ (plan-gate.ts). On the default Free plan those
+      // BOTH reads and mutations behind Movement+ (plan-gate.ts). On the default Free plan those
       // gates would deny every donation/email call — including the control tests — so a green run
-      // would prove nothing about tenant scoping. Grassroots lets the calls reach the controller's
+      // would prove nothing about tenant scoping. Movement lets the calls reach the controller's
       // `.where('tenant_id', …)` filters, which is the wall under test.
-      subscription_plan: 'grassroots',
+      subscription_plan: 'movement',
     })
     .execute();
   await db

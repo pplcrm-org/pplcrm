@@ -18,7 +18,8 @@
  *    infrastructure) are the paid step-up (Grassroots and up); the field-ops surface — both
  *    companion apps (canvassing & deliveries), companion volunteer access & monitoring, yard
  *    signs, turf cutting, walk lists & routes, field reports, route optimization — is
- *    Movement-only.
+ *    Movement-only. So is the shared inbox since 2026-12-30, when Grassroots also went from 5 staff
+ *    seats to 3: Movement is the plan for a team that works together, an office included.
  *  - Meter the EMAILABLE-SUBSCRIBER count, NOT total contacts. A paid campaign can store its
  *    whole voter / canvassing universe (storage is cheap) and only pays for who it can actually
  *    email. This is the differentiator vs. contact-metered tools. Free stops at 10,000 contacts
@@ -265,7 +266,7 @@ export const PLANS: readonly PlanDef[] = [
     pricing: { brackets: GRASSROOTS_BRACKETS, emailsPerSubscriber: 6 },
     contacts: null,
     storageBytes: 10 * GB,
-    seats: 5,
+    seats: 3,
     volunteers: 0,
     importRowsPerFile: 100_000,
     purchasable: true,
@@ -277,8 +278,7 @@ export const PLANS: readonly PlanDef[] = [
       'Scales smoothly from $29/month as your list grows',
       'Save 2 months with annual billing',
       'Up to 100,000 email subscribers · 6× emails/month',
-      '5 staff seats · 10 GB storage',
-      'Shared inbox with Gmail & Microsoft mailbox sync',
+      '3 staff seats · 10 GB storage',
       'Forms & donations',
       'Automations & lists (segments)',
       'API access and integrations',
@@ -290,7 +290,7 @@ export const PLANS: readonly PlanDef[] = [
     key: 'movement',
     name: 'Movement',
     cadence: 'per month',
-    blurb: 'For a large campaign or advocacy operation at full tilt.',
+    blurb: 'For constituency offices and campaigns that work together as a team.',
     pricing: { brackets: MOVEMENT_BRACKETS, emailsPerSubscriber: 8 },
     contacts: null,
     storageBytes: 200 * GB,
@@ -302,6 +302,7 @@ export const PLANS: readonly PlanDef[] = [
     displayed: true,
     features: [
       'Everything in Grassroots, plus:',
+      'Shared inbox with Gmail & Microsoft mailbox sync',
       'Scales smoothly from $89/month as your list grows',
       'Save 2 months with annual billing',
       'Up to 200,000 email subscribers · 8× emails/month',
@@ -508,8 +509,10 @@ export const GATED_FEATURES = {
   // an inbox never meets the levers that meter everything else (subscribers, sends) — so on
   // Free it was a permanent freeload. Unlike other gated features, ACCESS is blocked too, not
   // just mutations (operator decision 2026-08-01); the demo workspace's seeded inbox is exempt.
-  // Synced mail is purged 30 days after a downgrade to Free (billing/inbox-purge).
-  inbox: { minPlan: 'grassroots', label: 'Shared inbox (mailbox sync)' },
+  // Movement-only since 2026-12-30: casework runs through it, so it is what brings a constituency
+  // office to Movement. Synced mail is purged 30 days after a downgrade to any plan without the
+  // inbox, Grassroots included (billing/inbox-purge).
+  inbox: { minPlan: 'movement', label: 'Shared inbox (mailbox sync)' },
   // API access covers every keyed surface (Zapier, server-side form/RSVP/signup submits) AND
   // key issuance. Paid-only since 2026-07-27: a free workspace with a scriptable write endpoint
   // is the cheapest way to bulk-load a junk list into shared sending infrastructure, and the
@@ -527,7 +530,7 @@ export const GATED_FEATURES = {
 export type GatedFeature = keyof typeof GATED_FEATURES;
 
 /**
- * Days between a downgrade to Free and the permanent deletion of the workspace's synced
+ * Days between a downgrade to a plan without the shared inbox and the permanent deletion of the workspace's synced
  * shared-inbox mail. Access is cut off at downgrade time (GATED_FEATURES.inbox above); this is
  * only the destruction delay. Upgrading within the window cancels the deletion and restores the
  * inbox intact; after it, the mail is unrecoverable even on re-upgrade, because a fresh mailbox
@@ -690,7 +693,7 @@ export const FEATURE_MATRIX: readonly FeatureMatrixGroup[] = [
         values: { free: '2,000', grassroots: '6× your subscriber cap', movement: '8× your subscriber cap' },
       },
       { label: 'File storage', values: { free: '1 GB', grassroots: '10 GB', movement: '200 GB' } },
-      { label: 'Staff seats', values: { free: '2', grassroots: '5', movement: 'Unlimited' } },
+      { label: 'Staff seats', values: { free: '2', grassroots: '3', movement: 'Unlimited' } },
       { label: 'Companion volunteers', values: { free: '0', grassroots: '0', movement: 'Unlimited' } },
     ],
   },
@@ -717,7 +720,7 @@ export const FEATURE_MATRIX: readonly FeatureMatrixGroup[] = [
     rows: [
       {
         label: 'Shared inbox (Gmail & Microsoft mailbox sync)',
-        values: { free: false, grassroots: true, movement: true },
+        values: { free: false, grassroots: false, movement: true },
       },
       { label: 'Forms', values: { free: false, grassroots: true, movement: true } },
       { label: 'Donations', values: { free: false, grassroots: true, movement: true } },

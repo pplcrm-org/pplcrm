@@ -95,11 +95,11 @@ delivery route, `/j/:code` QR join, `/s/:code` sign-up sheet, `/c/:code` event c
 
 ## Plan gating (`plans.ts`: GATED_FEATURES, FEATURE_MATRIX, plan-gate.ts)
 
-| Minimum plan | Features                                                                                                                                                              |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Free         | Core CRM: 10,000 people, households/companies unlimited, newsletters (1,000 subscribers, warm-up), imports/exports, dupes, tasks, activity, demo workspace.           |
-| Grassroots   | Forms, shared inbox, API/Zapier, donations, automations, lists, volunteer mgmt (teams/events).                                                                        |
-| Movement     | Canvassing, deliveries, companion volunteers (unlimited, no seats), sign-up sheet mode for forms, door check-in links for events, real geocoding, data-region choice. |
+| Minimum plan | Features                                                                                                                                                                                                             |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Free         | Core CRM: 10,000 people, households/companies unlimited, newsletters (1,000 subscribers, warm-up), imports/exports, dupes, tasks, activity, demo workspace.                                                          |
+| Grassroots   | Forms, API/Zapier, donations, automations, lists, volunteer mgmt (teams/events).                                                                                                                                     |
+| Movement     | Shared inbox, unlimited staff (Grassroots: 3), canvassing, deliveries, companion volunteers (unlimited, no seats), sign-up sheet mode for forms, door check-in links for events, real geocoding, data-region choice. |
 
 Gates block mutations only (reads stay open on downgrade) — except the inbox, which blocks
 reads and purges synced mail 30 days after downgrade. Demo workspaces gate as Movement.

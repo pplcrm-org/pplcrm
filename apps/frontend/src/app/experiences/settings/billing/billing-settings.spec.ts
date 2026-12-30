@@ -148,9 +148,15 @@ describe('BillingSettingsComponent', () => {
       await render();
     });
 
-    // Since 2026-08-01 the warning is never empty: the shared inbox is Grassroots+ and its synced
-    // mail is permanently purged 30 days after a downgrade, so that line is always at stake.
-    it('always warns about the synced-inbox purge, even when nothing else breaks', async () => {
+    it('is never empty, and does not mention an inbox that Grassroots does not have', async () => {
+      const message = await warn({});
+
+      expect(message).toContain('API access turn off');
+      expect(message).not.toContain('shared inbox');
+    });
+
+    it('warns a Movement workspace about the synced-inbox purge, even when nothing else breaks', async () => {
+      component['details'].update((details) => details && { ...details, plan: 'movement' });
       const message = await warn({});
 
       expect(message).toContain('shared inbox will close');
@@ -241,8 +247,8 @@ describe('BillingSettingsComponent', () => {
       expect(mockApi.billing.selectFree.mutate).not.toHaveBeenCalled();
     });
 
-    // On a paid plan the education dialog always fires, because the inbox-purge consequence is
-    // always at stake, so even a "nothing else to lose" tenant confirms before landing on Free.
+    // On a paid plan the education dialog always fires, because something is always
+    // lost, so even a "nothing else to lose" tenant confirms before landing on Free.
     it('educates first, then switches to Free once confirmed', async () => {
       await render({ details: { plan: 'grassroots', hasActiveSubscription: false, stripeSubscriptionId: null } });
       mockDialogs.confirm.mockResolvedValue(true);
@@ -252,7 +258,7 @@ describe('BillingSettingsComponent', () => {
       expect(mockDialogs.confirm).toHaveBeenCalledWith(
         expect.objectContaining({
           title: 'Move to the Free plan?',
-          message: expect.stringContaining('shared inbox'),
+          message: expect.stringContaining('API access turn off'),
         }),
       );
       expect(mockApi.billing.selectFree.mutate).toHaveBeenCalled();
@@ -377,7 +383,7 @@ describe('BillingSettingsComponent', () => {
       expect(mockApi.billing.createPortal.mutate).toHaveBeenCalled();
     });
 
-    // The inbox purge means a paid tenant always has something to lose on the way to Free, so
+    // A paid tenant always has something to lose on the way to Free, so
     // the way into the portal always warns (declining stays put; card-only changes are named as
     // unaffected in the dialog copy).
     it('warns a paid tenant even when no forms/keys/automations would break', async () => {
@@ -388,7 +394,7 @@ describe('BillingSettingsComponent', () => {
       expect(mockDialogs.confirm).toHaveBeenCalledWith(
         expect.objectContaining({
           title: 'Before you change your plan',
-          message: expect.stringContaining('shared inbox'),
+          message: expect.stringContaining('API access turn off'),
         }),
       );
       expect(redirects).toEqual([]);
@@ -502,12 +508,22 @@ describe('BillingSettingsComponent', () => {
       expect(component['ctaDisabled'](freePlan())).toBe(true);
     });
 
+    it('says that synced mail is deleted when Movement moves down to Grassroots', async () => {
+      await render({ details: { plan: 'movement' } });
+
+      await component['switchTo'](component['plans'].find((p) => p.key === 'grassroots') as PlanDef);
+
+      const message = mockDialogs.confirm.mock.calls[0]?.[0].message;
+      expect(message).toContain('Shared inbox (mailbox sync)');
+      expect(message).toContain('permanently deleted 30 days after the switch');
+    });
+
     it('blocks a smaller plan until the users fit it, and says how many to remove', async () => {
       await render({ details: { plan: 'movement' }, usage: { staffSeats: 7 } });
       const card = (key: string): PlanDef => component['plans'].find((p) => p.key === key) as PlanDef;
 
       expect(component['blockedReason'](card('free'))).toContain('Deactivate or delete 5 users');
-      expect(component['blockedReason'](card('grassroots'))).toContain('Deactivate or delete 2 users');
+      expect(component['blockedReason'](card('grassroots'))).toContain('Deactivate or delete 4 users');
       expect(component['ctaDisabled'](card('free'))).toBe(true);
       expect(component['ctaDisabled'](card('grassroots'))).toBe(true);
     });

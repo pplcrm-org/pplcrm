@@ -45,7 +45,7 @@ describe('assertPlanFeature / assertInboxAccess demo-mode gating', () => {
   it('refuses gated features to a free workspace that is not in demo mode', async () => {
     await expect(assertPlanFeature(BaseRepository.dbInstance, tenantId, 'forms')).rejects.toThrow(ForbiddenError);
     await expect(assertPlanFeature(BaseRepository.dbInstance, tenantId, 'canvassing')).rejects.toThrow(/Movement/);
-    await expect(assertInboxAccess(BaseRepository.dbInstance, tenantId)).rejects.toThrow(/Grassroots/);
+    await expect(assertInboxAccess(BaseRepository.dbInstance, tenantId)).rejects.toThrow(/Movement/);
   });
 
   it('lets a demo workspace through every gated feature except the demo-excluded ones', async () => {
@@ -109,8 +109,16 @@ describe('the plan gate on a request', () => {
     await expect(free.sendMail()).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 
-  it('on the plan that includes them: lets everything through', async () => {
+  it('on Grassroots: allows forms, and closes the inbox for reading and sending', async () => {
     await setPlan('grassroots');
+    const grassroots = caller();
+    expect(await grassroots.saveForm()).toBe('saved');
+    await expect(grassroots.readInbox()).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(grassroots.sendMail()).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
+
+  it('on the plan that includes them: lets everything through', async () => {
+    await setPlan('movement');
     const paid = caller();
     expect([await paid.saveForm(), await paid.readForms(), await paid.readInbox(), await paid.sendMail()]).toEqual([
       'saved',

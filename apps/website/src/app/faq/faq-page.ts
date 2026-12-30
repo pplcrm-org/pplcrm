@@ -81,7 +81,7 @@ export class FaqPage {
       items: [
         {
           q: 'Which plan do I need?',
-          a: `Grassroots adds the shared inbox, forms, donations, automations and volunteer management. Movement adds canvassing, deliveries and companion access. Monthly billing starts at USD $${priceForQuantity('grassroots', 1)} for Grassroots and USD $${priceForQuantity('movement', 1)} for Movement. Prices in other currencies are estimates.`,
+          a: `Grassroots adds forms, donations, automations and volunteer management for up to ${PLANS_BY_KEY.grassroots.seats} staff. Movement adds the shared inbox, unlimited staff, canvassing, deliveries and companion access. Monthly billing starts at USD $${priceForQuantity('grassroots', 1)} for Grassroots and USD $${priceForQuantity('movement', 1)} for Movement. Prices in other currencies are estimates.`,
         },
         {
           q: 'Who counts as an email subscriber?',

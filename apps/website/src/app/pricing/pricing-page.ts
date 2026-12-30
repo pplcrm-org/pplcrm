@@ -23,6 +23,7 @@ import { CurrencySwitcher } from '../ui/currency-switcher';
 import { SiteFooter } from '../ui/site-footer';
 import { SiteHeader } from '../ui/site-header';
 import { SIGNUP_URL } from '../ui/site-nav';
+import { SeparateTools } from './separate-tools';
 
 // Price the same subscriber brackets as checkout, including the largest Movement tier.
 const SLIDER_STOPS = [
@@ -78,8 +79,9 @@ const FEATURE_LABELS: Readonly<Record<string, string>> = {
  * between tiers, update this wording too (pplcrm-website-claims). */
 const STEP_UP_LABELS: Readonly<Record<string, string>> = {
   free: 'Keep track of people and households, import CSV files and send newsletters.',
-  grassroots: 'Adds the shared inbox, forms, donations and volunteer shifts.',
-  movement: 'Adds canvassing, deliveries and an app that works offline for your volunteers.',
+  grassroots: 'Adds forms, donations, volunteer shifts and automated emails.',
+  movement:
+    'Adds the shared inbox, unlimited staff, canvassing, deliveries and an app that works offline for your volunteers.',
 };
 
 /** The colors of a plan's top border. */
@@ -91,7 +93,7 @@ const PLAN_BORDERS: Readonly<Record<string, string>> = {
 
 @Component({
   selector: 'pc-pricing-page',
-  imports: [RouterLink, SiteHeader, SiteFooter, CurrencySwitcher, AudienceBar, NetworkHero, ClosingBand],
+  imports: [RouterLink, SiteHeader, SiteFooter, CurrencySwitcher, AudienceBar, NetworkHero, ClosingBand, SeparateTools],
   templateUrl: './pricing-page.html',
 })
 export class PricingPage {

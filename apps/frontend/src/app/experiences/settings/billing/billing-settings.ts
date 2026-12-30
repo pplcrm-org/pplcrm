@@ -561,6 +561,12 @@ export class BillingSettingsComponent extends TRPCService implements OnInit {
       if (lost.length) {
         lines.push(`These features turn off immediately: ${lost.join(', ')}.`);
       }
+      if (lost.includes(GATED_FEATURES.inbox.label)) {
+        lines.push(
+          `Email synced from a connected mailbox will be permanently deleted ${INBOX_PURGE_DELAY_DAYS} days after the ` +
+            `switch. Upgrading again after that will not bring it back.`,
+        );
+      }
       const fromMultiplier = getPlanDef(this.details()?.plan)?.pricing?.emailsPerSubscriber;
       const toMultiplier = plan.pricing?.emailsPerSubscriber;
       if (fromMultiplier != null && toMultiplier != null && toMultiplier < fromMultiplier) {
@@ -669,15 +675,18 @@ export class BillingSettingsComponent extends TRPCService implements OnInit {
       losses.push(`${countOf(impact.activeAutomations, 'active automation')} will stop sending`);
     }
 
-    // The shared inbox is Grassroots+, and — unlike everything else on this list — its synced
+    // The shared inbox is Movement only, and — unlike everything else on this list — its synced
     // mail does not merely pause: it is permanently deleted after the grace window, and
     // re-syncing later can never rebuild history. Say so here, in the last place a warning can
-    // still change the decision.
-    losses.push(
-      `the shared inbox will close, mailbox sync will stop, and any email synced from a connected mailbox will be ` +
-        `permanently deleted ${INBOX_PURGE_DELAY_DAYS} days after the downgrade (subscribing again later will ` +
-        `not bring it back)`,
-    );
+    // still change the decision. Only Grassroots is known not to have it: an unpaid subscription
+    // is stored as Free, whichever plan it was for.
+    if (this.details()?.plan !== 'grassroots') {
+      losses.push(
+        `the shared inbox will close, mailbox sync will stop, and any email synced from a connected mailbox will be ` +
+          `permanently deleted ${INBOX_PURGE_DELAY_DAYS} days after the downgrade (subscribing again later will ` +
+          `not bring it back)`,
+      );
+    }
 
     const subscribers = this.usage()?.subscribers ?? 0;
     if (subscribers > this.freeSubscriberCap) {
@@ -696,6 +705,9 @@ export class BillingSettingsComponent extends TRPCService implements OnInit {
           `includes up to ${this.formatCount(contactLimit)}`,
       );
     }
+
+    if (losses.length === 0)
+      losses.push('forms, donations, automations, lists, volunteer tools and API access turn off');
 
     return (
       `On the Free plan, ${losses.join('; ')}. Your contacts, households and other data are not deleted, and ` +

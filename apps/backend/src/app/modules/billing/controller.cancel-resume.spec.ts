@@ -249,9 +249,9 @@ describe('BillingController cancel/resume (live Stripe mode)', () => {
       const live = await seed({ subscription_plan: 'movement' });
       await addUsers(live.tenantId, 6);
       const auth = { tenant_id: live.tenantId, user_id: '1' };
-      await expect(controller.switchPlan(auth, 'grassroots')).rejects.toThrow('Grassroots plan includes 5');
+      await expect(controller.switchPlan(auth, 'grassroots')).rejects.toThrow('Grassroots plan includes 3');
       expect(stripeSubscriptionsUpdate).not.toHaveBeenCalled();
-      await expect(controller.createCheckoutSession(auth, 'grassroots')).rejects.toThrow('Grassroots plan includes 5');
+      await expect(controller.createCheckoutSession(auth, 'grassroots')).rejects.toThrow('Grassroots plan includes 3');
     });
 
     it('does not count the sample teammates of the demo data', async () => {
@@ -281,7 +281,7 @@ describe('BillingController cancel/resume (live Stripe mode)', () => {
       const paid = await seed({ subscription_plan: 'movement' });
       await addUsers(paid.tenantId, 6, { deletion_scheduled_at: new Date(Date.now() + 86_400_000) });
       await expect(controller.switchPlan({ tenant_id: paid.tenantId, user_id: '1' }, 'grassroots')).rejects.toThrow(
-        'Grassroots plan includes 5',
+        'Grassroots plan includes 3',
       );
 
       // Deactivating, unlike scheduling a deletion, frees the seat.

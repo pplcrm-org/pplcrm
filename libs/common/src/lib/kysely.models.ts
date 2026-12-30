@@ -1446,7 +1446,7 @@ interface Tenants
   phone_verification_expires_at: Timestamp | null;
   phone_verification_attempts: Generated<number>;
   /** When the synced shared-inbox mail is due for permanent deletion (30 days after a downgrade
-   * to Free — the inbox is Grassroots+). NULL = nothing scheduled. Written only by
+   * to Free — the inbox is Movement+). NULL = nothing scheduled. Written only by
    * `syncInboxPurgeSchedule` (billing/inbox-purge.ts); executed by the purge cron. */
   inbox_purge_scheduled_at: Timestamp | null;
   /** START time of the last duplicate check of this workspace that finished without an error. */

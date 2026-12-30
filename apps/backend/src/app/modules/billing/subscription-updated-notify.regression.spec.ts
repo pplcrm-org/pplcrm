@@ -170,11 +170,29 @@ describe('customer.subscription.updated only notifies on a real plan change', ()
     const msg = sendMail.mock.calls[0][0] as { to: string; subject: string };
     expect(msg.to).toBe(`owner-${userId}@example.com`);
     expect(msg.subject).toBe("You're on the Movement plan");
+    expect(sendMail.mock.calls[0][0].text).not.toContain('shared inbox is closed');
     expect(await alertRow()).toBeUndefined();
 
     // The event replayed now sees the new plan as "previous": no second email.
     await controller.processWebhookEvent(updatedEvent('price_test_movement', 3));
     expect(sendMail).toHaveBeenCalledTimes(1);
+  });
+
+  // The Stripe portal switches plans without a warning, so this email is where the owner learns of it.
+  it('a move from Movement to Grassroots says when the synced mail will be deleted', async () => {
+    const deletion = new Date('2027-01-29T12:00:00.000Z');
+    await db
+      .updateTable('tenants')
+      .set({ subscription_plan: 'movement', inbox_purge_scheduled_at: deletion })
+      .where('id', '=', tenantId)
+      .execute();
+
+    await controller.processWebhookEvent(updatedEvent('price_test_grassroots', 3));
+
+    const msg = sendMail.mock.calls[0][0] as { subject: string; text: string };
+    expect(msg.subject).toBe("You're on the Grassroots plan");
+    expect(msg.text).toContain('The shared inbox is closed.');
+    expect(msg.text).toContain('January 29, 2027');
   });
 
   it('an upgrade to Movement queues the addresses marked "Not geocoded", once', async () => {

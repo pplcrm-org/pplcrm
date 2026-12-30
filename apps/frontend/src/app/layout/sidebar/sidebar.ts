@@ -91,7 +91,7 @@ export class Sidebar {
   protected readonly volunteerAccessPending = this.volunteerAccessSvc.pendingApprovals;
 
   /**
-   * Whether the signed-in workspace's plan includes the shared inbox (Grassroots+; demo
+   * Whether the signed-in workspace's plan includes the shared inbox (Movement+; demo
    * workspaces gate as the top tier via `effectivePlanKey`). False until the signed-in user is
    * known, because an absent plan resolves to Free — the same fail-closed answer the server
    * gives. The one answer behind both the Inbox entry's plan lock (`applyPlanGates`) and
@@ -213,7 +213,7 @@ export class Sidebar {
   }
 
   /**
-   * Plan-gate the shared inbox (Grassroots+; demo workspaces gate as the top tier via
+   * Plan-gate the shared inbox (Movement+; demo workspaces gate as the top tier via
    * `effectivePlanKey` — their seeded inbox is part of the test drive). Same dimmed rendering
    * as an off module so there is one visual idiom for "present but not available", but the
    * explanation points at Billing.
