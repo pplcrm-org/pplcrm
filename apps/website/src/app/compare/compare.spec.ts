@@ -1,0 +1,101 @@
+import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { ActivatedRoute, provideRouter } from '@angular/router';
+import { describe, expect, it } from 'vitest';
+
+import { HELP_ARTICLES } from '@common/help';
+
+import { appRoutes } from '../app.routes';
+import { COMPARISONS, ownPlanLabel } from './compare-content';
+import { COMPARE_GROUPS } from './compare-features';
+import { ComparePage } from './compare-page';
+import { CompareToolPage } from './compare-tool-page';
+import { COMPARE_TOOLS } from './compare-tools';
+import type { CompareFeature } from './compare-types';
+
+/** The companies whose own pages count as a source for each product. */
+const MAKER_HOSTS: Record<string, RegExp> = {
+  nationbuilder: /(^|\.)nationbuilder\.com$/,
+  mailchimp: /(^|\.)(mailchimp|intuit)\.com$/,
+  hubspot: /(^|\.)hubspot\.com$/,
+  'planning-center': /(^|\.)(planningcenter|planningcenteronline)\.com$|^pcogiving\.zendesk\.com$/,
+  breeze: /(^|\.)(breezechms\.com|tithe\.ly|tithely\.com)$/,
+};
+
+const features: readonly CompareFeature[] = COMPARE_GROUPS.flatMap(
+  (group): readonly CompareFeature[] => group.features,
+);
+
+describe('what the comparison pages state', () => {
+  it.each(COMPARE_TOOLS.map((tool) => tool.slug))('names a page of the maker for every answer about %s', (slug) => {
+    const unsupported = Object.entries(COMPARISONS[slug].answers).filter(([, answer]) => {
+      if (answer.support === 'unlisted') return answer.source !== undefined;
+      return !answer.source || !MAKER_HOSTS[slug]?.test(new URL(answer.source).hostname);
+    });
+    expect(unsupported).toEqual([]);
+  });
+
+  it('links to pages that exist', () => {
+    const pages = new Set([
+      ...appRoutes.map((route) => `/${route.path ?? ''}`),
+      ...HELP_ARTICLES.map((article) => `/docs/${article.id}`),
+    ]);
+    const links = [...features.map((feature) => feature.own.link), ...COMPARE_TOOLS.map((tool) => tool.moving)];
+    expect(links.filter((link) => link !== undefined && !pages.has(link))).toEqual([]);
+  });
+
+  it('takes the pplCRM plan from the billing code', () => {
+    const plan = (key: string): string => {
+      const feature = features.find((candidate) => candidate.key === key);
+      return feature ? ownPlanLabel(feature.own) : 'missing';
+    };
+    expect(plan('tags')).toBe('Every plan');
+    expect(plan('web_forms')).toBe('Grassroots and above');
+    expect(plan('turf_cutting')).toBe('Movement plan');
+    expect(plan('sso')).toBe('');
+  });
+});
+
+describe('the page for one product', () => {
+  function open(tool: string): ComponentFixture<CompareToolPage> {
+    TestBed.configureTestingModule({
+      imports: [CompareToolPage],
+      providers: [provideRouter([]), { provide: ActivatedRoute, useValue: { snapshot: { data: { tool } } } }],
+    });
+    const fixture = TestBed.createComponent(CompareToolPage);
+    fixture.detectChanges();
+    return fixture;
+  }
+  const rows = (fixture: ComponentFixture<CompareToolPage>): string[] =>
+    [...(fixture.nativeElement as HTMLElement).querySelectorAll('th[scope=row]')].map((th) => th.textContent.trim());
+
+  it('shows every feature, and only the ones that differ when asked', () => {
+    const answers = COMPARISONS.mailchimp.answers;
+    const differentFeatures = features.filter(
+      (feature) => feature.own.support !== answers[feature.key as keyof typeof answers].support,
+    );
+    const fixture = open('mailchimp');
+    expect(rows(fixture)).toEqual(features.map((feature) => feature.label));
+
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain(`the ${differentFeatures.length} differences`);
+
+    const toggle = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+      'input[type=checkbox].checkbox',
+    );
+    toggle?.click();
+    fixture.detectChanges();
+    expect(rows(fixture)).toEqual(differentFeatures.map((feature) => feature.label));
+    expect(differentFeatures.length).toBeGreaterThan(0);
+    expect(differentFeatures.length).toBeLessThan(features.length);
+  });
+});
+
+describe('the page with every product', () => {
+  it('has an answer in every cell and a link to each product’s own page', () => {
+    TestBed.configureTestingModule({ imports: [ComparePage], providers: [provideRouter([])] });
+    const fixture = TestBed.createComponent(ComparePage);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelectorAll('td pc-support-mark')).toHaveLength(features.length * (COMPARE_TOOLS.length + 1));
+    for (const tool of COMPARE_TOOLS) expect(host.querySelector(`main a[href="${tool.href}"]`)).not.toBeNull();
+  });
+});

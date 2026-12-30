@@ -22,6 +22,10 @@
   --night-top-space: 6.5rem;
   padding-bottom: 7rem;
 }
+.network-hero.short {
+  --night-top-space: 4rem;
+  padding-bottom: 4rem;
+}
 .network-hero .hero-copy {
   position: relative;
   color: #fff;
@@ -73,6 +77,14 @@
   font-weight: 800;
   line-height: 1;
   letter-spacing: -0.04em;
+  min-block-size: 0;
+}
+/* These pages have no other version to line up with, so no space is kept for longer text. */
+.network-hero.short h1 {
+  font-size: clamp(2.125rem, 5vw, 3.375rem);
+  line-height: 1.06;
+}
+.network-hero.short .hero-summary {
   min-block-size: 0;
 }
 /* Reserve the longest summary's line count so switching audiences doesn't move the links.

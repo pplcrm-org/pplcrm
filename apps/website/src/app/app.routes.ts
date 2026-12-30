@@ -1,5 +1,6 @@
 import type { Route } from '@angular/router';
 
+import { COMPARE_TOOLS } from './compare/compare-tools';
 import { docsPageResolver } from './docs/docs-page.resolver';
 import { GUIDES } from './features/feature-list';
 import { SITE_DESCRIPTION } from './ui/seo';
@@ -84,10 +85,16 @@ export const appRoutes: Route[] = [
     title: 'Compare pplCRM with other tools',
     data: {
       description:
-        'Compare contact limits, email billing, household records and field tools across spreadsheets, email services and specialist CRMs.',
+        'Compare pplCRM with NationBuilder, Mailchimp, HubSpot, Planning Center and Tithely (was Breeze), feature by feature, with the plan each feature needs.',
     },
     loadComponent: () => import('./compare/compare-page').then((m) => m.ComparePage),
   },
+  ...COMPARE_TOOLS.map((tool): Route => ({
+    path: tool.href.slice(1),
+    title: `pplCRM and ${tool.name} compared | pplCRM`,
+    data: { tool: tool.slug, description: tool.description },
+    loadComponent: () => import('./compare/compare-tool-page').then((m) => m.CompareToolPage),
+  })),
   {
     path: 'canvassing',
     title: 'Canvassing software and walk sheets | pplCRM',

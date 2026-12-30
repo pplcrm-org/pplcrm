@@ -1,0 +1,158 @@
+<pc-site-header variant="solid" />
+<main>
+  <pc-network-hero
+    [short]="true"
+    [heading]="'pplCRM and ' + tool.name + ' compared'"
+    [summary]="'Every feature side by side, with the plan it needs and a link to what ' + tool.shortName + ' says about it.'"
+  />
+
+  <nav aria-label="Choose a product to compare" class="story bg-mist">
+    <ul class="story-wrap flex gap-2.5 overflow-x-auto px-6 py-4 text-[15px] font-semibold md:flex-wrap">
+      @for (option of tools; track option.slug) {
+      <li class="shrink-0">
+        <a
+          [routerLink]="option.href"
+          [attr.aria-current]="option.slug === tool.slug ? 'page' : null"
+          class="block rounded-full px-4.5 py-2.75"
+          [class]="option.slug === tool.slug ? 'bg-night text-white' : 'bg-white text-night hover:bg-mint'"
+          >{{ option.name }}</a
+        >
+      </li>
+      }
+    </ul>
+  </nav>
+
+  <section class="story story-wrap grid gap-5 px-6 pt-8 md:grid-cols-2 md:pt-14">
+    <div class="rounded-3xl bg-mint p-6 md:p-9">
+      <h2 class="text-2xl font-bold leading-[1.1] tracking-[-0.03em] md:text-3xl">pplCRM may suit you if</h2>
+      <ul class="mt-4.5 flex list-disc flex-col gap-2.5 pl-5 text-[17px] leading-normal">
+        @for (reason of comparison.chooseUs; track reason) {
+        <li>{{ reason }}</li>
+        }
+      </ul>
+    </div>
+    <div class="rounded-3xl bg-mist p-6 md:p-9">
+      <h2 class="text-2xl font-bold leading-[1.1] tracking-[-0.03em] md:text-3xl">
+        {{ tool.shortName }} may suit you if
+      </h2>
+      <ul class="mt-4.5 flex list-disc flex-col gap-2.5 pl-5 text-[17px] leading-normal">
+        @for (reason of comparison.chooseThem; track reason) {
+        <li>{{ reason }}</li>
+        }
+      </ul>
+    </div>
+  </section>
+
+  <section class="story story-wrap px-6 pb-16 pt-11 md:pb-20 md:pt-[72px]">
+    <div class="flex flex-wrap items-end justify-between gap-x-8 gap-y-2.5">
+      <h2 class="text-[34px] font-extrabold leading-[1.05] tracking-[-0.035em] md:text-[44px]">All features</h2>
+      <label class="flex min-h-11 cursor-pointer items-center gap-3 text-[17px] font-semibold">
+        <input
+          type="checkbox"
+          class="checkbox checkbox-primary checkbox-sm"
+          [checked]="onlyDifferences()"
+          (change)="onlyDifferences.set(!onlyDifferences())"
+        />
+        Only show the {{ differenceCount }} differences
+      </label>
+    </div>
+    <nav aria-label="Feature groups" class="mt-5">
+      <ul class="flex flex-wrap gap-x-5.5 gap-y-2 text-[15px] font-semibold">
+        @for (group of groups(); track group.id) {
+        <li>
+          <a [routerLink]="[]" [fragment]="group.id" class="text-primary hover:underline">{{ group.label }}</a>
+        </li>
+        }
+      </ul>
+    </nav>
+    @if (comparison.readingNote; as note) {
+    <p class="mt-6 max-w-[760px] leading-relaxed">{{ note }}</p>
+    }
+
+    <!-- On a phone each feature is a heading above the two answers. The roles keep it a table for screen readers. -->
+    @for (group of groups(); track group.id) {
+    <h3 [id]="group.id" class="mt-10 scroll-mt-20 text-2xl font-bold tracking-[-0.025em] md:text-[26px]">
+      {{ group.label }}
+    </h3>
+    <table
+      class="block w-full text-left text-[14px] leading-[1.4] md:[display:table] md:table-fixed md:text-[15px]"
+      role="table"
+      [attr.aria-label]="group.label"
+    >
+      <thead class="block md:table-header-group" role="rowgroup">
+        <tr class="grid grid-cols-2 gap-x-4 border-b-2 border-night md:table-row" role="row">
+          <th scope="col" class="sr-only md:not-sr-only md:w-1/5 md:py-3! md:font-semibold" role="columnheader">
+            Feature
+          </th>
+          <th scope="col" class="py-2.5 font-bold md:w-2/5 md:py-3" role="columnheader">pplCRM</th>
+          <th scope="col" class="py-2.5 font-bold md:w-2/5 md:py-3" role="columnheader">{{ tool.name }}</th>
+        </tr>
+      </thead>
+      <tbody class="block md:table-row-group" role="rowgroup">
+        @for (row of group.rows; track row.key) {
+        <tr class="grid grid-cols-2 gap-x-4 border-b border-[#b9d3e6] py-4 align-top md:table-row md:py-0" role="row">
+          <th
+            scope="row"
+            class="col-span-2 pb-2.5 text-[17px] font-bold md:py-[11px] md:pr-4 md:text-[16px]"
+            role="rowheader"
+          >
+            {{ row.label }}
+          </th>
+          <td class="md:py-[11px] md:pr-7" role="cell">
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+              <pc-support-mark [support]="row.own.support" />
+              @if (row.ownPlan) {
+              <span class="font-semibold text-base-content/80 md:text-sm">{{ row.ownPlan }}</span>
+              }
+            </div>
+            <p class="mt-1">
+              {{ row.own.note }} @if (row.own.link; as link) {
+              <a
+                [routerLink]="link"
+                class="whitespace-nowrap text-sm font-semibold text-primary hover:underline"
+                [attr.aria-label]="'Details of ' + row.label + ' in pplCRM'"
+                >Details</a
+              >
+              }
+            </p>
+          </td>
+          <td class="md:py-[11px]" role="cell">
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+              <pc-support-mark [support]="row.other.support" />
+              @if (row.other.plan; as plan) {
+              <span class="font-semibold text-base-content/80 md:text-sm">{{ plan }}</span>
+              }
+            </div>
+            <p class="mt-1">
+              {{ row.other.note }} @if (row.other.source; as source) {
+              <a
+                [href]="source"
+                class="whitespace-nowrap text-sm font-semibold text-primary hover:underline"
+                [attr.aria-label]="'Source for ' + row.label + ' in ' + tool.shortName"
+                >Source ↗</a
+              >
+              }
+            </p>
+          </td>
+        </tr>
+        }
+      </tbody>
+    </table>
+    }
+
+    <p class="mt-10 max-w-[720px] text-[15px] leading-relaxed text-base-content/75">
+      We checked {{ tool.shortName }}’s own website and documentation on {{ verifiedOn }}. “Not found” means we couldn’t
+      find the feature there, so ask them if it matters to you. {{ tool.name }} is a trademark of its owner, and pplCRM
+      isn’t affiliated with them. If something here is wrong, email
+      <a href="mailto:hello@pplcrm.com" class="font-semibold text-primary underline">hello@pplcrm.com</a>.
+    </p>
+    <p class="mt-5 text-lg font-bold">
+      <a [routerLink]="tool.moving" class="text-primary hover:underline"
+        >What you can bring from {{ tool.shortName }} →</a
+      >
+    </p>
+  </section>
+
+  <pc-closing-band [story]="closing" [showCrowd]="false" [showWalkthrough]="true" />
+</main>
+<pc-site-footer />

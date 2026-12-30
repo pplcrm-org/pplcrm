@@ -1,0 +1,49 @@
+import type { GatedFeature } from '@common';
+
+import type { FeatureKey } from './compare-features';
+
+/**
+ * How far a product covers a feature. "unlisted" is not "no": we looked in the maker's
+ * documentation and found nothing, which is all we can say.
+ */
+export type Support = 'yes' | 'partial' | 'addon' | 'integration' | 'no' | 'unlisted';
+
+/** What another product does for one feature, with the page of its maker that says so. */
+export interface ToolAnswer {
+  readonly support: Support;
+  readonly note: string;
+  /** The plan or product it needs, in the maker's own words. Left out when every plan has it. */
+  readonly plan?: string;
+  /** Required for every answer except "unlisted". */
+  readonly source?: string;
+}
+
+export interface OwnAnswer {
+  readonly support: Exclude<Support, 'addon' | 'integration' | 'unlisted'>;
+  readonly note: string;
+  /** The plan comes from the billing code, so a feature that moves to another plan moves here too. */
+  readonly gate?: GatedFeature;
+  /** A page of this site that explains the feature. */
+  readonly link?: `/${string}`;
+}
+
+export interface CompareFeature {
+  readonly key: string;
+  readonly label: string;
+  readonly own: OwnAnswer;
+}
+
+export interface CompareGroup {
+  readonly id: string;
+  readonly label: string;
+  readonly features: readonly CompareFeature[];
+}
+
+export interface ToolComparison {
+  /** When the other product is the better choice, stated plainly. */
+  readonly chooseThem: readonly string[];
+  readonly chooseUs: readonly string[];
+  /** Something a reader must know to read the column, such as products that are sold separately. */
+  readonly readingNote?: string;
+  readonly answers: Readonly<Record<FeatureKey, ToolAnswer>>;
+}
