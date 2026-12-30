@@ -161,6 +161,9 @@ Currently on **test** keys (`sk_test_...`), so upgrades run against Stripe test 
 - [ ] Swap to **live** secrets: `stripe-secret-key` → `sk_live_...`, and the **live** price IDs
       `stripe-plan-grassroots-price-id` / `stripe-plan-movement-price-id` (the live IDs are noted in
       `.env.production` comments — verify they still exist in the live dashboard).
+- [ ] **`scripts/stripe-prices.py` does the next two points for one Stripe account**: it creates the prices, sets up the
+      billing portal and prints the Azure commands. The live account has them since 2026-12-30. The site's test key
+      belongs to a sandbox (`acct_1Ttn4Z0gNke1nlJS`), not to the test mode of the live account: run it with that key.
 - [ ] **New prices needed (2026-12-30).** The plan prices changed, and a Stripe price cannot be edited, so the
       IDs above and below charge the OLD amounts. In each mode create four new graduated prices with the
       amounts under "Stripe ops" in `libs/common/src/lib/billing/plans.ts` (USD, tax exclusive), and set the
