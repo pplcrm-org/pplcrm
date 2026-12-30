@@ -1,7 +1,8 @@
 <pc-detail-layout
   [title]="fullName() || 'Person'"
   eyebrow="Person"
-  [avatarText]="initials()"
+  [avatarName]="fullName()"
+  [avatarStatus]="avatarStatus()"
   [statusChip]="statusChip()"
   [subtitle]="addressLine()"
   [crumbs]="crumbs()"
@@ -114,6 +115,7 @@
         [deceasedAt]="p.deceased_at ?? null"
         [senior]="p.senior ?? null"
         [householdId]="isPlaceholderHousehold() ? null : householdId()"
+        (standingSaved)="onStandingSaved($event)"
       ></pc-person-campaign-facts>
 
       <pc-section title="Tags, issues and notes">

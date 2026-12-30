@@ -13,7 +13,8 @@ import type { Kysely } from 'kysely';
  * One tenant's share of the nightly location purge, in ITS local time:
  *  1. close shifts that went quiet (ended_at = their last activity — the honest time);
  *  2. close anything still open from before local midnight (ended at midnight at the latest);
- *  3. delete every ping received before that midnight.
+ *  3. blank the last-position mirror of every shift last heard from before that midnight;
+ *  4. delete every ping received before that midnight.
  *
  * The aggregates that survive live on the shift row itself (started_at / ended_at /
  * distance_walked_m) and were maintained at write time, so nothing needs to be computed
@@ -42,6 +43,7 @@ export async function purgeCanvassPingsForTenant(
   const shifts = new CanvassShiftsRepo();
   await shifts.closeStale(tenant_id);
   await shifts.closeOpenBefore({ tenant_id, midnight });
+  await shifts.clearLastPositionsBefore({ tenant_id, cutoff: midnight });
   return shifts.deletePingsBefore({ tenant_id, cutoff: midnight });
 }
 
@@ -66,7 +68,7 @@ export async function handlePurgeCanvassPings(db: Kysely<Models>): Promise<void>
       SELECT DISTINCT tenant_id FROM (
         SELECT tenant_id FROM canvass_location_pings
         UNION
-        SELECT tenant_id FROM canvass_shifts WHERE ended_at IS NULL
+        SELECT tenant_id FROM canvass_shifts WHERE ended_at IS NULL OR last_ping_at IS NOT NULL
       ) AS live
     `.execute(db);
     if (tenants.rows.length === 0) return;

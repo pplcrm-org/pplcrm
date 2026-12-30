@@ -70,6 +70,10 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
+        text: 'The circle beside a name shows the person’s initials. Its color only helps you tell people apart. In the People list and on the profile, a small badge on the circle marks some people: a red bar for **do not contact**, a heart for a **volunteer**, a star for **staff**. Each person gets one badge at most, and **do not contact** always comes first. Hold the pointer over the badge to read what it means.',
+      },
+      {
+        kind: 'p',
         text: 'The record’s facts stand in sections beside the tabs, or above them on a narrow window. **Contact** holds the essentials: email, phone, address (which links to the household), and preferred contact channel. **Tags, issues and notes** holds the tags, the issues of interest and your notes. Type a tag or issue there and press Enter to add it, or select its × to remove it. Each change is saved at once.',
       },
       {

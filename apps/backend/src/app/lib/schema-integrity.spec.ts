@@ -250,6 +250,47 @@ describe('schema integrity', () => {
     ).rejects.toMatchObject({ code: '23503', constraint: 'fk_household_id' });
   });
 
+  it.each([
+    ['newsletter image', 'fk_newsletter_images_file'],
+    ['profile picture', 'fk_profiles_avatar_file_tenant'],
+  ])('refuses a file of another workspace as a %s', async (kind, constraint) => {
+    const other = await createWorkspace();
+    const addFile = async (tenantId: string): Promise<string> => {
+      const file = await db
+        .insertInto('files')
+        .values({
+          tenant_id: tenantId,
+          filename: 'a.png',
+          mime_type: 'image/png',
+          size_bytes: 1,
+          storage_key: `uploads/${tenantId}/${rand()}`,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      return String(file.id);
+    };
+    const attach = (fileId: string): Promise<unknown> =>
+      kind === 'profile picture'
+        ? db
+            .insertInto('profiles')
+            .values({ ...audit, id: ws.userId, auth_id: ws.userId, avatar_file_id: fileId })
+            .execute()
+        : db
+            .insertInto('newsletter_images')
+            .values({
+              tenant_id: ws.tenantId,
+              public_id: rand().padStart(22, 'a'),
+              file_id: fileId,
+              content_type: 'image/png',
+              size_bytes: 1,
+            })
+            .execute();
+
+    await expect(attach(await addFile(other.tenantId))).rejects.toMatchObject({ code: '23503', constraint });
+    // Control: a file of the same workspace is accepted.
+    await attach(await addFile(ws.tenantId));
+  });
+
   it('refuses a status outside the list', async () => {
     await expect(
       db.updateTable('turfs').set({ status: 'finished' }).where('tenant_id', '=', ws.tenantId).execute(),

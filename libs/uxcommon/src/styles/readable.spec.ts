@@ -103,6 +103,12 @@ describe.each(['light', 'dark'] as const)('readable colours in the %s theme', (t
     },
   );
 
+  it.each([1, 2, 3, 4, 5, 6])('has readable initials on avatar circle %i', (tone) => {
+    expect(contrast(color(`--color-avatar-${tone}-content`), color(`--color-avatar-${tone}`))).toBeGreaterThanOrEqual(
+      TEXT_MINIMUM,
+    );
+  });
+
   it('has a readable label on a soft primary button, also under the pointer', () => {
     const primary = color('--color-primary');
     const ink = over(primary, color('--color-base-content'), SOFT_INK);

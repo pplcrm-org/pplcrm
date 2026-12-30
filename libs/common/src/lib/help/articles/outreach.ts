@@ -97,7 +97,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'To delete a draft, open its row menu on the [Newsletters](/newsletters) list, or choose **Delete draft** on its page or in the editor’s **More actions** menu. The question names the draft. A deleted draft cannot be brought back; files you attached to it stay in **Files**. Only drafts can be deleted: for a scheduled newsletter, choose **Cancel schedule** first. A newsletter that was sent stays in the list with its report.',
+        text: 'To delete a draft, open its row menu on the [Newsletters](/newsletters) list, or choose **Delete draft** on its page or in the editor’s **More actions** menu. The question names the draft. A deleted draft cannot be brought back, and the files attached to it are deleted with it. Keep your own copy of any file you still need. Only drafts can be deleted: for a scheduled newsletter, choose **Cancel schedule** first. A newsletter that was sent stays in the list with its report.',
       },
       { kind: 'h2', id: 'images', text: 'Add images' },
       {

@@ -38,12 +38,13 @@ import { DonorPortalPanel } from '../../donations/ui/donor-portal-panel';
 import { RecordDonationDialog } from '../../donations/ui/record-donation-dialog';
 import { EventsService } from '../../../services/api/events-service';
 import { ConnectionsService } from '../../../services/api/connections-service';
-import { PersonCampaignFacts } from './person-campaign-facts';
+import { PersonCampaignFacts, type SavedStanding } from './person-campaign-facts';
 import { PersonCanvassLiveCard } from './person-canvass-live';
 import { PersonConnections } from './person-connections';
 import { replaceAddress } from '../../../routing/replace-address';
 import { RecordListsService } from '../../../services/record-lists.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
+import { avatarStatusOf } from '@uxcommon/components/user-avatar/user-avatar';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { Section } from '@uxcommon/components/section/section';
@@ -414,13 +415,8 @@ export class PersonView {
     }
   }
 
-  // Contact initials and full name computation
-  protected readonly initials = computed(() => {
-    const first = this.person()?.first_name || '';
-    const last = this.person()?.last_name || '';
-    if (!first && !last) return '?';
-    return `${first.charAt(0)}${last.charAt(0)}`.toUpperCase();
-  });
+  /** The badge on the circle beside the name. */
+  protected readonly avatarStatus = computed(() => avatarStatusOf(this.person()));
 
   protected readonly fullName = computed(() => {
     const p = this.person();
@@ -737,6 +733,11 @@ export class PersonView {
     // An amount typed for the previous person must not be charged to this one.
     this.closeDonationModal();
     this.giftDialog()?.close();
+  }
+
+  /** The standing card saved a change: the chip and the badge beside the name follow it. */
+  protected onStandingSaved({ personId, change }: SavedStanding): void {
+    this.person.update((person) => (person && String(person.id) === personId ? { ...person, ...change } : person));
   }
 
   private clearPerson(): void {

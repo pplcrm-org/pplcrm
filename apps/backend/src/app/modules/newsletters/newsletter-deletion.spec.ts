@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BaseRepository } from '../../lib/base.repo';
+import { StorageService } from '../../lib/storage.service';
 import { runWithTenant } from '../../lib/tenant-context';
 import {
   addNewsletter,
@@ -21,9 +22,12 @@ describe('deleting a newsletter', () => {
 
   beforeEach(async () => {
     w = await seedNewsletterWorkspace();
+    vi.spyOn(StorageService.prototype, 'delete').mockResolvedValue(undefined);
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
+    await BaseRepository.dbInstance.deleteFrom('files').where('tenant_id', '=', w.tenantId).execute();
     await removeNewsletterWorkspace(w);
   });
 
@@ -71,6 +75,63 @@ describe('deleting a newsletter', () => {
     expect(await newsletterRow(w, id)).toBeDefined();
     expect(await newsletterRow(w, draft)).toBeDefined();
     expect(await loggedDeletions()).toEqual([]);
+  });
+
+  describe('with attached files', () => {
+    const attach = async (newsletterId: string, storage_key: string): Promise<void> => {
+      await BaseRepository.dbInstance
+        .insertInto('files')
+        .values({
+          tenant_id: w.tenantId,
+          filename: 'flyer.pdf',
+          storage_key,
+          entity_type: 'newsletter',
+          entity_id: newsletterId,
+        })
+        .execute();
+    };
+    const storedKeys = async (): Promise<string[]> => {
+      const rows = await BaseRepository.dbInstance
+        .selectFrom('files')
+        .select('storage_key')
+        .where('tenant_id', '=', w.tenantId)
+        .orderBy('storage_key')
+        .execute();
+      return rows.map((row) => row.storage_key);
+    };
+
+    it('deletes the files of the draft and no others', async () => {
+      const draft = await addNewsletter(w, {});
+      const other = await addNewsletter(w, {});
+      await attach(draft, 'uploads/draft');
+      await attach(other, 'uploads/other');
+
+      await newsletters.delete(w.tenantId, draft, w.userId);
+
+      expect(await storedKeys()).toEqual(['uploads/other']);
+      expect(vi.mocked(StorageService.prototype.delete).mock.calls).toEqual([['uploads/draft']]);
+    });
+
+    it('keeps the files of the original when an unsent resend is deleted', async () => {
+      const original = await addNewsletter(w, { status: 'sent' });
+      const resend = await addNewsletter(w, { resendOf: original });
+      await attach(original, 'uploads/original');
+
+      await newsletters.delete(w.tenantId, resend, w.userId);
+
+      expect(await storedKeys()).toEqual(['uploads/original']);
+    });
+
+    it('keeps the files when the deletion is refused', async () => {
+      const draft = await addNewsletter(w, {});
+      const sent = await addNewsletter(w, { status: 'sent' });
+      await attach(draft, 'uploads/draft');
+
+      await expect(newsletters.deleteMany(w.tenantId, [draft, sent])).rejects.toThrow(/has been sent/);
+
+      expect(await storedKeys()).toEqual(['uploads/draft']);
+      expect(StorageService.prototype.delete).not.toHaveBeenCalled();
+    });
   });
 
   // The resend leaves out the people who opened the original, so the original must stay.
