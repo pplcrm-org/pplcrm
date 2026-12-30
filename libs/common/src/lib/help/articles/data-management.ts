@@ -46,7 +46,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
           {
             title: 'Upload',
             detail:
-              'Drop the file or browse to it — up to 50 MB, and up to your workspace’s per-file row limit, which this step states. Most files show their full row and column counts right away. A large file (over about 2 MB) shows a preview of its first rows instead, enough to set up the mapping; the exact totals are counted while the import runs.',
+              'Drop the file or browse to it — up to 50 MB, and up to your workspace’s per-file row limit, which this step states. Most files show their full row and column counts right away. A large file (over about 2 MB) shows a preview of its first rows instead, enough to set up the mapping; the exact totals are counted while the import runs. The Free plan holds up to **10,000 contacts**: a people import that would go over that is stopped before anything is saved. Rows that match someone you already have don’t count.',
           },
           {
             title: 'Map columns',

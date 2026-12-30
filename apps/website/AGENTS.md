@@ -4,7 +4,7 @@ Read the [claims registry](../../.claude/skills/pplcrm-website-claims/SKILL.md) 
 
 ## Write for the person evaluating the software
 
-- Let someone scanning the first screen identify the product, their audience, unlimited contacts and households, and the free starting point. Keep the root page and signup neutral. Only pass an organization mode when the visitor has chosen one.
+- Let someone scanning the first screen identify the product, their audience, and the free starting point with its contact limit. Keep the root page and signup neutral. Only pass an organization mode when the visitor has chosen one.
 - In the next minute show the relevant work, real product screens, plan limits and where records live. Put setup details, exceptions and comparisons on the relevant linked page. Keep material costs and restrictions near the claim.
 - Prefer descriptive headings under eight words and one or two sentences per feature. Each section should answer a different question. Cut restatements, redundant introductions and closing slogans. For a long rewrite, try removing about 40% and compare rendered word counts. Preserve useful instructions, caveats and technical detail.
 - Use conversational Canadian English and the product’s exact interface labels. Explain what a person can do before describing the benefit. Use a specific example when it clarifies a decision. Aim for mostly practical explanation with light promotion.

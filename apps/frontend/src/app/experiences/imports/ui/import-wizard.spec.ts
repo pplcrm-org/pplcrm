@@ -62,6 +62,7 @@ describe('ImportWizard', () => {
     userSignal = signal<{ tenant_plan?: string } | null>({ tenant_plan: 'free' });
     mockAuthSvc = { getUserSignal: vi.fn(() => userSignal) };
     mockPersonsSvc = {
+      count: vi.fn().mockResolvedValue(0),
       checkDuplicateEmails: vi.fn().mockResolvedValue([]),
       import: vi.fn().mockResolvedValue({ import_id: 'imp-1', status: 'pending' }),
     };
@@ -395,6 +396,40 @@ describe('ImportWizard', () => {
     component['onFilePicked'](makeCsvFile('First Name,Email\n'));
     await flushAsync();
   }
+
+  describe('the contact limit of the Free plan', () => {
+    /** Opens the last step with a file of two people, `onFile` people already being there. */
+    async function openConfirm(onFile: number): Promise<void> {
+      mockPersonsSvc.count.mockResolvedValue(onFile);
+      await createComponent();
+      await uploadSampleFile();
+      await component['goToReview']();
+      await flushAsync();
+      component['goToStep']('confirm');
+      fixture.detectChanges();
+    }
+
+    it('stops an import that would go over it, before the file is uploaded', async () => {
+      await openConfirm(9_999);
+      expect(fixture.nativeElement.textContent).toContain('This file would bring you to 10,001 contacts');
+      await component['runImport']();
+      expect(mockImportsSvc.getUploadUrl).not.toHaveBeenCalled();
+    });
+
+    it('counts only the people the file adds', async () => {
+      mockPersonsSvc.checkDuplicateEmails.mockResolvedValue([{ email: 'amira@example.com' }]);
+      await openConfirm(9_999);
+      expect(component['contactLimitMessage']()).toBeNull();
+      component['duplicateDecision'].set('import_new');
+      expect(component['contactLimitMessage']()).toContain('10,001');
+    });
+
+    it('does not hold for a paid plan', async () => {
+      userSignal.set({ tenant_plan: 'grassroots' });
+      await openConfirm(50_000);
+      expect(component['contactLimitMessage']()).toBeNull();
+    });
+  });
 
   it('rejects a Free-plan file over 5,000 rows, naming the limit and the plan that raises it', async () => {
     await createComponent();

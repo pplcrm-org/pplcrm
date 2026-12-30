@@ -46,9 +46,9 @@ const PRICE_BY_QUANTITY: Record<number, number> = { 1: 29, 2: 49, 3: 69 };
 const IN_FIRST_BRACKET = 500;
 const IN_SECOND_BRACKET = 1_001;
 const IN_THIRD_BRACKET = 2_501;
-/** Monthly Grassroots allowances of the first two brackets: 8 emails per subscriber. */
-const FIRST_ALLOWANCE = 8_000;
-const SECOND_ALLOWANCE = 20_000;
+/** Monthly Grassroots allowances of the first two brackets: 6 emails per subscriber. */
+const FIRST_ALLOWANCE = 6_000;
+const SECOND_ALLOWANCE = 15_000;
 
 describe('the subscription size after the list shrinks', () => {
   let controller: BillingController;

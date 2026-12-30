@@ -72,7 +72,7 @@ export class FaqPage {
         },
         {
           q: 'Can I stay on Free?',
-          a: `Yes. Free includes unlimited contacts and households, ${PLANS_BY_KEY.free.seats} staff seats and up to ${emailCapForQuantity('free', 1).toLocaleString('en-US')} emails a month. If you exceed ${subscriberCapForQuantity('free', 1).toLocaleString('en-US')} email subscribers, newsletters pause until you reduce the count or upgrade. Your contacts stay on file.`,
+          a: `Yes. Free includes up to ${PLANS_BY_KEY.free.contacts?.toLocaleString('en-US')} contacts, unlimited households, ${PLANS_BY_KEY.free.seats} staff seats and up to ${emailCapForQuantity('free', 1).toLocaleString('en-US')} emails a month. If you exceed ${subscriberCapForQuantity('free', 1).toLocaleString('en-US')} email subscribers, newsletters pause until you reduce the count or upgrade. Your contacts stay on file.`,
         },
       ],
     },

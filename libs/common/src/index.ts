@@ -1005,6 +1005,7 @@ export {
   COMPANY_LOOKUP_MIN_PLAN,
   planAllowsCompanyLookup,
   importRowLimitFor,
+  contactLimitFor,
   DATA_RESIDENCY_MIN_PLAN,
   planAllowsDataResidency,
 } from './lib/billing/plans';

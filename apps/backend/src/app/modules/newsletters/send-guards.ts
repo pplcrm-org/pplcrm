@@ -25,8 +25,8 @@ import { notifySendingPaused } from './pause-notifications';
  *  - `applyEngagementTripwires` — in the SendGrid event webhook after aggregates recompute.
  *
  * Besides the abuse guards, this module enforces the PLAN METER: the monthly email allowance
- * (`emailsPerSubscriber` × the billed bracket's subscriber cap — 2× Free, 8× Grassroots,
- * 12× Movement). Billing handles subscriber growth by moving the tenant up a bracket and
+ * (`emailsPerSubscriber` × the billed bracket's subscriber cap — 2× Free, 6× Grassroots,
+ * 8× Movement). Billing handles subscriber growth by moving the tenant up a bracket and
  * invoicing the prorated difference immediately (usage-limits.ts + subscription-sync.ts), so
  * the allowance is keyed to a paid-for bracket: `tenants.subscription_quantity`, or the higher one
  * paid for until the renewal when the list has shrunk (billing/paid-quantity.ts). The

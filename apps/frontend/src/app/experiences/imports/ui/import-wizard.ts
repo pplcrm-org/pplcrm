@@ -13,8 +13,10 @@ import {
   decodeCsvBytes,
   effectivePlanKey,
   emailSchema,
+  contactLimitFor,
   importRowLimitFor,
   planAllowsGeocoding,
+  planDisplayName,
   withoutByteOrderMark,
   withoutFormulaGuard,
 } from '@common';
@@ -358,6 +360,28 @@ export class ImportWizard {
    */
   protected readonly finalRowCount = computed(() => this.importableRowCount() - this.missingRequiredRowCount());
 
+  /** People on file, read for a plan with a contact limit. Undefined while unknown. */
+  private readonly contactsOnFile = signal<number | undefined>(undefined);
+
+  /**
+   * Why this file does not fit the plan's contact limit, or null when it does or when that is not known
+   * here (a large file, or a check that failed). The import job applies the same limit.
+   */
+  protected readonly contactLimitMessage = computed<string | null>(() => {
+    const limit = contactLimitFor(this.user()?.tenant_plan);
+    const onFile = this.contactsOnFile();
+    if (limit === null || onFile === undefined || this.entity() !== 'people' || this.previewMode()) return null;
+    const matching = this.duplicateDecision() === 'import_new' ? 0 : this.duplicateChoiceRowCount();
+    if (matching === null) return null;
+    const added = this.finalRowCount() - matching;
+    if (added <= 0 || onFile + added <= limit) return null;
+    return (
+      `This file would bring you to ${formatNumber(onFile + added)} contacts, and the ` +
+      `${planDisplayName(this.user()?.tenant_plan)} plan includes ${formatNumber(limit)}. Upgrade to ` +
+      `${PLANS_BY_KEY.grassroots.name} for unlimited contacts, or import a smaller file.`
+    );
+  });
+
   /** Mapped field keys that put an address on a record — the ones that queue geocoding. */
   private static readonly ADDRESS_FIELDS = new Set([
     'street_num',
@@ -653,7 +677,17 @@ export class ImportWizard {
     else this.step.set(target);
   }
 
+  private async loadContactsOnFile(): Promise<void> {
+    if (this.entity() !== 'people' || contactLimitFor(this.user()?.tenant_plan) === null) return;
+    try {
+      this.contactsOnFile.set(await this.personsService.count());
+    } catch {
+      this.contactsOnFile.set(undefined); // The import job checks the limit too.
+    }
+  }
+
   protected async goToReview(): Promise<void> {
+    void this.loadContactsOnFile();
     const isCurrent = this.duplicateCheckGuard.begin();
     this.step.set('review');
     this.duplicateMatches.set([]);
@@ -697,7 +731,7 @@ export class ImportWizard {
   // --- Confirm & run ---
 
   protected async runImport(): Promise<void> {
-    if (this.importActive()) return;
+    if (this.importActive() || this.contactLimitMessage()) return;
     const file = this.sourceFile;
     if (!file) {
       this.run.set({ status: 'error', message: 'The file is no longer available. Start over and pick it again.' });

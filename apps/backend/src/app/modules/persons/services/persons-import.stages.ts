@@ -169,7 +169,7 @@ export function classifyChunkRows(
   for (const [chunkIdx, raw] of chunk.entries()) {
     const rowNumber = fileRowOf(raw, chunkStartRow + chunkIdx + 1);
     const sanitized = sanitizeRow(raw);
-    if (!sanitized.first_name && !sanitized.last_name && !sanitized.email && !sanitized.mobile && !sanitized.notes) {
+    if (!saysWhoItIs(sanitized)) {
       results.skipped += 1;
       if (skipReasons.length < SKIP_REASONS_CAP) {
         const reason = raw['email']?.trim()
@@ -190,6 +190,17 @@ export function classifyChunkRows(
     });
   }
   return validEntries;
+}
+
+/** Whether a cleaned row has enough in it to become a person. */
+function saysWhoItIs(row: ValidEntry['sanitized']): boolean {
+  return Boolean(row.first_name || row.last_name || row.email || row.mobile || row.notes);
+}
+
+/** The person a row of the file will be read as, or null for a row that is skipped as blank. */
+export function readImportedPerson(raw: Record<string, string>): { email: string | null } | null {
+  const sanitized = sanitizeRow(raw);
+  return saysWhoItIs(sanitized) ? { email: sanitized.email?.toLowerCase() ?? null } : null;
 }
 
 /** Whether any part of an address is more than punctuation. An apartment number alone does not count. */

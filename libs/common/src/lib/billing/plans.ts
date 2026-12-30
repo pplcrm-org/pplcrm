@@ -19,16 +19,18 @@
  *    companion apps (canvassing & deliveries), companion volunteer access & monitoring, yard
  *    signs, turf cutting, walk lists & routes, field reports, route optimization — is
  *    Movement-only.
- *  - Meter the EMAILABLE-SUBSCRIBER count, NOT total contacts. A campaign can store its
- *    whole voter / canvassing universe for free (storage is cheap) and only pays for who it
- *    can actually email. This is the differentiator vs. contact-metered tools.
+ *  - Meter the EMAILABLE-SUBSCRIBER count, NOT total contacts. A paid campaign can store its
+ *    whole voter / canvassing universe (storage is cheap) and only pays for who it can actually
+ *    email. This is the differentiator vs. contact-metered tools. Free stops at 10,000 contacts
+ *    (2026-12-30): a large list with no subscribers would otherwise never need a paid plan.
  *  - Stripe never learns about "subscribers" — each purchasable tier has ONE graduated Stripe
  *    price, and the app reports `quantity = 1-based bracket index` (see `bracketIndexForSubscribers`).
  *    All bracket→price/subscriber-cap/email-cap logic lives here, in `plans.ts`, as inspectable
  *    data; Stripe just multiplies quantity by its graduated unit amounts.
- *  - Emails/month = 8× the bracket's subscriber cap on Grassroots (between Mailchimp
- *    Essentials' 10× and a weekly-send cadence) and 12× on Movement (matches Mailchimp
- *    Standard / Constant Contact Standard so the flagship spec-sheet line shows no smaller).
+ *  - Emails/month = 6× the bracket's subscriber cap on Grassroots and 8× on Movement (lowered
+ *    2026-12-30 from 8× and 12×, which cost more to send than the largest brackets paid). A weekly
+ *    newsletter uses up to 5× in a month with five sending days, so 6× is the floor for Grassroots:
+ *    automation emails count too. Movement has room for extra sends before an election.
  *    Free keeps 2×. Enforced at send time since 2026-07-18 (send-guards.ts monthly allowance),
  *    not just alerted on.
  *  - Monthly send, storage and seat caps protect the real COGS: SendGrid (newsletters),
@@ -56,24 +58,27 @@
  *    invoiced prorated immediately (see backend subscription-sync.ts); downgrades still defer
  *    to renewal on both intervals. Send/usage caps stay MONTHLY regardless of billing interval.
  *
- * Market calibration (competitive research 2026-07-14; final ladder locked 2026-07-15, monthly
- * billing): Grassroots beats every full-suite competitor at every count — $69 vs $75 (Mailchimp
- * Essentials) at 5k, $89 vs $110 at 10k, $129 vs $230 at 20k, $219 vs beehiiv Scale's $199 at
- * 50k is the one near-miss (beehiiv is newsletter-only). Movement beats Mailchimp Standard at
- * every count — $125 vs $100 at 5k is the exception early on, but $195 vs $230 at 15k,
- * $365 vs $450 at 50k, $565 vs $800 at 100k. Roughly 1.8× Grassroots at every bracket —
- * "cheapest full-featured option" rather than "suspiciously cheap".
+ * Market calibration (revised 2026-12-30; competitor prices from third-party guides, monthly
+ * billing). Grassroots stays below Mailchimp Essentials: $69 vs $75 at 5k, $89 vs $110 at 10k,
+ * $239 vs $385 at 50k. Movement starts at $89 because canvassing tools do, whatever the size of the
+ * list: Ecanvasser from about $99, NationBuilder Pro about $160. It costs more than Mailchimp Standard
+ * up to 10k ($179 vs $135), which has no field tools, and less from 15k up ($399 vs $450 at 50k, $659
+ * vs $800 at 100k). At a bulk rate of about $0.53 per 1,000 emails every bracket covers its full email
+ * allowance, on annual billing too.
  *
  * Stripe ops (manual, not code — one graduated recurring price per purchasable tier;
  * `quantity` = the bracket index from `bracketIndexForSubscribers`):
- *  - Grassroots: [{ up_to: 1, unit_amount: 2900 }, { up_to: 7, unit_amount: 2000 }, { up_to: 'inf', unit_amount: 7000 }]
- *    → qty 1 = $29, qty 2–7 add $20/step (→ $149), qty 8–10 add $70/step (→ $359; the
+ *  - Grassroots: [{ up_to: 1, unit_amount: 2900 }, { up_to: 7, unit_amount: 2000 }, { up_to: 'inf', unit_amount: 9000 }]
+ *    → qty 1 = $29, qty 2–7 add $20/step (→ $149), qty 8–10 add $90/step (→ $419; the
  *    piecewise step change at the 25,000-subscriber boundary — see GRASSROOTS_BRACKETS below).
- *  - Movement: [{ up_to: 1, unit_amount: 5500 }, { up_to: 7, unit_amount: 3500 }, { up_to: 'inf', unit_amount: 10000 }]
- *    → qty 1 = $55, qty 2–7 add $35/step (→ $265), qty 8–11 add $100/step (→ $665; same
- *    piecewise step change at the 25,000-subscriber boundary — see MOVEMENT_BRACKETS below).
- *  - Grassroots annual (interval = year): [{ up_to: 1, unit_amount: 29000 }, { up_to: 7, unit_amount: 20000 }, { up_to: 'inf', unit_amount: 70000 }]
- *  - Movement annual (interval = year): [{ up_to: 1, unit_amount: 55000 }, { up_to: 7, unit_amount: 35000 }, { up_to: 'inf', unit_amount: 100000 }]
+ *  - Movement: [{ up_to: 1, unit_amount: 8900 }, { up_to: 7, unit_amount: 3000 }, { up_to: 10, unit_amount: 13000 }, { up_to: 'inf', unit_amount: 44000 }]
+ *    → qty 1 = $89, qty 2–7 add $30/step (→ $269), qty 8–10 add $130/step (→ $659), qty 11 adds
+ *    $440 (→ $1,099) — see MOVEMENT_BRACKETS below.
+ *  - Grassroots annual (interval = year): [{ up_to: 1, unit_amount: 29000 }, { up_to: 7, unit_amount: 20000 }, { up_to: 'inf', unit_amount: 90000 }]
+ *  - Movement annual (interval = year): [{ up_to: 1, unit_amount: 89000 }, { up_to: 7, unit_amount: 30000 }, { up_to: 10, unit_amount: 130000 }, { up_to: 'inf', unit_amount: 440000 }]
+ *    The amounts of a Stripe price cannot be edited: these need NEW prices, and their IDs in the four
+ *    STRIPE_PLAN_*_PRICE_ID variables, in the same release as this file. Until then Checkout charges
+ *    the 2026-07-18 amounts. The paragraph below describes how those were set up.
  *    (exactly 10× the monthly unit amounts. Same graduated shape, same quantity semantics,
  *    exclusive tax on the price. Created 2026-07-18 in BOTH modes — test-mode IDs are set in
  *    .env.production, live-mode IDs are in its comments for the launch swap. A default billing
@@ -140,7 +145,7 @@ export interface TierPricing {
   /** Ascending by `upTo`. Index + 1 = the Stripe `quantity` for that bracket; the last
    * bracket's `upTo` is the tier's hard subscriber max. */
   readonly brackets: readonly PriceBracket[];
-  /** Monthly send cap = this × the current bracket's `upTo` (12 on paid tiers, 2 on Free). */
+  /** Monthly send cap = this × the current bracket's `upTo` (2 on Free, 6 on Grassroots, 8 on Movement). */
   readonly emailsPerSubscriber: number;
 }
 
@@ -153,6 +158,8 @@ export interface PlanDef {
   readonly blurb: string;
   /** Bracket price ladder. `null` = enterprise custom pricing (no ladder, no Stripe quantity). */
   readonly pricing: TierPricing | null;
+  /** People the workspace can hold (enforced in modules/billing/contact-limit.ts). null = unlimited. */
+  readonly contacts: number | null;
   /** File-storage quota in bytes. null = unlimited / custom. */
   readonly storageBytes: number | null;
   /** Included staff seats. null = unlimited. */
@@ -183,10 +190,10 @@ export interface PlanDef {
 }
 
 /**
- * Grassroots ladder (final 2026-07-15 pricing) — $29 ≤1,000, +$20/bracket through 25,000, then
- * +$70/bracket to the 100,000 tier max (10 brackets). Bracket widths are non-uniform (1k → 2.5k
+ * Grassroots ladder (2026-12-30 pricing) — $29 ≤1,000, +$20/bracket through 25,000, then
+ * +$90/bracket to the 100,000 tier max (10 brackets). Bracket widths are non-uniform (1k → 2.5k
  * → 5k-wide steps → 25k-wide steps), so the ladder is spelled out literally rather than
- * generated. Price deltas stay Stripe-graduatable: +$20 ×6, then +$70 ×3 (see Stripe ops above).
+ * generated. Price deltas stay Stripe-graduatable: +$20 ×6, then +$90 ×3 (see Stripe ops above).
  */
 const GRASSROOTS_BRACKETS: readonly PriceBracket[] = [
   { upTo: 1_000, price: 29 },
@@ -196,29 +203,28 @@ const GRASSROOTS_BRACKETS: readonly PriceBracket[] = [
   { upTo: 15_000, price: 109 },
   { upTo: 20_000, price: 129 },
   { upTo: 25_000, price: 149 },
-  { upTo: 50_000, price: 219 },
-  { upTo: 75_000, price: 289 },
-  { upTo: 100_000, price: 359 },
+  { upTo: 50_000, price: 239 },
+  { upTo: 75_000, price: 329 },
+  { upTo: 100_000, price: 419 },
 ];
 
 /**
- * Movement ladder (final 2026-07-15 pricing) — $55 ≤1,000, +$35/bracket through 25,000, then
- * +$100/bracket to the 200,000 tier max (11 brackets). Same stops as Grassroots plus a final
- * 200,000 bracket; roughly 1.8× Grassroots at every shared stop. Price deltas stay
- * Stripe-graduatable: +$35 ×6, then +$100 ×4 (see Stripe ops above).
+ * Movement ladder (2026-12-30 pricing) — $89 ≤1,000, +$30/bracket through 25,000, +$130/bracket
+ * through 100,000, then +$440 to the 200,000 tier max (11 brackets). Same stops as Grassroots plus a
+ * final 200,000 bracket, as wide as all the others together, hence its step. Price deltas stay Stripe-graduatable: +$30 ×6, +$130 ×3, +$440 ×1 (see Stripe ops above).
  */
 const MOVEMENT_BRACKETS: readonly PriceBracket[] = [
-  { upTo: 1_000, price: 55 },
-  { upTo: 2_500, price: 90 },
-  { upTo: 5_000, price: 125 },
-  { upTo: 10_000, price: 160 },
-  { upTo: 15_000, price: 195 },
-  { upTo: 20_000, price: 230 },
-  { upTo: 25_000, price: 265 },
-  { upTo: 50_000, price: 365 },
-  { upTo: 75_000, price: 465 },
-  { upTo: 100_000, price: 565 },
-  { upTo: 200_000, price: 665 },
+  { upTo: 1_000, price: 89 },
+  { upTo: 2_500, price: 119 },
+  { upTo: 5_000, price: 149 },
+  { upTo: 10_000, price: 179 },
+  { upTo: 15_000, price: 209 },
+  { upTo: 20_000, price: 239 },
+  { upTo: 25_000, price: 269 },
+  { upTo: 50_000, price: 399 },
+  { upTo: 75_000, price: 529 },
+  { upTo: 100_000, price: 659 },
+  { upTo: 200_000, price: 1_099 },
 ];
 
 export const PLANS: readonly PlanDef[] = [
@@ -228,6 +234,7 @@ export const PLANS: readonly PlanDef[] = [
     cadence: 'forever',
     blurb: 'For getting your bearings and running a small list.',
     pricing: { brackets: [{ upTo: 1_000, price: 0 }], emailsPerSubscriber: 2 },
+    contacts: 10_000,
     storageBytes: 1 * GB,
     seats: 2,
     volunteers: 0,
@@ -236,7 +243,7 @@ export const PLANS: readonly PlanDef[] = [
     featured: false,
     displayed: true,
     features: [
-      'Unlimited contacts & households',
+      'Up to 10,000 contacts, unlimited households',
       'Demo workspace with sample data',
       'Up to 1,000 email subscribers',
       '2,000 emails / month',
@@ -253,7 +260,8 @@ export const PLANS: readonly PlanDef[] = [
     name: 'Grassroots',
     cadence: 'per month',
     blurb: 'For a local candidate or small campaign getting to work.',
-    pricing: { brackets: GRASSROOTS_BRACKETS, emailsPerSubscriber: 8 },
+    pricing: { brackets: GRASSROOTS_BRACKETS, emailsPerSubscriber: 6 },
+    contacts: null,
     storageBytes: 10 * GB,
     seats: 5,
     volunteers: 0,
@@ -263,9 +271,10 @@ export const PLANS: readonly PlanDef[] = [
     displayed: true,
     features: [
       'Everything in Free, plus:',
+      'Unlimited contacts',
       'Scales smoothly from $29/month as your list grows',
       'Save 2 months with annual billing',
-      'Up to 100,000 email subscribers · 8× emails/month',
+      'Up to 100,000 email subscribers · 6× emails/month',
       '5 staff seats · 10 GB storage',
       'Shared inbox with Gmail & Microsoft mailbox sync',
       'Forms & donations',
@@ -280,7 +289,8 @@ export const PLANS: readonly PlanDef[] = [
     name: 'Movement',
     cadence: 'per month',
     blurb: 'For a large campaign or advocacy operation at full tilt.',
-    pricing: { brackets: MOVEMENT_BRACKETS, emailsPerSubscriber: 12 },
+    pricing: { brackets: MOVEMENT_BRACKETS, emailsPerSubscriber: 8 },
+    contacts: null,
     storageBytes: 200 * GB,
     seats: null,
     volunteers: null,
@@ -290,9 +300,9 @@ export const PLANS: readonly PlanDef[] = [
     displayed: true,
     features: [
       'Everything in Grassroots, plus:',
-      'Scales smoothly from $55/month as your list grows',
+      'Scales smoothly from $89/month as your list grows',
       'Save 2 months with annual billing',
-      'Up to 200,000 email subscribers · 12× emails/month',
+      'Up to 200,000 email subscribers · 8× emails/month',
       'Unlimited staff seats & volunteers · 200 GB storage',
       'Canvassing & deliveries companion apps',
       'Companion volunteer access & field monitoring',
@@ -307,6 +317,7 @@ export const PLANS: readonly PlanDef[] = [
     cadence: 'contact us',
     blurb: 'For federations, parties and multi-office operations.',
     pricing: null,
+    contacts: null,
     storageBytes: null,
     seats: null,
     volunteers: null,
@@ -428,7 +439,7 @@ export function monthlyEquivalentUsd(annualUsd: number): number {
 
 /** "$29" for whole dollars; tolerates cent amounts defensively ("$24.17"). */
 function usdLabel(amount: number): string {
-  return Number.isInteger(amount) ? `$${amount}` : `$${amount.toFixed(2)}`;
+  return Number.isInteger(amount) ? `$${amount.toLocaleString('en-US')}` : `$${amount.toFixed(2)}`;
 }
 
 /** Cadence line for surfaces with a monthly/annual toggle. Non-purchasable plans keep their
@@ -440,7 +451,7 @@ export function cadenceLabel(plan: PlanDef, interval: BillingInterval): string {
 }
 
 /** Short "starting at" label for a plan card, e.g. '$0' (free), 'From $29' (grassroots),
- * 'From $55' (movement), 'Custom' (enterprise). With `interval: 'year'`, paid plans show the
+ * 'From $89' (movement), 'Custom' (enterprise). With `interval: 'year'`, paid plans show the
  * rounded monthly-equivalent of the annual price, e.g. 'From $24'. */
 export function startingPriceLabel(plan: PlanDef, interval: BillingInterval = 'month'): string {
   const usd = startingPriceUsd(plan, interval);
@@ -613,6 +624,11 @@ export function importRowLimitFor(planName: string | null | undefined): number {
   return plan.importRowsPerFile;
 }
 
+/** How many people a stored plan value includes, or null for no limit. Unknown/absent plans get Free's. */
+export function contactLimitFor(planName: string | null | undefined): number | null {
+  return (getPlanDef(planName) ?? PLANS_BY_KEY.free).contacts;
+}
+
 /** Whether a stored plan value may incur real (paid) geocoding — Movement and up. See `GEOCODING_MIN_PLAN`. */
 export function planAllowsGeocoding(planName: string | null | undefined): boolean {
   const plan = getPlanDef(planName) ?? PLANS_BY_KEY.free;
@@ -662,13 +678,14 @@ export const FEATURE_MATRIX: readonly FeatureMatrixGroup[] = [
   {
     category: 'Usage',
     rows: [
+      { label: 'Contacts', values: { free: 'Up to 10,000', grassroots: 'Unlimited', movement: 'Unlimited' } },
       {
         label: 'Emailable subscribers',
         values: { free: 'Up to 1,000', grassroots: 'Up to 100,000', movement: 'Up to 200,000' },
       },
       {
         label: 'Emails / month',
-        values: { free: '2,000', grassroots: '8× your subscriber cap', movement: '12× your subscriber cap' },
+        values: { free: '2,000', grassroots: '6× your subscriber cap', movement: '8× your subscriber cap' },
       },
       { label: 'File storage', values: { free: '1 GB', grassroots: '10 GB', movement: '200 GB' } },
       { label: 'Staff seats', values: { free: '2', grassroots: '5', movement: 'Unlimited' } },
@@ -678,7 +695,7 @@ export const FEATURE_MATRIX: readonly FeatureMatrixGroup[] = [
   {
     category: 'Everything in every plan',
     rows: [
-      { label: 'Unlimited contacts & households', values: { free: true, grassroots: true, movement: true } },
+      { label: 'Unlimited households', values: { free: true, grassroots: true, movement: true } },
       { label: 'People CRM', values: { free: true, grassroots: true, movement: true } },
       { label: 'CSV import/export', values: { free: true, grassroots: true, movement: true } },
       { label: 'Newsletters', values: { free: true, grassroots: true, movement: true } },

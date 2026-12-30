@@ -60,7 +60,6 @@ const FEATURE_LABELS: Readonly<Record<string, string>> = {
   'Email scheduling': 'Scheduled sending',
   'Role-based access': 'Staff permissions',
   'Demo workspace': 'Sample workspace',
-  'Unlimited contacts & households': 'Unlimited contacts and households',
   'Shared inbox (Gmail & Microsoft mailbox sync)': 'Shared inbox for Gmail and Outlook',
   'Volunteer management (teams & events)': 'Volunteers, teams and events',
   'Lists (segments)': 'Lists',

@@ -207,10 +207,12 @@ export function movedToFreeEmail(input: MovedToFreeInput): EmailContent {
 
 // ── Limits ────────────────────────────────────────────────────────────────────
 
-export type LimitedResource = 'subscribers' | 'seats' | 'emails' | 'storage';
+export type LimitedResource = 'contacts' | 'subscribers' | 'seats' | 'emails' | 'storage';
 
 const amountOf = (resource: LimitedResource, n: number): string => {
   switch (resource) {
+    case 'contacts':
+      return plural(n, 'contact');
     case 'subscribers':
       return plural(n, 'email subscriber');
     case 'seats':
@@ -228,6 +230,7 @@ const amountOf = (resource: LimitedResource, n: number): string => {
 
 const usedSoFar = (resource: LimitedResource, n: number): string => {
   switch (resource) {
+    case 'contacts':
     case 'subscribers':
     case 'seats':
       return `you have ${count(n)}`;
@@ -245,6 +248,10 @@ const usedSoFar = (resource: LimitedResource, n: number): string => {
 /** What the reader will run into, in the terms of the page where it happens. */
 function limitEffect(resource: LimitedResource, reached: boolean, paidPlan: boolean): string {
   switch (resource) {
+    case 'contacts':
+      return reached
+        ? "To add more people, upgrade or delete some you no longer need. Everyone you've added stays on file."
+        : "Once you reach it, you'll need to upgrade or delete some before you can add more people.";
     case 'subscribers':
       if (paidPlan)
         return 'The price of your plan depends on the size of your list, so growing past this can raise it.';

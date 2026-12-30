@@ -219,7 +219,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'billing', text: 'Plans and billing' },
       {
         kind: 'p',
-        text: 'Choose Free, Grassroots or Movement for the features you need. All plans include unlimited contacts and households. Paid subscriptions are billed in **USD** by subscriber bracket.',
+        text: 'Choose Free, Grassroots or Movement for the features you need. Free holds up to **10,000 contacts**; paid plans have no contact limit. Households are unlimited on every plan. Paid subscriptions are billed in **USD** by subscriber bracket.',
       },
       {
         kind: 'list',
@@ -232,7 +232,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'The [Billing](/workspace/billing) page shows current prices and limits for subscribers, sending volume, staff and storage.',
+        text: 'The [Billing](/workspace/billing) page shows current prices and limits for contacts, subscribers, sending volume, staff and storage.',
       },
       {
         kind: 'p',
@@ -271,7 +271,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'When the downgrade takes effect, you keep your contacts. Published forms stop accepting responses, API keys, webhooks and automations stop working, and the shared inbox locks. If you have more than **1,000 emailable subscribers**, reduce the list to the Free limit or upgrade before sending newsletters.',
+        text: 'When the downgrade takes effect, you keep your contacts. With more than **10,000 contacts** you can still view, edit and export all of them, but you can’t add or import more people until you are under the limit or upgrade. Published forms stop accepting responses, API keys, webhooks and automations stop working, and the shared inbox locks. If you have more than **1,000 emailable subscribers**, reduce the list to the Free limit or upgrade before sending newsletters.',
       },
       {
         kind: 'p',

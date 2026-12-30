@@ -7,7 +7,7 @@ export const SECURITY_DOC: LegalDoc = {
   title: 'Security',
   intro:
     'Your workspace database and backups are hosted in Canada. You decide who can sign in, what staff can change and which assignments volunteers can access.',
-  updated: 'December 26, 2026',
+  updated: 'December 30, 2026',
   blocks: [
     {
       kind: 'h2',

@@ -387,14 +387,14 @@ describe('NewslettersController Asynchronous Sending', () => {
       })
       .execute();
 
-    // Movement at quantity 1 allows 12,000 emails/month (12× the 1,000-subscriber bracket).
+    // Movement at quantity 1 allows 8,000 emails/month (8× the 1,000-subscriber bracket).
     // Exhaust it, so even a 1-recipient send must be refused with the exact numbers.
     await db
       .insertInto('newsletter_send_log')
-      .values({ tenant_id: tenantId, newsletter_id: id, recipient_count: 12_000 })
+      .values({ tenant_id: tenantId, newsletter_id: id, recipient_count: 8_000 })
       .execute();
 
-    await expect(controller.sendNewsletter(tenantId, id, userId)).rejects.toThrow(/12,000 newsletter emails per month/);
+    await expect(controller.sendNewsletter(tenantId, id, userId)).rejects.toThrow(/8,000 newsletter emails per month/);
 
     const job = await db.selectFrom('background_jobs').selectAll().where('tenant_id', '=', tenantId).executeTakeFirst();
     expect(job).toBeUndefined();
@@ -443,11 +443,11 @@ describe('NewslettersController Asynchronous Sending', () => {
       })
       .execute();
 
-    // 11,900 of the 12,000 monthly allowance used → 100 left. The hourly cap (20,000 on
-    // Movement) leaves 8,100, so the monthly term must be the binding one.
+    // 7,900 of the 8,000 monthly allowance used → 100 left. The hourly cap (20,000 on
+    // Movement) leaves 12,100, so the monthly term must be the binding one.
     await db
       .insertInto('newsletter_send_log')
-      .values({ tenant_id: tenantId, newsletter_id: id, recipient_count: 11_900 })
+      .values({ tenant_id: tenantId, newsletter_id: id, recipient_count: 7_900 })
       .execute();
 
     const tenant = await loadSendingTenant(db, tenantId);

@@ -27,6 +27,7 @@ import { logger } from '../../logger';
 import { throwIfWorkspacesFailed } from '../../lib/jobs/failed-workspaces';
 import { SettingsRepo } from '../settings/repositories/settings.repo';
 import { sendWindow } from '../newsletters/send-guards';
+import { countContacts } from './contact-limit';
 import { countStaffSeats } from './staff-seats';
 import { countEmailableSubscribers } from './subscriber-count';
 import { allowanceQuantity } from './paid-quantity';
@@ -36,6 +37,8 @@ export { countEmailableSubscribers } from './subscriber-count';
 
 export interface PlanLimits {
   price: string;
+  /** People the workspace can hold (Infinity = unlimited). */
+  contacts: number;
   /** Emailable-subscriber cap (Infinity = unlimited). */
   subscribers: number;
   seats: number;
@@ -72,6 +75,7 @@ export function getPlanLimits(
   if (!plan.pricing) {
     return {
       price: 'Custom',
+      contacts: orUnlimited(plan.contacts),
       subscribers: Number.POSITIVE_INFINITY,
       seats: orUnlimited(plan.seats),
       emails: Number.POSITIVE_INFINITY,
@@ -89,6 +93,7 @@ export function getPlanLimits(
         : `$${bracket.price}/month`;
   return {
     price,
+    contacts: orUnlimited(plan.contacts),
     subscribers: subscriberCapForQuantity(plan.key, quantity),
     seats: orUnlimited(plan.seats),
     emails: emailCapForQuantity(plan.key, quantity),
@@ -222,6 +227,7 @@ export async function checkTenantUsage(tenantId: string, db: Kysely<Models>): Pr
   };
 
   const resources: { key: LimitedResource; current: number; limit: number }[] = [
+    { key: 'contacts', current: await countContacts(tenantId, db), limit: planLimits.contacts },
     { key: 'subscribers', current: currentSubscribers, limit: planLimits.subscribers },
     { key: 'seats', current: currentSeats, limit: planLimits.seats },
     { key: 'emails', current: totalEmailsSent, limit: planLimits.emails },

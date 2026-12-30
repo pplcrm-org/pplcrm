@@ -97,14 +97,14 @@ delivery route, `/j/:code` QR join, `/s/:code` sign-up sheet, `/c/:code` event c
 
 | Minimum plan | Features                                                                                                                                                              |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Free         | Core CRM: people/households/companies unlimited, newsletters (1,000 subscribers, warm-up), imports/exports, dupes, tasks, activity, demo workspace.                   |
+| Free         | Core CRM: 10,000 people, households/companies unlimited, newsletters (1,000 subscribers, warm-up), imports/exports, dupes, tasks, activity, demo workspace.           |
 | Grassroots   | Forms, shared inbox, API/Zapier, donations, automations, lists, volunteer mgmt (teams/events).                                                                        |
 | Movement     | Canvassing, deliveries, companion volunteers (unlimited, no seats), sign-up sheet mode for forms, door check-in links for events, real geocoding, data-region choice. |
 
 Gates block mutations only (reads stay open on downgrade) — except the inbox, which blocks
 reads and purges synced mail 30 days after downgrade. Demo workspaces gate as Movement.
-Metering is **emailable subscribers, not contacts**. Pricing: Free $0; Grassroots $29→$359
-(≤1k→100k); Movement $55→$665 (≤1k→200k); annual = 10× monthly.
+Metering is **emailable subscribers, not contacts**. Pricing: Free $0; Grassroots $29→$419
+(≤1k→100k); Movement $89→$1,099 (≤1k→200k); annual = 10× monthly.
 
 ## Genuinely unusual vs a generic CRM (the marketing-grade list)
 

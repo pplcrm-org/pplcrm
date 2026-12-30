@@ -73,7 +73,7 @@ describe('the prices on the pricing page', () => {
     await open();
     press('Monthly');
     slideTo('5,000');
-    expect(card('Grassroots')).toContain('40,000 emails per month');
+    expect(card('Grassroots')).toContain('30,000 emails per month');
     expect(card('Grassroots')).not.toContain(`${usd(priceForQuantity('grassroots', 1))} per month`);
     expect(card('Free')).toContain('Up to 1,000 subscribers');
 

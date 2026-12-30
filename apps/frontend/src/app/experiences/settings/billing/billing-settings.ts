@@ -77,6 +77,8 @@ export interface BillingUsageSnapshot {
   tierMax: number;
   /** Users who take a staff seat, pending invitations included. */
   staffSeats: number;
+  /** People on file, with or without an email address. */
+  contacts: number;
 }
 
 /** Discrete slider stops for "how many subscribers do you have" — mirrors the website pricing
@@ -199,13 +201,19 @@ export class BillingSettingsComponent extends TRPCService implements OnInit {
     if (!snapshot || !planKey) return null;
 
     const subscribers = `${this.formatCount(snapshot.subscribers)} emailable subscribers`;
-    if (planKey === 'free' || planKey === 'enterprise') return subscribers;
+    if (planKey === 'enterprise') return subscribers;
+    if (planKey === 'free') {
+      const limit = PLANS_BY_KEY.free.contacts;
+      return limit === null
+        ? subscribers
+        : `${this.formatCount(snapshot.contacts)} of ${this.formatCount(limit)} contacts · ${subscribers}`;
+    }
 
     const cap = this.formatCount(snapshot.subscriberCap);
     const price =
       snapshot.interval === 'year'
-        ? `$${snapshot.monthlyPrice * ANNUAL_PRICE_MULTIPLIER}/yr`
-        : `$${snapshot.monthlyPrice}/mo`;
+        ? `$${this.formatCount(snapshot.monthlyPrice * ANNUAL_PRICE_MULTIPLIER)}/yr`
+        : `$${this.formatCount(snapshot.monthlyPrice)}/mo`;
     return `${subscribers} · billed for up to ${cap} at ${price}`;
   });
 
@@ -540,7 +548,7 @@ export class BillingSettingsComponent extends TRPCService implements OnInit {
       const amount =
         interval === 'year'
           ? `$${this.formatCount(annualPriceForQuantity(plan.key, bracket))}/year`
-          : `$${priceForQuantity(plan.key, bracket)}/month`;
+          : `$${this.formatCount(priceForQuantity(plan.key, bracket))}/month`;
       lines.push(
         `With ${this.formatCount(subscribers)} emailable subscribers, ${plan.name} costs ${amount}. The slider only changes the estimate.`,
       );
@@ -677,6 +685,15 @@ export class BillingSettingsComponent extends TRPCService implements OnInit {
         `newsletter sending will be blocked: you have ${this.formatCount(subscribers)} emailable subscribers and ` +
           `the Free plan includes up to ${this.formatCount(this.freeSubscriberCap)}, so you would need to reduce ` +
           `the list or upgrade again to send`,
+      );
+    }
+
+    const contacts = this.usage()?.contacts ?? 0;
+    const contactLimit = PLANS_BY_KEY.free.contacts;
+    if (contactLimit !== null && contacts > contactLimit) {
+      losses.push(
+        `you will not be able to add people: you have ${this.formatCount(contacts)} contacts and the Free plan ` +
+          `includes up to ${this.formatCount(contactLimit)}`,
       );
     }
 

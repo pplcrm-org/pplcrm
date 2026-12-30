@@ -22,6 +22,7 @@ import { restorePaidQuantity, syncSubscriptionQuantity } from './subscription-sy
 import { queueFreeTierDomainAssociation } from '../settings/free-tier-domains';
 import { syncInboxPurgeSchedule } from './inbox-purge';
 import { assertStaffFitPlan, countStaffSeats, endSessionsHeldForOwners } from './staff-seats';
+import { countContacts } from './contact-limit';
 import { countEmailableSubscribers, getPlanLimits } from './usage-limits';
 import {
   asBillingInterval,
@@ -195,6 +196,7 @@ export class BillingController {
     interval: BillingInterval;
     tierMax: number;
     staffSeats: number;
+    contacts: number;
   }> {
     const tenant = asTenantBillingRow(
       await tenantsRepo.getOneBy('id', {
@@ -224,6 +226,7 @@ export class BillingController {
       interval: tenant.subscription_interval,
       tierMax: plan.pricing ? maxQuantity(plan.key) : Number.POSITIVE_INFINITY,
       staffSeats,
+      contacts: await countContacts(auth.tenant_id, tenantsRepo.db),
     };
   }
 

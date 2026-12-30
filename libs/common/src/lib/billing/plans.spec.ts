@@ -67,15 +67,16 @@ describe('priceForQuantity', () => {
     expect(priceForQuantity('grassroots', 1)).toBe(29);
     expect(priceForQuantity('grassroots', 2)).toBe(49);
     expect(priceForQuantity('grassroots', 7)).toBe(149); // last +$20 bracket
-    expect(priceForQuantity('grassroots', 8)).toBe(219); // first +$70 bracket
-    expect(priceForQuantity('grassroots', 10)).toBe(359);
+    expect(priceForQuantity('grassroots', 8)).toBe(239); // first +$90 bracket
+    expect(priceForQuantity('grassroots', 10)).toBe(419);
   });
 
   it('movement spot checks, including the piecewise step change', () => {
-    expect(priceForQuantity('movement', 1)).toBe(55);
-    expect(priceForQuantity('movement', 7)).toBe(265); // last +$35 bracket
-    expect(priceForQuantity('movement', 8)).toBe(365); // first +$100 bracket
-    expect(priceForQuantity('movement', 11)).toBe(665);
+    expect(priceForQuantity('movement', 1)).toBe(89);
+    expect(priceForQuantity('movement', 7)).toBe(269); // last +$30 bracket
+    expect(priceForQuantity('movement', 8)).toBe(399); // first +$130 bracket
+    expect(priceForQuantity('movement', 10)).toBe(659);
+    expect(priceForQuantity('movement', 11)).toBe(1_099);
   });
 });
 
@@ -91,10 +92,10 @@ describe('annual pricing', () => {
     }
   });
 
-  it('annual spot checks: Grassroots $290/yr and Movement $550/yr at the first bracket', () => {
+  it('annual spot checks: Grassroots $290/yr and Movement $890/yr at the first bracket', () => {
     expect(annualPriceForQuantity('grassroots', 1)).toBe(290);
-    expect(annualPriceForQuantity('movement', 1)).toBe(550);
-    expect(annualPriceForQuantity('movement', 11)).toBe(6_650);
+    expect(annualPriceForQuantity('movement', 1)).toBe(890);
+    expect(annualPriceForQuantity('movement', 11)).toBe(10_990);
   });
 
   it('monthlyEquivalentUsd rounds the annual total to the nearest whole dollar', () => {
@@ -120,9 +121,9 @@ describe('cadenceLabel', () => {
 });
 
 describe('emailCapForQuantity', () => {
-  it('is 8x the subscriber cap on Grassroots and 12x on Movement', () => {
-    expect(emailCapForQuantity('grassroots', 1)).toBe(1_000 * 8);
-    expect(emailCapForQuantity('movement', 6)).toBe(20_000 * 12);
+  it('is 6x the subscriber cap on Grassroots and 8x on Movement', () => {
+    expect(emailCapForQuantity('grassroots', 1)).toBe(1_000 * 6);
+    expect(emailCapForQuantity('movement', 6)).toBe(20_000 * 8);
   });
 
   it('is 2x the subscriber cap on free', () => {
@@ -134,13 +135,13 @@ describe('startingPriceLabel', () => {
   it('labels each displayed plan', () => {
     expect(startingPriceLabel(PLANS_BY_KEY.free)).toBe('$0');
     expect(startingPriceLabel(PLANS_BY_KEY.grassroots)).toBe('From $29');
-    expect(startingPriceLabel(PLANS_BY_KEY.movement)).toBe('From $55');
+    expect(startingPriceLabel(PLANS_BY_KEY.movement)).toBe('From $89');
     expect(startingPriceLabel(PLANS_BY_KEY.enterprise)).toBe('Custom');
   });
 
   it('shows the rounded monthly-equivalent of the annual price on the year interval', () => {
     expect(startingPriceLabel(PLANS_BY_KEY.grassroots, 'year')).toBe('From $24');
-    expect(startingPriceLabel(PLANS_BY_KEY.movement, 'year')).toBe('From $46');
+    expect(startingPriceLabel(PLANS_BY_KEY.movement, 'year')).toBe('From $74');
     expect(startingPriceLabel(PLANS_BY_KEY.free, 'year')).toBe('$0');
     expect(startingPriceLabel(PLANS_BY_KEY.enterprise, 'year')).toBe('Custom');
   });
@@ -149,7 +150,8 @@ describe('startingPriceLabel', () => {
 describe('priceLabelAt', () => {
   it('returns the live price within the ladder', () => {
     expect(priceLabelAt(PLANS_BY_KEY.grassroots, 10_000)).toBe('$89');
-    expect(priceLabelAt(PLANS_BY_KEY.movement, 100_000)).toBe('$565');
+    expect(priceLabelAt(PLANS_BY_KEY.movement, 100_000)).toBe('$659');
+    expect(priceLabelAt(PLANS_BY_KEY.movement, 200_000)).toBe('$1,099');
   });
 
   it('returns "Contact us" past the tier max', () => {
@@ -164,7 +166,7 @@ describe('priceLabelAt', () => {
   it('year interval shows the rounded monthly-equivalent of the annual price', () => {
     expect(priceLabelAt(PLANS_BY_KEY.grassroots, 10_000, 'year')).toBe('$74'); // $890/yr
     expect(priceLabelAt(PLANS_BY_KEY.grassroots, 5_000, 'year')).toBe('$58'); // $690/yr
-    expect(priceLabelAt(PLANS_BY_KEY.movement, 100_000, 'year')).toBe('$471'); // $5,650/yr
+    expect(priceLabelAt(PLANS_BY_KEY.movement, 100_000, 'year')).toBe('$549'); // $5,650/yr
     expect(priceLabelAt(PLANS_BY_KEY.grassroots, 100_001, 'year')).toBe('Contact us');
   });
 });

@@ -16,7 +16,7 @@ export const COMPARISONS: readonly Comparison[] = [
     question: 'Can it keep track of families?',
     name: 'Spreadsheets',
     alternative: 'You can add any column you like. If your list is small, a row for each family may be all you need.',
-    crm: 'Yes. Everyone at an address is in one household, and each person has their own email preferences and history. You can add as many people and households as you like, even on Free.',
+    crm: 'Yes. Everyone at an address is in one household, and each person has their own email preferences and history. Free holds up to 10,000 people, and paid plans have no limit.',
     path: '/docs/households',
     link: 'How households work',
   },

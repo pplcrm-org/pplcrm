@@ -358,12 +358,20 @@
           Activity log.
         </p>
       </div>
+      @if (contactLimitMessage(); as message) {
+      <pc-notice tone="warning"> {{ message }} </pc-notice>
+      }
       <div class="flex justify-between">
         <button type="button" class="btn btn-outline btn-primary btn-sm gap-2" (click)="goToStep('review')">
           <pc-icon name="chevron-left" [size]="4"></pc-icon>
           Back
         </button>
-        <button type="button" class="btn btn-primary btn-sm gap-2" (click)="runImport()">
+        <button
+          type="button"
+          class="btn btn-primary btn-sm gap-2"
+          [disabled]="contactLimitMessage() !== null"
+          (click)="runImport()"
+        >
           <pc-icon name="paper-airplane" [size]="4"></pc-icon>
           @if (previewMode()) { Import {{ config().noun }} from {{ fileName() }} } @else { Import {{ finalRowCount() |
           pcNumber }} {{ config().noun }} }

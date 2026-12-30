@@ -10,6 +10,7 @@ import { RECORD_GONE_MESSAGE } from '../../../lib/base.repo';
 import { insertPersonWithPublicId } from '../../../lib/person-public-id';
 import { notificationEnabled } from '../../../lib/profile-preferences';
 import { assertAssigneeInTenant, findUserToNotify } from '../../../lib/tenant-members';
+import { assertCanAddContact } from '../../billing/contact-limit';
 import { HouseholdRepo } from '../../households/repositories/households.repo';
 import { CurrentCampaignService } from '../../settings/services/current-campaign.service';
 import { TagsRepo } from '../../tags/repositories/tags.repo';
@@ -137,6 +138,8 @@ export class PersonsService {
         });
       }
     }
+
+    await assertCanAddContact(auth.tenant_id, this.personsRepo.db);
 
     const campaign_id = await this.currentCampaign.getCurrentCampaignId(auth);
     const households = new HouseholdRepo();

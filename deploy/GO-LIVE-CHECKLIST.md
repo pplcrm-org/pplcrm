@@ -161,6 +161,12 @@ Currently on **test** keys (`sk_test_...`), so upgrades run against Stripe test 
 - [ ] Swap to **live** secrets: `stripe-secret-key` → `sk_live_...`, and the **live** price IDs
       `stripe-plan-grassroots-price-id` / `stripe-plan-movement-price-id` (the live IDs are noted in
       `.env.production` comments — verify they still exist in the live dashboard).
+- [ ] **New prices needed (2026-12-30).** The plan prices changed, and a Stripe price cannot be edited, so the
+      IDs above and below charge the OLD amounts. In each mode create four new graduated prices with the
+      amounts under "Stripe ops" in `libs/common/src/lib/billing/plans.ts` (USD, tax exclusive), and set the
+      four `STRIPE_PLAN_*_PRICE_ID` values in the same release as the code. Workspaces already subscribed stay
+      on their old price until they are moved. An old price that is no longer configured is not recognised,
+      so move them (or end those test subscriptions) in the same release.
 - [ ] Also the **annual** price IDs `stripe-plan-grassroots-annual-price-id` /
       `stripe-plan-movement-annual-price-id` (unit amounts exactly 10× the monthly — "2 months
       free"). The yearly billing toggle fails without them. Both modes' prices were created

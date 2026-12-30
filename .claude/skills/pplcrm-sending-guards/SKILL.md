@@ -133,8 +133,8 @@ All constants (caps, rates, messages) live at the top of that file. Enforcement 
      (`warmupDailyCap`, summed from `newsletter_send_log`).
    - Monthly plan email allowance exceeded → TOO_MANY_REQUESTS with the exact numbers and reset
      date. The allowance is `monthlyEmailCap(plan, tenants.subscription_quantity)` =
-     `emailsPerSubscriber` × the billed bracket's subscriber cap (2× Free, 8× Grassroots,
-     12× Movement; enterprise uncapped), metered from `newsletter_send_log` over `sendWindow()` —
+     `emailsPerSubscriber` × the billed bracket's subscriber cap (2× Free, 6× Grassroots,
+     8× Movement; enterprise uncapped), metered from `newsletter_send_log` over `sendWindow()` —
      the billing cycle stepped monthly back from `subscription_ends_at` (so annual still resets
      monthly), or the UTC calendar month for free tenants. This is the plan meter (added
      2026-07-18): sending N emails requires being billed like an N-sized audience, which closes
@@ -283,7 +283,7 @@ newsletter is then re-sent from the UI and resumes at its `send_offset`.
 
 **Website claims:** the 5% bounce / 1% complaint tripwires, the **import list-quality pause + DNS/disposable
 suppression on import** (EULA §8, security page — both updated 2026-07-24), the warm-up cap, the
-verified-domain requirement and the enforced monthly allowance (2×/8×/12× multipliers on the
+verified-domain requirement and the enforced monthly allowance (2×/6×/8× multipliers on the
 security page; "enforced at send time" in EULA §8) are quoted verbatim on the marketing site
 (EULA §8, security page, FAQ). The preflight is also stated publicly: the "below 50 cannot send" threshold (security page,
 EULA §8 bullet, help articles) and Anthropic in the privacy policy's subprocessor list + the

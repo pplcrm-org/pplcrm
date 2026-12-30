@@ -9,13 +9,14 @@ import { PLANS_BY_KEY, emailCapForQuantity, priceForQuantity, subscriberCapForQu
   host: { class: 'block' },
   template: `
     <section class="story story-wrap px-6 py-20 md:py-[104px]">
-      <h2 class="story-display max-w-[900px]">Add as many people as you like on any plan</h2>
+      <h2 class="story-display max-w-[900px]">Add as many people as you like on every paid plan</h2>
       <div class="mt-14 grid gap-x-10 gap-y-12 md:grid-cols-3">
         <div class="border-t-4 border-sky pt-6">
           <h3 class="text-xl font-bold">Free</h3>
           <div class="story-price">$0</div>
           <p class="mt-3 text-lg leading-normal">
-            For {{ seats }} staff, with up to {{ subscribers }} subscribers and {{ sends }} emails a month.
+            For {{ seats }} staff, with up to {{ contacts }} contacts, {{ subscribers }} subscribers and
+            {{ sends }} emails a month.
           </p>
         </div>
         <div class="border-t-4 border-primary pt-6">
@@ -46,6 +47,7 @@ export class PlansBand {
   public readonly grassroots = input.required<string>();
   public readonly movement = input.required<string>();
 
+  protected readonly contacts = PLANS_BY_KEY.free.contacts?.toLocaleString('en-CA');
   protected readonly seats = PLANS_BY_KEY.free.seats;
   protected readonly subscribers = subscriberCapForQuantity('free', 1).toLocaleString('en-CA');
   protected readonly sends = emailCapForQuantity('free', 1).toLocaleString('en-CA');

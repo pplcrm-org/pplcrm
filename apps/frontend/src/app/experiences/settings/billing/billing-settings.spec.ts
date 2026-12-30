@@ -56,6 +56,7 @@ describe('BillingSettingsComponent', () => {
     interval: 'month',
     tierMax: 200_000,
     staffSeats: 1,
+    contacts: 300,
     ...over,
   });
 
@@ -201,6 +202,12 @@ describe('BillingSettingsComponent', () => {
 
       expect(message).toContain('newsletter sending will be blocked');
       expect(message).toContain((FREE_CAP + 500).toLocaleString('en-US'));
+    });
+
+    it('says that people cannot be added when there are more than Free holds', async () => {
+      component['usage'].set(usageFor({ contacts: 12_000 }));
+
+      expect(await warn({})).toContain('you have 12,000 contacts and the Free plan includes up to 10,000');
     });
 
     // A broken advisory query must not become a broken billing page: the user is entitled to
@@ -595,7 +602,7 @@ describe('BillingSettingsComponent', () => {
     // F1:ADM-15. The Monthly/Annual toggle started on Monthly for an annual subscriber too, so a plan change
     // moved them to monthly billing.
     it.each([
-      ['movement', 'grassroots', '$550/year', 'billed annually as $550'],
+      ['movement', 'grassroots', '$890/year', 'billed annually as $890'],
       ['grassroots', 'movement', '$290/year', 'billed annually as $290'],
     ] as const)('keeps annual billing when an annual subscriber chooses %s', async (target, current, price, note) => {
       await render({ details: { plan: current, interval: 'year' }, usage: { interval: 'year' } });
