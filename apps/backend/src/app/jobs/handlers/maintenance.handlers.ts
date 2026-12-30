@@ -148,6 +148,20 @@ const NOTIFICATION_RETENTION_DAYS = 90;
  */
 const COMPANION_OPS_RETENTION_DAYS = 60;
 const RATE_LIMIT_RETENTION_DAYS = 2;
+/**
+ * Volunteer access records, counted from their own expires_at (which also covers a revoked, used or
+ * released row: each expires within 30 days of being made). The wait keeps two answers working: a
+ * used approval link still says who approved the volunteer, and a sign-up stall tablet whose access
+ * ended can still hand in its entries (STALL_GRACE_DAYS, far shorter than this). Internal, no
+ * published claim.
+ */
+const VOLUNTEER_ACCESS_GRACE_DAYS = 90;
+const VOLUNTEER_ACCESS_TABLES = [
+  'companion_sessions',
+  'companion_approval_tokens',
+  'companion_organizer_tokens',
+  'turf_segment_claims',
+] as const;
 // Chunk size for the keyset-paginated address-fingerprint recompute below.
 const ADDRESS_FINGERPRINT_PAGE_SIZE = 1000;
 
@@ -619,6 +633,21 @@ export async function handlePruneRetention(db: Kysely<Models>): Promise<void> {
     return res.numAffectedRows ?? 0n;
   });
 
+  // Volunteers' ended device sessions, approval and organizer links, and street claims.
+  let prunedVolunteerAccess = 0n;
+  for (const table of VOLUNTEER_ACCESS_TABLES) {
+    prunedVolunteerAccess += await deleteInBatches(db, async (trx) => {
+      const res = await sql`
+        DELETE FROM ${sql.table(table)}
+        WHERE ctid IN (
+          SELECT ctid FROM ${sql.table(table)}
+          WHERE expires_at < now() - make_interval(days => ${VOLUNTEER_ACCESS_GRACE_DAYS})
+          LIMIT ${RETENTION_BATCH})
+      `.execute(trx);
+      return res.numAffectedRows ?? 0n;
+    });
+  }
+
   // Expired export files. Deleting the row alone would leave the CSV in blob storage forever, so
   // this one sweeps the blob too — see pruneExpiredExports.
   const prunedExports = await pruneExpiredExports(db);
@@ -643,6 +672,7 @@ export async function handlePruneRetention(db: Kysely<Models>): Promise<void> {
       prunedCompanionOps: prunedCompanionOps.toString(),
       prunedDonorPortalLinks: prunedDonorPortalLinks.toString(),
       prunedRateLimits: prunedRateLimits.toString(),
+      prunedVolunteerAccess: prunedVolunteerAccess.toString(),
       prunedExports: prunedExports.rows,
       exportBlobDeleteFailures: prunedExports.blobFailures,
       prunedImportSourceFiles: prunedImportSources.rows,

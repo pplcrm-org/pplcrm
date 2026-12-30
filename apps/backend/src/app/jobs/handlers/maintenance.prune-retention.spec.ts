@@ -9,8 +9,9 @@ import { handlePruneRetention } from './maintenance.handlers';
 /**
  * `handlePruneRetention` deletes old rows from many tables with whole-table statements chosen by
  * age. background_jobs, data_exports, data_imports and emails are covered by other specs; this
- * file covers the eight that were not: sessions, webhook_events, donor_portal_links,
- * dashboard_stats_snapshots, workflow_runs, notifications, companion_ops and rate_limits.
+ * file covers the ones that were not: sessions, webhook_events, donor_portal_links,
+ * dashboard_stats_snapshots, workflow_runs, notifications, companion_ops, rate_limits
+ * and the four volunteer access tables.
  *
  * For each table: a row past its window is deleted, a row just inside the window is kept, and a
  * row of ANOTHER tenant that is inside the window is kept. A few tables also have a second
@@ -45,6 +46,7 @@ const DASHBOARD_SNAPSHOT_DAYS = 400;
 const WORKFLOW_RUN_DAYS = 90;
 const NOTIFICATION_DAYS = 90;
 const COMPANION_OPS_DAYS = 60;
+const VOLUNTEER_ACCESS_GRACE_DAYS = 90;
 
 interface TenantCtx {
   tenantId: string;
@@ -147,6 +149,18 @@ async function cleanTenant(ctx: TenantCtx): Promise<void> {
   await db.deleteFrom('notifications').where('tenant_id', '=', t).execute();
   await db.deleteFrom('webhook_events').where('tenant_id', '=', t).execute();
   await db.deleteFrom('sessions').where('tenant_id', '=', t).execute();
+  for (const table of [
+    'turf_segment_claims',
+    'turf_assignments',
+    'turfs',
+    'companion_organizer_tokens',
+    'campaign_join_codes',
+    'companion_approval_tokens',
+    'companion_sessions',
+    'companion_volunteers',
+  ]) {
+    await db.deleteFrom(table).where('tenant_id', '=', t).execute();
+  }
   await db.deleteFrom('persons').where('tenant_id', '=', t).execute();
   await db.deleteFrom('households').where('tenant_id', '=', t).execute();
   await db.deleteFrom('campaigns').where('tenant_id', '=', t).execute();
@@ -303,6 +317,48 @@ const companionOpRow =
         .where('tenant_id', '=', c.tenantId)
         .where('op_id', '=', opId)
         .executeTakeFirst());
+  };
+
+type VolunteerAccessTable =
+  'companion_sessions' | 'companion_approval_tokens' | 'companion_organizer_tokens' | 'turf_segment_claims';
+
+/** Inserts the row and what it hangs on, both removed with the workspace. */
+const volunteerAccessRow =
+  (table: VolunteerAccessTable, expiredDaysAgo: number) =>
+  async (c: TenantCtx): Promise<Exists> => {
+    const by = { tenant_id: c.tenantId, createdby_id: c.userId, updatedby_id: c.userId };
+    const insert = async (into: string, values: object): Promise<string> =>
+      String((await db.insertInto(into).values(values).returning('id').executeTakeFirstOrThrow()).id);
+    const row = { tenant_id: c.tenantId, expires_at: daysAgo(expiredDaysAgo) };
+    const token_hash = `prune-${rand()}-${rand()}`;
+
+    let id: string;
+    if (table === 'turf_segment_claims') {
+      const turf_id = await insert('turfs', { ...by, campaign_id: c.campaignId, name: 'Turf' });
+      const assignment_id = await insert('turf_assignments', { ...by, turf_id, token_hash });
+      id = await insert(table, {
+        ...row,
+        turf_id,
+        assignment_id,
+        street_key: 'elm',
+        street_label: 'Elm',
+        canvasser_name: 'V',
+      });
+    } else if (table === 'companion_organizer_tokens') {
+      const join_code_id = await insert('campaign_join_codes', { ...by, code: `P${rand()}` });
+      id = await insert(table, { ...row, join_code_id, admin_user_id: c.userId, token_hash });
+    } else {
+      const person_id = await insert('persons', {
+        ...by,
+        campaign_id: c.campaignId,
+        household_id: c.householdId,
+        first_name: 'V',
+      });
+      const volunteer_id = await insert('companion_volunteers', { tenant_id: c.tenantId, person_id });
+      const admin = table === 'companion_approval_tokens' ? { admin_user_id: c.userId } : {};
+      id = await insert(table, { ...row, ...admin, volunteer_id, token_hash });
+    }
+    return async () => !!(await db.selectFrom(table).select('id').where('id', '=', id).executeTakeFirst());
   };
 
 const rateLimitRow = (ageDays: number) => async (): Promise<Exists> => {
@@ -547,6 +603,32 @@ const CASES: Case[] = [
     expectKept: true,
     insert: companionOpRow(COMPANION_OPS_DAYS - 1),
   },
+  // volunteer access: 90 days after it expired
+  ...(
+    ['companion_sessions', 'companion_approval_tokens', 'companion_organizer_tokens', 'turf_segment_claims'] as const
+  ).flatMap((table): Case[] => [
+    {
+      table,
+      label: 'expired 91 days ago: deleted',
+      tenant: 'A',
+      expectKept: false,
+      insert: volunteerAccessRow(table, VOLUNTEER_ACCESS_GRACE_DAYS + 1),
+    },
+    {
+      table,
+      label: 'expired 89 days ago: kept',
+      tenant: 'A',
+      expectKept: true,
+      insert: volunteerAccessRow(table, VOLUNTEER_ACCESS_GRACE_DAYS - 1),
+    },
+    {
+      table,
+      label: 'other tenant, expired 89 days ago: kept',
+      tenant: 'B',
+      expectKept: true,
+      insert: volunteerAccessRow(table, VOLUNTEER_ACCESS_GRACE_DAYS - 1),
+    },
+  ]),
 ];
 
 describe('handlePruneRetention: tables without their own sweep spec', () => {
