@@ -52,7 +52,10 @@ async function seed(db: Db, opts?: { email?: string | null; mobile?: string | nu
   const personId = rand();
   const token = generateTurfToken();
 
-  await db.insertInto('tenants').values({ id: tenantId, name: 'Companion Test' }).execute();
+  await db
+    .insertInto('tenants')
+    .values({ id: tenantId, name: 'Companion Test', subscription_plan: 'grassroots', campaign_addon_status: 'active' })
+    .execute();
   for (const [id, role, first] of [
     [adminId, 'admin', 'Avery'],
     [organizerId, 'user', 'Sam'],

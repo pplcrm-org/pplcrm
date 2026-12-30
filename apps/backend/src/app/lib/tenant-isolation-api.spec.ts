@@ -90,6 +90,7 @@ async function seedTenant(label: string): Promise<SeededTenant> {
       // would prove nothing about tenant scoping. Movement lets the calls reach the controller's
       // `.where('tenant_id', …)` filters, which is the wall under test.
       subscription_plan: 'movement',
+      campaign_addon_status: 'active',
     })
     .execute();
   await db

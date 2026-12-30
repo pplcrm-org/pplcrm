@@ -91,6 +91,6 @@ export interface PageStory {
   readonly chat: ChatStory;
   readonly field: FieldStory;
   readonly tiles: TilesStory;
-  readonly plans: { readonly grassroots: string; readonly movement: string };
+  readonly plans: { readonly grassroots: string; readonly movement: string; readonly campaign: string };
   readonly closing: ClosingStory;
 }

@@ -2,7 +2,7 @@ import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
-import { subscriberCapForQuantity, type PlanDef } from '@common';
+import { PLANS_BY_KEY, subscriberCapForQuantity, type PlanDef } from '@common';
 import { of } from 'rxjs';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthService } from '../../../auth/auth-service';
@@ -43,6 +43,8 @@ describe('BillingSettingsComponent', () => {
     // existing seeds keep meaning what they meant; explicit overrides still win via the spread.
     canModifySubscription: over.stripeSubscriptionId !== null,
     cancelAtPeriodEnd: false,
+    campaignAddon: null,
+    extraSeats: 0,
     isMockMode: false,
     ...over,
   });
@@ -56,6 +58,7 @@ describe('BillingSettingsComponent', () => {
     interval: 'month',
     tierMax: 200_000,
     staffSeats: 1,
+    seatLimit: 3,
     contacts: 300,
     ...over,
   });
@@ -98,6 +101,9 @@ describe('BillingSettingsComponent', () => {
         switchPlan: { mutate: vi.fn().mockResolvedValue({ plan: 'movement', interval: 'month', endsAt: null }) },
         syncSubscription: { mutate: vi.fn().mockResolvedValue({ synced: false, plan: 'free' }) },
         cancelSubscription: { mutate: vi.fn().mockResolvedValue({ endsAt: null, immediate: false }) },
+        startCampaignAddon: { mutate: vi.fn().mockResolvedValue({ url: 'https://checkout.stripe.test/addon' }) },
+        cancelCampaignAddon: { mutate: vi.fn().mockResolvedValue({ endsAt: null }) },
+        resumeCampaignAddon: { mutate: vi.fn().mockResolvedValue(undefined) },
         resumeSubscription: { mutate: vi.fn().mockResolvedValue(undefined) },
         activateMockPlan: { mutate: vi.fn().mockResolvedValue(undefined) },
         cancelMockPlan: { mutate: vi.fn().mockResolvedValue(undefined) },
@@ -136,6 +142,85 @@ describe('BillingSettingsComponent', () => {
     expect(mockApi.billing.getUsage.query).toHaveBeenCalled();
     expect(component['details']()?.plan).toBe('grassroots');
     expect(component['usage']()?.subscribers).toBe(120);
+  });
+
+  describe('the Campaign add-on', () => {
+    const renewsOn = new Date('2027-01-30T00:00:00Z');
+    const addon = { endsAt: renewsOn, cancelled: false, paymentFailed: false };
+    const card = (): string => fixture.nativeElement.textContent.replace(/\s+/g, ' ');
+    const press = async (label: string): Promise<void> => {
+      const found = [...fixture.nativeElement.querySelectorAll('button')].find((b) => b.textContent.trim() === label);
+      if (!found) throw new Error(`no button "${label}"`);
+      found.click();
+      await fixture.whenStable();
+    };
+
+    it('is offered with its price, and opens the page to pay on', async () => {
+      await render();
+      expect(card()).toContain('+$99');
+      await press('Add to my plan');
+      expect(redirects).toEqual(['https://checkout.stripe.test/addon']);
+    });
+
+    it.each([
+      ['on Free', { plan: 'free', canModifySubscription: false }, 'Choose Grassroots or Movement first.'],
+      ['while the last payment is failing', { status: 'past_due' }, 'Update your payment method first.'],
+      ['when the plan is set to end', { cancelAtPeriodEnd: true }, 'Resume your subscription first.'],
+    ])('says why it cannot be bought %s', async (_when, details, reason) => {
+      await render({ details });
+      expect(card()).toContain(reason);
+      await component['changeAddon']();
+      expect(mockApi.billing.startCampaignAddon.mutate).not.toHaveBeenCalled();
+    });
+
+    it('is removed only after a yes, which names what extra users will cost', async () => {
+      await render({
+        details: { plan: 'movement', campaignAddon: addon },
+        usage: { staffSeats: 8, seatLimit: 10 },
+      });
+      await press('Remove add-on');
+      expect(mockApi.billing.cancelCampaignAddon.mutate).not.toHaveBeenCalled();
+      const { message } = mockDialogs.confirm.mock.calls[0][0];
+      expect(message).toContain('Everything your team collected stays');
+      expect(message).toContain('3 extra users at $60 a month');
+
+      mockDialogs.confirm.mockResolvedValue(true);
+      await press('Remove add-on');
+      expect(mockApi.billing.cancelCampaignAddon.mutate).toHaveBeenCalledTimes(1);
+    });
+
+    it('cannot be removed on Grassroots while its seats are needed', async () => {
+      await render({ details: { campaignAddon: addon }, usage: { staffSeats: 6, seatLimit: 8 } });
+      expect(card()).toContain('Deactivate or delete 3 users');
+      await component['changeAddon']();
+      expect(mockDialogs.confirm).not.toHaveBeenCalled();
+    });
+
+    it('can be kept after all', async () => {
+      await render({ details: { campaignAddon: { ...addon, cancelled: true } } });
+      await press('Keep the add-on');
+      expect(mockApi.billing.resumeCampaignAddon.mutate).toHaveBeenCalledTimes(1);
+    });
+
+    it('is named among what ends with the plan', async () => {
+      await render({ details: { campaignAddon: addon } });
+      expect(await component['downgradeWarning']()).toContain('the Campaign add-on will end');
+    });
+  });
+
+  describe('extra users', () => {
+    it('are part of what the page says is paid', async () => {
+      await render({ details: { plan: 'movement', extraSeats: 2 }, usage: { staffSeats: 7, seatLimit: 7 } });
+      expect(fixture.nativeElement.textContent).toContain('2 extra users at $40 a month');
+    });
+
+    it('are named with their price before a move to Movement, which refuses nobody', async () => {
+      await render({ usage: { staffSeats: 7, seatLimit: 8 }, details: { campaignAddon: null } });
+      const movement = PLANS_BY_KEY.movement;
+      expect(component['ctaDisabled'](movement)).toBe(false);
+      await component['choosePlan'](movement);
+      expect(mockDialogs.confirm.mock.calls[0][0].message).toContain('2 extra users at $40 a month');
+    });
   });
 
   describe('downgradeWarning', () => {
@@ -610,8 +695,9 @@ describe('BillingSettingsComponent', () => {
       const dialog = mockDialogs.confirm.mock.calls[0][0];
       expect(dialog.title).toBe('Switch to Grassroots?');
       expect(dialog.variant).toBe('danger');
-      expect(dialog.message).toContain('Canvassing');
-      expect(dialog.message).toContain('Deliveries');
+      expect(dialog.message).toContain('Shared inbox');
+      // The Campaign add-on works on either plan, so its tools stay.
+      expect(dialog.message).not.toContain('Canvassing');
       expect(mockApi.billing.switchPlan.mutate).toHaveBeenCalledWith({ plan: 'grassroots', interval: 'month' });
     });
 

@@ -216,6 +216,7 @@ describe('customer.subscription.updated only notifies on a real plan change', ()
 
     await controller.processWebhookEvent(updatedEvent('price_test_grassroots', 5));
     expect(await lookups()).toHaveLength(0);
+    await db.updateTable('tenants').set({ campaign_addon_status: 'active' }).where('id', '=', tenantId).execute();
 
     await controller.processWebhookEvent(updatedEvent('price_test_movement', 3));
     await controller.processWebhookEvent(updatedEvent('price_test_movement', 3));

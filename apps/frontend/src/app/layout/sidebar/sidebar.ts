@@ -15,7 +15,7 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NgTemplateOutlet } from '@angular/common';
 import { NavigationCancel, NavigationEnd, NavigationError, NavigationStart, Router, RouterLink } from '@angular/router';
 import { filter, map } from 'rxjs';
-import { effectivePlanKey, isPrivilegedRole, planAllowsFeature } from '@common';
+import { isPrivilegedRole } from '@common';
 import { Icon } from '@icons/icon';
 import { Swap } from '@uxcommon/components/swap/swap';
 import { createModalDialog } from '@uxcommon/components/modal-shell/modal-dialog';
@@ -35,6 +35,7 @@ import { DeliveriesRequestsService } from '@experiences/deliveries/services/deli
 import { VolunteerAccessService } from '@experiences/volunteer-access/services/volunteer-access-service';
 import { EmailsService } from '@experiences/emails/services/emails-service';
 import { EmailFoldersStore } from '@experiences/emails/services/store/email-folders.store';
+import { workspaceHasFeature } from '../../auth/workspace-access';
 
 /** Below Tailwind's `sm`: the sidebar is a menu that slides in over the page. */
 const PHONE_QUERY = '(width < 40rem)';
@@ -99,7 +100,7 @@ export class Sidebar {
    */
   private readonly inboxAllowed = computed(() => {
     const user = this.auth.getUser();
-    return planAllowsFeature(effectivePlanKey(user?.tenant_plan, user?.tenant_demo_mode_at), 'inbox');
+    return workspaceHasFeature(user, 'inbox');
   });
 
   /** Fetched fallback for the Inbox badge — covers sessions where the Inbox page (and thus its

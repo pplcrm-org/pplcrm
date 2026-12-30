@@ -6,7 +6,7 @@ import { publicProcedure, router } from '../../trpc';
 import { assertInboxAccess, assertPlanFeature, inboxAccessGate, planFeatureGate } from './plan-gate';
 
 /**
- * The plan gate is the contract behind FEATURE_MATRIX: below-minimum plans cannot mutate
+ * The plan gate is the contract behind GATED_FEATURES: below-minimum plans cannot mutate
  * through a gated module. Since 2026-08-10, demo mode is the one deliberate exception —
  * a workspace whose seeded demo data is still in place gates as the top self-serve tier so
  * the test drive covers every feature. Outward-facing actions stay blocked elsewhere (demo
@@ -44,7 +44,9 @@ describe('assertPlanFeature / assertInboxAccess demo-mode gating', () => {
 
   it('refuses gated features to a free workspace that is not in demo mode', async () => {
     await expect(assertPlanFeature(BaseRepository.dbInstance, tenantId, 'forms')).rejects.toThrow(ForbiddenError);
-    await expect(assertPlanFeature(BaseRepository.dbInstance, tenantId, 'canvassing')).rejects.toThrow(/Movement/);
+    await expect(assertPlanFeature(BaseRepository.dbInstance, tenantId, 'canvassing')).rejects.toThrow(
+      /Campaign add-on/,
+    );
     await expect(assertInboxAccess(BaseRepository.dbInstance, tenantId)).rejects.toThrow(/Movement/);
   });
 
@@ -63,6 +65,22 @@ describe('assertPlanFeature / assertInboxAccess demo-mode gating', () => {
   it('keeps the API gated on the stored plan even in demo mode', async () => {
     await setTenant({ demo_mode_at: new Date() });
     await expect(assertPlanFeature(BaseRepository.dbInstance, tenantId, 'api')).rejects.toThrow(ForbiddenError);
+  });
+
+  it('opens canvassing with the Campaign add-on on either paid plan, and only while it is on', async () => {
+    const canvass = (): Promise<void> => assertPlanFeature(BaseRepository.dbInstance, tenantId, 'canvassing');
+    await setTenant({ subscription_plan: 'movement' });
+    await expect(canvass()).rejects.toThrow(/Campaign add-on/);
+    for (const subscription_plan of ['grassroots', 'movement']) {
+      await setTenant({ subscription_plan, campaign_addon_status: 'active' });
+      await expect(canvass()).resolves.toBeUndefined();
+    }
+    await setTenant({ campaign_addon_status: 'past_due' });
+    await expect(canvass()).resolves.toBeUndefined();
+    await setTenant({ campaign_addon_status: 'canceled' });
+    await expect(canvass()).rejects.toThrow(/Campaign add-on/);
+    await setTenant({ subscription_plan: 'free', campaign_addon_status: 'active' });
+    await expect(canvass()).rejects.toThrow(/Campaign add-on/);
   });
 
   it('re-locks gated features the moment demo mode ends', async () => {

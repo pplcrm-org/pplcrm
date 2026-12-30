@@ -100,7 +100,7 @@ export const USE_CASES: readonly UseCase[] = [
       },
       {
         title: 'Field access',
-        body: 'Canvassing and deliveries require Movement. Address lookups have a daily limit.',
+        body: 'Canvassing and deliveries need the Campaign add-on, which works with Grassroots or Movement. It includes 10,000 address lookups a month.',
       },
       {
         title: 'Financial reporting',
@@ -154,7 +154,7 @@ export const USE_CASES: readonly UseCase[] = [
       },
       {
         title: 'Plan requirements',
-        body: 'Donations start on Grassroots. Field reports and canvassing require Movement. Only mapped households can be placed in turfs.',
+        body: 'Donations start on Grassroots. Field reports and canvassing need the Campaign add-on. Only mapped households can be placed in turfs.',
       },
     ],
   },
@@ -200,7 +200,7 @@ export const USE_CASES: readonly UseCase[] = [
       },
       {
         title: 'Field access',
-        body: 'Movement includes address lookups, canvassing and deliveries. Geocoding has a daily limit.',
+        body: 'The Campaign add-on includes canvassing, deliveries and 10,000 address lookups a month. Add it for the election and remove it afterwards.',
       },
       {
         title: 'Municipal receipts',
@@ -303,7 +303,7 @@ export const USE_CASES: readonly UseCase[] = [
       },
       {
         title: 'Plan requirements',
-        body: 'Forms and volunteer shifts start on Grassroots. Door-to-door assignments require Movement.',
+        body: 'Forms and volunteer shifts start on Grassroots. Door-to-door assignments need the Campaign add-on.',
       },
     ],
   },
@@ -345,7 +345,7 @@ export const USE_CASES: readonly UseCase[] = [
     limits: [
       {
         title: 'Plan requirements',
-        body: 'Donations and volunteer shifts start on Grassroots. Delivery outings require Movement.',
+        body: 'Donations and volunteer shifts start on Grassroots. Delivery outings need the Campaign add-on.',
       },
       {
         title: 'Demo restrictions',

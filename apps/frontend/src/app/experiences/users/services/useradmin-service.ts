@@ -80,8 +80,10 @@ export class UserAdminService extends AbstractAPIService<'authusers', UpdateAuth
   }
 
   /** Clears admin deactivation (and any self-scheduled deletion). */
-  public reactivate(id: string): Promise<{ success: boolean }> {
-    return this.api.authusers.reactivateUser.mutate({ id }) as Promise<{ success: boolean }>;
+  public reactivate(id: string, confirmExtraSeat = false): Promise<{ success: boolean }> {
+    return this.api.authusers.reactivateUser.mutate({ id, confirm_extra_seat: confirmExtraSeat }) as Promise<{
+      success: boolean;
+    }>;
   }
 
   /** Re-sends the invitation email with a fresh activation link. */
@@ -91,11 +93,12 @@ export class UserAdminService extends AbstractAPIService<'authusers', UpdateAuth
 
   public getSeatUsage(context?: {
     skipErrorHandler: boolean;
-  }): Promise<{ plan: string; seatLimit: number; seatsUsed: number }> {
+  }): Promise<{ plan: string; seatLimit: number; seatsUsed: number; nextSeatCost: string | null }> {
     return this.api.authusers.getSeatUsage.query(undefined, context ? { context } : {}) as Promise<{
       plan: string;
       seatLimit: number;
       seatsUsed: number;
+      nextSeatCost: string | null;
     }>;
   }
 

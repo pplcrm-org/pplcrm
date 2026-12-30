@@ -3,6 +3,8 @@ import { RouterLink } from '@angular/router';
 
 import {
   ANNUAL_MONTHS_FREE,
+  CAMPAIGN_ADDON,
+  EXTRA_SEAT_MONTHLY_PRICE,
   PLANS_BY_KEY,
   emailCapForQuantity,
   priceForQuantity,
@@ -81,7 +83,11 @@ export class FaqPage {
       items: [
         {
           q: 'Which plan do I need?',
-          a: `Grassroots adds forms, donations, automations and volunteer management for up to ${PLANS_BY_KEY.grassroots.seats} staff. Movement adds the shared inbox, unlimited staff, canvassing, deliveries and companion access. Monthly billing starts at USD $${priceForQuantity('grassroots', 1)} for Grassroots and USD $${priceForQuantity('movement', 1)} for Movement. Prices in other currencies are estimates.`,
+          a: `Grassroots adds forms, donations, automations and volunteer management for up to ${PLANS_BY_KEY.grassroots.seats} staff. Movement adds the shared inbox and includes ${PLANS_BY_KEY.movement.seats} staff, then USD $${EXTRA_SEAT_MONTHLY_PRICE} a month for each one more. For canvassing and deliveries, add the Campaign add-on to either plan. Monthly billing starts at USD $${priceForQuantity('grassroots', 1)} for Grassroots and USD $${priceForQuantity('movement', 1)} for Movement. The Campaign add-on is USD $${CAMPAIGN_ADDON.monthlyPrice} a month. Prices in other currencies are estimates.`,
+        },
+        {
+          q: 'Can we have the Campaign add-on for an election only?',
+          a: `Yes. Add it to Grassroots or Movement in any month, and remove it when the campaign is over. You pay USD $${CAMPAIGN_ADDON.monthlyPrice} for each month, also with annual billing, and we don’t refund a month that has started. It includes ${CAMPAIGN_ADDON.seats} more staff seats. After it ends, your canvassing results stay in pplCRM for you to view and export.`,
         },
         {
           q: 'Who counts as an email subscriber?',
@@ -148,7 +154,7 @@ export class FaqPage {
       items: [
         {
           q: 'Do field volunteers need staff seats?',
-          a: 'No. Movement includes unlimited companion volunteers. Grassroots lets you organize teams and events without companion access.',
+          a: 'No. The Campaign add-on includes the app for unlimited volunteers. Without it, you can still organize teams and events on Grassroots or Movement.',
         },
         {
           q: 'Which records can volunteers see?',

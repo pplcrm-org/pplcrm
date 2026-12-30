@@ -564,7 +564,17 @@ export class UserViewComponent {
     const name = this.displayName();
     this.lifecycleBusy.set(true);
     try {
-      await this.users.reactivate(id);
+      const { nextSeatCost } = await this.users.getSeatUsage({ skipErrorHandler: true });
+      if (nextSeatCost !== null) {
+        const confirmed = await this.dialogs.confirm({
+          title: 'Reactivate user',
+          message: `All your seats are in use, so reactivating ${name} adds ${nextSeatCost}. We charge your card today for the rest of this billing period.`,
+          variant: 'warning',
+          confirmText: `Reactivate for ${nextSeatCost}`,
+        });
+        if (!confirmed) return;
+      }
+      await this.users.reactivate(id, nextSeatCost !== null);
       this.patchDetail(id, { deactivated_at: null, deletion_scheduled_at: null });
       this.users.triggerRefresh();
       this.alerts.showSuccess(`${name} reactivated. They can sign in again`);

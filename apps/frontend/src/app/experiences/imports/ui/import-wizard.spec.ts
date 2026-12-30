@@ -54,12 +54,12 @@ describe('ImportWizard', () => {
   let fetchMock: ReturnType<typeof vi.fn>;
   let queryParams: Record<string, string>;
   /** The signed-in user the wizard reads `tenant_plan` from — per-plan row limit mirror. */
-  let userSignal: ReturnType<typeof signal<{ tenant_plan?: string } | null>>;
+  let userSignal: ReturnType<typeof signal<{ tenant_plan?: string; tenant_campaign_addon?: boolean } | null>>;
   let mockAuthSvc: any;
 
   beforeEach(() => {
     queryParams = {};
-    userSignal = signal<{ tenant_plan?: string } | null>({ tenant_plan: 'free' });
+    userSignal = signal<{ tenant_plan?: string; tenant_campaign_addon?: boolean } | null>({ tenant_plan: 'free' });
     mockAuthSvc = { getUserSignal: vi.fn(() => userSignal) };
     mockPersonsSvc = {
       count: vi.fn().mockResolvedValue(0),
@@ -549,20 +549,20 @@ describe('ImportWizard', () => {
     expect(component['fileName']()).toBeNull();
   });
 
-  it('shows the address-locating note only for address-mapped people/household imports on a geocoding plan', async () => {
-    userSignal.set({ tenant_plan: 'movement' });
+  it('shows the address-locating note only for address-mapped people/household imports with the Campaign add-on', async () => {
+    userSignal.set({ tenant_plan: 'grassroots', tenant_campaign_addon: true });
     await createComponent();
     await uploadFile('First Name,Street\nAmira,12 Main St\n');
 
     expect(component['mapping']()).toContain('street1');
     expect(component['showGeocodePacingNote']()).toBe(true);
 
-    // Below Movement the note is absent — those imports skip geocoding by design.
-    userSignal.set({ tenant_plan: 'grassroots' });
+    // Without the Campaign add-on the note is absent — those imports skip geocoding by design.
+    userSignal.set({ tenant_plan: 'movement' });
     expect(component['showGeocodePacingNote']()).toBe(false);
 
     // No address column mapped → nothing to locate → no note.
-    userSignal.set({ tenant_plan: 'movement' });
+    userSignal.set({ tenant_plan: 'grassroots', tenant_campaign_addon: true });
     await uploadSampleFile();
     expect(component['showGeocodePacingNote']()).toBe(false);
   });

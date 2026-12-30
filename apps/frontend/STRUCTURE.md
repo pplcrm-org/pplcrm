@@ -57,6 +57,7 @@ apps/
           auth-service.ts
           auth-utils.ts
           role-guard.ts
+          workspace-access.ts
           write-guard.ts
         experiences/
           activity/

@@ -15,6 +15,8 @@ import { logger } from '../../../logger';
 import { exceededSubscriberCap } from '../../newsletters/send-guards';
 import { queueFreeTierDomainAssociation } from '../../settings/free-tier-domains';
 import { syncInboxPurgeSchedule } from '../inbox-purge';
+import { applyCampaignAddon, endCampaignAddonWithoutPlan, isCampaignAddon } from '../campaign-addon';
+import { currentSeatLimit, readSeatColumns } from '../extra-seats';
 import { NOTHING_PAID_BEYOND, paidColumnsAfterChange } from '../paid-quantity';
 import { countStaffSeats, countUsersBeyondFree, endSessionsHeldForOwners } from '../staff-seats';
 import { syncSubscriptionQuantity } from '../subscription-sync';
@@ -26,10 +28,12 @@ import {
   type TenantBillingRow,
   billingRepo,
   cancelSupersededSubscription,
+  extraSeatItem,
   isAlreadyCancelledInStripe,
   isEndedSubscriptionStatus,
   isModifiableSubscriptionStatus,
   planForPriceId,
+  planItem,
   subscriptionPeriodEnd,
   tenantsRepo,
   UNPAID_PLAN_COLUMNS,
@@ -123,6 +127,10 @@ export class BillingWebhookService {
     if (!tenantId || !subscriptionId) return;
 
     const bought = await getStripe().subscriptions.retrieve(subscriptionId);
+    if (isCampaignAddon(session)) {
+      await applyCampaignAddon(tenantId, bought);
+      return;
+    }
     if (isEndedSubscriptionStatus(bought.status)) {
       logger.info(
         `[processWebhookEvent] Ignoring checkout.session.completed for ${subscriptionId}: the subscription of ` +
@@ -154,7 +162,7 @@ export class BillingWebhookService {
       return;
     }
 
-    const item = bought.items.data[0];
+    const item = planItem(bought.items.data);
     const priceMatch = planForPriceId(item?.price.id);
     const planName: PlanKey = priceMatch?.plan ?? 'free';
     const interval: BillingInterval = priceMatch?.interval ?? 'month';
@@ -173,6 +181,7 @@ export class BillingWebhookService {
       row: {
         ...size,
         ...(existing ? paidColumnsAfterChange(existing, size, periodEnd, new Date()) : NOTHING_PAID_BEYOND),
+        extra_staff_seats: extraSeatItem(bought.items.data)?.quantity ?? 0,
         stripe_customer_id: customerId,
         subscription_status: bought.status,
         subscription_ends_at: periodEnd,
@@ -249,6 +258,10 @@ export class BillingWebhookService {
     );
 
     if (dbTenant) {
+      if (isCampaignAddon(subscription)) {
+        await applyCampaignAddon(dbTenant.id, subscription);
+        return;
+      }
       // The tenant was matched by CUSTOMER id, but a customer can carry a stray second
       // subscription (see checkout.session.completed above). Only mirror events for the
       // subscription we actually store; a tenant with NO stored id still gets updates so a
@@ -261,7 +274,7 @@ export class BillingWebhookService {
         return;
       }
       if (await this.handledAsNeverPaid(dbTenant, subscription)) return;
-      const priceId = subscription.items.data[0]?.price.id;
+      const priceId = planItem(subscription.items.data)?.price.id;
       const named = planForPriceId(priceId);
       const differs =
         named != null &&
@@ -272,7 +285,7 @@ export class BillingWebhookService {
         // Its `customer.subscription.deleted` event moves the workspace to Free, or already has.
         if (isEndedSubscriptionStatus(subscription.status)) return;
       }
-      const item = subscription.items.data[0];
+      const item = planItem(subscription.items.data);
       const priceMatch = planForPriceId(item?.price.id);
       const previousPlan: string = dbTenant.subscription_plan ?? 'free';
 
@@ -338,6 +351,7 @@ export class BillingWebhookService {
         row: {
           ...size,
           ...paidColumnsAfterChange(dbTenant, size, periodEnd, new Date()),
+          extra_staff_seats: extraSeatItem(subscription.items.data)?.quantity ?? 0,
           subscription_status: subscription.status,
           subscription_ends_at: periodEnd,
         },
@@ -403,7 +417,7 @@ export class BillingWebhookService {
   private saysPriceChanged(event: Stripe.CustomerSubscriptionUpdatedEvent, priceId: string | undefined): boolean {
     const before = event.data.previous_attributes;
     if (before == null) return true;
-    const oldPriceId = before.items?.data[0]?.price?.id;
+    const oldPriceId = planItem(before.items?.data ?? [])?.price.id;
     return oldPriceId != null && oldPriceId !== priceId;
   }
 
@@ -424,6 +438,10 @@ export class BillingWebhookService {
     );
 
     if (dbTenant) {
+      if (isCampaignAddon(subscription)) {
+        await applyCampaignAddon(dbTenant.id, subscription);
+        return;
+      }
       // Matched by CUSTOMER id — cancelling a stray second subscription must not drop a
       // still-paying tenant to Free. Only act on the subscription we store; a tenant with
       // NO stored id still processes the cancellation as a fallback (T2-10b).
@@ -461,6 +479,7 @@ export class BillingWebhookService {
         subscription_ends_at: new Date().toISOString(),
         subscription_quantity: 1,
         subscription_interval: 'month',
+        extra_staff_seats: 0,
         ...NOTHING_PAID_BEYOND,
       },
     });
@@ -610,6 +629,8 @@ export class BillingWebhookService {
 
     if (!tenant) return;
 
+    const campaignAddonEnded = await endCampaignAddonWithoutPlan(tenantId);
+
     // 0. Keep the synced-inbox purge schedule in step with the plan: a downgrade below Movement
     // starts the 30-day deletion clock, an upgrade (including inside the window) cancels it. Runs
     // regardless of `notify` — it's an idempotent state mirror, not a notification.
@@ -626,7 +647,7 @@ export class BillingWebhookService {
     }
     // A landing on Free: link verified sending domains to the shared subuser that will send its mail.
     await queueFreeTierDomainAssociation(tenantsRepo.db, tenantId);
-    // Same for addresses saved on a plan without geocoding: an upgrade to Movement looks them up.
+    // Addresses saved without the Campaign add-on are looked up once the workspace has it.
     await this.queueSkippedLookups(tenantId);
 
     if (!notify) return;
@@ -644,11 +665,15 @@ export class BillingWebhookService {
     // just shut off and what happens next — the Stripe-portal cancel path shows no warning
     // beforehand, so this message is the education (decision 2026-08-01).
     if ((getPlanDef(planName)?.key ?? 'free') === 'free') {
-      await this.sendDowngradeEducationEmail(tenantId, admin, isMock, tenant.subscription_status === UNPAID_STATUS);
+      await this.sendDowngradeEducationEmail(tenantId, admin, {
+        isMock,
+        isUnpaid: tenant.subscription_status === UNPAID_STATUS,
+        campaignAddonEnded,
+      });
       return;
     }
 
-    const { price, subscribers, seats, emails } = getPlanLimits(planName, quantity, interval);
+    const { price, subscribers, emails } = getPlanLimits(planName, quantity, interval);
     // Set on a move to Grassroots, which has no inbox. The Stripe portal gives no warning of it.
     const inboxDeletedOn = await this.inboxDeletionDate(tenantId);
     const mailService = new TransactionalEmailService({ defaultAudience: 'account' });
@@ -659,7 +684,7 @@ export class BillingWebhookService {
         planName: getPlanDef(planName)?.name ?? planName,
         price,
         subscribers,
-        seats,
+        seats: currentSeatLimit(await readSeatColumns(tenantId, tenantsRepo.db)) ?? Number.POSITIVE_INFINITY,
         emails,
         inboxDeletedOn,
         prefix: isMock ? MOCK_PREFIX : '',
@@ -690,8 +715,7 @@ export class BillingWebhookService {
   private async sendDowngradeEducationEmail(
     tenantId: string,
     admin: { email: string | null; first_name: string | null },
-    isMock: boolean,
-    isUnpaid: boolean,
+    { isMock, isUnpaid, campaignAddonEnded }: { isMock: boolean; isUnpaid: boolean; campaignAddonEnded: boolean },
   ): Promise<void> {
     if (!admin.email) return;
     const db = tenantsRepo.db;
@@ -716,6 +740,7 @@ export class BillingWebhookService {
         publishedForms: impact.publishedForms,
         apiKeys: impact.apiKeys,
         activeAutomations: impact.activeAutomations,
+        campaignAddonEnded,
         prefix: isMock ? MOCK_PREFIX : '',
       }),
     });

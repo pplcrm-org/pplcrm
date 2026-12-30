@@ -1,12 +1,12 @@
 ---
 name: pplcrm-sending-guards
-description: "The anti-abuse layer around outbound email and plan enforcement: pre-send gates in send-guards.ts, the newsletter preflight score, bounce/complaint tripwires, the per-tenant hourly send cap, and the FEATURE_MATRIX plan gate (plan-gate.ts + GATED_FEATURES). USE WHEN a send is blocked/paused/suspended, a 'Deliverability score N' error blocks a send, a tenant hit 'requires the Grassroots plan', changing plan feature gates or send caps/tripwire/preflight thresholds, un-pausing a tenant, or touching newsletter_send_log / newsletter_content_checks / tenants.sending_paused_at / phone verification. EXAMPLES: 'why can't this free tenant send', 'why is this newsletter blocked at score 42', 'gate the new module to Movement'."
+description: "The anti-abuse layer around outbound email and plan enforcement: pre-send gates in send-guards.ts, the newsletter preflight score, bounce/complaint tripwires, the per-tenant hourly send cap, and the plan and Campaign add-on gate (plan-gate.ts + GATED_FEATURES). USE WHEN a send is blocked/paused/suspended, a 'Deliverability score N' error blocks a send, a tenant hit 'requires the Grassroots plan', changing plan feature gates or send caps/tripwire/preflight thresholds, un-pausing a tenant, or touching newsletter_send_log / newsletter_content_checks / tenants.sending_paused_at / phone verification. EXAMPLES: 'why can't this free tenant send', 'why is this newsletter blocked at score 42', 'gate the new module to Movement'."
 ---
 
 # Sending guards & plan enforcement (anti-abuse layer)
 
 Added 2026-07-14 to stop free-tier signups being used for spam. Two subsystems: **send guards**
-(newsletter sending) and **plan gates** (FEATURE_MATRIX enforcement).
+(newsletter sending) and **plan gates** (`GATED_FEATURES` enforcement).
 
 ## Which pipe is which — read this first
 
@@ -358,10 +358,9 @@ Apple users look like openers, so the resend under-reaches rather than over-reac
 
 ## Plan gates — `apps/backend/src/app/lib/plan-gate.ts`
 
-`GATED_FEATURES` in `libs/common/src/lib/billing/plans.ts` is the machine-readable core of
-FEATURE_MATRIX (keep both in sync): forms/donations/automations/lists/volunteers (staff-side management: teams,
+`GATED_FEATURES` in `libs/common/src/lib/billing/plans.ts` says what each feature needs: forms/donations/automations/lists/volunteers (staff-side management: teams,
 volunteer-events)/**api** → `grassroots`+; **inbox** (shared inbox / mailbox sync, Movement since
-2026-12-30)/canvassing/deliveries/companions (companion-access) → `movement`+. `planFeatureGate(feature)` is a tRPC
+2026-12-30) → `movement`+; canvassing/deliveries/companions (companion-access) → the Campaign add-on. `planFeatureGate(feature)` is a tRPC
 middleware that blocks **mutations only** (reads stay open — disclosure over suppression);
 gated routers rebind locally:
 
@@ -374,6 +373,14 @@ const authProcedure = baseAuthProcedure.use(planFeatureGate('forms'));
 `createCrudRouter` accepts the gated procedure as its 4th argument. Gated routers today:
 web-forms, donations, workflows, lists, canvassing, deliveries, companion-access, teams,
 volunteer-events. Unknown/missing plan values fail closed to `free`.
+
+**The Campaign add-on (2026-12-30).** Canvassing, deliveries, companion access and address lookups are not in any
+plan. They come with `CAMPAIGN_ADDON` ($99 a month, 5 seats, 10,000 lookups a calendar month), a separate monthly
+Stripe subscription beside either paid plan (`billing/campaign-addon.ts`, `tenants.campaign_addon_*`). Check these
+features with `workspaceAllowsFeature({ plan, demoModeAt, campaignAddon }, feature)` / `planFeatureGate(...)`, or
+`workspaceHasFeature(user, feature)` in the frontend, never with `planAllowsFeature`, whose type refuses them.
+Movement includes 5 staff seats and sells more at $20 a month (`billing/extra-seats.ts`): `requireSeat` refuses with the
+price until the caller sends `confirm_extra_seat`.
 
 **Demo mode gates as Movement (2026-08-10 operator decision):** every plan check that decides
 FEATURE access resolves through `effectivePlanKey(subscription_plan, demo_mode_at)` from

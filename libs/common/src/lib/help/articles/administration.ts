@@ -219,14 +219,15 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'billing', text: 'Plans and billing' },
       {
         kind: 'p',
-        text: 'Choose Free, Grassroots or Movement for the features you need. Free holds up to **10,000 contacts**; paid plans have no contact limit. Households are unlimited on every plan. Paid subscriptions are billed in **USD** by subscriber bracket.',
+        text: 'Choose Free, Grassroots or Movement for the features you need, and add the **Campaign add-on** to a paid plan while you go door to door. Free holds up to **10,000 contacts**; paid plans have no contact limit. Households are unlimited on every plan. Paid subscriptions are billed in **USD** by subscriber bracket.',
       },
       {
         kind: 'list',
         items: [
-          '**Free** includes contact management, CSV import and export, reports and newsletters. The shared inbox and mobile field tools require **Movement**.',
+          '**Free** includes contact management, CSV import and export, reports and newsletters. The shared inbox requires **Movement**, and the mobile field tools require the **Campaign add-on**.',
           '**Grassroots** adds a third staff seat, forms, donations, automations, lists, volunteer teams, events and API access.',
-          '**Movement** adds the shared inbox, unlimited staff and companion volunteers, canvassing, delivery outings, address lookups and field reporting.',
+          '**Movement** adds the shared inbox and includes **5** staff seats. Each seat after that is **$20 a month**, or $200 a year with annual billing.',
+          '**Campaign add-on** adds canvassing, delivery outings, field reports, the volunteer app for unlimited volunteers, **10,000 address lookups a month** and **5** more staff seats. It costs **$99 a month** with either paid plan.',
           '**Enterprise**: for federations, parties, and multi-office operations with custom needs. Pricing is negotiated directly. Reach out from the [Billing](/workspace/billing) page.',
         ],
       },
@@ -240,11 +241,25 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Moving between the paid tiers (Grassroots ↔ Movement) happens right on the plan cards too: click the other tier’s button and confirm. The change applies immediately to your existing subscription — an upgrade charges the prorated difference for the rest of the current period and unlocks the new features right away; a downgrade turns the higher tier’s features off immediately and credits the unused amount toward future invoices. The confirmation dialog lists exactly which features turn off before you commit. Your billing interval stays the same: annual billing stays annual and monthly stays monthly. To change the interval at the same time, select the other one in the Monthly/Annual toggle first; the dialog then says that your billing interval changes too. If you have more users than the smaller plan includes, deactivate or delete the extra users first. Moving to **Free** is different — it is a cancellation; see **Canceling a paid plan (moving to Free)** below.',
+        text: 'Moving between the paid tiers (Grassroots ↔ Movement) happens right on the plan cards too: click the other tier’s button and confirm. The change applies immediately to your existing subscription — an upgrade charges the prorated difference for the rest of the current period and unlocks the new features right away; a downgrade turns the higher tier’s features off immediately and credits the unused amount toward future invoices. The confirmation dialog lists exactly which features turn off before you commit. Your billing interval stays the same: annual billing stays annual and monthly stays monthly. To change the interval at the same time, select the other one in the Monthly/Annual toggle first; the dialog then says that your billing interval changes too. If you have more users than Grassroots includes, deactivate or delete the extra users first. Moving to **Free** is different — it is a cancellation; see **Canceling a paid plan (moving to Free)** below.',
       },
       {
         kind: 'p',
         text: 'Plan prices exclude tax. Where your jurisdiction requires it, sales tax, VAT, or GST is calculated and added at checkout based on the billing address you enter there, and appears as its own line on every invoice and receipt. If your organization has a business tax number (VAT, GST, or similar), you can enter it at checkout so it appears on your invoices and any business-to-business tax treatment applies automatically.',
+      },
+      { kind: 'h2', id: 'campaign-addon', text: 'Adding and removing the Campaign add-on' },
+      {
+        kind: 'p',
+        text: 'On [Billing](/workspace/billing), select **Add to my plan** on the **Campaign add-on** card and pay on the Stripe page. It is billed one month at a time, also when your plan is annual. Select **Remove add-on** when the campaign is over. You keep it until the end of the month you paid for, and until then you can select **Keep the add-on**. A month that has started isn’t refunded.',
+      },
+      {
+        kind: 'p',
+        text: 'When it ends, canvassing, deliveries and volunteer links stop working. Everything your team collected stays, and you can view and export it. If you add it again, you continue where you left off. The add-on also ends when you move to Free. Its 5 staff seats go with it: on Movement, any users beyond the included seats are then charged for as extra users, and on Grassroots you deactivate or delete them before you remove it.',
+      },
+      { kind: 'h2', id: 'extra-seats', text: 'Paying for more staff seats' },
+      {
+        kind: 'p',
+        text: 'On Movement, you can invite people after all your seats are in use. The invitation shows what the extra seat costs, and you’re charged for the rest of the billing period when you send it. If you deactivate or delete a user, the lower price applies from the next renewal. Volunteers don’t use a staff seat.',
       },
       { kind: 'h2', id: 'billing-bumps', text: 'What happens when your list grows or shrinks' },
       {

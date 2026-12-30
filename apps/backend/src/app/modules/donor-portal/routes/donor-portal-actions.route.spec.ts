@@ -41,7 +41,13 @@ async function organization(): Promise<{ tenantId: string; userId: string; campa
   const by = { tenant_id: tenantId, createdby_id: userId, updatedby_id: userId };
   await db
     .insertInto('tenants')
-    .values({ id: tenantId, name: 'Giving', slug: `test-${tenantId}`, subscription_plan: 'movement' })
+    .values({
+      id: tenantId,
+      name: 'Giving',
+      slug: `test-${tenantId}`,
+      subscription_plan: 'movement',
+      campaign_addon_status: 'active',
+    })
     .execute();
   await db
     .insertInto('authusers')

@@ -15,7 +15,6 @@ import { EmailList } from '../email-list/email-list';
 import { MailboxReconnectBanner } from '../mailbox-reconnect-banner/mailbox-reconnect-banner';
 import { EmailPersonRail } from '../email-person-rail/email-person-rail';
 import { ALL_FOLDERS, EMAIL_FOLDERS } from '../../../../../../../../libs/common/src/lib/emails';
-import { effectivePlanKey, planAllowsFeature } from '@common';
 import type { EmailFolderType, EmailType } from '../../../../../../../../libs/common/src/lib/models';
 import { AuthService } from '@frontend/auth/auth-service';
 import { PlanNotice } from '@frontend/shared/components/plan-notice';
@@ -34,6 +33,7 @@ import { answerFieldsOf } from '../../services/answer-marker';
 import { Router } from '@angular/router';
 import { CAN_WRITE } from '@uxcommon/write-access';
 import { DateFormatService } from '../../../../shared/services/date-format.service';
+import { workspaceHasFeature } from '../../../../auth/workspace-access';
 
 /** The single keys that write, reply to or change an email. */
 const WRITE_KEYS: ReadonlySet<string> = new Set(['c', 'r', 'a', 'f', 'e', 's', 'x', '#']);
@@ -111,7 +111,7 @@ export class EmailClient {
    */
   protected readonly inboxPlanLocked = computed(() => {
     const user = this.authService.getUserSignal()();
-    return !planAllowsFeature(effectivePlanKey(user?.tenant_plan, user?.tenant_demo_mode_at), 'inbox');
+    return !workspaceHasFeature(user, 'inbox');
   });
 
   protected folderPanelClass = computed(() =>

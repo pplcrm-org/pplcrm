@@ -1,17 +1,22 @@
-/** Which daily limit on paid lookups is used up: one workspace's own, or the one for all workspaces. */
-export type GeocodeLimitScope = 'workspace' | 'all_workspaces';
+/**
+ * Which limit on paid lookups is used up: one workspace's own for the day or the month, or the one for
+ * all workspaces for the day.
+ */
+export type GeocodeLimitScope = 'workspace' | 'workspace_month' | 'all_workspaces';
 
-/** A daily limit is used up, so no request was made. `nextDay` is when the next day's lookups start. */
+const LIMIT_MESSAGE: Record<GeocodeLimitScope, string> = {
+  workspace: 'The daily limit on address lookups for this workspace is used up',
+  workspace_month: 'The address lookups included for this month are used up',
+  all_workspaces: 'The daily limit on address lookups for all workspaces together is used up',
+};
+
+/** A limit is used up, so no request was made. `nextDay` is the start of the day or month when lookups go on. */
 export class GeocodeLimitReachedError extends Error {
   constructor(
     public readonly scope: GeocodeLimitScope,
     public readonly nextDay: Date,
   ) {
-    super(
-      scope === 'workspace'
-        ? 'The daily limit on address lookups for this workspace is used up'
-        : 'The daily limit on address lookups for all workspaces together is used up',
-    );
+    super(LIMIT_MESSAGE[scope]);
     this.name = 'GeocodeLimitReachedError';
   }
 }

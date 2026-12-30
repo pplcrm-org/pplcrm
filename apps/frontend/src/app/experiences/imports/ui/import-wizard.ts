@@ -11,11 +11,9 @@ import {
   PersonsImportMappingObj,
   TasksImportMappingObj,
   decodeCsvBytes,
-  effectivePlanKey,
   emailSchema,
   contactLimitFor,
   importRowLimitFor,
-  planAllowsGeocoding,
   planDisplayName,
   withoutByteOrderMark,
   withoutFormulaGuard,
@@ -55,6 +53,7 @@ import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
 import { Stepper } from '@uxcommon/components/stepper/stepper';
 import { subscriberPriceNote, type SubscriberPriceNote } from './subscriber-price-note';
+import { workspaceLooksUpAddresses } from '../../../auth/workspace-access';
 
 /** The four steps of the CSV import wizard (spec §17), in order. */
 type WizardStep = 'upload' | 'map' | 'review' | 'confirm';
@@ -431,10 +430,8 @@ export class ImportWizard {
   /**
    * Whether the completion screen mentions address locating (Task J disclosure). Shown only
    * when this import actually mapped an address column (people/households create households
-   * from addresses) AND the workspace's plan includes address locating (Movement+, mirroring
-   * GEOCODING_MIN_PLAN via the shared planAllowsGeocoding; demo workspaces gate as the top
-   * tier via effectivePlanKey, matching the backend's geocode queue). Below-Movement
-   * workspaces get no note at all — their imports skip geocoding by design, and we don't
+   * from addresses) AND the workspace has address locating, which comes with the Campaign add-on
+   * (and is on in a demo workspace, matching the backend's geocode queue). Other workspaces get no note at all — their imports skip geocoding by design, and we don't
    * advertise the absence. Deliberately number-free: no user-facing copy states the daily
    * lookup budget's size.
    */
@@ -442,7 +439,7 @@ export class ImportWizard {
     const entity = this.entity();
     if (entity !== 'people' && entity !== 'households') return false;
     const user = this.user();
-    if (!planAllowsGeocoding(effectivePlanKey(user?.tenant_plan, user?.tenant_demo_mode_at))) return false;
+    if (!workspaceLooksUpAddresses(user)) return false;
     return this.mapping().some((field) => ImportWizard.ADDRESS_FIELDS.has(field));
   });
 

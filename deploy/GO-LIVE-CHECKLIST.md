@@ -167,6 +167,11 @@ Currently on **test** keys (`sk_test_...`), so upgrades run against Stripe test 
       four `STRIPE_PLAN_*_PRICE_ID` values in the same release as the code. Workspaces already subscribed stay
       on their old price until they are moved. An old price that is no longer configured is not recognised,
       so move them (or end those test subscriptions) in the same release.
+- [ ] **Campaign add-on and extra staff users (2026-12-30).** In each mode create three plain (not graduated)
+      prices, USD, tax exclusive: add-on $99 a month (`STRIPE_CAMPAIGN_ADDON_PRICE_ID`), extra user $20 a month
+      (`STRIPE_EXTRA_SEAT_PRICE_ID`) and $200 a year (`STRIPE_EXTRA_SEAT_ANNUAL_PRICE_ID`). In the billing portal
+      settings, turn off cancelling and changing subscriptions and quantities: the app does both itself, and a
+      quantity changed in the portal would not match the workspace's users.
 - [ ] Also the **annual** price IDs `stripe-plan-grassroots-annual-price-id` /
       `stripe-plan-movement-annual-price-id` (unit amounts exactly 10× the monthly — "2 months
       free"). The yearly billing toggle fails without them. Both modes' prices were created

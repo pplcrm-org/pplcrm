@@ -94,7 +94,11 @@ describe('enqueueGeocodeJobs (plan gate)', () => {
 
   it('with a real key, skips geocoding on lower tiers — marks skipped, enqueues nothing', async () => {
     vi.spyOn(geocodeAddress, 'isMockOrTestGeocode').mockReturnValue(false);
-    await db.updateTable('tenants').set({ subscription_plan: 'grassroots' }).where('id', '=', tenantId).execute();
+    await db
+      .updateTable('tenants')
+      .set({ subscription_plan: 'grassroots', campaign_addon_status: null })
+      .where('id', '=', tenantId)
+      .execute();
     ids = await seedHouseholds(3);
 
     await enqueueGeocodeJobs(db, tenantId, ids);
@@ -105,7 +109,11 @@ describe('enqueueGeocodeJobs (plan gate)', () => {
 
   it('with a real key, geocodes Movement tenants', async () => {
     vi.spyOn(geocodeAddress, 'isMockOrTestGeocode').mockReturnValue(false);
-    await db.updateTable('tenants').set({ subscription_plan: 'movement' }).where('id', '=', tenantId).execute();
+    await db
+      .updateTable('tenants')
+      .set({ subscription_plan: 'movement', campaign_addon_status: 'active' })
+      .where('id', '=', tenantId)
+      .execute();
     ids = await seedHouseholds(3);
 
     await enqueueGeocodeJobs(db, tenantId, ids);

@@ -151,7 +151,7 @@ describe('Usage Limits System', () => {
       const m8 = getPlanLimits('movement', 8);
       expect(m8.subscribers).toBe(50_000);
       expect(m8.price).toBe('$399/month');
-      expect(m8.seats).toBe(Number.POSITIVE_INFINITY); // unlimited seats
+      expect(m8.seats).toBe(5);
     });
 
     it('applies the Free plan 2x email multiplier (vs 6x/8x on paid tiers)', () => {

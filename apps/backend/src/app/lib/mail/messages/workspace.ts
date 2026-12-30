@@ -158,6 +158,46 @@ export function planChangedEmail(input: {
   });
 }
 
+export function campaignAddonEndedEmail(input: {
+  firstName: string | null;
+  /** The last payment failed, as opposed to an add-on that somebody removed. */
+  unpaid: boolean;
+  /** What the users beyond the plan's seats now cost, e.g. "3 users at $60 a month". */
+  seatCharge: string | null;
+  /** Staff seats of the plan without the add-on. */
+  seats: number | null;
+}): EmailContent {
+  return composeEmail({
+    subject: 'Your Campaign add-on has ended',
+    heading: 'Your Campaign add-on has ended',
+    greet: input.firstName,
+    body: [
+      input.unpaid
+        ? "We couldn't collect the payment for your Campaign add-on, so it has ended. Your plan hasn't changed."
+        : "Your last month of the Campaign add-on is over, and we won't charge you for it again. Your plan hasn't changed.",
+      'Canvassing, deliveries and the volunteer app are off. Everything your team collected is still there, and you can view and export it.',
+      input.seats !== null &&
+        input.seatCharge !== null &&
+        `Your plan includes ${plural(input.seats, 'user')}. You have more than that, so we now charge for ${input.seatCharge}. To pay less, deactivate users who no longer need access.`,
+      'You can add it again at any time.',
+      button('Open billing', billingUrl()),
+    ],
+  });
+}
+
+export function extraSeatsEmail(input: { firstName: string | null; users: number; price: string }): EmailContent {
+  return composeEmail({
+    subject: `Your plan now includes ${plural(input.users, 'extra user')}`,
+    heading: `You're now paying for ${plural(input.users, 'extra user')}`,
+    greet: input.firstName,
+    body: [
+      `You have more users than your plan includes. The extra ones cost ${input.price}, and we've charged you for the rest of this billing period.`,
+      'If you deactivate users who no longer need access, your price goes down at your next renewal.',
+      button('View your plan', billingUrl()),
+    ],
+  });
+}
+
 export interface MovedToFreeInput {
   firstName: string | null;
   /** Stripe gave up collecting the payment, as opposed to a subscription that was cancelled. */
@@ -171,6 +211,8 @@ export interface MovedToFreeInput {
   publishedForms: number;
   apiKeys: number;
   activeAutomations: number;
+  /** The workspace had the Campaign add-on, which ended with its plan. */
+  campaignAddonEnded: boolean;
   prefix: string;
 }
 
@@ -186,6 +228,8 @@ export function movedToFreeEmail(input: MovedToFreeInput): EmailContent {
     inboxDeletedOn && inboxClosed(inboxDeletedOn),
     overCap &&
       `You can't send newsletters yet. You have ${count(overCap.subscribers)} email subscribers and the Free plan allows ${count(overCap.cap)}. To send again, upgrade or shorten your list.`,
+    input.campaignAddonEnded &&
+      'The Campaign add-on ended with your plan. Canvassing, deliveries and the volunteer app are off, and what your team collected is still there.',
     input.publishedForms > 0 && `${plural(input.publishedForms, 'published form')} stopped accepting responses.`,
     input.activeAutomations > 0 && `${plural(input.activeAutomations, 'automation')} stopped running.`,
     input.apiKeys > 0 &&

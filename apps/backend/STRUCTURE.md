@@ -65,6 +65,7 @@ apps/
           2026-12-26-z-event-checkin-links.ts
           2026-12-27-donation-page-gifts.ts
           2026-12-28-donation-returns.ts
+          2026-12-30-campaign-addon-and-extra-seats.ts
           schema.sql
         config/
           email-folders.config.ts
@@ -337,8 +338,10 @@ apps/
             services/
               billing-shared.ts
               billing-webhook.service.ts
+            campaign-addon.ts
             contact-limit.ts
             controller.ts
+            extra-seats.ts
             import-subscribers.ts
             inbox-purge.ts
             paid-quantity.ts

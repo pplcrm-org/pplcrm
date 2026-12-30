@@ -1,6 +1,8 @@
 import type { Kysely, Transaction } from 'kysely';
 import { sql } from 'kysely';
 
+import { CAMPAIGN_ADDON } from '@common';
+
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../env';
 import { BaseRepository } from '../base.repo';
@@ -8,10 +10,11 @@ import type { GeocodeLimitScope } from './geocode-errors';
 import { GeocodeLimitReachedError } from './geocode-errors';
 
 /**
- * The daily limits on paid geocoding requests to Google: one per workspace and one for all
- * workspaces together.
+ * The limits on paid geocoding requests to Google: per day, one per workspace and one for all
+ * workspaces together; and per calendar month (UTC), what the Campaign add-on includes.
  *
- * The counts are rows in `rate_limits`, one per key and day. They count requests about to be made,
+ * The daily counts are rows in `rate_limits`, one per key and day; the monthly one is on the `tenants`
+ * row, because the rows of `rate_limits` are deleted after two days. They count requests about to be made,
  * so cached answers and queued jobs are not in them, and every retry is. A day runs from midnight to
  * midnight UTC for both counts.
  *
@@ -29,10 +32,16 @@ function workspaceKey(tenantId: string): string {
 export interface GeocodeDailyLimits {
   workspace: number;
   allWorkspaces: number;
+  /** One workspace's lookups in a calendar month. */
+  workspaceMonth: number;
 }
 
 export function geocodeDailyLimits(): GeocodeDailyLimits {
-  return { workspace: env.geocodeDailyBudget, allWorkspaces: env.geocodeDailyBudgetAllWorkspaces };
+  return {
+    workspace: env.geocodeDailyBudget,
+    allWorkspaces: env.geocodeDailyBudgetAllWorkspaces,
+    workspaceMonth: CAMPAIGN_ADDON.addressLookupsPerMonth,
+  };
 }
 
 /** Midnight UTC at the start of the day `now` is in. */
@@ -43,6 +52,36 @@ export function geocodeDayStart(now: Date): Date {
 /** Midnight UTC at the end of the day `now` is in, when both counts start again from zero. */
 export function nextGeocodeDayStart(now: Date): Date {
   return new Date(geocodeDayStart(now).getTime() + DAY_MS);
+}
+
+/** Midnight UTC at the start of the month `now` is in. */
+function monthStart(now: Date): Date {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+}
+
+/** Midnight UTC at the end of the month `now` is in, when the monthly count starts again from zero. */
+export function nextGeocodeMonthStart(now: Date): Date {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+}
+
+/** The month as the `date` column stores it, which has no time zone. */
+function monthKey(now: Date): string {
+  return monthStart(now).toISOString().slice(0, 10);
+}
+
+/** Adds one to the workspace's count for the month unless it is already at `limit`. */
+async function addOneThisMonth(trx: Transaction<Models>, tenantId: string, now: Date, limit: number): Promise<boolean> {
+  const month = sql<Date>`${monthKey(now)}::date`;
+  const result = await trx
+    .updateTable('tenants')
+    .set({
+      address_lookup_count: sql<number>`CASE WHEN address_lookup_month = ${month} THEN address_lookup_count + 1 ELSE 1 END`,
+      address_lookup_month: month,
+    })
+    .where('id', '=', tenantId)
+    .where(sql<boolean>`(address_lookup_month IS DISTINCT FROM ${month} OR address_lookup_count < ${limit})`)
+    .executeTakeFirst();
+  return Number(result.numUpdatedRows) > 0;
 }
 
 /** Adds one to a day's count unless it is already at `limit`. One statement, so it cannot overshoot. */
@@ -62,11 +101,11 @@ async function addOne(trx: Transaction<Models>, key: string, day: Date, limit: n
 }
 
 /**
- * Take one request out of both daily limits, or throw {@link GeocodeLimitReachedError} and take
+ * Take one request out of all three limits, or throw {@link GeocodeLimitReachedError} and take
  * nothing. Call it immediately before each request to Google.
  *
- * Both counts change in one transaction of their own, committed before the request is made. Every
- * caller takes the workspace row first and the shared row second, so two callers cannot deadlock.
+ * The counts change in one transaction of their own, committed before the request is made. Every
+ * caller takes the rows in the same order, so two callers cannot deadlock.
  */
 export async function takeGeocodeRequest(
   tenantId: string,
@@ -75,29 +114,42 @@ export async function takeGeocodeRequest(
 ): Promise<void> {
   const day = geocodeDayStart(now);
   const refuse = (scope: GeocodeLimitScope): never => {
-    throw new GeocodeLimitReachedError(scope, nextGeocodeDayStart(now));
+    throw new GeocodeLimitReachedError(
+      scope,
+      scope === 'workspace_month' ? nextGeocodeMonthStart(now) : nextGeocodeDayStart(now),
+    );
   };
   await BaseRepository.dbInstance.transaction().execute(async (trx) => {
+    if (!(await addOneThisMonth(trx, tenantId, now, limits.workspaceMonth))) refuse('workspace_month');
     if (!(await addOne(trx, workspaceKey(tenantId), day, limits.workspace))) refuse('workspace');
-    // Throwing here also undoes the workspace's count.
+    // Throwing here also undoes the workspace's counts.
     if (!(await addOne(trx, ALL_WORKSPACES_KEY, day, limits.allWorkspaces))) refuse('all_workspaces');
   });
 }
 
-/** Whether this workspace can make no more requests today. Takes nothing. */
-export async function isGeocodeLimitReached(
+/** When this workspace's lookups go on, or null when it can make one now. Takes nothing. */
+export async function geocodeLimitEnds(
   db: Kysely<Models> | Transaction<Models>,
   tenantId: string,
   limits: GeocodeDailyLimits = geocodeDailyLimits(),
   now: Date = new Date(),
-): Promise<boolean> {
+): Promise<Date | null> {
+  const month = await db
+    .selectFrom('tenants')
+    .select('address_lookup_count')
+    .where('id', '=', tenantId)
+    .where(sql<boolean>`address_lookup_month = ${monthKey(now)}::date`)
+    .executeTakeFirst();
+  if (month && month.address_lookup_count >= limits.workspaceMonth) return nextGeocodeMonthStart(now);
+
   const rows = await db
     .selectFrom('rate_limits')
     .select(['key', 'count'])
     .where('key', 'in', [workspaceKey(tenantId), ALL_WORKSPACES_KEY])
     .where('window_start', '=', geocodeDayStart(now))
     .execute();
-  return rows.some((row) =>
+  const dayIsFull = rows.some((row) =>
     row.key === ALL_WORKSPACES_KEY ? row.count >= limits.allWorkspaces : row.count >= limits.workspace,
   );
+  return dayIsFull ? nextGeocodeDayStart(now) : null;
 }

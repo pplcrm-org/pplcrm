@@ -2,7 +2,6 @@ import { Component, DestroyRef, computed, effect, inject, linkedSignal, signal, 
 import { Router } from '@angular/router';
 import { Icon } from '@icons/icon';
 
-import { effectivePlanKey, planAllowsGeocoding } from '@common';
 import type { DataExportRecordType, ImportListItem } from '../../../../../../../libs/common/src';
 
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -33,6 +32,7 @@ import { CAN_WRITE, CanWriteDirective } from '@uxcommon/write-access';
 import { DateFormatService } from '../../../shared/services/date-format.service';
 import { getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
 import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
+import { workspaceLooksUpAddresses } from '../../../auth/workspace-access';
 
 /**
  * Import/export History page (spec §17). Folds the old standalone Exports
@@ -139,15 +139,14 @@ export class ImportsPage {
    * the wizard's completion screen shows, surfaced here because large files take the hand-off
    * path (toast → History) and never render that screen. One quiet line for the whole page, not
    * a per-row badge: it appears while any recently completed people/households import created
-   * households (i.e. involved addresses), and only for workspaces whose plan includes address
-   * locating (Movement+, mirroring GEOCODING_MIN_PLAN via the shared planAllowsGeocoding;
-   * demo workspaces gate as the top tier via effectivePlanKey, matching the backend's geocode
-   * queue). Below-Movement workspaces get no note: their imports skip geocoding by design, and
+   * households (i.e. involved addresses), and only for workspaces with address locating,
+   * which comes with the Campaign add-on (and is on in a demo workspace, matching the backend's
+   * geocode queue). Other workspaces get no note: their imports skip geocoding by design, and
    * we don't advertise the absence. Deliberately number-free, like the wizard's note.
    */
   protected readonly showGeocodePacingNote = computed(() => {
     const user = this.user();
-    if (!planAllowsGeocoding(effectivePlanKey(user?.tenant_plan, user?.tenant_demo_mode_at))) return false;
+    if (!workspaceLooksUpAddresses(user)) return false;
     const cutoff = Date.now() - GEOCODE_NOTE_WINDOW_MS;
     return this.items().some(
       (item) =>

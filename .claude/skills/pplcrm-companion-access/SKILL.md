@@ -203,9 +203,9 @@ Rotating kills whatever is printed on the poster, which is why the UI confirms f
 
 Admin tRPC (`companionAccess` router): `getAll`, `pendingCount`, `approve(id)`,
 `revoke(id)`, `setRoam(id, can_roam)` (admin/owner only; revoke cascades to every session). Mutations are
-plan-gated via `planFeatureGate('companions')` — Movement-only, matching the two
-companion surfaces (turf assignments and delivery routes are both Movement-gated, so
-approvals below Movement would be a dead end); reads stay open. Staff-side volunteer
+plan-gated via `planFeatureGate('companions')` — the Campaign add-on, matching the two
+companion surfaces (turf assignments and delivery routes both need it, so
+approvals without it would be a dead end); reads stay open. Staff-side volunteer
 management (teams, volunteer-events) is a separate `volunteers` gate at Grassroots.
 
 ### Sign-up sheet mode (`/s/:code`, 2026-12-26)

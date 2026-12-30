@@ -5,7 +5,7 @@ import type { PageStory, PersonRole, ShiftRow } from './story-types';
 /*
  * The homepage and the four audience pages show the same sections. Only the samples below
  * change, so that they sound like that kind of organization. Every person here is made up.
- * The plan note says which plan the tools need: keep it in step with FEATURE_MATRIX in
+ * The plan note says which plan the tools need: keep it in step with GATED_FEATURES in
  * libs/common/src/lib/billing/plans.ts.
  */
 interface Samples {
@@ -22,7 +22,7 @@ interface Samples {
   readonly field: { readonly heading: string; readonly answer: string; readonly plan: string };
   readonly donations: string;
   readonly newsletter: string;
-  readonly movement: string;
+  readonly campaign: string;
 }
 
 const GENERAL: Samples = {
@@ -36,7 +36,7 @@ const GENERAL: Samples = {
   field: { heading: 'You can canvass without a signal', answer: 'Wants a sign', plan: 'Canvassing is' },
   donations: 'People can give once or every month through Stripe. Each gift shows up on the donor’s record.',
   newsletter: 'What we got done this month',
-  movement: 'Adds the shared inbox, maps, canvassing and deliveries.',
+  campaign: 'Adds canvassing, deliveries and an app for your volunteers.',
 };
 
 const AUDIENCE_SAMPLES: Record<OrgMode, Samples> = {
@@ -58,7 +58,7 @@ const AUDIENCE_SAMPLES: Record<OrgMode, Samples> = {
     donations:
       'Set up a separate workspace for your campaign, and keep its donations away from your office’s casework. People can give through Stripe.',
     newsletter: 'Your December riding update',
-    movement: 'Adds the shared inbox, maps of your riding and door-to-door visits.',
+    campaign: 'Adds door-to-door visits and an app for your volunteers. Add it for as many months as you need.',
   },
   campaign: {
     ...GENERAL,
@@ -70,7 +70,7 @@ const AUDIENCE_SAMPLES: Record<OrgMode, Samples> = {
     question: 'Could I get a yard sign?',
     answer: 'Of course! We’ll drop it off on Thursday.',
     newsletter: 'Three weeks to go',
-    movement: 'Adds the shared inbox, maps, canvassing and yard sign deliveries.',
+    campaign: 'Adds canvassing, yard sign deliveries and an app for your volunteers. Remove it after election day.',
   },
   nonprofit: {
     ...GENERAL,
@@ -97,7 +97,7 @@ const AUDIENCE_SAMPLES: Record<OrgMode, Samples> = {
       plan: 'Home visits are',
     },
     newsletter: 'This Sunday at church',
-    movement: 'Adds the shared inbox, maps, home visits and flyer drop-offs.',
+    campaign: 'Adds home visits, flyer drop-offs and an app for your volunteers.',
   },
 };
 
@@ -209,11 +209,12 @@ function storyWith(samples: Samples): PageStory {
           art: { kind: 'email', subject: samples.newsletter },
         },
       ],
-      planNote: `Every plan includes newsletters. Donations, volunteer shifts and automatic welcome emails start with Grassroots. ${samples.field.plan} part of Movement, and so is the shared inbox.`,
+      planNote: `Every plan includes newsletters. Donations, volunteer shifts and automatic welcome emails start with Grassroots. The shared inbox is part of Movement. ${samples.field.plan} part of the Campaign add-on.`,
     },
     plans: {
       grassroots: 'Adds forms, donations, volunteer shifts and automated emails.',
-      movement: samples.movement,
+      movement: 'Adds a shared inbox, so your team can answer email together.',
+      campaign: samples.campaign,
     },
     closing: {
       heading: 'Have a look around first',

@@ -73,7 +73,12 @@ async function workspace(): Promise<Workspace> {
   const by = { tenant_id: tenantId, createdby_id: userId, updatedby_id: userId };
   await db
     .insertInto('tenants')
-    .values({ id: tenantId, name: `Workspace ${tenantId}` })
+    .values({
+      id: tenantId,
+      name: `Workspace ${tenantId}`,
+      subscription_plan: 'grassroots',
+      campaign_addon_status: 'active',
+    })
     .execute();
   await db
     .insertInto('authusers')

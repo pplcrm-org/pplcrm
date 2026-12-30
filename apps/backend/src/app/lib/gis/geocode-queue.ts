@@ -1,7 +1,7 @@
 import type { Kysely, Transaction } from 'kysely';
 import { sql } from 'kysely';
 
-import { effectivePlanKey, planAllowsGeocoding } from '@common';
+import { campaignAddonIsOn, workspaceAllowsGeocoding } from '@common';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { logger } from '../../logger';
 import { GEOCODE_PRIORITY } from '../jobs/job-claim';
@@ -11,7 +11,7 @@ import { runAcrossTenants } from '../tenant-context';
 import { isMockOrTestGeocode } from './geocode-address';
 import type { GeocodeLimitScope } from './geocode-errors';
 import type { GeocodeDailyLimits } from './geocode-limits';
-import { geocodeDailyLimits, isGeocodeLimitReached, nextGeocodeDayStart } from './geocode-limits';
+import { geocodeDailyLimits, geocodeLimitEnds, nextGeocodeMonthStart } from './geocode-limits';
 
 type Db = Kysely<Models> | Transaction<Models>;
 
@@ -46,10 +46,10 @@ function geocodeJobRow(tenantId: string, householdId: string, runAt: Date) {
 
 /**
  * True when an address of this workspace that is waiting now will not be looked up today, because a
- * daily limit is used up. Every page that shows a waiting address uses this.
+ * daily limit or the month's is used up. Every page that shows a waiting address uses this.
  */
 export async function isWaitingForGeocodeLimit(db: Db, tenantId: string): Promise<boolean> {
-  return !isMockOrTestGeocode() && (await isGeocodeLimitReached(db, tenantId));
+  return !isMockOrTestGeocode() && (await geocodeLimitEnds(db, tenantId)) !== null;
 }
 
 /** Whether a lookup of this household is already queued and has not started. */
@@ -69,7 +69,7 @@ export async function hasWaitingGeocodeJob(db: Db, tenantId: string, householdId
 /** Whether a workspace may have paid lookups made for it now. */
 export type GeocodeStanding =
   | 'allowed'
-  /** Its plan does not include geocoding. */
+  /** It does not have the Campaign add-on. */
   | 'plan'
   /** It is suspended, paused or scheduled for deletion. */
   | 'on_hold';
@@ -77,15 +77,27 @@ export type GeocodeStanding =
 export async function geocodeStanding(db: Db, tenantId: string): Promise<GeocodeStanding> {
   const tenant = await db
     .selectFrom('tenants')
-    .select(['subscription_plan', 'demo_mode_at', 'suspended_at', 'paused_at', 'deletion_scheduled_at'])
+    .select([
+      'subscription_plan',
+      'demo_mode_at',
+      'campaign_addon_status',
+      'suspended_at',
+      'paused_at',
+      'deletion_scheduled_at',
+    ])
     .where('id', '=', tenantId)
     .executeTakeFirst();
-  if (!planAllowsGeocoding(effectivePlanKey(tenant?.subscription_plan, tenant?.demo_mode_at))) return 'plan';
+  const included = workspaceAllowsGeocoding({
+    plan: tenant?.subscription_plan,
+    demoModeAt: tenant?.demo_mode_at,
+    campaignAddon: campaignAddonIsOn(tenant?.campaign_addon_status),
+  });
+  if (!included) return 'plan';
   if (tenant?.suspended_at || tenant?.paused_at || tenant?.deletion_scheduled_at) return 'on_hold';
   return 'allowed';
 }
 
-/** Mark households "Not geocoded": the workspace's plan does not include paid lookups. */
+/** Mark households "Not geocoded": the workspace does not have the Campaign add-on. */
 export async function markGeocodingSkipped(db: Db, tenantId: string, householdIds: string[]): Promise<void> {
   await db
     .updateTable('households')
@@ -97,9 +109,9 @@ export async function markGeocodingSkipped(db: Db, tenantId: string, householdId
 }
 
 /**
- * Look up the addresses marked "Not geocoded" once the workspace's plan includes paid lookups.
- * Returns how many were queued. Safe to call after any plan change: it does nothing on a plan
- * without geocoding, and a household that is already queued is not queued again.
+ * Look up the addresses marked "Not geocoded" once the workspace has the Campaign add-on.
+ * Returns how many were queued. Safe to call after any billing change: it does nothing without the
+ * add-on, and a household that is already queued is not queued again.
  *
  * The jobs are due now. When a daily limit is used up, the first one refused moves the rest to later
  * days (`moveGeocodeJobsToLaterDays`).
@@ -134,11 +146,11 @@ export async function queueSkippedHouseholds(db: Db, tenantId: string): Promise<
  * Rules:
  *  - **Mock/test/no key** (`isMockOrTestGeocode`): geocoding is free (deterministic dev coords), so
  *    enqueue immediately for everyone regardless of plan — demo/dev/CI still get map pins & turfs.
- *  - **Real Google key**: geocoding costs money, so it is Movement-only (demo-mode tenants are
- *    exempt — the sample workspace is a handful of households and needs its pins). Lower tiers are
- *    never sent to the API: their households are marked `skipped` (the chip shows "Not geocoded")
+ *  - **Real Google key**: geocoding costs money, so it comes with the Campaign add-on (demo-mode
+ *    tenants are exempt — the sample workspace is a handful of households and needs its pins).
+ *    Workspaces without it are never sent to the API: their households are marked `skipped` (the chip shows "Not geocoded")
  *    and no job is enqueued.
- *  - **Allowed tenants**: the jobs may run now, or from the next day when a daily limit is already
+ *  - **Allowed tenants**: the jobs may run now, or from the next day or month when a limit is already
  *    used up. The limits themselves are enforced when a request is made (`geocode-limits.ts`).
  */
 export async function enqueueGeocodeJobs(
@@ -158,7 +170,8 @@ export async function enqueueGeocodeJobs(
       await markGeocodingSkipped(db, tenantId, ids);
       return;
     }
-    if (await isGeocodeLimitReached(db, tenantId, limits, now)) {
+    const resumesAt = await geocodeLimitEnds(db, tenantId, limits, now);
+    if (resumesAt !== null) {
       const waiting = await db
         .selectFrom('background_jobs')
         .select((eb) => eb.fn.countAll().as('cnt'))
@@ -168,8 +181,8 @@ export async function enqueueGeocodeJobs(
         .executeTakeFirst();
       // Behind the workspace's own waiting jobs, so a workspace with few of them comes up early.
       const ahead = Number(waiting?.cnt ?? 0);
-      const nextDay = nextGeocodeDayStart(now).getTime();
-      startAt = (index) => new Date(nextDay + Math.min((ahead + index) * SPACING_SECONDS, LATEST_START_SECONDS) * 1000);
+      startAt = (index) =>
+        new Date(resumesAt.getTime() + Math.min((ahead + index) * SPACING_SECONDS, LATEST_START_SECONDS) * 1000);
     }
   }
 
@@ -194,7 +207,7 @@ async function rearrange(db: Db, work: (trx: Transaction<Models>) => Promise<big
 }
 
 /**
- * A daily limit is used up: move the lookups that would still run today to later days.
+ * A limit is used up: move the lookups that would still run before `nextDay` to it and the days after.
  *
  * Without this each of them would be claimed, refused and put back one by one. The waiting jobs are
  * put in turn order: the oldest job of every workspace, then the second oldest of every workspace,
@@ -202,6 +215,7 @@ async function rearrange(db: Db, work: (trx: Transaction<Models>) => Promise<big
  * is served at the start of the next day however many addresses another workspace has waiting.
  *
  * When only one workspace's limit is used up, what other workspaces have due today stays where it is.
+ * The same goes for jobs that wait for the next month, while a daily limit is applied.
  * Workspaces on hold get no place in the order; `handleGeocodeHousehold` postpones their jobs.
  */
 export async function moveGeocodeJobsToLaterDays(
@@ -218,10 +232,14 @@ export async function moveGeocodeJobsToLaterDays(
       .where('status', '=', 'pending')
       .where(IS_GEOCODE_JOB)
       .where('run_at', '<', nextDay);
-    if (scope === 'workspace') due = due.where('tenant_id', '=', tenantId);
+    const oneWorkspace = scope !== 'all_workspaces';
+    if (oneWorkspace) due = due.where('tenant_id', '=', tenantId);
     if (!(await due.limit(1).executeTakeFirst())) return undefined;
 
-    const movable = scope === 'workspace' ? sql`(j.tenant_id = ${tenantId} OR j.run_at >= ${nextDay})` : sql`true`;
+    const nextMonth = nextGeocodeMonthStart(new Date());
+    const waitsForNextMonth = scope === 'workspace_month' ? sql`false` : sql`j.run_at >= ${nextMonth}`;
+    const inOrder = oneWorkspace ? sql`(j.tenant_id = ${tenantId} OR j.run_at >= ${nextDay})` : sql`true`;
+    const movable = sql`(${inOrder} AND NOT ${waitsForNextMonth})`;
     const result = await sql`
       WITH waiting AS (
         SELECT j.id, j.run_at, row_number() OVER (PARTITION BY j.tenant_id ORDER BY j.id) AS tenant_turn

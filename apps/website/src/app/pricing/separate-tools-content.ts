@@ -1,4 +1,4 @@
-import { PLANS_BY_KEY, bracketIndexForSubscribers, priceForQuantity } from '@common';
+import { CAMPAIGN_ADDON, PLANS_BY_KEY, bracketIndexForSubscribers, priceForQuantity } from '@common';
 
 /**
  * What the shared inbox, newsletters and canvassing cost when they are bought from separate
@@ -45,26 +45,11 @@ export const PRICE_SOURCES = [
   { name: 'Help Scout', url: 'https://www.helpscout.com/pricing/' },
 ] as const;
 
-/**
- * Contacts and subscribers are separate because that is where the prices differ: pplCRM charges
- * for the subscribers only, and Mailchimp and Ecanvasser for every contact.
- */
-interface ListSize {
-  readonly contacts: number;
-  readonly subscribers: number;
-}
+/** The longest list that all three companies publish a price for. */
+export const MAX_COMPARED_CONTACTS = 50_000;
 
-const SMALLER_LISTS: readonly ListSize[] = [
-  { contacts: 2_500, subscribers: 1_000 },
-  { contacts: 10_000, subscribers: 2_500 },
-];
-const EXAMPLE_LIST: ListSize = { contacts: 40_000, subscribers: 7_000 };
-
-interface PriceRow extends ListSize {
-  readonly pplcrm: number;
-  readonly campaign: { readonly total: number; readonly parts: string };
-  readonly office: { readonly total: number; readonly parts: string };
-}
+/** How many contacts a visitor can say they have. */
+export const CONTACT_CHOICES = [1_000, 2_500, 5_000, 10_000, 15_000, 20_000, 25_000, 30_000, 40_000, 50_000] as const;
 
 function stepPrice(steps: readonly PriceStep[], contacts: number): number {
   const step = steps.find((candidate) => contacts <= candidate.upTo);
@@ -72,69 +57,72 @@ function stepPrice(steps: readonly PriceStep[], contacts: number): number {
   return step.price;
 }
 
-function movementPrice(subscribers: number): number {
-  const quantity = bracketIndexForSubscribers('movement', subscribers);
-  if (quantity === null) throw new Error(`Movement has no price for ${subscribers} subscribers`);
-  return priceForQuantity('movement', quantity);
+export interface NeedRow {
+  readonly need: string;
+  readonly plan: string;
+  /** Null when the plan ends below this number of subscribers. */
+  readonly pplcrm: number | null;
+  readonly tools: string;
+  readonly toolsPrice: number;
+  /** The same tools for someone who keeps only the subscribers in Mailchimp, which costs less. */
+  readonly toolsPriceSubscribersOnly: number;
 }
 
-function priceRow({ contacts, subscribers }: ListSize): PriceRow {
-  const mailchimp = stepPrice(MAILCHIMP, contacts);
-  const ecanvasser = stepPrice(ECANVASSER, contacts);
-  const helpScout = HELP_SCOUT_PER_USER * INBOX_USERS;
-  return {
-    contacts,
-    subscribers,
-    pplcrm: movementPrice(subscribers),
-    campaign: { total: mailchimp + ecanvasser, parts: `$${mailchimp} + $${ecanvasser}` },
-    office: { total: mailchimp + helpScout, parts: `$${mailchimp} + $${helpScout}` },
+function planPrice(plan: 'grassroots' | 'movement', subscribers: number): number | null {
+  const quantity = bracketIndexForSubscribers(plan, subscribers);
+  return quantity === null ? null : priceForQuantity(plan, quantity);
+}
+
+/**
+ * What each job costs here and with separate tools. Contacts and subscribers are separate because
+ * that is where the prices differ: pplCRM charges for the subscribers only, and Mailchimp and
+ * Ecanvasser for every contact.
+ */
+export function needRows(subscribers: number, contacts: number): readonly NeedRow[] {
+  const allContacts = stepPrice(MAILCHIMP, contacts);
+  const subscribersOnly = stepPrice(MAILCHIMP, subscribers);
+  const doors = stepPrice(ECANVASSER, contacts);
+  const inbox = HELP_SCOUT_PER_USER * INBOX_USERS;
+
+  const row = (
+    need: string,
+    plan: 'grassroots' | 'movement',
+    withAddon: boolean,
+    tools: string,
+    otherTools: number,
+  ): NeedRow => {
+    const price = planPrice(plan, subscribers);
+    const name = PLANS_BY_KEY[plan].name;
+    return {
+      need,
+      plan: withAddon ? `${name} + ${CAMPAIGN_ADDON.name}` : name,
+      pplcrm: price === null ? null : price + (withAddon ? CAMPAIGN_ADDON.monthlyPrice : 0),
+      tools,
+      toolsPrice: allContacts + otherTools,
+      toolsPriceSubscribersOnly: subscribersOnly + otherTools,
+    };
   };
+
+  return [
+    row('Send newsletters and manage supporters', 'grassroots', false, 'Mailchimp', 0),
+    row('Answer email as a team', 'movement', false, 'Mailchimp + Help Scout', inbox),
+    row('Send newsletters and knock on doors', 'grassroots', true, 'Mailchimp + Ecanvasser', doors),
+    row('Do all of it', 'movement', true, 'Mailchimp + Help Scout + Ecanvasser', inbox + doors),
+  ];
 }
 
-/** Stated in the text above the table too, because a phone shows only part of the table. */
-export const EXAMPLE_ROW = priceRow(EXAMPLE_LIST);
-export const PRICE_ROWS: readonly PriceRow[] = [...SMALLER_LISTS.map(priceRow), EXAMPLE_ROW];
-
-/** The example again for someone who keeps only the subscribers in Mailchimp, which costs less. */
-const mailchimpForSubscribers = stepPrice(MAILCHIMP, EXAMPLE_LIST.subscribers);
-export const SUBSCRIBERS_ONLY = {
-  campaign: mailchimpForSubscribers + stepPrice(ECANVASSER, EXAMPLE_LIST.contacts),
-  office: mailchimpForSubscribers + HELP_SCOUT_PER_USER * INBOX_USERS,
-};
-
-interface FeatureRow {
-  readonly label: string;
-  readonly pplcrm: string;
-  readonly campaign: string;
-  readonly office: string;
-}
-
-export const FEATURE_ROWS: readonly FeatureRow[] = [
+/** What an answer at the door changes elsewhere in the workspace. Each one is in the canvassing code
+ * (companion-side-effects.service.ts); recheck there before adding a row. */
+export const DOOR_ROWS = [
+  { said: '“You have my vote.”', result: 'Their support level is updated, ready to use in your lists.' },
   {
-    label: 'What you pay for',
-    pplcrm: 'Subscribers only. Other contacts are free.',
-    campaign: 'Every contact, in both tools',
-    office: 'Every contact in Mailchimp, every user in Help Scout',
+    said: '“Send me updates.”',
+    result: 'They’re subscribed to your newsletters, and your welcome automation can start.',
   },
-  { label: 'Newsletters and automations', pplcrm: 'Included', campaign: 'Mailchimp', office: 'Mailchimp' },
+  { said: '“I’d like a yard sign.”', result: 'A request is added for your delivery team.' },
+  { said: '“I want to help.”', result: 'They’re marked as a possible volunteer.' },
   {
-    label: 'Emails per month',
-    pplcrm: `${PLANS_BY_KEY.movement.pricing?.emailsPerSubscriber}× your subscriber limit`,
-    campaign: '12× your contact limit',
-    office: '12× your contact limit',
+    said: '“Don’t contact me again.”',
+    result: 'They’re marked “Do not contact”, so your newsletters no longer go to them.',
   },
-  { label: 'Door-to-door canvassing', pplcrm: 'Included', campaign: 'Ecanvasser', office: 'Not in either tool' },
-  { label: 'Shared inbox', pplcrm: 'Included', campaign: 'Not in this pair', office: 'Help Scout' },
-  {
-    label: 'Staff',
-    pplcrm: 'Unlimited',
-    campaign: '5 in Mailchimp, unlimited in Ecanvasser',
-    office: `5 in Mailchimp, ${INBOX_USERS} in Help Scout at this price`,
-  },
-  {
-    label: 'Where your contacts are',
-    pplcrm: 'One workspace',
-    campaign: 'Two accounts',
-    office: 'Two accounts',
-  },
-];
+] as const;

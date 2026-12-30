@@ -28,7 +28,10 @@ export interface MergeWorkspace {
 export async function seedMergeWorkspace(): Promise<MergeWorkspace> {
   const [tenantId, userId, campaignId, placeholderId] = [randomId(), randomId(), randomId(), randomId()];
   const by = { createdby_id: userId, updatedby_id: userId };
-  await db.insertInto('tenants').values({ id: tenantId, name: 'Merge spec', subscription_plan: 'movement' }).execute();
+  await db
+    .insertInto('tenants')
+    .values({ id: tenantId, name: 'Merge spec', subscription_plan: 'movement', campaign_addon_status: 'active' })
+    .execute();
   await db
     .insertInto('authusers')
     .values({

@@ -1416,6 +1416,19 @@ interface Tenants
   subscription_paid_quantity: number | null;
   /** End of the period `subscription_paid_quantity` is paid for. After this time the pair means nothing. */
   subscription_paid_until: Timestamp | null;
+  /** The Campaign add-on's own monthly Stripe subscription. */
+  campaign_addon_subscription_id: string | null;
+  /** Its Stripe status; NULL without the add-on. Read it through `campaignAddonIsOn`. */
+  campaign_addon_status: string | null;
+  /** End of the month that is paid for. */
+  campaign_addon_ends_at: Timestamp | null;
+  /** The add-on ends at `campaign_addon_ends_at` instead of renewing. */
+  campaign_addon_cancelled: Generated<boolean>;
+  /** Staff seats bought beyond the included ones (`staffSeatLimit`). Follows Stripe. */
+  extra_staff_seats: Generated<number>;
+  /** First day of the month `address_lookup_count` counts Google lookups for. */
+  address_lookup_month: Timestamp | null;
+  address_lookup_count: Generated<number>;
   deletion_scheduled_at: Timestamp | null;
   suspended_at: Timestamp | null;
   paused_at: Timestamp | null;

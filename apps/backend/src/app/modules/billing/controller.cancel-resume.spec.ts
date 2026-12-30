@@ -40,7 +40,7 @@ vi.mock('stripe', () => ({
 }));
 
 import { BillingController } from './controller';
-import { assertSeatAvailable, countStaffSeats } from './staff-seats';
+import { countStaffSeats, requireSeat } from './staff-seats';
 import { BaseRepository } from '../../lib/base.repo';
 import { BadRequestError, NotFoundError } from '../../errors/app-errors';
 
@@ -276,7 +276,9 @@ describe('BillingController cancel/resume (live Stripe mode)', () => {
       const { tenantId } = await seed({ subscription_plan: 'free', stripe_subscription_id: null });
       const leaving = await addUsers(tenantId, 2, { deletion_scheduled_at: new Date(Date.now() + 86_400_000) });
       expect(await countStaffSeats(tenantId, db)).toBe(2);
-      await expect(assertSeatAvailable(tenantId, 'inviting another', db)).rejects.toThrow('all of which are in use');
+      await expect(requireSeat(tenantId, { action: 'inviting another', confirmed: false }, db)).rejects.toThrow(
+        'all of which are in use',
+      );
 
       const paid = await seed({ subscription_plan: 'movement' });
       await addUsers(paid.tenantId, 6, { deletion_scheduled_at: new Date(Date.now() + 86_400_000) });
@@ -292,12 +294,12 @@ describe('BillingController cancel/resume (live Stripe mode)', () => {
     it('applies the Free seats to invitations as soon as a cancellation is planned', async () => {
       const { tenantId } = await seed();
       await addUsers(tenantId, 2);
-      await expect(assertSeatAvailable(tenantId, 'inviting another', db)).rejects.toThrow(
+      await expect(requireSeat(tenantId, { action: 'inviting another', confirmed: false }, db)).rejects.toThrow(
         'set to move to the Free plan',
       );
 
       stripeSubscriptionsRetrieve.mockResolvedValue({ cancel_at_period_end: false, cancel_at: null });
-      await expect(assertSeatAvailable(tenantId, 'inviting another', db)).resolves.toBeUndefined();
+      await expect(requireSeat(tenantId, { action: 'inviting another', confirmed: false }, db)).resolves.toBeNull();
     });
   });
 

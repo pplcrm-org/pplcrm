@@ -118,14 +118,14 @@ helper — **never invent your own labels**, and never hide the row:
 
 Canvassing readiness and delivery coverage read these same states.
 
-**`skipped` = plan-gated, not broken.** Real (paid) geocoding is Movement-only
+**`skipped` = plan-gated, not broken.** Real (paid) geocoding comes with the Campaign add-on
 (cost control): households on lower tiers are never sent to the Google Geocoding
 API — the enqueue helper marks them `skipped`. Mock/test/no-key geocoding is free
 and stays ungated (demo/dev/CI still get pins). The gate + per-tenant daily budget
 (`GEOCODE_DAILY_BUDGET`, spreads big imports over days) live in the ONE enqueue
 helper `apps/backend/src/app/lib/gis/geocode-queue.ts` — both `HouseholdRepo.addMany`
 and the single-address update path call it. The plan check is `planAllowsGeocoding`
-(`@common`, min plan `GEOCODING_MIN_PLAN = 'movement'`).
+(`@common`, `workspaceAllowsGeocoding`).
 
 ## Geocoding runs as a transactional-outbox job
 

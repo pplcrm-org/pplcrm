@@ -17,9 +17,18 @@
  *    scriptable write endpoint is the cheapest way to bulk-load a junk list into shared sending
  *    infrastructure) are the paid step-up (Grassroots and up); the field-ops surface — both
  *    companion apps (canvassing & deliveries), companion volunteer access & monitoring, yard
- *    signs, turf cutting, walk lists & routes, field reports, route optimization — is
- *    Movement-only. So is the shared inbox since 2026-12-30, when Grassroots also went from 5 staff
- *    seats to 3: Movement is the plan for a team that works together, an office included.
+ *    signs, turf cutting, walk lists & routes, field reports, route optimization, address lookups — is
+ *    the CAMPAIGN ADD-ON (see below). The shared inbox is Movement-only since 2026-12-30, when
+ *    Grassroots also went from 5 staff seats to 3: Movement is the plan for a team that works
+ *    together, an office included.
+ *  - Campaign add-on (2026-12-30): $99 a month at any list size, on either paid plan. An office or a
+ *    small campaign needs field tools only before an election, so they are bought for some months and
+ *    then removed, instead of being part of Movement all year. Always billed by the month, for annual
+ *    customers too, and a started month is not refunded: otherwise it could be bought for one weekend.
+ *    It is a Stripe subscription of its own (modules/billing/campaign-addon.ts). Data collected with it
+ *    stays readable after it is removed.
+ *  - Staff seats: Movement includes 5 and sells more at $20 a month each; the add-on brings 5 more on
+ *    either plan. Grassroots sells no extra seats: the fourth person is a reason to move to Movement.
  *  - Meter the EMAILABLE-SUBSCRIBER count, NOT total contacts. A paid campaign can store its
  *    whole voter / canvassing universe (storage is cheap) and only pays for who it can actually
  *    email. This is the differentiator vs. contact-metered tools. Free stops at 10,000 contacts
@@ -38,12 +47,8 @@
  *    not just alerted on.
  *  - Monthly send, storage and seat caps protect the real COGS: SendGrid (newsletters),
  *    Postmark (transactional, scales with seats/activity) and Azure Blob (files).
- *  - Companion volunteers carry an auth-SMS cost — and the companion apps that use them are
- *    Movement-only. (Revised 2026-07-16: companion volunteer access itself moved to
- *    Movement-only. On Grassroots it was a dead grant — volunteer links are minted only by
- *    turf assignments and delivery routes, both Movement-gated — so the old "15 volunteers"
- *    could never be used. Staff-side volunteer management — teams & volunteer events — stays
- *    Grassroots.)
+ *  - Companion volunteers carry an auth-SMS cost, and come with the campaign add-on, without a limit on
+ *    their number. Staff-side volunteer management — teams & volunteer events — stays Grassroots.
  *  - Enterprise is dropped as a priced column (contact-us footnote only); the `enterprise`
  *    PlanKey stays valid internally for custom/negotiated tenants — `pricing: null` marks it.
  *  - All prices are USD.
@@ -63,10 +68,9 @@
  *
  * Market calibration (revised 2026-12-30; competitor prices from third-party guides, monthly
  * billing). Grassroots stays below Mailchimp Essentials: $69 vs $75 at 5k, $89 vs $110 at 10k,
- * $239 vs $385 at 50k. Movement starts at $89 because canvassing tools do, whatever the size of the
- * list: Ecanvasser from about $99, NationBuilder Pro about $160. It costs more than Mailchimp Standard
- * up to 10k ($179 vs $135), which has no field tools, and less from 15k up ($399 vs $450 at 50k, $659
- * vs $800 at 100k). At a bulk rate of about $0.53 per 1,000 emails every bracket covers its full email
+ * $239 vs $385 at 50k. Movement costs more than Mailchimp Standard up to 10k ($179 vs $135), which has
+ * no shared inbox (Help Scout: $30 a user), and less from 15k up ($399 vs $450 at 50k, $659 vs $800 at
+ * 100k). The add-on is priced against Ecanvasser, from $99 for 2,500 contacts and $199 for 20,000. At a bulk rate of about $0.53 per 1,000 emails every bracket covers its full email
  * allowance, on annual billing too.
  *
  * Stripe ops (manual, not code — one graduated recurring price per purchasable tier;
@@ -79,6 +83,12 @@
  *    $440 (→ $1,099) — see MOVEMENT_BRACKETS below.
  *  - Grassroots annual (interval = year): [{ up_to: 1, unit_amount: 29000 }, { up_to: 7, unit_amount: 20000 }, { up_to: 'inf', unit_amount: 90000 }]
  *  - Movement annual (interval = year): [{ up_to: 1, unit_amount: 89000 }, { up_to: 7, unit_amount: 30000 }, { up_to: 10, unit_amount: 130000 }, { up_to: 'inf', unit_amount: 440000 }]
+ *  - Campaign add-on: a plain monthly price of $99 (9900), quantity 1, in STRIPE_CAMPAIGN_ADDON_PRICE_ID.
+ *    There is no annual one.
+ *  - Extra staff seat on Movement: plain per-unit prices of $20 a month (2000) and $200 a year (20000),
+ *    in STRIPE_EXTRA_SEAT_PRICE_ID and STRIPE_EXTRA_SEAT_ANNUAL_PRICE_ID. It is a second item on the
+ *    plan's subscription, and one subscription needs one interval, hence the pair.
+ *    The billing portal must not allow quantity changes or cancelling: the app does both, with its checks.
  *    The amounts of a Stripe price cannot be edited: these need NEW prices, and their IDs in the four
  *    STRIPE_PLAN_*_PRICE_ID variables, in the same release as this file. Until then Checkout charges
  *    the 2026-07-18 amounts. The paragraph below describes how those were set up.
@@ -165,17 +175,17 @@ export interface PlanDef {
   readonly contacts: number | null;
   /** File-storage quota in bytes. null = unlimited / custom. */
   readonly storageBytes: number | null;
-  /** Included staff seats. null = unlimited. */
+  /** Included staff seats. null = unlimited. What a workspace has is `staffSeatLimit`. */
   readonly seats: number | null;
-  /** Included companion volunteers. 0 = none, null = unlimited. */
-  readonly volunteers: number | null;
+  /** Whether more seats can be bought, at `EXTRA_SEAT_MONTHLY_PRICE` each. */
+  readonly sellsExtraSeats: boolean;
   /**
    * CSV import cap: data rows one uploaded file may contain (enforced by the import job's
    * counting pass before anything is written; the wizard mirrors it client-side). Flat per tier
    * like seats/storage — 5,000 on Free, 100,000 on every paid tier (operator decision
    * 2026-08-04). The 50 MB file-size cap (MAX_IMPORT_FILE_BYTES) is plan-independent.
    *
-   * Deliberately NOT surfaced in `features[]`, `FEATURE_MATRIX` or any apps/website copy
+   * Deliberately NOT surfaced in `features[]` or any apps/website copy
    * (operator decision 2026-08-05): the numbers confuse marketing readers, so the site says
    * only that big lists can be split, while the in-app wizard and the import job's failure
    * message state the workspace's own numeric limit.
@@ -187,8 +197,7 @@ export interface PlanDef {
   readonly featured: boolean;
   /** Shown as a priced column on pricing surfaces (false = enterprise, footnote-only). */
   readonly displayed: boolean;
-  /** Marketing feature bullets shown on app-side billing cards (see FEATURE_MATRIX below for
-   * the website's comparison-table view of the same feature split — keep both in sync). */
+  /** Feature bullets shown on the billing cards in the app and the plan cards on the website. */
   readonly features: readonly string[];
 }
 
@@ -240,7 +249,7 @@ export const PLANS: readonly PlanDef[] = [
     contacts: 10_000,
     storageBytes: 1 * GB,
     seats: 2,
-    volunteers: 0,
+    sellsExtraSeats: false,
     importRowsPerFile: 5_000,
     purchasable: false,
     featured: false,
@@ -267,7 +276,7 @@ export const PLANS: readonly PlanDef[] = [
     contacts: null,
     storageBytes: 10 * GB,
     seats: 3,
-    volunteers: 0,
+    sellsExtraSeats: false,
     importRowsPerFile: 100_000,
     purchasable: true,
     featured: false,
@@ -290,12 +299,12 @@ export const PLANS: readonly PlanDef[] = [
     key: 'movement',
     name: 'Movement',
     cadence: 'per month',
-    blurb: 'For constituency offices and campaigns that work together as a team.',
+    blurb: 'For offices and teams that answer email together.',
     pricing: { brackets: MOVEMENT_BRACKETS, emailsPerSubscriber: 8 },
     contacts: null,
     storageBytes: 200 * GB,
-    seats: null,
-    volunteers: null,
+    seats: 5,
+    sellsExtraSeats: true,
     importRowsPerFile: 100_000,
     purchasable: true,
     featured: true,
@@ -306,11 +315,7 @@ export const PLANS: readonly PlanDef[] = [
       'Scales smoothly from $89/month as your list grows',
       'Save 2 months with annual billing',
       'Up to 200,000 email subscribers · 8× emails/month',
-      'Unlimited staff seats & volunteers · 200 GB storage',
-      'Canvassing & deliveries companion apps',
-      'Companion volunteer access & field monitoring',
-      'Yard signs & route optimization',
-      'Turf cutting, walk lists & routes, field reports',
+      '5 staff seats, then $20/month each · 200 GB storage',
       'Priority support & onboarding',
     ],
   },
@@ -323,13 +328,13 @@ export const PLANS: readonly PlanDef[] = [
     contacts: null,
     storageBytes: null,
     seats: null,
-    volunteers: null,
+    sellsExtraSeats: false,
     importRowsPerFile: 100_000,
     purchasable: false,
     featured: false,
     displayed: false,
     features: [
-      'Everything in Movement, plus:',
+      'Everything in Movement and the Campaign add-on, plus:',
       'Unlimited subscribers & sends',
       'Multiple linked workspaces',
       'Single sign-on (SSO)',
@@ -338,6 +343,36 @@ export const PLANS: readonly PlanDef[] = [
     ],
   },
 ];
+
+/**
+ * The field tools of an election, sold on top of either paid plan (see the pricing model above). Data
+ * and not a `PlanDef`: it has no list size, no interval and no limits of its own beyond these.
+ */
+export const CAMPAIGN_ADDON = {
+  name: 'Campaign add-on',
+  /** USD a month, whatever the plan, its interval and the size of the list. */
+  monthlyPrice: 99,
+  /** Staff seats it adds to the plan's. */
+  seats: 5,
+  /** Google address lookups in one calendar month (UTC). Enforced in lib/gis/geocode-limits.ts. */
+  addressLookupsPerMonth: 10_000,
+  features: [
+    'Door-to-door canvassing',
+    'Yard signs and deliveries',
+    'App for unlimited volunteers',
+    '10,000 address lookups a month',
+    '5 more staff seats',
+  ],
+} as const;
+
+/** USD a month for each staff seat beyond the included ones, on a plan with `sellsExtraSeats`. */
+export const EXTRA_SEAT_MONTHLY_PRICE = 20;
+
+/** What one extra seat costs on an interval, e.g. '$20 a month' or '$200 a year'. */
+export function extraSeatPriceLabel(count: number, interval: BillingInterval): string {
+  const monthly = count * EXTRA_SEAT_MONTHLY_PRICE;
+  return interval === 'year' ? `${usdLabel(monthly * ANNUAL_PRICE_MULTIPLIER)} a year` : `${usdLabel(monthly)} a month`;
+}
 
 export const PLANS_BY_KEY: Record<PlanKey, PlanDef> = PLANS.reduce(
   (acc, plan) => {
@@ -496,8 +531,7 @@ export function priceLabelAt(plan: PlanDef, subscribers: number, interval: Billi
 const PLAN_RANK: Record<PlanKey, number> = { free: 0, grassroots: 1, movement: 2, enterprise: 3 };
 
 /**
- * Server-enforced feature gates — the machine-readable core of FEATURE_MATRIX below (keep the
- * two in sync when a feature moves between tiers). The backend's plan-gate middleware
+ * Server-enforced feature gates. The backend's plan-gate middleware
  * (apps/backend modules/billing/plan-gate.ts) blocks mutations in a gated module for tenants
  * below the feature's minimum plan.
  */
@@ -522,12 +556,22 @@ export const GATED_FEATURES = {
   automations: { minPlan: 'grassroots', label: 'Automations' },
   lists: { minPlan: 'grassroots', label: 'Lists (segments)' },
   volunteers: { minPlan: 'grassroots', label: 'Volunteer management' },
-  canvassing: { minPlan: 'movement', label: 'Canvassing' },
-  deliveries: { minPlan: 'movement', label: 'Deliveries' },
-  companions: { minPlan: 'movement', label: 'Companion volunteer access' },
-} as const satisfies Record<string, { minPlan: PlanKey; label: string }>;
+  // Sold as the Campaign add-on, on any paid plan.
+  canvassing: { minPlan: 'grassroots', label: 'Canvassing', campaignAddon: true },
+  deliveries: { minPlan: 'grassroots', label: 'Deliveries', campaignAddon: true },
+  companions: { minPlan: 'grassroots', label: 'Companion volunteer access', campaignAddon: true },
+} as const satisfies Record<string, { minPlan: PlanKey; label: string; campaignAddon?: true }>;
 
 export type GatedFeature = keyof typeof GATED_FEATURES;
+
+/** The gated features the plan alone does not decide. */
+export type CampaignAddonFeature = 'canvassing' | 'deliveries' | 'companions';
+/** The gated features the plan alone decides. */
+export type PlanFeature = Exclude<GatedFeature, CampaignAddonFeature>;
+
+export function isCampaignAddonFeature(feature: GatedFeature): feature is CampaignAddonFeature {
+  return 'campaignAddon' in GATED_FEATURES[feature];
+}
 
 /**
  * Days between a downgrade to a plan without the shared inbox and the permanent deletion of the workspace's synced
@@ -539,10 +583,14 @@ export type GatedFeature = keyof typeof GATED_FEATURES;
  */
 export const INBOX_PURGE_DELAY_DAYS = 30;
 
-/** Whether a (possibly legacy/mixed-case) stored plan value includes a gated feature. */
-export function planAllowsFeature(planName: string | null | undefined, feature: GatedFeature): boolean {
+/** Whether a (possibly legacy/mixed-case) stored plan value includes a feature that the plan alone decides. */
+export function planAllowsFeature(planName: string | null | undefined, feature: PlanFeature): boolean {
+  return planReaches(planName, GATED_FEATURES[feature].minPlan);
+}
+
+function planReaches(planName: string | null | undefined, minPlan: PlanKey): boolean {
   const plan = getPlanDef(planName) ?? PLANS_BY_KEY.free;
-  return PLAN_RANK[plan.key] >= PLAN_RANK[GATED_FEATURES[feature].minPlan];
+  return PLAN_RANK[plan.key] >= PLAN_RANK[minPlan];
 }
 
 /**
@@ -560,8 +608,7 @@ export const DEMO_MODE_EFFECTIVE_PLAN: PlanKey = 'movement';
 /**
  * The plan key to use for FEATURE GATING: `DEMO_MODE_EFFECTIVE_PLAN` while the workspace is in
  * demo mode (`tenants.demo_mode_at` set), otherwise the stored plan (unknown/absent fails
- * closed to free). Use it wherever a feature is allowed or refused (`planAllowsFeature`,
- * `planAllowsGeocoding`, `planAllowsCompanyLookup`); never for billing display or usage caps — the import row limit and
+ * closed to free). Use it with `planAllowsFeature` and `planAllowsCompanyLookup`; never for billing display or usage caps — the import row limit and
  * the subscriber/send caps deliberately stay on the stored plan.
  */
 export function effectivePlanKey(
@@ -579,7 +626,7 @@ export function effectivePlanKey(
  *   real person" — but data loaded through a key is not demo data: it survives the demo exit,
  *   so an unpaid workspace could bulk-load a purchased list through the Zapier/person-upsert
  *   endpoints during the demo and then drop to Free with the list intact. That is exactly the
- *   abuse the paid gate on this feature exists to prevent (see the FEATURE_MATRIX note above).
+ *   abuse the paid gate on this feature exists to prevent (see its note in GATED_FEATURES above).
  */
 export const DEMO_EXCLUDED_FEATURES: ReadonlySet<GatedFeature> = new Set<GatedFeature>(['api']);
 
@@ -596,19 +643,61 @@ export function effectivePlanKeyForFeature(
   return effectivePlanKey(planName, demoModeAt);
 }
 
+/** What decides which features a workspace has. */
+export interface WorkspaceAccess {
+  readonly plan: string | null | undefined;
+  readonly demoModeAt: Date | string | null | undefined;
+  /** Whether the workspace has the Campaign add-on now (`campaignAddonIsOn`). */
+  readonly campaignAddon: boolean | undefined;
+}
+
 /**
- * Minimum plan for real (paid) household geocoding. Kept OUT of `GATED_FEATURES`/`FEATURE_MATRIX`
- * deliberately: this is a backend cost control, not a marketed tRPC-module feature — the heavy
- * geocoding consumers (canvassing turf-cutting, delivery routing) are already Movement-gated via
- * `GATED_FEATURES`, and this just stops lower tiers from incurring Google Geocoding API spend on
- * plain household map pins / ward enrichment. Mock/test geocoding is free and stays ungated.
+ * Whether the stored `tenants.campaign_addon_status` means that the workspace has the add-on. It keeps
+ * it while Stripe retries a failed payment, as it keeps its plan.
  */
-export const GEOCODING_MIN_PLAN: PlanKey = 'movement';
+export function campaignAddonIsOn(status: string | null | undefined): boolean {
+  return hasSettledPlan(status);
+}
+
+/**
+ * Whether the workspace has the field tools: it bought the add-on on a paid plan, is on Enterprise,
+ * which includes it, or still has its demo data, which shows everything.
+ */
+export function hasCampaignTools({ plan, demoModeAt, campaignAddon }: WorkspaceAccess): boolean {
+  if (demoModeAt != null) return true;
+  const { key, purchasable } = getPlanDef(plan) ?? PLANS_BY_KEY.free;
+  return key === 'enterprise' || (purchasable && campaignAddon === true);
+}
+
+/** Whether the workspace has a gated feature. Use it wherever a feature is allowed or refused. */
+export function workspaceAllowsFeature(access: WorkspaceAccess, feature: GatedFeature): boolean {
+  if (isCampaignAddonFeature(feature)) return hasCampaignTools(access);
+  return planAllowsFeature(effectivePlanKeyForFeature(access.plan, access.demoModeAt, feature), feature);
+}
+
+/** How many staff seats a workspace may use: the plan's, the add-on's and the bought ones. null = no limit. */
+export function staffSeatLimit(
+  planName: string | null | undefined,
+  options: { campaignAddon: boolean; extraSeats: number },
+): number | null {
+  const plan = getPlanDef(planName) ?? PLANS_BY_KEY.free;
+  if (plan.seats === null) return null;
+  const addonSeats = plan.purchasable && options.campaignAddon ? CAMPAIGN_ADDON.seats : 0;
+  return plan.seats + addonSeats + (plan.sellsExtraSeats ? options.extraSeats : 0);
+}
+
+/**
+ * Whether paid (Google) address lookups may be made for a workspace. They come with the field tools,
+ * which need them to put doors on a map; without this check every import would be billed to us.
+ * Mock/test lookups are free and stay open.
+ */
+export function workspaceAllowsGeocoding(access: WorkspaceAccess): boolean {
+  return hasCampaignTools(access);
+}
 
 /**
  * Minimum plan for looking companies up on Google Places, which is billed per request. Kept OUT of
- * `GATED_FEATURES`/`FEATURE_MATRIX` for the same reason as `GEOCODING_MIN_PLAN`: it is a backend
- * cost control on one action, not a gate on the companies module. Adding, editing and importing
+ * `GATED_FEATURES` deliberately: it is a backend cost control on one action, not a gate on the companies module. Adding, editing and importing
  * companies stays open to every plan. Stated in the Help Center's Companies article.
  */
 export const COMPANY_LOOKUP_MIN_PLAN: PlanKey = 'movement';
@@ -634,23 +723,16 @@ export function contactLimitFor(planName: string | null | undefined): number | n
   return (getPlanDef(planName) ?? PLANS_BY_KEY.free).contacts;
 }
 
-/** Whether a stored plan value may incur real (paid) geocoding — Movement and up. See `GEOCODING_MIN_PLAN`. */
-export function planAllowsGeocoding(planName: string | null | undefined): boolean {
-  const plan = getPlanDef(planName) ?? PLANS_BY_KEY.free;
-  return PLAN_RANK[plan.key] >= PLAN_RANK[GEOCODING_MIN_PLAN];
-}
-
 /**
  * Minimum plan for choosing where a workspace's data is stored (see ../data-residency.ts).
  *
- * Kept OUT of `GATED_FEATURES` for the same reason as `GEOCODING_MIN_PLAN`: that registry gates
+ * Kept OUT of `GATED_FEATURES` for the same reason as `COMPANY_LOOKUP_MIN_PLAN`: that registry gates
  * tRPC MODULES through `planFeatureGate`, and residency is not a module — there is no procedure
  * to refuse. It is a provisioning attribute chosen once, at signup, before any plan has been
  * selected. Signup therefore records the answer from anyone and TELLS them it needs Movement;
  * it does not refuse the choice at a point where nobody could have paid yet.
  *
- * It does appear in `FEATURE_MATRIX` (the 'Movement only' group), because the signup form now
- * states this rule to every user and the pricing page has to agree with it.
+ * The signup form states this rule to every user, and the pricing page has to agree with it.
  */
 export const DATA_RESIDENCY_MIN_PLAN: PlanKey = 'movement';
 
@@ -659,118 +741,3 @@ export function planAllowsDataResidency(planName: string | null | undefined): bo
   const plan = getPlanDef(planName) ?? PLANS_BY_KEY.free;
   return PLAN_RANK[plan.key] >= PLAN_RANK[DATA_RESIDENCY_MIN_PLAN];
 }
-
-/**
- * Shared feature-comparison matrix — drives the website's Mailchimp-style comparison table
- * (plan-header cards + feature rows). This is a SEPARATE data source from each PlanDef's
- * `features[]` bullet list (which drives the app-side billing cards): `features[]` is a short,
- * narrative "everything in X, plus Y" list; `FEATURE_MATRIX` is an exhaustive row-by-row grid.
- * They describe the same feature split from two different plan keys, so keep them in sync by
- * hand when a feature moves between tiers — there is no single source both surfaces read from.
- */
-export interface FeatureMatrixRow {
-  readonly label: string;
-  /** true = ✓, false = ✗, string = a text cell (e.g. "Up to 1,000", "2 seats"). */
-  readonly values: Readonly<Record<'free' | 'grassroots' | 'movement', boolean | string>>;
-}
-
-export interface FeatureMatrixGroup {
-  readonly category: string;
-  readonly rows: readonly FeatureMatrixRow[];
-}
-
-export const FEATURE_MATRIX: readonly FeatureMatrixGroup[] = [
-  {
-    category: 'Usage',
-    rows: [
-      { label: 'Contacts', values: { free: 'Up to 10,000', grassroots: 'Unlimited', movement: 'Unlimited' } },
-      {
-        label: 'Email subscribers',
-        values: { free: 'Up to 1,000', grassroots: 'Up to 100,000', movement: 'Up to 200,000' },
-      },
-      {
-        label: 'Emails / month',
-        values: { free: '2,000', grassroots: '6× your subscriber cap', movement: '8× your subscriber cap' },
-      },
-      { label: 'File storage', values: { free: '1 GB', grassroots: '10 GB', movement: '200 GB' } },
-      { label: 'Staff seats', values: { free: '2', grassroots: '3', movement: 'Unlimited' } },
-      { label: 'Companion volunteers', values: { free: '0', grassroots: '0', movement: 'Unlimited' } },
-    ],
-  },
-  {
-    category: 'Everything in every plan',
-    rows: [
-      { label: 'Unlimited households', values: { free: true, grassroots: true, movement: true } },
-      { label: 'People CRM', values: { free: true, grassroots: true, movement: true } },
-      { label: 'CSV import/export', values: { free: true, grassroots: true, movement: true } },
-      { label: 'Newsletters', values: { free: true, grassroots: true, movement: true } },
-      { label: 'Send from your own verified domain', values: { free: true, grassroots: true, movement: true } },
-      { label: 'Pre-built templates', values: { free: true, grassroots: true, movement: true } },
-      { label: 'Custom-coded templates', values: { free: true, grassroots: true, movement: true } },
-      { label: 'Email scheduling', values: { free: true, grassroots: true, movement: true } },
-      { label: 'AI deliverability check on every send', values: { free: true, grassroots: true, movement: true } },
-      { label: 'Dynamic content', values: { free: true, grassroots: true, movement: true } },
-      { label: 'Custom reports', values: { free: true, grassroots: true, movement: true } },
-      { label: 'Role-based access', values: { free: true, grassroots: true, movement: true } },
-      { label: 'Demo workspace', values: { free: true, grassroots: true, movement: true } },
-    ],
-  },
-  {
-    category: 'Grow & engage',
-    rows: [
-      {
-        label: 'Shared inbox (Gmail & Microsoft mailbox sync)',
-        values: { free: false, grassroots: false, movement: true },
-      },
-      { label: 'Forms', values: { free: false, grassroots: true, movement: true } },
-      { label: 'Donations', values: { free: false, grassroots: true, movement: true } },
-      { label: 'API access and integrations', values: { free: false, grassroots: true, movement: true } },
-      { label: 'Automations', values: { free: false, grassroots: true, movement: true } },
-      { label: 'Lists (segments)', values: { free: false, grassroots: true, movement: true } },
-      {
-        label: 'Volunteer management (teams & events)',
-        values: { free: false, grassroots: true, movement: true },
-      },
-    ],
-  },
-  {
-    category: 'Canvassing',
-    rows: [
-      { label: 'Canvassing companion app', values: { free: false, grassroots: false, movement: true } },
-      { label: 'Turf cutting', values: { free: false, grassroots: false, movement: true } },
-      { label: 'Walk lists & routes', values: { free: false, grassroots: false, movement: true } },
-      { label: 'Field reports', values: { free: false, grassroots: false, movement: true } },
-    ],
-  },
-  {
-    category: 'Deliveries',
-    rows: [
-      { label: 'Deliveries companion app', values: { free: false, grassroots: false, movement: true } },
-      { label: 'Yard sign requests', values: { free: false, grassroots: false, movement: true } },
-      { label: 'Route optimization', values: { free: false, grassroots: false, movement: true } },
-      { label: 'Delivery monitoring', values: { free: false, grassroots: false, movement: true } },
-    ],
-  },
-  {
-    category: 'Movement only',
-    rows: [
-      {
-        label: 'Companion volunteer access & monitoring',
-        values: { free: false, grassroots: false, movement: true },
-      },
-      // Backed by DATA_RESIDENCY_MIN_PLAN above. Every other plan is stored where the platform
-      // runs, which is why the lower cells say "Canada" rather than ✗ — those workspaces still
-      // have a data region, they just do not get to pick it. The movement cell is a STRING on
-      // purpose: a bare ✓ rendered as "Included" next to two "Canada" cells read as nonsense
-      // (Canada / Canada / Included — included *what*?).
-      {
-        label: 'Where your data is stored',
-        values: { free: 'Canada', grassroots: 'Canada', movement: 'Choose your region' },
-      },
-      {
-        label: 'Support',
-        values: { free: 'Community', grassroots: 'Email', movement: 'Priority + onboarding' },
-      },
-    ],
-  },
-];

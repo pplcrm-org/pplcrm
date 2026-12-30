@@ -12,7 +12,11 @@
   <pc-chat-band [story]="story.chat" />
   <pc-field-band [story]="story.field" />
   <pc-feature-tiles [story]="story.tiles" />
-  <pc-plans-band [grassroots]="story.plans.grassroots" [movement]="story.plans.movement" />
+  <pc-plans-band
+    [grassroots]="story.plans.grassroots"
+    [movement]="story.plans.movement"
+    [campaign]="story.plans.campaign"
+  />
   <pc-data-band />
   <pc-closing-band [story]="story.closing" [signupUrl]="signup" />
 </main>

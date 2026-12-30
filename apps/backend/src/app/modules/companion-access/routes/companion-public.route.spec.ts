@@ -64,7 +64,15 @@ describe('companion-public route (session guard + anti-probing contract)', () =>
     joinCode = `JC${rand()}`; // stored uppercase; resolveByCode uppercases the input
     sessionToken = generateToken();
 
-    await db.insertInto('tenants').values({ id: tenantId, name: 'Companion Route Test' }).execute();
+    await db
+      .insertInto('tenants')
+      .values({
+        id: tenantId,
+        name: 'Companion Route Test',
+        subscription_plan: 'grassroots',
+        campaign_addon_status: 'active',
+      })
+      .execute();
     await db
       .insertInto('authusers')
       .values({

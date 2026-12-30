@@ -1,5 +1,6 @@
 import type { EventCheckinLink, IAuthKeyPayload } from '../../../../../../../libs/common/src';
 import { BadRequestError, ConflictError, NotFoundError, UnauthorizedError } from '../../../errors/app-errors';
+import { volunteerAppIsOn } from '../../../lib/plan-gate';
 import { pinnedCampaignId } from '../../../lib/tenant-context';
 import { env } from '../../../../env';
 import type { ResolvedJoinCode } from '../repositories/join-codes.repo';
@@ -135,7 +136,8 @@ export class EventCheckinLinksService extends CompanionAccessService {
    * still takes check-ins that a phone recorded before the end.
    *
    * A link of an event in an archived campaign is refused like one that was turned off: archiving a
-   * campaign ends its volunteers' access. Unarchiving opens the link again.
+   * campaign ends its volunteers' access. Unarchiving opens the link again. So is every link of a
+   * workspace without the Campaign add-on.
    */
   public async resolveAccess(code: string, sessionToken: string | null | undefined): Promise<EventCheckinAccess> {
     const joinCode = await this.joinCodesRepo.resolveByCode(code);
@@ -143,6 +145,7 @@ export class EventCheckinLinksService extends CompanionAccessService {
 
     const session = await this.sessionService.resolveSession(sessionToken);
     if (session.tenant_id !== joinCode.tenant_id) throw new UnauthorizedError('Verification required.');
+    if (!(await volunteerAppIsOn(joinCode.tenant_id))) throw new NotFoundError(LINK_OFF);
     if (await this.eventCampaignArchived(joinCode.tenant_id, joinCode.event_id)) throw new NotFoundError(LINK_OFF);
 
     const person = await this.relatedRepo.findPersonName(session.tenant_id, session.person_id);

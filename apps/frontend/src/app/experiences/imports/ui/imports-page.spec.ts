@@ -80,12 +80,12 @@ describe('ImportsPage', () => {
   /** The query of the page's address. */
   let address: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
   /** The signed-in user the page reads `tenant_plan` from — the address-locating note's plan gate. */
-  let userSignal: ReturnType<typeof signal<{ tenant_plan?: string } | null>>;
+  let userSignal: ReturnType<typeof signal<{ tenant_plan?: string; tenant_campaign_addon?: boolean } | null>>;
   let mockAuthSvc: any;
 
   beforeEach(async () => {
     vi.mocked(httpDownload.downloadWithAuthHeader).mockReset().mockResolvedValue(undefined);
-    userSignal = signal<{ tenant_plan?: string } | null>({ tenant_plan: 'free' });
+    userSignal = signal<{ tenant_plan?: string; tenant_campaign_addon?: boolean } | null>({ tenant_plan: 'free' });
     mockAuthSvc = { getUserSignal: vi.fn(() => userSignal) };
     mockImportsSvc = {
       list: vi.fn().mockResolvedValue([baseItem]),
@@ -432,7 +432,7 @@ describe('ImportsPage', () => {
 
     async function renderImportsTabWith(items: unknown[], plan: string): Promise<string> {
       fixture.destroy();
-      userSignal.set({ tenant_plan: plan });
+      userSignal.set({ tenant_plan: plan, tenant_campaign_addon: plan === 'movement' });
       mockImportsSvc.list.mockResolvedValue(items);
       fixture = TestBed.createComponent(ImportsPage);
       component = fixture.componentInstance;

@@ -42,7 +42,10 @@ async function seedFixture(): Promise<Fixture> {
     string,
   ];
   const by = { createdby_id: adminId, updatedby_id: adminId };
-  await db.insertInto('tenants').values({ id: tenantId, name: 'Link limit spec' }).execute();
+  await db
+    .insertInto('tenants')
+    .values({ id: tenantId, name: 'Link limit spec', subscription_plan: 'grassroots', campaign_addon_status: 'active' })
+    .execute();
   for (const [id, role] of [
     [adminId, 'admin'],
     [ownerId, 'owner'],

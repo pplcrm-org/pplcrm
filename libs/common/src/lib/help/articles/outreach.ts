@@ -304,7 +304,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'plan-features', text: 'Plan-gated features' },
       {
         kind: 'p',
-        text: 'Some features are enforced by plan: forms, donations, automations, lists, volunteer management (teams and events) and API access (including Zapier) need **Grassroots** or higher; the shared inbox (mailbox sync), canvassing, deliveries and companion volunteer access need **Movement**. Moving to a smaller plan turns off what it doesn’t include. When that closes the shared inbox, synced email is scheduled for deletion 30 days after the downgrade (see [Plans and billing](/help/settings)). See your options under [Workspace → Billing](/workspace/billing).',
+        text: 'Some features are enforced by plan: forms, donations, automations, lists, volunteer management (teams and events) and API access (including Zapier) need **Grassroots** or higher; the shared inbox (mailbox sync) needs **Movement**; canvassing, deliveries and the volunteer app need the **Campaign add-on**. Moving to a smaller plan turns off what it doesn’t include. When that closes the shared inbox, synced email is scheduled for deletion 30 days after the downgrade (see [Plans and billing](/help/settings)). See your options under [Workspace → Billing](/workspace/billing).',
       },
     ],
   },

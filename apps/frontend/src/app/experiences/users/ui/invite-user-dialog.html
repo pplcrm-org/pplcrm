@@ -39,14 +39,19 @@
       <pc-icon name="square-3-stack-3d" [size]="4" class="mt-0.5 shrink-0"></pc-icon>
       <span>Admins and owners can work in every campaign, so no campaign assignment is needed.</span>
     </p>
-    } }
+    } } @if (extraCost(); as cost) {
+    <pc-notice tone="warning" [heading]="'This user adds ' + cost">
+      All {{ countOf(seatUsage()?.seatLimit ?? 0, 'seat') }} you pay for are in use. We charge your card today for the
+      rest of this billing period.
+    </pc-notice>
+    }
 
     <p class="flex items-start gap-1.5 text-xs text-faint">
       <pc-icon name="information-circle" [size]="4" class="mt-0.5 shrink-0"></pc-icon>
       <span>
-        Invitations expire after 7 days and take a seat right away. @if (seatUsage(); as usage) { @if (hasSeatLimit()) {
-        {{ seatsRemaining() | pcNumber }} of {{ countOf(usage.seatLimit ?? 0, 'seat') }} left on the {{ planLabel() }}
-        plan. } @else { The {{ planLabel() }} plan has unlimited seats. } }
+        Invitations expire after 7 days and take a seat right away. @if (seatUsage(); as usage) { @if (extraCost()) {}
+        @else if (hasSeatLimit()) { {{ seatsRemaining() | pcNumber }} of {{ countOf(usage.seatLimit ?? 0, 'seat') }}
+        left on the {{ planLabel() }} plan. } @else { The {{ planLabel() }} plan has unlimited seats. } }
       </span>
     </p>
   </form>
@@ -60,7 +65,7 @@
       <span class="loading loading-spinner loading-sm"></span>
       } @else {
       <pc-icon name="paper-airplane" [size]="4"></pc-icon>
-      } Send invitation
+      } {{ extraCost() ? 'Add user for ' + extraCost() : 'Send invitation' }}
     </button>
   </div>
 </pc-modal-shell>

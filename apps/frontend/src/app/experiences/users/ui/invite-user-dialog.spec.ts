@@ -101,6 +101,21 @@ describe('InviteUserDialog', () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 
+  it('states the price of a user past the included seats, and sends that it was agreed to', async () => {
+    fixture.componentRef.setInput('seatUsage', {
+      plan: 'movement',
+      seatLimit: 5,
+      seatsUsed: 5,
+      nextSeatCost: '$20 a month',
+    });
+    await open();
+    expect(page().textContent).toContain('This user adds $20 a month');
+    expect(page().textContent).toContain('Add user for $20 a month');
+    enterPerson();
+    await send();
+    expect(add).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ confirm_extra_seat: true }));
+  });
+
   it('ties an admin to no campaign, also when one was chosen before the role', async () => {
     await open();
     enterPerson();

@@ -25,9 +25,7 @@ import {
   UpdateFormObj,
   UpdateFormType,
   debounce,
-  effectivePlanKey,
   fieldsForTemplate,
-  planAllowsFeature,
 } from '../../../../../../../libs/common/src';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { DetailHeader } from '@uxcommon/components/detail-header/detail-header';
@@ -72,6 +70,7 @@ import { MoveButtons } from '../../../shared/components/move-buttons/move-button
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
 import { SentenceLabelPipe } from '@uxcommon/pipes/sentence-label.pipe';
 import { Stepper } from '@uxcommon/components/stepper/stepper';
+import { workspaceHasFeature } from '../../../auth/workspace-access';
 
 interface TemplateCard {
   type: FormType;
@@ -273,7 +272,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
    *  the field's editor hint states which of the two behaviors the workspace gets. */
   protected planAllowsDeliveries(): boolean {
     const user = this.auth.getUser();
-    return planAllowsFeature(effectivePlanKey(user?.tenant_plan, user?.tenant_demo_mode_at), 'deliveries');
+    return workspaceHasFeature(user, 'deliveries');
   }
 
   protected readonly forms = signal<FormDetail[]>([]);

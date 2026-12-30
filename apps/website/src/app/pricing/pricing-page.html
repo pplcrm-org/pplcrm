@@ -2,16 +2,16 @@
 <main>
   <pc-audience-bar />
   <pc-network-hero
-    heading="Unlimited contacts on every paid plan"
-    summary="Your price depends on the features you need and how many email subscribers you have."
+    heading="Pick a plan. Add campaign tools when you need them."
+    summary="You pay for the people subscribed to your newsletters. All your other contacts are free on a paid plan."
   />
 
-  <!-- The slider sets the prices in the three plans below. -->
+  <!-- The slider sets the prices of the plans and of the comparison below. -->
   <section class="story story-wrap px-6 pb-20 pt-16 md:pb-28 md:pt-[88px]">
     <div class="rounded-[28px] bg-mist p-[clamp(24px,4vw,48px)]">
       <div class="flex flex-wrap items-end justify-between gap-5">
         <label for="subscriber-slider" class="text-lg font-semibold"
-          >How many email subscribers do you have?<span
+          >How many people are subscribed to your newsletters?<span
             class="block text-[clamp(44px,6vw,76px)] font-extrabold leading-[1.15] tracking-[-0.04em] tabular-nums"
             >{{ subscribersLabel() }}</span
           ></label
@@ -57,34 +57,59 @@
       </div>
     </div>
 
-    <div class="mt-16 grid gap-x-10 gap-y-12 md:grid-cols-3">
+    <!-- On a phone each caption stays above its cards, so the add-on never reads as a third plan. -->
+    <div class="mt-10 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_40px_minmax(0,1fr)]">
+      <p class="text-lg font-bold lg:col-span-2">Choose one plan</p>
+      <p class="hidden text-lg font-bold lg:col-start-4 lg:block" aria-hidden="true">Add it for a campaign</p>
       @for (tier of tiers; track tier.key) {
-      <div class="border-t-4 pt-6" [class]="planBorder(tier)">
-        <h2 class="text-[22px] font-bold">{{ tier.name }}</h2>
-        @if (overMax(tier) && tier.key !== 'free') {
-        <div class="text-[clamp(40px,4.6vw,52px)] font-extrabold leading-[106px] tracking-[-0.05em]">Contact us</div>
-        <div class="min-h-12 text-base-content/75">For more than {{ maxSubscribersLabel(tier) }} subscribers</div>
+      <div class="rounded-[28px] border-2 border-[#b9d3e6] p-[clamp(22px,2.6vw,32px)]" data-plan>
+        <h2 class="text-2xl font-bold tracking-[-0.02em]">{{ tier.name }}</h2>
+        @if (overMax(tier)) {
+        <div class="text-[clamp(36px,3.6vw,44px)] font-extrabold leading-[1.8] tracking-[-0.045em]">Contact us</div>
+        <p class="min-h-12 text-base-content/75">For more than {{ maxSubscribersLabel(tier) }} subscribers</p>
         } @else {
-        <div
-          class="whitespace-nowrap text-[clamp(56px,7vw,96px)] font-extrabold leading-[106px] tracking-[-0.05em] tabular-nums"
-        >
-          {{ overMax(tier) ? zeroPrice() : priceLabel(tier) }}
+        <div class="text-[clamp(46px,5vw,64px)] font-extrabold leading-[1.25] tracking-[-0.045em] tabular-nums">
+          {{ priceLabel(tier) }}
         </div>
-        <div class="min-h-12 text-base-content/75">
-          @if (overMax(tier)) { Up to {{ maxSubscribersLabel(tier) }} subscribers } @else {
+        <p class="min-h-12 text-base-content/75">
           <span class="block">{{ cadence(tier) }}</span>
           @if (annualNote(tier); as note) {
           <span class="block">{{ note }}</span>
-          } }
-        </div>
+          }
+        </p>
         }
-        <p class="mt-4 text-lg leading-normal">{{ stepUpLabel(tier) }}</p>
-        @if (monthlyAllowance(tier); as allowance) {
-        <p class="mt-2.5 font-semibold">{{ allowance }} emails per month</p>
-        }
+        <ul class="mt-4 text-[17px]">
+          @for (line of cardLines(tier); track line) {
+          <li class="border-t border-[#b9d3e6] py-2.5">{{ line }}</li>
+          }
+          <li class="border-t border-[#b9d3e6] py-2.5">
+            <b>{{ tier.seats }} staff users</b>@if (tier.sellsExtraSeats) {, then {{ extraUserPrice() }} a month each }
+          </li>
+        </ul>
       </div>
       }
+      <div class="self-center text-center text-5xl font-bold leading-none" aria-hidden="true">+</div>
+      <p class="text-lg font-bold lg:sr-only">Add it for a campaign</p>
+      <div class="rounded-[28px] bg-mint p-[clamp(22px,2.6vw,32px)]" data-plan>
+        <h2 class="text-2xl font-bold tracking-[-0.02em]">{{ addon.name }}</h2>
+        <div class="text-[clamp(46px,5vw,64px)] font-extrabold leading-[1.25] tracking-[-0.045em] tabular-nums">
+          +{{ addonPrice() }}
+        </div>
+        <p class="min-h-12">per month, with either plan. Remove it any month.</p>
+        <ul class="mt-4 text-[17px]">
+          <li class="border-t border-base-content/20 py-2.5">Door-to-door canvassing</li>
+          <li class="border-t border-base-content/20 py-2.5">Yard signs and deliveries</li>
+          <li class="border-t border-base-content/20 py-2.5">App for unlimited volunteers</li>
+          <li class="border-t border-base-content/20 py-2.5">
+            <b>{{ addon.seats }} more staff users</b>
+          </li>
+        </ul>
+      </div>
     </div>
+    <p class="mt-4 rounded-[20px] border-2 border-[#b9d3e6] px-[clamp(20px,2.6vw,32px)] py-4.5 text-[17px]">
+      <b>Just starting?</b> The Free plan has newsletters for up to {{ maxSubscribersLabel(free) }} subscribers, {{
+      count(free.contacts) }} contacts and {{ free.seats }} staff users.
+    </p>
 
     <div class="mt-12 flex flex-wrap items-center gap-x-7 gap-y-4">
       <a [href]="signupUrl" class="btn btn-primary btn-lg rounded-[10px] text-[17px] font-bold"
@@ -92,62 +117,89 @@
       >
       <p class="text-base-content/75" aria-live="polite">Billed in USD plus applicable taxes. {{ conversionNote() }}</p>
     </div>
-  </section>
-
-  <section class="story story-wrap px-6 pb-20 md:pb-28">
-    <h2 class="story-display">What’s in each plan</h2>
-    <div class="mt-12 grid gap-5 lg:grid-cols-3">
-      @for (card of included; track card.key) {
-      <div class="rounded-[28px] p-[clamp(24px,3.4vw,40px)]" [class]="card.card">
-        <h3 class="text-3xl font-bold tracking-[-0.03em]">{{ card.title }}</h3>
-        <ul class="mt-6 flex flex-wrap gap-2.5 text-[15px] font-semibold">
-          @for (feature of card.features; track feature) {
-          <li class="rounded-full px-4 py-2.5" [class]="card.chip">{{ feature }}</li>
-          }
-        </ul>
-      </div>
-      }
-    </div>
-  </section>
-
-  <section class="story story-wrap px-6 pb-20 md:pb-[120px]">
-    <h2 class="story-tile-title">Compare the limits</h2>
-    <div class="mt-8 overflow-x-auto" role="region" aria-label="Plan comparison" tabindex="0">
-      <table
-        aria-label="Limits by plan"
-        class="w-full min-w-[640px] border-separate border-spacing-0 text-left text-[17px] leading-snug"
-      >
-        <thead>
-          <tr class="align-top text-lg">
-            <th scope="col" class="w-1/4 border-b border-[#b9d3e6] py-4.5 pr-4">Limit</th>
-            @for (tier of tiers; track tier.key) {
-            <th scope="col" class="w-1/4 border-b border-[#b9d3e6] py-4.5 pr-4">{{ tier.name }}</th>
-            }
-          </tr>
-        </thead>
-        <tbody>
-          @for (row of limits; track row.label) {
-          <tr class="align-top">
-            <th scope="row" class="border-b border-[#b9d3e6] py-4.5 pr-4 font-semibold">
-              {{ featureLabel(row.label) }}
-            </th>
-            @for (tier of tiers; track tier.key) {
-            <td class="border-b border-[#b9d3e6] py-4.5 pr-4">{{ limitValue(row, tier) }}</td>
-            }
-          </tr>
-          }
-        </tbody>
-      </table>
-    </div>
-    <p class="mt-6">
+    <p class="mt-6 text-[17px]">
       Do you have more than {{ lastStop }} subscribers?
       <a class="font-semibold text-primary hover:underline" [href]="mailto">Contact us</a> or
       <a class="font-semibold text-primary hover:underline" routerLink="/faq">read the FAQ</a>.
     </p>
   </section>
 
-  <section id="separate-tools" class="story story-wrap scroll-mt-16 px-6 pb-20 md:pb-[120px]">
-    <pc-separate-tools />
+  <section id="separate-tools" class="story story-wrap scroll-mt-16 px-6 pb-20 md:pb-28">
+    <h2 class="story-display">What will I pay?</h2>
+    @if (needs(); as rows) {
+    <p class="mt-5 max-w-[820px] text-lg leading-normal">
+      These are the prices with monthly billing for <b class="tabular-nums">{{ subscribersLabel() }}</b> subscribers.
+      The other tools can charge for every contact, so tell us how many you have in all.
+    </p>
+    <p class="mt-5 flex flex-wrap items-center gap-3 text-lg font-semibold">
+      <label for="contact-count">All contacts</label>
+      <select id="contact-count" class="select select-lg w-auto tabular-nums" (change)="onContacts($event)">
+        @for (choice of contactChoices(); track choice) {
+        <option [value]="choice" [selected]="choice === contacts()">{{ count(choice) }}</option>
+        }
+      </select>
+    </p>
+    <table class="need-table mt-8" aria-label="Monthly cost with pplCRM and with separate tools">
+      <thead>
+        <tr>
+          <th scope="col">What you need</th>
+          <th scope="col" class="you">With pplCRM</th>
+          <th scope="col">With separate tools</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of rows; track row.need) {
+        <tr>
+          <th scope="row">{{ row.need }}</th>
+          <td class="you" data-label="With pplCRM">
+            <span class="big">{{ row.pplcrm === null ? 'Contact us' : price(row.pplcrm) }}</span>{{ row.plan }}
+          </td>
+          <td data-label="With separate tools"><span class="big">{{ price(row.toolsPrice) }}</span>{{ row.tools }}</td>
+        </tr>
+        }
+      </tbody>
+    </table>
+    <p class="mt-5 max-w-[900px] text-[15px] leading-relaxed text-base-content/75">
+      If you put only your subscribers in Mailchimp, the separate tools cost {{ lowerPrices() }}, in the order shown.
+    </p>
+    <p class="mt-3 max-w-[900px] text-[15px] leading-relaxed text-base-content/75">
+      Regular prices before tax and discounts, billed monthly, for Mailchimp Standard, Ecanvasser Core, and Help Scout
+      Standard with {{ inboxUsers }} users. Each tool also has features that pplCRM doesn’t. We checked the prices on {{
+      checkedOn }}: @for (source of sources; track source.url; let last = $last) {<a
+        [href]="source.url"
+        class="font-semibold text-primary hover:underline"
+        >{{ source.name }}</a
+      >{{ last ? '.' : ', ' }}} {{ conversionNote() }}
+    </p>
+    } @else {
+    <p class="mt-5 max-w-[820px] text-lg leading-normal">
+      Mailchimp, Ecanvasser and Help Scout don’t all publish prices for lists this long. Choose {{ maxCompared }}
+      subscribers or fewer above to compare.
+    </p>
+    }
+  </section>
+
+  <section class="story story-wrap px-6 pb-20 md:pb-28">
+    <h2 class="story-display max-w-[900px]">What people say at the door updates everything else</h2>
+    <p class="mt-5 max-w-[820px] text-lg leading-normal">
+      A volunteer records it on their phone. Nobody has to export a list or connect another tool.
+    </p>
+    <table class="need-table door mt-8" aria-label="What an answer at the door changes in pplCRM">
+      <thead>
+        <tr>
+          <th scope="col">At the door</th>
+          <th scope="col" class="you">In pplCRM</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of doorRows; track row.said) {
+        <tr>
+          <th scope="row">{{ row.said }}</th>
+          <td class="you" data-label="In pplCRM">{{ row.result }}</td>
+        </tr>
+        }
+      </tbody>
+    </table>
   </section>
 
   <section id="subscribers" class="story scroll-mt-16 bg-mint">
@@ -173,6 +225,28 @@
         <div>
           <h3 class="mb-3 text-2xl font-bold leading-tight tracking-[-0.02em]">Is there a fee on donations?</h3>
           <p>We take 1% of each card donation. Stripe charges its own processing fees as well.</p>
+        </div>
+        <div>
+          <h3 class="mb-3 text-2xl font-bold leading-tight tracking-[-0.02em]">What if I remove the add-on?</h3>
+          <p>
+            You pay for it one month at a time, also with an annual plan, and keep it until the month you paid for ends.
+            Your canvassing results stay in pplCRM, and you can still view and export them.
+          </p>
+        </div>
+        <div>
+          <h3 class="mb-3 text-2xl font-bold leading-tight tracking-[-0.02em]">How many emails can I send?</h3>
+          <p>
+            Each month, up to {{ grassroots.pricing?.emailsPerSubscriber }} times your subscriber limit on Grassroots
+            and {{ movement.pricing?.emailsPerSubscriber }} times on Movement. For {{ subscribersLabel() }} subscribers,
+            that’s {{ monthlyAllowance(movement) }} emails on Movement. Free includes {{ freeEmails }}.
+          </p>
+        </div>
+        <div>
+          <h3 class="mb-3 text-2xl font-bold leading-tight tracking-[-0.02em]">What about files and support?</h3>
+          <p>
+            File storage is {{ storage(free) }} on Free, {{ storage(grassroots) }} on Grassroots and {{
+            storage(movement) }} on Movement. Grassroots includes email support, and Movement includes priority support.
+          </p>
         </div>
       </div>
     </div>

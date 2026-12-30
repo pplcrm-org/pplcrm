@@ -183,13 +183,23 @@ describe('UsersPageComponent', () => {
   });
 
   it('says why nobody can be invited when every seat is taken', async () => {
-    seats = { plan: 'movement', seatLimit: 5, seatsUsed: 5 };
+    seats = { plan: 'grassroots', seatLimit: 3, seatsUsed: 3, nextSeatCost: null };
     fixture = TestBed.createComponent(UsersPageComponent);
     await vi.waitFor(() => {
       fixture.detectChanges();
       expect(button(fixture.nativeElement, 'Invite user').disabled).toBe(true);
     });
-    expect(fixture.nativeElement.textContent).toContain('All 5 seats on the Movement plan are in use.');
+    expect(fixture.nativeElement.textContent).toContain('All 3 seats on the Grassroots plan are in use.');
+  });
+
+  it('lets a user be invited past the included seats on a plan that sells more', async () => {
+    seats = { plan: 'movement', seatLimit: 5, seatsUsed: 5, nextSeatCost: '$20 a month' };
+    fixture = TestBed.createComponent(UsersPageComponent);
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(fixture.nativeElement.textContent).toContain('5 of 5 seats');
+    });
+    expect(button(fixture.nativeElement, 'Invite user').disabled).toBe(false);
   });
 
   it('says when the users could not be loaded, and loads them on Try again', async () => {

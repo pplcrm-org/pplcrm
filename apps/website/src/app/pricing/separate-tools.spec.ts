@@ -1,43 +1,36 @@
-import { TestBed } from '@angular/core/testing';
-import { FEATURE_MATRIX, PLANS_BY_KEY, planAllowsFeature } from '@common';
+import { describe, expect, it } from 'vitest';
 
-import { SeparateTools } from './separate-tools';
-import { FEATURE_ROWS, PRICE_ROWS, SUBSCRIBERS_ONLY } from './separate-tools-content';
+import { PLANS_BY_KEY, workspaceAllowsFeature } from '@common';
 
-describe('SeparateTools', () => {
+import { needRows } from './separate-tools-content';
+
+describe('what each job costs with pplCRM and with separate tools', () => {
   it('charges pplCRM by subscribers and the other tools by contacts', () => {
-    expect(
-      PRICE_ROWS.map((row) => [row.contacts, row.subscribers, row.pplcrm, row.campaign.total, row.office.total]),
-    ).toEqual([
-      [2_500, 1_000, 89, 159, 150],
-      [10_000, 2_500, 119, 334, 225],
-      [40_000, 7_000, 179, 709, 500],
+    const rows = needRows(7_000, 40_000);
+    expect(rows.map((row) => [row.pplcrm, row.toolsPrice, row.toolsPriceSubscribersOnly])).toEqual([
+      [89, 410, 135],
+      [179, 500, 225],
+      [188, 709, 434],
+      [278, 799, 524],
     ]);
   });
 
-  it('works out the lower price of keeping only the subscribers in Mailchimp', () => {
-    expect(SUBSCRIBERS_ONLY).toEqual({ campaign: 434, office: 225 });
+  it('has no price where the plan ends', () => {
+    expect(needRows(50_000, 50_000).every((row) => row.pplcrm !== null)).toBe(true);
   });
 
-  it('claims for Movement only what the plan includes', () => {
-    expect(planAllowsFeature('movement', 'inbox')).toBe(true);
-    expect(planAllowsFeature('movement', 'canvassing')).toBe(true);
-    expect(planAllowsFeature('movement', 'automations')).toBe(true);
-    expect(PLANS_BY_KEY.movement.seats).toBeNull();
-    const emails = FEATURE_MATRIX.flatMap((group) => group.rows).find((row) => row.label === 'Emails / month');
-    const stated = FEATURE_ROWS.find((row) => row.label === 'Emails per month')?.pplcrm;
-    expect(stated?.split('×')[0]).toBe(String(emails?.values.movement).split('×')[0]);
-  });
-
-  it('shows the totals, the lower price, the date and a link to each price page', async () => {
-    const fixture = TestBed.createComponent(SeparateTools);
-    await fixture.whenStable();
-    const element: HTMLElement = fixture.nativeElement;
-
-    expect(element.textContent).toContain('$709');
-    expect(element.textContent).toContain('$410 + $299');
-    expect(element.textContent).toContain('$434');
-    expect(element.textContent).toContain('30 December 2026');
-    expect(element.querySelectorAll('a')).toHaveLength(3);
+  it('names a plan for each job that includes it', () => {
+    const has = (plan: string, campaignAddon: boolean, feature: 'inbox' | 'canvassing' | 'automations') =>
+      workspaceAllowsFeature({ plan, demoModeAt: null, campaignAddon }, feature);
+    expect(needRows(1_000, 2_500).map((row) => row.plan)).toEqual([
+      'Grassroots',
+      'Movement',
+      'Grassroots + Campaign add-on',
+      'Movement + Campaign add-on',
+    ]);
+    expect(has('grassroots', false, 'automations')).toBe(true);
+    expect(has('movement', false, 'inbox')).toBe(true);
+    expect(has('grassroots', true, 'canvassing')).toBe(true);
+    expect(PLANS_BY_KEY.movement.seats).toBeGreaterThanOrEqual(3);
   });
 });

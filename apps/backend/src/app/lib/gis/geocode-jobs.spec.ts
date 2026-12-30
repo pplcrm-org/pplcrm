@@ -60,7 +60,7 @@ describe('address lookup jobs', () => {
     const id = rand();
     await db
       .insertInto('tenants')
-      .values({ id, name: 'Lookup Jobs', subscription_plan: 'movement', ...values })
+      .values({ id, name: 'Lookup Jobs', subscription_plan: 'movement', campaign_addon_status: 'active', ...values })
       .execute();
     await db
       .insertInto('authusers')
@@ -228,8 +228,8 @@ describe('address lookup jobs', () => {
   });
 
   it('looks up "Not geocoded" addresses once the workspace is on Movement, and queues each one once', async () => {
-    const tenantId = await addTenant({ subscription_plan: 'grassroots' });
-    const other = await addTenant({ subscription_plan: 'grassroots' });
+    const tenantId = await addTenant({ subscription_plan: 'grassroots', campaign_addon_status: null });
+    const other = await addTenant({ subscription_plan: 'grassroots', campaign_addon_status: null });
     for (const id of [tenantId, other]) {
       await addWaiting(id, 2);
       await db.deleteFrom('background_jobs').where('tenant_id', '=', id).execute();
@@ -239,7 +239,11 @@ describe('address lookup jobs', () => {
     expect(await queueSkippedHouseholds(db, tenantId)).toBe(0);
     expect(await statusesOf(tenantId)).toEqual(['skipped', 'skipped']);
 
-    await db.updateTable('tenants').set({ subscription_plan: 'movement' }).where('id', '=', tenantId).execute();
+    await db
+      .updateTable('tenants')
+      .set({ subscription_plan: 'movement', campaign_addon_status: 'active' })
+      .where('id', '=', tenantId)
+      .execute();
     expect(await queueSkippedHouseholds(db, tenantId)).toBe(2);
     expect(await queueSkippedHouseholds(db, tenantId)).toBe(0);
     expect(await jobsOf(tenantId)).toHaveLength(2);
@@ -297,7 +301,7 @@ describe('address lookup jobs', () => {
   });
 
   it('skips the lookup when the workspace has moved to a plan without geocoding', async () => {
-    const tenantId = await addTenant({ subscription_plan: 'grassroots' });
+    const tenantId = await addTenant({ subscription_plan: 'grassroots', campaign_addon_status: null });
     const [id] = await addWaiting(tenantId, 1);
 
     await run(tenantId, id ?? '');
