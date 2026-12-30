@@ -1,6 +1,7 @@
-import { Component, DestroyRef, inject } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
-import { isOrgMode } from '@common';
+import { isOrgMode, type OrgMode } from '@common';
 
 import { AUDIENCE_CONTENT, type Hero } from './audience-content';
 import { AudienceBar } from '../story/audience-bar';
@@ -28,6 +29,13 @@ const GENERAL_HERO: Hero = {
   alt: 'Households in a sample workspace, showing the members at each address, their ward and the date of last contact.',
 };
 
+const AUDIENCE_CAPTIONS: Readonly<Record<OrgMode, string>> = {
+  church: 'A sample household directory. Everyone on this page is made up.',
+  campaign: 'Canvassing progress for a sample campaign. Everyone on this page is made up.',
+  office: 'A message in the sample inbox. Everyone on this page is made up.',
+  nonprofit: 'A sample donor’s monthly gifts. Everyone on this page is made up.',
+};
+
 @Component({
   selector: 'pc-home-page',
   imports: [
@@ -48,35 +56,51 @@ const GENERAL_HERO: Hero = {
   host: { class: 'relative block' },
 })
 export class HomePage {
-  private readonly mode: unknown = inject(ActivatedRoute).snapshot.data['audience'];
-  protected readonly aud = isOrgMode(this.mode) ? this.mode : null;
-  protected readonly copy = this.aud ? AUDIENCE_CONTENT[this.aud] : null;
-  protected readonly hero = this.copy?.hero ?? GENERAL_HERO;
-  protected readonly story = this.aud ? AUDIENCE_STORIES[this.aud] : HOME_STORY;
-  protected readonly caption = this.aud
-    ? {
-        church: 'A sample household directory. Everyone on this page is made up.',
-        campaign: 'Canvassing progress for a sample campaign. Everyone on this page is made up.',
-        office: 'A message in the sample inbox. Everyone on this page is made up.',
-        nonprofit: 'A sample donor’s monthly gifts. Everyone on this page is made up.',
-      }[this.aud]
-    : 'A sample workspace. Everyone on this page is made up.';
-  protected readonly signup = this.aud ? signupUrlFor(this.aud) : SIGNUP_URL;
+  private readonly route = inject(ActivatedRoute);
+  /** The five routes share this component, so everything below follows the current route's data. */
+  private readonly data = toSignal(this.route.data, { initialValue: this.route.snapshot.data });
+
+  protected readonly aud = computed<OrgMode | null>(() => {
+    const mode: unknown = this.data()['audience'];
+    return isOrgMode(mode) ? mode : null;
+  });
+  private readonly copy = computed(() => {
+    const aud = this.aud();
+    return aud ? AUDIENCE_CONTENT[aud] : null;
+  });
+  protected readonly hero = computed(() => this.copy()?.hero ?? GENERAL_HERO);
+  protected readonly story = computed(() => {
+    const aud = this.aud();
+    return aud ? AUDIENCE_STORIES[aud] : HOME_STORY;
+  });
+  protected readonly caption = computed(() => {
+    const aud = this.aud();
+    return aud ? AUDIENCE_CAPTIONS[aud] : 'A sample workspace. Everyone on this page is made up.';
+  });
+  protected readonly signup = computed(() => {
+    const aud = this.aud();
+    return aud ? signupUrlFor(aud) : SIGNUP_URL;
+  });
 
   constructor() {
-    inject(SeoService).setJsonLd(
-      'software',
-      {
-        '@context': 'https://schema.org',
-        '@type': 'SoftwareApplication',
-        name: 'pplCRM',
-        applicationCategory: 'BusinessApplication',
-        operatingSystem: 'Web',
-        url: environment.siteUrl + (this.aud ? audiencePath(this.aud) : '/'),
-        description: this.copy?.jsonLdDescription ?? SITE_DESCRIPTION,
-        offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD', description: 'Free plan' },
-      },
-      inject(DestroyRef),
-    );
+    const seo = inject(SeoService);
+    const destroyRef = inject(DestroyRef);
+    effect(() => {
+      const aud = this.aud();
+      seo.setJsonLd(
+        'software',
+        {
+          '@context': 'https://schema.org',
+          '@type': 'SoftwareApplication',
+          name: 'pplCRM',
+          applicationCategory: 'BusinessApplication',
+          operatingSystem: 'Web',
+          url: environment.siteUrl + (aud ? audiencePath(aud) : '/'),
+          description: this.copy()?.jsonLdDescription ?? SITE_DESCRIPTION,
+          offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD', description: 'Free plan' },
+        },
+        destroyRef,
+      );
+    });
   }
 }

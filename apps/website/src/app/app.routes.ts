@@ -2,7 +2,11 @@ import type { Route } from '@angular/router';
 
 import { docsPageResolver } from './docs/docs-page.resolver';
 import { GUIDES } from './features/feature-list';
+import { SHARED_PAGE } from './ui/page-reuse';
 import { SITE_DESCRIPTION } from './ui/seo';
+
+/** The homepage and the four audience pages are one page with different content. */
+const HOME_PAGE = { [SHARED_PAGE]: 'home' } as const;
 
 export const appRoutes: Route[] = [
   {
@@ -25,6 +29,7 @@ export const appRoutes: Route[] = [
     pathMatch: 'full',
     title: 'pplCRM | CRM for offices, campaigns, non-profits and churches',
     data: {
+      ...HOME_PAGE,
       description: SITE_DESCRIPTION,
     },
     loadComponent: () => import('./home/home-page').then((m) => m.HomePage),
@@ -43,6 +48,7 @@ export const appRoutes: Route[] = [
     path: 'for/offices',
     title: 'Constituency case management software | pplCRM',
     data: {
+      ...HOME_PAGE,
       audience: 'office',
       description:
         'Manage constituent requests in a shared inbox. Assign casework, review correspondence and track follow-up deadlines across your office.',
@@ -53,6 +59,7 @@ export const appRoutes: Route[] = [
     path: 'for/campaigns',
     title: 'Campaign management and canvassing software | pplCRM',
     data: {
+      ...HOME_PAGE,
       audience: 'campaign',
       description:
         'Use your voter file to plan turfs, print walk sheets, track sign requests and review field reports. Record visits offline and sync when connected.',
@@ -63,6 +70,7 @@ export const appRoutes: Route[] = [
     path: 'for/nonprofits',
     title: 'Donor management software for non-profits | pplCRM',
     data: {
+      ...HOME_PAGE,
       audience: 'nonprofit',
       description:
         'Manage donor records, recurring donations and volunteer shifts. Register guests for events and prepare receipts for eligible gifts.',
@@ -73,6 +81,7 @@ export const appRoutes: Route[] = [
     path: 'for/churches',
     title: 'Church management software | pplCRM',
     data: {
+      ...HOME_PAGE,
       audience: 'church',
       description:
         'Keep a member and family directory, coordinate ministry teams, follow up with visitors and track giving.',

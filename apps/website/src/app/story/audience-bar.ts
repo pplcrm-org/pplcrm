@@ -15,6 +15,7 @@ import { AUDIENCE_NAV } from '../ui/site-nav';
         @for (item of audiences; track item.id) {
           <a
             [routerLink]="item.path"
+            [scroll]="inPlace() ? 'manual' : undefined"
             [attr.data-audience]="item.id"
             [attr.aria-current]="current() === item.id ? 'page' : null"
             class="rounded-lg px-1 py-2.5 text-center text-sm font-semibold sm:px-4"
@@ -57,6 +58,8 @@ import { AUDIENCE_NAV } from '../ui/site-nav';
 })
 export class AudienceBar {
   public readonly current = input<OrgMode | null>(null);
+  /** Set on the pages the links switch between, which change in place: they stay where they are scrolled to. */
+  public readonly inPlace = input(false);
 
   protected readonly audiences = AUDIENCE_NAV;
 }
