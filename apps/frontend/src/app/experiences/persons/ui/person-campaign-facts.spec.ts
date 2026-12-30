@@ -215,6 +215,17 @@ describe('PersonCampaignFacts', () => {
       ]);
     });
 
+    it('tells the page what was saved, so the badge beside the name follows', async () => {
+      const saved = vi.fn();
+      fixture.componentInstance.standingSaved.subscribe(saved);
+      await press('do-not-contact');
+      await press('Remove mark');
+      expect(saved.mock.calls).toEqual([
+        [{ personId: 'p1', change: { do_not_contact: true } }],
+        [{ personId: 'p1', change: { do_not_contact: false } }],
+      ]);
+    });
+
     it('a deceased person is also not contacted, and stays so when the mark is taken off', async () => {
       await press('deceased');
       await press('Remove mark');

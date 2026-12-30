@@ -626,11 +626,12 @@
                  opening (onDoorLinkClick). -->
             <div class="flex min-w-0 items-center gap-2">
               @if (col.initials) {
-              <span
-                class="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-primary/10 text-[10px] font-semibold text-primary"
-                aria-hidden="true"
-                >{{ initialsOf(rawValue) }}</span
-              >
+              <pc-user-avatar
+                [name]="nameOf(rawValue)"
+                [status]="col.avatarStatus?.(r.original) ?? null"
+                [size]="7"
+                [besideName]="true"
+              />
               }
               <div class="flex min-w-0 flex-col gap-0.5">
                 @if (rawValue) {

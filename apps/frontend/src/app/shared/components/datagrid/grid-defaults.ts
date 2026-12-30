@@ -1,3 +1,4 @@
+import type { AvatarStatus } from '@uxcommon/components/user-avatar/user-avatar';
 import type { GridRow } from './types';
 
 /** Params passed to colDef callbacks (cellRenderer, valueFormatter, valueGetter, valueSetter, ...). */
@@ -37,6 +38,8 @@ export interface ColumnDef {
   headerName?: string;
   /** On a door column of people: a small circle with the person's initials before the name. */
   initials?: boolean;
+  /** The badge on that circle, or null for none. */
+  avatarStatus?: (row: GridRow) => AvatarStatus | null;
   hide?: boolean;
   /** Column cannot be hidden by the user (identity columns like the Name door). */
   noHide?: boolean;

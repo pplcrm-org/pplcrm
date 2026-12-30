@@ -19,6 +19,21 @@
   --color-live-content: #ffffff;
   /* Registered so Tailwind generates bg-frame; the value is set per theme below. */
   --color-frame: #f5f6f8;
+  /* avatar-1..6: the circle behind a person's initials, and nothing else. Which of the six a person gets
+     follows from the name (user-avatar.ts) and says nothing about them. Registered here so Tailwind
+     generates bg-avatar-N and text-avatar-N-content; the values are set per theme below. */
+  --color-avatar-1: #d6e8f6;
+  --color-avatar-1-content: #1b5e8f;
+  --color-avatar-2: #d0eeec;
+  --color-avatar-2-content: #12636b;
+  --color-avatar-3: #e4e1fb;
+  --color-avatar-3-content: #4a3fc0;
+  --color-avatar-4: #f7e8c0;
+  --color-avatar-4-content: #6b4f07;
+  --color-avatar-5: #fadde5;
+  --color-avatar-5-content: #96294a;
+  --color-avatar-6: #e0e5ec;
+  --color-avatar-6-content: #3f4b5c;
   /* One speed for every colour change under the pointer. */
   --default-transition-duration: 120ms;
   --default-transition-timing-function: ease;
@@ -88,6 +103,20 @@
   /* Live-canvasser accent — see the @theme registration at the top of this file. */
   --color-live: #5c4fe0;
   --color-live-content: #ffffff;
+
+  /* Initials circles — see the @theme registration at the top of this file. */
+  --color-avatar-1: #d6e8f6;
+  --color-avatar-1-content: #1b5e8f;
+  --color-avatar-2: #d0eeec;
+  --color-avatar-2-content: #12636b;
+  --color-avatar-3: #e4e1fb;
+  --color-avatar-3-content: #4a3fc0;
+  --color-avatar-4: #f7e8c0;
+  --color-avatar-4-content: #6b4f07;
+  --color-avatar-5: #fadde5;
+  --color-avatar-5-content: #96294a;
+  --color-avatar-6: #e0e5ec;
+  --color-avatar-6-content: #3f4b5c;
 
   /* Hairline border token — one line color app-wide, per theme (design §5). */
   --color-line: #e6e8ec;
@@ -218,6 +247,20 @@
   /* Live-canvasser accent — lifted for dark so the dot doesn't sink into the page. */
   --color-live: #8b7ff7;
   --color-live-content: #120b3a;
+
+  /* Initials circles — see the @theme registration at the top of this file. */
+  --color-avatar-1: #17395a;
+  --color-avatar-1-content: #9ad0ff;
+  --color-avatar-2: #0f4043;
+  --color-avatar-2-content: #7fe3d6;
+  --color-avatar-3: #332c6b;
+  --color-avatar-3-content: #c5bfff;
+  --color-avatar-4: #4a3a10;
+  --color-avatar-4-content: #f5d27a;
+  --color-avatar-5: #54223a;
+  --color-avatar-5-content: #ffb3c8;
+  --color-avatar-6: #2a3850;
+  --color-avatar-6-content: #c7d1e5;
 
   /* Feedback */
   --color-info: #3ea6ff;

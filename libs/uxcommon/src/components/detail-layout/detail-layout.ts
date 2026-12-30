@@ -6,6 +6,7 @@ import type { loadingGate } from '../../loading-gate';
 import { PcBreadcrumb } from '../breadcrumbs/breadcrumbs';
 import { DetailHeader } from '../detail-header/detail-header';
 import { EmptyState } from '../empty-state/empty-state';
+import type { AvatarStatus } from '../user-avatar/user-avatar';
 import { LoadFailed } from '../load-failed/load-failed';
 
 /**
@@ -58,6 +59,8 @@ import { LoadFailed } from '../load-failed/load-failed';
           [statusChip]="statusChip()"
           [icon]="icon()"
           [iconSize]="iconSize()"
+          [avatarName]="hasRecord() ? avatarName() : null"
+          [avatarStatus]="avatarStatus()"
           [avatarText]="shownAvatarText()"
           [isLoading]="false"
           [disabled]="disabled() || busy()"
@@ -141,6 +144,10 @@ export class DetailLayout {
   public statusChip = input<string | null>(null);
   public icon = input<PcIconNameType | null | undefined>();
   public iconSize = input<number>(6);
+  /** For a record that is a person: their name, which draws their coloured circle left of the title. */
+  public avatarName = input<string | null>(null);
+  /** The badge on that circle, from `avatarStatusOf(person)`. */
+  public avatarStatus = input<AvatarStatus | null>(null);
   /** Optional initials for a circular avatar left of the title (forwarded to the header). */
   public avatarText = input<string | null>(null);
   /**
@@ -191,9 +198,10 @@ export class DetailLayout {
   protected readonly settled = computed(() => this.gate().loaded());
 
   /** Initials of a record that has not been read are unknown: the circle stays, empty, so the title does not move. */
-  protected readonly shownAvatarText = computed(() =>
-    this.avatarText() === null || this.hasRecord() ? this.avatarText() : ' ',
-  );
+  protected readonly shownAvatarText = computed(() => {
+    if (this.hasRecord()) return this.avatarText();
+    return this.avatarText() === null && this.avatarName() === null ? null : ' ';
+  });
   /** The list this record belongs to: the way out when the record cannot be opened. */
   protected readonly parentCrumb = computed(() => this.crumbs().find((crumb) => crumb.route != null) ?? null);
 
