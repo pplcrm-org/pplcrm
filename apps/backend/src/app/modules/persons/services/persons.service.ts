@@ -11,6 +11,7 @@ import { insertPersonWithPublicId } from '../../../lib/person-public-id';
 import { notificationEnabled } from '../../../lib/profile-preferences';
 import { assertAssigneeInTenant, findUserToNotify } from '../../../lib/tenant-members';
 import { assertCanAddContact } from '../../billing/contact-limit';
+import { readSubscriberAllowance, type SubscriberAllowance } from '../../billing/import-subscribers';
 import { HouseholdRepo } from '../../households/repositories/households.repo';
 import { CurrentCampaignService } from '../../settings/services/current-campaign.service';
 import { TagsRepo } from '../../tags/repositories/tags.repo';
@@ -31,6 +32,7 @@ import { emitDomainEvent } from '../../../lib/domain-events';
 import { PersonDuplicatesService } from './person-duplicates.service';
 import { PersonTagsService } from './person-tags.service';
 import { PersonsImportService, type PersonsUploadImportInput } from './persons-import.service';
+import type { PersonsImportOptions } from './persons-import.stages';
 import type { PersonsServiceBaseDeps } from './persons-service.base';
 
 export type { PersonsUploadImportInput } from './persons-import.service';
@@ -547,11 +549,7 @@ export class PersonsService {
     tags: string[],
     skipped: number,
     rows: Iterable<Record<string, string>> | AsyncIterable<Record<string, string>>,
-    options?: {
-      duplicateDecision?: 'merge' | 'skip' | 'import_new';
-      listName?: string;
-      clientSkipReasons?: Array<{ row: number; email?: string; reason: string }>;
-    },
+    options?: PersonsImportOptions,
   ) {
     return this.imports.processImportRows(import_id, tenant_id, user_id, campaign_id, tags, skipped, rows, options);
   }
@@ -562,6 +560,17 @@ export class PersonsService {
 
   public async checkDuplicateEmails(auth: IAuthKeyPayload, emails: string[]) {
     return this.duplicates.checkDuplicateEmails(auth, emails);
+  }
+
+  public async countNewSubscribers(
+    input: { emails: string[]; duplicate_decision: 'merge' | 'skip' | 'import_new'; campaign_id?: string },
+    auth: IAuthKeyPayload,
+  ): Promise<{ added: number }> {
+    return this.imports.countNewSubscribers(input, auth);
+  }
+
+  public async getSubscriberAllowance(auth: IAuthKeyPayload): Promise<SubscriberAllowance> {
+    return readSubscriberAllowance(auth.tenant_id, this.personsRepo.db);
   }
 
   public async getDuplicateCounts(auth: IAuthKeyPayload) {

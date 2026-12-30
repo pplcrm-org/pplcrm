@@ -70,7 +70,6 @@ const FEATURE_LABELS: Readonly<Record<string, string>> = {
   'Route optimization': 'Delivery route planning',
   'Delivery monitoring': 'Delivery progress',
   'Companion volunteer access & monitoring': 'Volunteer access controls',
-  'Emailable subscribers': 'Email subscribers',
   'Emails / month': 'Emails per month',
   'Companion volunteers': 'Volunteers using the app',
 };

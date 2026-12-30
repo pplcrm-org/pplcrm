@@ -65,7 +65,7 @@ export interface BillingDetailsSnapshot {
   isMockMode: boolean;
 }
 
-/** Shape returned by `billing.getUsage` — the tenant's live emailable-subscriber count against
+/** Shape returned by `billing.getUsage` — the tenant's live email-subscriber count against
  * its current plan's bracket ladder. */
 export interface BillingUsageSnapshot {
   subscribers: number;
@@ -192,7 +192,7 @@ export class BillingSettingsComponent extends TRPCService implements OnInit {
   protected readonly sliderValue = computed(() => this.sliderStops[this.sliderIndex()] ?? this.sliderStops[0]);
   protected readonly maxSliderStop = computed(() => this.sliderStops.at(-1) ?? this.sliderStops[0]);
 
-  /** "12,340 emailable subscribers · billed for up to 15,000 at $89/mo" (or "at $890/yr" on
+  /** "12,340 email subscribers · billed for up to 15,000 at $89/mo" (or "at $890/yr" on
    * annual billing) — omits the billed clause for plans with no meaningful bracket (free,
    * enterprise). */
   protected readonly usageSummary = computed<string | null>(() => {
@@ -200,7 +200,7 @@ export class BillingSettingsComponent extends TRPCService implements OnInit {
     const planKey = this.details()?.plan;
     if (!snapshot || !planKey) return null;
 
-    const subscribers = `${this.formatCount(snapshot.subscribers)} emailable subscribers`;
+    const subscribers = `${this.formatCount(snapshot.subscribers)} email subscribers`;
     if (planKey === 'enterprise') return subscribers;
     if (planKey === 'free') {
       const limit = PLANS_BY_KEY.free.contacts;
@@ -540,7 +540,7 @@ export class BillingSettingsComponent extends TRPCService implements OnInit {
         : 'The unused part of your annual payment becomes a credit that covers future monthly invoices.';
     const lines: string[] = [];
 
-    // switchPlan bills by the REAL emailable-subscriber count, not the slider — so the dialog
+    // switchPlan bills by the REAL email-subscriber count, not the slider — so the dialog
     // must state the amount that will actually be charged (T2-9).
     const subscribers = this.usage()?.subscribers;
     const bracket = subscribers == null ? null : bracketIndexForSubscribers(plan.key, subscribers);
@@ -550,7 +550,7 @@ export class BillingSettingsComponent extends TRPCService implements OnInit {
           ? `$${this.formatCount(annualPriceForQuantity(plan.key, bracket))}/year`
           : `$${this.formatCount(priceForQuantity(plan.key, bracket))}/month`;
       lines.push(
-        `With ${this.formatCount(subscribers)} emailable subscribers, ${plan.name} costs ${amount}. The slider only changes the estimate.`,
+        `With ${this.formatCount(subscribers)} email subscribers, ${plan.name} costs ${amount}. The slider only changes the estimate.`,
       );
     }
 
@@ -682,7 +682,7 @@ export class BillingSettingsComponent extends TRPCService implements OnInit {
     const subscribers = this.usage()?.subscribers ?? 0;
     if (subscribers > this.freeSubscriberCap) {
       losses.push(
-        `newsletter sending will be blocked: you have ${this.formatCount(subscribers)} emailable subscribers and ` +
+        `newsletter sending will be blocked: you have ${this.formatCount(subscribers)} email subscribers and ` +
           `the Free plan includes up to ${this.formatCount(this.freeSubscriberCap)}, so you would need to reduce ` +
           `the list or upgrade again to send`,
       );

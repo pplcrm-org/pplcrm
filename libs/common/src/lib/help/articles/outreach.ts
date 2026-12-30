@@ -267,7 +267,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'subscriber-cap', text: 'The Free-plan subscriber limit' },
       {
         kind: 'p',
-        text: 'The Free plan includes up to **1,000 emailable subscribers**, and the limit is enforced at send time: while your workspace has more than 1,000 emailable subscribers, newsletter sends are blocked — the composer says so on **Review & send** instead of surprising you with an error. Nothing is deleted: your contacts all stay, and the block lifts the moment your emailable list is back at 1,000 or fewer (remove email addresses or mark people **Do not contact**) or you upgrade. Only *emailable* people count — contacts without an email address, people who unsubscribed from all your emails, do-not-contact records and suppressed addresses don’t.',
+        text: 'The Free plan includes up to **1,000 email subscribers**, and the limit is enforced at send time: while your workspace has more than 1,000, newsletter sends are blocked — the composer says so on **Review & send** instead of surprising you with an error. Nothing is deleted: your contacts all stay, and the block lifts the moment you have 1,000 subscribers or fewer, or you upgrade. A person counts once if they are subscribed in at least one campaign that isn’t archived. Contacts who never subscribed, people who unsubscribed, do-not-contact records and suppressed addresses don’t count.',
       },
       { kind: 'h2', id: 'content-check', text: 'The content check before every send' },
       {

@@ -202,6 +202,7 @@ apps/
             query-counter.ts
             rows-read.ts
             stripe-invoice-fixtures.ts
+            subscribe-everyone.ts
           address-normalize.ts
           all-tenants-connection.ts
           api-access.ts
@@ -338,6 +339,7 @@ apps/
               billing-webhook.service.ts
             contact-limit.ts
             controller.ts
+            import-subscribers.ts
             inbox-purge.ts
             paid-quantity.ts
             staff-seats.ts

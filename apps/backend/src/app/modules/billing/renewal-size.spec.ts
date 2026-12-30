@@ -30,6 +30,7 @@ import { TransactionalEmailService } from '../../lib/mail/transactional-mail.ser
 import { loadSendingTenant, monthlyEmailCap } from '../newsletters/send-guards';
 import { BillingController } from './controller';
 import { checkTenantUsage } from './usage-limits';
+import { subscribeEveryone } from '../../lib/test-utils/subscribe-everyone';
 
 /**
  * M1:FIN-01. What a workspace is charged, and how much it may send, after its list shrinks. A small
@@ -126,7 +127,15 @@ describe('the subscription size after the list shrinks', () => {
   });
 
   afterEach(async () => {
-    for (const table of ['background_jobs', 'notifications', 'settings', 'persons', 'households', 'authusers']) {
+    for (const table of [
+      'background_jobs',
+      'notifications',
+      'settings',
+      'persons',
+      'households',
+      'campaigns',
+      'authusers',
+    ]) {
       await db.deleteFrom(table).where('tenant_id', '=', tenantId).execute();
     }
     await db.deleteFrom('tenants').where('id', '=', tenantId).execute();
@@ -144,6 +153,7 @@ describe('the subscription size after the list shrinks', () => {
       updatedby_id: userId,
     }));
     await db.insertInto('persons').values(rows).execute();
+    await subscribeEveryone(db, tenantId, userId);
   }
 
   async function subscribe(quantity: number, daysToRenewal: number, interval: 'month' | 'year' = 'month') {

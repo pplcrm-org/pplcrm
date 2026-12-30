@@ -307,6 +307,7 @@ apps/
               import-wizard.ts
               imports-page.html
               imports-page.ts
+              subscriber-price-note.ts
             import-entity-config.ts
           lists/
             services/

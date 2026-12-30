@@ -38,7 +38,7 @@ grep -rn "<the number or term>" apps/website/src libs/common/src/lib/billing/pla
 
 **Checks for all landing pages and feature guides (17 December 2026)**
 
-- Use `billing/subscriber-count.ts` for billing. Count contact records with a primary email, excluding Do not contact, suppression matches and people who unsubscribed from the organization (`email_opt_outs`). Other consent is a separate sending rule: a contact who never subscribed, or who left one campaign, counts. Duplicates can count. Use the plan ladders for prices and the monthly email allowance. Billing is USD, converted amounts are estimates.
+- Use `billing/subscriber-count.ts` for billing. Since 30 December 2026 it counts people subscribed in at least one campaign that is not archived, once each, excluding Do not contact, suppression matches and people who unsubscribed from the organization (`email_opt_outs`). A contact who never subscribed is free. The people import can subscribe a whole file after a confirmation, and shows the price first. Use the plan ladders for prices and the monthly email allowance. Billing is USD, converted amounts are estimates.
 - The Free contact limit (10,000 people, `PlanDef.contacts`, enforced in `billing/contact-limit.ts`) is written out in
   `index.html`, `ui/seo.ts`, the about page, `compare-content.ts`, `tools/generate-help-static.ts`, the share image
   (`tools/social/og-card.html`, then run `render.mjs`) and the Help Center. Never say "unlimited contacts" without "paid".

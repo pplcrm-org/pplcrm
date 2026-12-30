@@ -111,7 +111,7 @@ describe('exceededSubscriberCap', () => {
     const message = subscriberCapMessage(2_000, 1_000);
     expect(message).toContain('2,000');
     expect(message).toContain('1,000');
-    expect(message).toContain('Do Not Contact');
+    expect(message).toContain('unsubscribe people');
     expect(message).toContain('upgrade');
   });
 });

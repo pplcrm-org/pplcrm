@@ -14,6 +14,7 @@ import type { Models } from '../../../../../../libs/common/src/lib/kysely.models
 import { ConflictError } from '../../errors/app-errors';
 import { logger } from '../../logger';
 import { contactLimitRefusal } from '../../modules/billing/contact-limit';
+import { subscriberLimitRefusal } from '../../modules/billing/import-subscribers';
 import { CompaniesController } from '../../modules/companies/controller';
 import { HouseholdsController } from '../../modules/households/controller';
 import { ImportsRepo } from '../../modules/imports/repositories/imports.repo';
@@ -768,8 +769,21 @@ async function importNextRows(
         },
         db,
       );
-      if (refusal) {
-        await failImport(payload, refusal);
+      const tooManySubscribers =
+        refusal === null && payload.email_consent_at
+          ? await subscriberLimitRefusal(
+              payload.tenant_id,
+              plan,
+              {
+                emails,
+                duplicateDecision: payload.duplicate_decision ?? 'skip',
+                campaignId: payload.campaign_id ?? '',
+              },
+              db,
+            )
+          : null;
+      if (refusal ?? tooManySubscribers) {
+        await failImport(payload, refusal ?? tooManySubscribers ?? '');
         return;
       }
     }
@@ -861,6 +875,7 @@ async function importNextRows(
       {
         duplicateDecision: payload.duplicate_decision ?? 'skip',
         listName: payload.list_name ?? undefined,
+        emailConsentAt: payload.email_consent_at ?? undefined,
         // The counting pass's validation skips ride the same machinery the wizard's
         // client-side skips used, so History's skipped-rows download covers them. On resume
         // they are already inside the persisted skip_reasons.

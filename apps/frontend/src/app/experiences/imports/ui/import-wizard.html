@@ -269,6 +269,62 @@
     </div>
     } }
 
+    <!-- Consent: only people who agreed may be subscribed, and subscribers set the price. -->
+    @if (asksForConsent()) {
+    <fieldset class="pc-part">
+      <div class="flex flex-col gap-3">
+        <legend class="text-sm font-semibold text-base-content">Did these people agree to get email from you?</legend>
+        <label class="flex items-start gap-3 cursor-pointer">
+          <input
+            type="radio"
+            name="emailConsent"
+            class="radio radio-primary radio-sm mt-1"
+            [checked]="!emailConsent()"
+            (change)="setEmailConsent(false)"
+          />
+          <span class="text-sm">
+            <span class="font-medium text-base-content">No, or I’m not sure</span>
+            <span class="block text-xs text-muted">
+              Import them as contacts only. They don’t get your newsletters and don’t count as email subscribers.
+            </span>
+          </span>
+        </label>
+        <label class="flex items-start gap-3 cursor-pointer">
+          <input
+            type="radio"
+            name="emailConsent"
+            class="radio radio-primary radio-sm mt-1"
+            [checked]="emailConsent()"
+            (change)="setEmailConsent(true)"
+          />
+          <span class="text-sm">
+            <span class="font-medium text-base-content">Yes, all of them</span>
+            <span class="block text-xs text-muted">
+              Subscribe them to this campaign’s newsletters. Anyone who unsubscribed before stays unsubscribed.
+            </span>
+          </span>
+        </label>
+        @if (emailConsent()) {
+        <label class="flex items-start gap-3 cursor-pointer">
+          <input
+            type="checkbox"
+            class="checkbox checkbox-primary checkbox-sm mt-1"
+            [checked]="emailConsentConfirmed()"
+            (change)="emailConsentConfirmed.set($any($event.target).checked)"
+          />
+          <span class="text-sm">
+            <span class="text-base-content">I confirm that everyone in this file agreed to get email from us.</span>
+            <span class="block text-xs text-muted">
+              We record your name and the time. Bought or borrowed lists don’t count as agreement.
+            </span>
+          </span>
+        </label>
+        <ng-container [ngTemplateOutlet]="subscriberPrice"></ng-container>
+        }
+      </div>
+    </fieldset>
+    }
+
     <!-- Tags / list options -->
     @if (config().supportsTags || config().supportsList) {
     <div class="pc-part">
@@ -314,7 +370,7 @@
       <button
         type="button"
         class="btn btn-primary btn-sm gap-2"
-        [disabled]="duplicateCheck() === 'running'"
+        [disabled]="duplicateCheck() === 'running' || consentIncomplete()"
         (click)="goToStep('confirm')"
       >
         Continue to import
@@ -351,6 +407,11 @@
           <li>Tags: {{ parsedTags().join(', ') }}</li>
           } @if (listName().trim() && config().supportsList) {
           <li>Added to list: {{ listName().trim() }}</li>
+          } @if (asksForConsent()) {
+          <li>
+            {{ subscribes() ? 'Subscribed to this campaign’s newsletters' : 'Contacts only, not subscribed to
+            newsletters' }}
+          </li>
           }
         </ul>
         <p class="text-muted">
@@ -360,6 +421,8 @@
       </div>
       @if (contactLimitMessage(); as message) {
       <pc-notice tone="warning"> {{ message }} </pc-notice>
+      } @if (subscribes()) {
+      <ng-container [ngTemplateOutlet]="subscriberPrice"></ng-container>
       }
       <div class="flex justify-between">
         <button type="button" class="btn btn-outline btn-primary btn-sm gap-2" (click)="goToStep('review')">
@@ -369,7 +432,7 @@
         <button
           type="button"
           class="btn btn-primary btn-sm gap-2"
-          [disabled]="contactLimitMessage() !== null"
+          [disabled]="contactLimitMessage() !== null || consentIncomplete()"
           (click)="runImport()"
         >
           <pc-icon name="paper-airplane" [size]="4"></pc-icon>
@@ -487,6 +550,22 @@
   }
 </div>
 
+<!-- What subscribing everyone in the file does to the price. -->
+<ng-template #subscriberPrice>
+  <div aria-live="polite">
+    @if (checkingSubscribers()) {
+    <p class="text-xs text-muted">Checking what this does to your price…</p>
+    } @else if (subscriberCheckFailed()) {
+    <pc-notice tone="warning">
+      We couldn’t check what this does to your price, so the import can’t subscribe anyone yet.
+      <button type="button" class="link link-primary" (click)="checkSubscribers()">Try again</button>
+    </pc-notice>
+    } @else if (subscriberNote(); as note) {
+    <pc-notice [tone]="note.kind === 'same' ? 'info' : 'warning'"> {{ note.text }} </pc-notice>
+    }
+  </div>
+</ng-template>
+
 <!-- What to do with duplicate rows. The counts are left out while they are not known. -->
 <ng-template #duplicateChoice>
   <div class="gap-2 mt-2">
@@ -496,7 +575,7 @@
         name="duplicateDecision"
         class="radio radio-primary radio-sm mt-1"
         [checked]="duplicateDecision() === 'merge'"
-        (change)="duplicateDecision.set('merge')"
+        (change)="setDuplicateDecision('merge')"
       />
       <span class="text-sm">
         <span class="font-medium text-base-content">Merge into existing</span>
@@ -509,7 +588,7 @@
         name="duplicateDecision"
         class="radio radio-primary radio-sm mt-1"
         [checked]="duplicateDecision() === 'skip'"
-        (change)="duplicateDecision.set('skip')"
+        (change)="setDuplicateDecision('skip')"
       />
       <span class="text-sm font-medium text-base-content">
         @if (duplicateChoiceRowCount(); as count) { Skip the {{ count | pcNumber }} duplicate {{ count === 1 ? 'row' :
@@ -522,7 +601,7 @@
         name="duplicateDecision"
         class="radio radio-primary radio-sm mt-1"
         [checked]="duplicateDecision() === 'import_new'"
-        (change)="duplicateDecision.set('import_new')"
+        (change)="setDuplicateDecision('import_new')"
       />
       <span class="text-sm">
         <span class="font-medium text-base-content">Import as new anyway</span>

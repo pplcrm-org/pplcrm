@@ -103,7 +103,7 @@ delivery route, `/j/:code` QR join, `/s/:code` sign-up sheet, `/c/:code` event c
 
 Gates block mutations only (reads stay open on downgrade) — except the inbox, which blocks
 reads and purges synced mail 30 days after downgrade. Demo workspaces gate as Movement.
-Metering is **emailable subscribers, not contacts**. Pricing: Free $0; Grassroots $29→$419
+Metering is **email subscribers (people subscribed in a campaign), not contacts**. Pricing: Free $0; Grassroots $29→$419
 (≤1k→100k); Movement $89→$1,099 (≤1k→200k); annual = 10× monthly.
 
 ## Genuinely unusual vs a generic CRM (the marketing-grade list)

@@ -31,6 +31,12 @@ person columns, NULL = "not one". No system tags remain; the `system-tags.ts` ma
   must not wipe voting status). Enums live in `libs/common/src/lib/schemas/campaigns.schema.ts`.
 - `campaign_subscriptions` — per-campaign email CONSENT: `status subscribed|pending|unsubscribed`;
   express-vs-implied is `consent_source (form|import|manual|copied|canvass|donor_portal)`, not a status.
+  `import` rows are written by the people import when the user answers that everyone in the file agreed
+  (`subscribeImportedPersons`; who and when is in `data_imports.metadata.email_consent`). It never changes an
+  existing row and starts no `new_subscriber` automation. The wizard shows the new price first
+  (`billing/import-subscribers.ts`, `imports/ui/subscriber-price-note.ts`).
+- **Subscribed people are what a workspace pays for** (`billing/subscriber-count.ts`). A new code path that
+  subscribes people must end in `queueUsageLimitCheck`. Emitting `person.subscription_changed` (one person) or `people.subscribed` (many) does that.
 - `email_opt_outs` — the person's own unsubscribe, for the WHOLE organization. See the next section.
 - `email_suppressions` — GLOBAL address health per (tenant, email): hard_bounce / spam_complaint /
   manual. Fed by the SendGrid webhook route.

@@ -85,7 +85,7 @@ export class FaqPage {
         },
         {
           q: 'Who counts as an email subscriber?',
-          a: 'We count each contact with a primary email address unless the person unsubscribed from all your emails, the address is suppressed or the contact is marked “Do not contact”. Two records that share an address can count twice. A contact can count towards your bill even if they haven’t agreed to receive newsletters.',
+          a: 'We count each person who is subscribed to your newsletters, once, however many active campaigns they’re subscribed in. Contacts who haven’t subscribed don’t count. Neither do people who unsubscribed, suppressed addresses or contacts marked “Do not contact”. When you import a list, you choose whether to subscribe the people in it, and you see the new price first.',
         },
         {
           q: 'How does annual billing work?',

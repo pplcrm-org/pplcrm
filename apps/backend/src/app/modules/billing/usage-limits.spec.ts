@@ -3,6 +3,7 @@ import { bracketIndexForSubscribers } from '@common';
 import { BaseRepository } from '../../lib/base.repo';
 import { checkTenantUsage, countEmailableSubscribers, getPlanLimits, queueUsageLimitCheck } from './usage-limits';
 import { syncSubscriptionQuantity } from './subscription-sync';
+import { subscribeEveryone } from '../../lib/test-utils/subscribe-everyone';
 
 vi.mock('@common', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@common')>();
@@ -83,6 +84,7 @@ async function insertEmailablePersons(
     updatedby_id: userId,
   }));
   await db.insertInto('persons').values(rows).execute();
+  await subscribeEveryone(db, tenantId, userId);
 }
 
 async function cleanTenant(db: any, tenantId: string) {
@@ -91,6 +93,7 @@ async function cleanTenant(db: any, tenantId: string) {
   await db.deleteFrom('background_jobs').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('persons').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('households').where('tenant_id', '=', tenantId).execute();
+  await db.deleteFrom('campaigns').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('emails').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('files').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('authusers').where('tenant_id', '=', tenantId).execute();

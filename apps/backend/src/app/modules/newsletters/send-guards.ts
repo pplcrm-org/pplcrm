@@ -236,8 +236,8 @@ export function hasPaymentHold(tenant: SendingTenant): boolean {
  * a sales conversation, not an abuse case. On Free the cap is the enforcement: the pricing page
  * says "up to 1,000 email subscribers", and without this a downgraded (or bulk-importing) free
  * workspace could keep emailing an arbitrarily large list inside the monthly allowance.
- * Deliberately checked against the LIVE count at send time: ducking under by flagging people
- * Do-Not-Contact is possible but self-limiting, since total volume is still bounded by the
+ * Deliberately checked against the LIVE count at send time: ducking under by unsubscribing
+ * people is possible but self-limiting, since total volume is still bounded by the
  * monthly allowance. Pure, so the threshold logic is unit-testable.
  */
 export function exceededSubscriberCap(plan: PlanKey, billedQuantity: number, emailableCount: number): number | null {
@@ -249,10 +249,9 @@ export function exceededSubscriberCap(plan: PlanKey, billedQuantity: number, ema
 /** Free-plan over-cap refusal, shown by the pre-send gate and mirrored by the composer. */
 export function subscriberCapMessage(emailableCount: number, cap: number): string {
   return (
-    `Your workspace has ${emailableCount.toLocaleString()} emailable subscribers, and the Free plan ` +
+    `Your workspace has ${emailableCount.toLocaleString()} email subscribers, and the Free plan ` +
     `includes up to ${cap.toLocaleString()}. Sending is blocked while the list is over that limit. To send again, ` +
-    `reduce your emailable list (remove email addresses or mark people Do Not Contact) to ` +
-    `${cap.toLocaleString()} or fewer, or upgrade your plan (Workspace → Billing).`
+    `unsubscribe people until you have ${cap.toLocaleString()} or fewer, or upgrade your plan (Workspace → Billing).`
   );
 }
 

@@ -122,12 +122,12 @@ All constants (caps, rates, messages) live at the top of that file. Enforcement 
      settled plan, which since 2026-08-15 means the demo data must be gone first (see the
      demo/plan gate section below). UI: Workspace → Communications → "Sending phone
      verification", and step 4 of the go-live wizard.
-   - Free plan and emailable-subscriber count > 1,000 (the live count via
+   - Free plan and subscriber count (people subscribed in a campaign that is not archived) > 1,000 (the live count via
      `countEmailableSubscribers`, checked against `exceededSubscriberCap`) → PRECONDITION_FAILED
      (added 2026-08-01). Free only, by decision — paid tiers over their top bracket stay
      billed-at-max + warned, never blocked. The composer mirrors it via `sendQuota`'s
-     `subscriberCapBlock` (Send now disabled + error card). Known accepted limitation: rotating
-     do-not-contact flags can duck the live count, but total volume stays bounded by the monthly
+     `subscriberCapBlock` (Send now disabled + error card). Known accepted limitation: unsubscribing
+     people can duck the live count, but total volume stays bounded by the monthly
      allowance. Stated in EULA §8 + security page.
    - Free plan and tenant younger than 7 days → warm-up cap: ≤100 emails per rolling 24h
      (`warmupDailyCap`, summed from `newsletter_send_log`).

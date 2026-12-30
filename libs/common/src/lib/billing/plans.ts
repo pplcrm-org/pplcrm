@@ -23,6 +23,8 @@
  *    whole voter / canvassing universe (storage is cheap) and only pays for who it can actually
  *    email. This is the differentiator vs. contact-metered tools. Free stops at 10,000 contacts
  *    (2026-12-30): a large list with no subscribers would otherwise never need a paid plan.
+ *    Since 2026-12-30 the meter counts only people SUBSCRIBED in a campaign (not everyone with an
+ *    address): a contact nobody can email is free, and the import asks who agreed to get email.
  *  - Stripe never learns about "subscribers" — each purchasable tier has ONE graduated Stripe
  *    price, and the app reports `quantity = 1-based bracket index` (see `bracketIndexForSubscribers`).
  *    All bracket→price/subscriber-cap/email-cap logic lives here, in `plans.ts`, as inspectable
@@ -680,7 +682,7 @@ export const FEATURE_MATRIX: readonly FeatureMatrixGroup[] = [
     rows: [
       { label: 'Contacts', values: { free: 'Up to 10,000', grassroots: 'Unlimited', movement: 'Unlimited' } },
       {
-        label: 'Emailable subscribers',
+        label: 'Email subscribers',
         values: { free: 'Up to 1,000', grassroots: 'Up to 100,000', movement: 'Up to 200,000' },
       },
       {

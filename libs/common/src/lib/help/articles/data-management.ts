@@ -56,13 +56,28 @@ export const DATA_ARTICLES: HelpArticle[] = [
           {
             title: 'Review',
             detail:
-              'For people, choose how to handle matching email addresses. **Merge** fills blank fields without replacing existing values, and gives a person with no address the one in the file; **skip** omits matches and **import as new anyway** creates separate records. The same choice applies to a row that repeats the email address of an earlier row in the file, so two people who share an address become one person when you merge; the list of reasons after the import names them. For large files, check the completion summary for matches. Invalid addresses are omitted. Rows with no other data are skipped and counted. You can add people to a list and apply comma-separated tags to people or households. The list cannot have the name of a smart list or a household list. A task whose assignee matches nobody, or a name that several people share, is imported without an assignee; use a full name or an email address. For other record types, review the totals and reasons for skipped rows.',
+              'For people, choose how to handle matching email addresses. **Merge** fills blank fields without replacing existing values, and gives a person with no address the one in the file; **skip** omits matches and **import as new anyway** creates separate records. The same choice applies to a row that repeats the email address of an earlier row in the file, so two people who share an address become one person when you merge; the list of reasons after the import names them. For large files, check the completion summary for matches. Invalid addresses are omitted. Rows with no other data are skipped and counted. If the file has email addresses, answer whether these people agreed to get email from you (see **Subscribe the people you import** below). You can add people to a list and apply comma-separated tags to people or households. The list cannot have the name of a smart list or a household list. A task whose assignee matches nobody, or a name that several people share, is imported without an assignee; use a full name or an email address. For other record types, review the totals and reasons for skipped rows.',
           },
           {
             title: 'Import',
             detail:
               'Check the totals and select **Import N people** (or companies, households or tasks). The page shows how many rows are done. You can leave it during import. Check import history or the Activity log for the result. If you stay, choose **View imported people** (which shows only the people of this import), **Import another file** or **Back to import history** when it finishes. An import that takes more than two minutes says so and continues. Do not import the same file again while it runs: its rows could be added twice. If an import fails, the page keeps the file and your choices so that you can try again, and it asks before you leave.',
           },
+        ],
+      },
+      { kind: 'h2', id: 'subscribe', text: 'Subscribe the people you import' },
+      {
+        kind: 'p',
+        text: 'Imported people are contacts only, unless you say otherwise. They don’t get your newsletters and don’t count towards your price. On the **Review** step, pplCRM asks: **Did these people agree to get email from you?**',
+      },
+      {
+        kind: 'list',
+        items: [
+          'Keep **No, or I’m not sure** to import them as contacts only. You can import the same file again later, with **Merge** chosen, to subscribe them.',
+          'Choose **Yes, all of them** only when everyone in the file agreed, for example when you move your subscribers from another newsletter service. Tick the box to confirm it. We record your name and the time, and the people are subscribed in the campaign you are working in.',
+          'Before you import, you see how many subscribers the file adds and whether your price goes up. On the Free plan, a file that would bring you over **1,000 email subscribers** can’t subscribe people: upgrade, or import them as contacts only.',
+          'People who unsubscribed before stay unsubscribed. People marked **Do not contact** and rows skipped as duplicates aren’t subscribed either.',
+          'Automations that start when someone subscribes don’t start for imported people.',
         ],
       },
       { kind: 'h2', id: 'after', text: 'After the import' },

@@ -248,6 +248,8 @@ function importMany() {
     // Add every imported/merged person to this static list (created if it
     // doesn't exist yet). Resolved by exact, case-insensitive name match.
     list_name: z.string().trim().min(1).max(100).optional(),
+    // The user confirmed that everyone in the file agreed to get email: subscribe them in the campaign.
+    email_consent_confirmed: z.boolean().optional().default(false),
     // The campaign the import is for; the office context when absent (Campaigns §15).
     campaign_id: idSchema.optional(),
   });
@@ -261,6 +263,7 @@ function importMany() {
         file_name: input.file_name,
         duplicate_decision: input.duplicate_decision,
         list_name: input.list_name,
+        email_consent_confirmed: input.email_consent_confirmed,
         campaign_id: input.campaign_id,
       },
       ctx.auth,
@@ -268,10 +271,30 @@ function importMany() {
   );
 }
 
+// A mutation that changes nothing: the input of a query is limited to 16 KB (trpc.ts), which is about 400
+// addresses, and only the body of a mutation holds a whole batch. The same goes for countNewSubscribers.
 function checkDuplicateEmails() {
   return authProcedure
     .input(z.object({ emails: z.array(z.string().trim().max(255)).max(2000) }))
-    .query(({ input, ctx }) => personsService.checkDuplicateEmails(ctx.auth, input.emails));
+    .mutation(({ input, ctx }) => personsService.checkDuplicateEmails(ctx.auth, input.emails));
+}
+
+/** How many people of a file an import would add to the subscriber count, for one batch of its addresses. */
+function countNewSubscribers() {
+  return authProcedure
+    .input(
+      z.object({
+        emails: z.array(z.string().trim().max(255)).max(5000),
+        duplicate_decision: z.enum(['merge', 'skip', 'import_new']),
+        campaign_id: idSchema.optional(),
+      }),
+    )
+    .mutation(({ input, ctx }) => personsService.countNewSubscribers(input, ctx.auth));
+}
+
+/** The subscriber count and the paid size, for the price shown before an import that subscribes people. */
+function getSubscriberAllowance() {
+  return authProcedure.query(({ ctx }) => personsService.getSubscriberAllowance(ctx.auth));
 }
 
 function getPotentialDuplicates() {
@@ -353,4 +376,6 @@ export const PersonsRouter = router({
   mergeImpact: mergeImpact(),
   moveEntireHousehold: moveEntireHousehold(),
   checkDuplicateEmails: checkDuplicateEmails(),
+  countNewSubscribers: countNewSubscribers(),
+  getSubscriberAllowance: getSubscriberAllowance(),
 });

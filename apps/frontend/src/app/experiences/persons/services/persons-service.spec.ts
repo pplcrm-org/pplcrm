@@ -253,6 +253,7 @@ describe('PersonsService', () => {
           file_name: 'people.csv',
           duplicate_decision: 'skip',
           list_name: undefined,
+          email_consent_confirmed: false,
         },
         undefined,
       );

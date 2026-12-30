@@ -249,7 +249,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'billing-bumps', text: 'What happens when your list grows or shrinks' },
       {
         kind: 'p',
-        text: 'On paid plans, moving into a higher subscriber bracket automatically triggers a prorated charge for the rest of the current period, including annual subscriptions. Every owner and admin gets an email when this happens, and when the workspace reaches 90% and 100% of a plan limit. If your list shrinks, the lower bracket applies at renewal: the renewal charges the lower price, and until then you keep the limits you paid for. The new size is set in the week before the renewal, so remove contacts a day or more before that date.',
+        text: 'Your price follows your **email subscribers**: people subscribed to newsletters in at least one campaign that isn’t archived, each counted once. Contacts who aren’t subscribed are free. On paid plans, moving into a higher subscriber bracket automatically triggers a prorated charge for the rest of the current period, including annual subscriptions. Every owner and admin gets an email when this happens, and when the workspace reaches 90% and 100% of a plan limit. If your list shrinks, the lower bracket applies at renewal: the renewal charges the lower price, and until then you keep the limits you paid for. The new size is set in the week before the renewal, so unsubscribe people a day or more before that date.',
       },
       { kind: 'h2', id: 'payment-failed', text: 'If a payment fails' },
       {
@@ -271,7 +271,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'When the downgrade takes effect, you keep your contacts. With more than **10,000 contacts** you can still view, edit and export all of them, but you can’t add or import more people until you are under the limit or upgrade. Published forms stop accepting responses, API keys, webhooks and automations stop working, and the shared inbox locks. If you have more than **1,000 emailable subscribers**, reduce the list to the Free limit or upgrade before sending newsletters.',
+        text: 'When the downgrade takes effect, you keep your contacts. With more than **10,000 contacts** you can still view, edit and export all of them, but you can’t add or import more people until you are under the limit or upgrade. Published forms stop accepting responses, API keys, webhooks and automations stop working, and the shared inbox locks. If you have more than **1,000 email subscribers**, unsubscribe people to get down to the Free limit or upgrade before sending newsletters.',
       },
       {
         kind: 'p',

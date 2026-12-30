@@ -64,6 +64,10 @@ describe('ImportWizard', () => {
     mockPersonsSvc = {
       count: vi.fn().mockResolvedValue(0),
       checkDuplicateEmails: vi.fn().mockResolvedValue([]),
+      getSubscriberAllowance: vi
+        .fn()
+        .mockResolvedValue({ plan: 'grassroots', subscribers: 0, paidQuantity: 1, interval: 'month' }),
+      countNewSubscribers: vi.fn(async (emails: string[]) => emails.length),
       import: vi.fn().mockResolvedValue({ import_id: 'imp-1', status: 'pending' }),
     };
     mockCompaniesSvc = { import: vi.fn().mockResolvedValue({ import_id: 'imp-1', status: 'pending' }) };
@@ -142,6 +146,86 @@ describe('ImportWizard', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     }
   }
+
+  describe('asking whether the people agreed to get email', () => {
+    const sent = () => mockPersonsSvc.import.mock.calls[0]?.[0];
+
+    async function toReview(sizeBytes?: number): Promise<void> {
+      await createComponent();
+      await uploadSampleFile(sizeBytes);
+      component['goToStep']('review');
+      await flushAsync();
+      fixture.detectChanges();
+    }
+
+    it('imports contacts only unless the user says yes, and asks nothing about the price', async () => {
+      await toReview();
+      expect(fixture.nativeElement.textContent).toContain('Did these people agree to get email from you?');
+      await component['runImport']();
+      expect(sent().email_consent_confirmed).toBe(false);
+      expect(mockPersonsSvc.countNewSubscribers).not.toHaveBeenCalled();
+    });
+
+    it('does not ask when the file has no email column', async () => {
+      await createComponent();
+      await uploadFile('First Name\nAmira\n');
+      component['goToStep']('review');
+      await flushAsync();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.textContent).not.toContain('Did these people agree');
+    });
+
+    it('after yes, waits for the tick and the price before it subscribes anyone', async () => {
+      await toReview();
+      component['setEmailConsent'](true);
+      await flushAsync();
+      await component['runImport']();
+      expect(sent()).toBeUndefined();
+
+      component['emailConsentConfirmed'].set(true);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.textContent).toContain('This adds 2 email subscribers.');
+      await component['runImport']();
+      expect(sent().email_consent_confirmed).toBe(true);
+    });
+
+    it('stops when the price is not known, and goes on after another try', async () => {
+      mockPersonsSvc.getSubscriberAllowance.mockRejectedValueOnce(new Error('offline'));
+      await toReview();
+      component['setEmailConsent'](true);
+      component['emailConsentConfirmed'].set(true);
+      await flushAsync();
+      expect(component['subscriberCheckFailed']()).toBe(true);
+      expect(component['consentIncomplete']()).toBe(true);
+      await component['checkSubscribers']();
+      expect(component['consentIncomplete']()).toBe(false);
+    });
+
+    it('reads a large file in full, which can raise the price the most', async () => {
+      await toReview(PREVIEW_MODE_SIZE);
+      const rows = Array.from({ length: 6000 }, (_, i) => ['P', `P${i}@example.com`]);
+      (component as any).parseCsv = vi
+        .fn()
+        .mockResolvedValue({ headers: [], rows: [...rows, ['P', 'p0@example.com']] });
+      component['setEmailConsent'](true);
+      await flushAsync();
+      expect(mockPersonsSvc.countNewSubscribers).toHaveBeenCalledTimes(2);
+      expect(component['subscriberNote']()?.kind).toBe('raises');
+      expect(component['subscriberNote']()?.text).toContain('This adds 6,000 email subscribers.');
+    });
+
+    it('asks again about another file, and counts again after another choice about duplicates', async () => {
+      await toReview();
+      component['setEmailConsent'](true);
+      component['emailConsentConfirmed'].set(true);
+      component['setDuplicateDecision']('skip');
+      await flushAsync();
+      expect(mockPersonsSvc.countNewSubscribers).toHaveBeenLastCalledWith(expect.any(Array), 'skip');
+      component['chooseAnotherFile']();
+      expect(component['emailConsent']()).toBe(false);
+      expect(component['emailConsentConfirmed']()).toBe(false);
+    });
+  });
 
   // UX-18. Leaving the page lost the file, the column mapping and the choices without a question.
   describe('leaving the wizard', () => {

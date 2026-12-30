@@ -24,6 +24,8 @@ export const SKIP_REASONS_CAP = 500;
 export interface PersonsImportOptions {
   duplicateDecision?: 'merge' | 'skip' | 'import_new';
   listName?: string;
+  /** When the user confirmed that everyone in the file agreed to get email. Set: subscribe them. */
+  emailConsentAt?: string;
   clientSkipReasons?: Array<{ row: number; email?: string; reason: string }>;
 }
 
