@@ -17,6 +17,8 @@ export const PUBLIC_ROUTE_PREFIXES = [
   '/verify-sender-email',
   '/verify-email',
   '/confirm-subscription',
+  // Opened by an AI app. A signed-out person signs in from the page itself, so the request is not lost.
+  '/connect-ai',
   '/cancel-deletion',
   '/resume-account',
   '/volunteer',

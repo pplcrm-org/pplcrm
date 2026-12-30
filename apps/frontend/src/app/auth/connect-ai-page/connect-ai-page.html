@@ -1,0 +1,38 @@
+<pc-auth-layout>
+  <div class="space-y-5 py-4">
+    @let page = state(); @switch (page.status) { @case ('loading') { @if (isLoading()) {
+    <div class="flex justify-center py-8" role="status">
+      <span class="loading loading-spinner loading-lg text-primary" aria-hidden="true"></span>
+      <span class="sr-only">Loading…</span>
+    </div>
+    } } @case ('signed-out') {
+    <h1 class="text-lg font-bold tracking-tight">Sign in to continue</h1>
+    <p class="text-sm">Sign in to pplCRM in a new tab, then come back here and choose Continue.</p>
+    <div class="flex flex-col gap-3 pt-2">
+      <a class="btn btn-primary w-full" routerLink="/signin" target="_blank">Sign in</a>
+      <button type="button" class="btn btn-outline btn-primary" (click)="reload()">Continue</button>
+    </div>
+    } @case ('asking') {
+    <h1 class="text-lg font-bold tracking-tight">Connect {{ page.clientName }} to pplCRM?</h1>
+    <p class="text-sm">
+      {{ page.clientName }} will be able to read pplCRM as <strong>{{ email() }}</strong>. It cannot change anything.
+    </p>
+    <p class="text-sm">
+      This is a test version. It shares your name, role, workspace, plan and campaign. It does not share supporter data.
+    </p>
+    <p class="text-xs text-base-content/70">After you choose, you return to {{ page.returnHost }}.</p>
+    <div class="flex flex-col gap-3 pt-2">
+      <button type="button" class="btn btn-primary w-full" [disabled]="answering()" (click)="allow()">Allow</button>
+      <button type="button" class="btn btn-outline btn-primary" [disabled]="answering()" (click)="cancel()">
+        Cancel
+      </button>
+    </div>
+    } @case ('leaving') {
+    <h1 class="text-lg font-bold tracking-tight">Returning to your AI app</h1>
+    <p class="text-sm">You can close this page if nothing happens.</p>
+    } @case ('error') {
+    <h1 class="text-lg font-bold tracking-tight">Nothing was connected</h1>
+    <p class="text-sm" role="alert">{{ page.message }}</p>
+    } }
+  </div>
+</pc-auth-layout>

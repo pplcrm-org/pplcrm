@@ -1,6 +1,8 @@
 import type { FastifyPluginCallback } from 'fastify';
 
+import { env } from '../env';
 import { healthRoutes } from './health-routes';
+import aiConnectorRoute from './modules/ai-connector/ai-connector.route';
 import emailsApiRoute from './modules/emails/routes/emails-api.route';
 import msSyncCallbackRoute from './modules/ms-sync/ms-callback.route';
 import googleSyncCallbackRoute from './modules/google-sync/google-callback.route';
@@ -102,6 +104,10 @@ export const routes: FastifyPluginCallback = (fastify, _opts, done) => {
 
   // Register files download REST route (auth handled inside route via token/query token)
   fastify.register(filesRoute, { prefix: '/api/files' });
+
+  // The AI connector and its OAuth endpoints (spike, off by default). OAuth fixes some of these paths,
+  // so there is no prefix.
+  if (env.aiConnectorEnabled) fastify.register(aiConnectorRoute);
 
   fastify.register(healthRoutes);
 

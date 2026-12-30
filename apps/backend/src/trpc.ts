@@ -267,6 +267,7 @@ function collectCampaignIds(input: unknown): Set<string> {
  * notifications, and choosing whose remote images load in their own inbox. Someone who lost a phone
  * must be able to revoke it whatever their role — the read-only restriction is about the workspace's
  * records, not about their own access to it. Reporting a bug writes to pplCRM, not to those records.
+ * Connecting an AI app gives it no more than the viewer can read.
  *
  * A bare name matches in every router, so add one only if each procedure with that name is about the
  * caller's own account; otherwise write it with its router. The permission matrix spec lists the
@@ -294,6 +295,8 @@ const VIEWER_ALLOWED_MUTATIONS = [
   // Inbox read/unread is stored per user (email_read_states), and opening an unread email marks it.
   'setEmailReadStatus',
   'bugReports.report',
+  'aiConnector.approve',
+  'aiConnector.decline',
 ];
 
 /**

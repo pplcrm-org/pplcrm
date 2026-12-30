@@ -124,6 +124,24 @@ export const envSchema = z.object({
   // unset the preflight scores from the deterministic lint alone (fail-open, layer skipped).
   ANTHROPIC_API_KEY: z.string().optional(),
   ANTHROPIC_MODEL: z.string().default('claude-opus-4-8'),
+  // The AI connector (docs/spec/ai-connector.md): lets a person ask their own AI app about their
+  // workspace. It is a spike that keeps sign-ins in memory, so leave it off in production.
+  AI_CONNECTOR_ENABLED: z
+    .string()
+    .optional()
+    .transform((val) => val === 'true'),
+  // Hosts whose AI apps may ask to connect, separated by commas. An app proves which one it is with
+  // a document on that host.
+  AI_CONNECTOR_CLIENT_HOSTS: z
+    .string()
+    .optional()
+    .default('claude.ai')
+    .transform((val) =>
+      val
+        .split(',')
+        .map((host) => host.trim().toLowerCase())
+        .filter(Boolean),
+    ),
   // Twilio SMS (companion verification codes). All optional — the SMS service
   // logs a dev mock instead of sending when these are unset.
   TWILIO_ACCOUNT_SID: z.string().optional(),
@@ -376,6 +394,8 @@ export const env = {
   sentryDsn: parsedEnv.SENTRY_DSN,
   anthropicApiKey: parsedEnv.ANTHROPIC_API_KEY,
   anthropicModel: parsedEnv.ANTHROPIC_MODEL,
+  aiConnectorEnabled: parsedEnv.AI_CONNECTOR_ENABLED,
+  aiConnectorClientHosts: parsedEnv.AI_CONNECTOR_CLIENT_HOSTS,
   twilioAccountSid: parsedEnv.TWILIO_ACCOUNT_SID,
   twilioAuthToken: parsedEnv.TWILIO_AUTH_TOKEN,
   twilioFromNumber: parsedEnv.TWILIO_FROM_NUMBER,

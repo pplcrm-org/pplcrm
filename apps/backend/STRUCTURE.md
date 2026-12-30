@@ -301,6 +301,14 @@ apps/
             activity-access.ts
             controller.ts
             trpc.router.ts
+          ai-connector/
+            ai-connector.route.ts
+            client-document.ts
+            connection-store.ts
+            connector-caller.ts
+            connector-config.ts
+            connector-server.ts
+            trpc.router.ts
           auth/
             repositories/
               authusers.repo.ts

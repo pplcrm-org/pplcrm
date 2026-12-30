@@ -1,6 +1,6 @@
 # AI connector: read-only first release
 
-**Status:** design, not built · **Date:** 2026-12-30
+**Status:** spike built (off by default), the rest is design · **Date:** 2026-12-30
 
 Customers connect pplCRM to the AI app they already pay for (Claude, later ChatGPT) and ask questions about their
 workspace from there. pplCRM runs a remote MCP server. The AI runs on the customer's subscription, so pplCRM pays no
@@ -61,15 +61,15 @@ repository row through.
 This matters because the people query (`persons-grid-query.repo.ts`) adds giving, door-knock, newsletter-open, event and
 shift history to **every page of results**, whether or not anyone asked.
 
-| Person data                                                               | Grassroots                        |
-| ------------------------------------------------------------------------- | --------------------------------- |
-| Name, contact details, address, company, electoral areas                  | Yes                               |
-| Tags, issues, volunteer and staff status                                  | Yes                               |
-| Support level, voting status, email consent, do-not-contact, deceased     | Yes                               |
-| Tasks                                                                     | Yes                               |
-| Where a support level came from (it can say "canvass")                    | No                                |
-| Giving, emails, newsletter opens, events, shifts, door knocks, yard signs | No                                |
-| Free-text notes                                                           | No, on any plan (open question 2) |
+| Person data                                                               | Grassroots      |
+| ------------------------------------------------------------------------- | --------------- |
+| Name, contact details, address, company, electoral areas                  | Yes             |
+| Tags, issues, volunteer and staff status                                  | Yes             |
+| Support level, voting status, email consent, do-not-contact, deceased     | Yes             |
+| Tasks                                                                     | Yes             |
+| Where a support level came from (it can say "canvass")                    | No              |
+| Giving, emails, newsletter opens, events, shifts, door knocks, yard signs | No              |
+| Free-text notes                                                           | No, on any plan |
 
 - **Search filters are a closed list too.** `search_people` does not accept the app's general filter or sort model. None
   of the fields in `PERSON_STATS_RULE_FIELDS` can be filtered, sorted or named.
@@ -160,8 +160,8 @@ A password reset, or anything else that ends all of a user's sessions, also ends
 ### Protocol version
 
 The newest MCP spec is 2026-07-28, which removes server sessions. Claude's documentation lists support up to 2025-11-25 for
-authorization. Build stateless and support both. Use `@modelcontextprotocol/server` with its Fastify helper, after a short
-spike confirms that it serves both versions from one endpoint.
+authorization. Build stateless and support both. `@modelcontextprotocol/server` does this from one
+endpoint, as the spike confirmed.
 
 ## Data
 
@@ -227,19 +227,54 @@ Advertise only the tools that have shipped. Until inbox, events and deliveries e
 5. **Launch** with the copy changes above.
 6. **Later:** inbox, events, deliveries and giving filters on Movement, then ChatGPT, then drafts and task creation.
 
-## Open questions
+## Settled questions
 
-1. **Should it work in demo workspaces?** Recommended: yes. It is read-only, so the reason for blocking the API there does
-   not apply, and it demonstrates well. Demo workspaces are treated as Movement by default, so excluding them would mean
-   adding both gates to `DEMO_EXCLUDED_FEATURES`.
-2. **Should notes be included?** Recommended: not in this release. They would improve briefings, but can hold anything,
-   including donation details that would get around the Grassroots limit.
-3. **Are 5,000 records per user per day right?** It is a starting guess. Adjust it after the pilot.
+1. **Demo workspaces:** the connector works there. They count as Movement by default, so neither new gate goes in
+   `DEMO_EXCLUDED_FEATURES`.
+2. **Notes:** not included, on any plan. They can hold anything, including donation details.
+3. **Daily limit:** 5,000 records per user. Review it after the pilot.
+
+## The spike
+
+It lives in `apps/backend/src/app/modules/ai-connector/`, with the approval page at `/connect-ai`. It is registered only
+when `AI_CONNECTOR_ENABLED=true`. Its one tool, `check_connection`, returns the person's own name, role, workspace, plan
+and campaign. It returns no supporter data.
+
+**What it proved**
+
+- One endpoint serves both the 2025 protocol and 2026-07-28, with no session. Only `@modelcontextprotocol/server` is
+  needed, not its Fastify helper. The spec signs in and calls the tool with the official client on both.
+- Sign-in works without client registration, from a Client ID Metadata Document.
+- A CRM session does not work at `/mcp`, and a connector token does not work in the CRM.
+
+**What it leaves out on purpose**
+
+- Sign-ins are in memory. A restart disconnects everyone, and it cannot run on more than one API process.
+- No plan gate, admin switch, call log, daily limit, or list of connections to end.
+- No password or passkey check on approval.
+- A password reset does not end connections yet.
+- A signed-out person signs in from another tab and then returns to the approval page.
+
+Do not turn it on in production.
+
+### Trying it with Claude Code
+
+Claude Code can reach `localhost`, so this needs no public address.
+
+1. Add `AI_CONNECTOR_ENABLED=true` to `.env.development`, then start the backend and frontend.
+2. Run `claude mcp add --transport http pplcrm http://localhost:3000/mcp`.
+3. In Claude Code, open `/mcp`, choose pplcrm and authenticate. Allow it on the page that opens.
+4. Ask "Check my pplCRM connection".
+
+For the Claude website, the API and the app both need public https addresses, for example through tunnels, with `API_URL`
+and `APP_URL` set to them. The backend logs the app's `clientId` when sign-in starts. Note it: Claude's documentation gives
+the document address only for Claude Code.
 
 ## Still to verify
 
 - ChatGPT's plan and sign-in requirements. OpenAI's site was unreachable while this was written.
-- The exact client ID document that Claude presents.
+- A sign-in from a real Claude app. The spike was tested with the official MCP client and a stand-in for Claude's document.
+- The client ID document that the Claude website presents.
 - The MCP Security Considerations page, which was not read for this design.
 
 ## Sources

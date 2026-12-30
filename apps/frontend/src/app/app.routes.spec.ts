@@ -15,6 +15,7 @@ describe('appRoutes', () => {
       'new-password',
       'verify-sender-email',
       'confirm-subscription',
+      'connect-ai',
       'verify-email',
       'cancel-deletion',
       'resume-account',

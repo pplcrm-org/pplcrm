@@ -22,6 +22,10 @@ apps/
             confirm-subscription-page.html
             confirm-subscription-page.ts
             confirm-subscription-service.ts
+          connect-ai-page/
+            connect-ai-page.html
+            connect-ai-page.ts
+            connect-ai-service.ts
           login/
             login-guard.ts
           new-password-page/

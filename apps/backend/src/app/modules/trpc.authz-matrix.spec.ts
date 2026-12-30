@@ -198,6 +198,8 @@ const OWNER_PROCEDURES: readonly string[] = [
  */
 const SIGNED_IN_MUTATIONS: readonly string[] = [
   'activity.logInteraction',
+  'aiConnector.approve',
+  'aiConnector.decline',
   'auth.cancelAccountDeletion',
   'auth.cancelEmailChange',
   'auth.deleteAvatar',
@@ -711,6 +713,8 @@ describe('trpcRouter permission matrix', () => {
       expect(ALL_PATHS.filter((p) => typeOf(p) === 'mutation' && isViewerExempt(p)).sort()).toEqual(
         [
           ...['auth', 'authusers'].flatMap((name) => ownAccount.map((procedure) => `${name}.${procedure}`)),
+          'aiConnector.approve',
+          'aiConnector.decline',
           'bugReports.report',
           'emails.setAlwaysShowImages',
           'emails.setEmailReadStatus',

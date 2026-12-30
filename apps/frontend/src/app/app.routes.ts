@@ -100,6 +100,12 @@ export const appRoutes = [
     loadComponent: () => import('./auth/resume-account-page/resume-account-page').then((m) => m.ResumeAccountPage),
   },
 
+  {
+    path: 'connect-ai',
+    title: 'Connect an AI app',
+    loadComponent: () => import('./auth/connect-ai-page/connect-ai-page').then((m) => m.ConnectAiPage),
+  },
+
   { path: 'help', pathMatch: 'full', canActivate: [helpRedirect], children: [] },
   { path: 'help/:id', canActivate: [helpRedirect], children: [] },
 
