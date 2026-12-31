@@ -18,7 +18,7 @@ import { createDashboardLoginLink, disconnect, getConnectStatus, startOnboarding
 
 const controller = new DonationsController();
 
-// FEATURE_MATRIX plan gate: donations are Grassroots-and-up; mutations below are blocked on Free.
+// Plan gate: donations are Grassroots-and-up; mutations below are blocked on Free.
 const authProcedure = baseAuthProcedure.use(planFeatureGate('donations'));
 
 /**

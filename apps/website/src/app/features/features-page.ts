@@ -11,6 +11,7 @@ import { HOME_STORY } from '../story/stories';
 import { SiteFooter } from '../ui/site-footer';
 import { SiteHeader } from '../ui/site-header';
 import { SiteIcon } from '../ui/site-icon';
+import { FEATURE_TILES } from './feature-tiles-content';
 import { FEATURE_GROUPS } from './feature-list';
 
 /** All features: the main ones drawn large, then a link to the page of each. */
@@ -71,5 +72,5 @@ export class FeaturesPage {
   protected readonly groups = FEATURE_GROUPS;
   protected readonly borders = ['border-mint', 'border-sky', 'border-primary', 'border-night'];
   protected readonly story = HOME_STORY;
-  protected readonly tiles = { ...HOME_STORY.tiles, heading: 'Look after volunteers, donations and newsletters' };
+  protected readonly tiles = FEATURE_TILES;
 }

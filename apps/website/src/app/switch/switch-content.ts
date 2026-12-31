@@ -67,7 +67,7 @@ export const EMAIL_CHECK =
 
 const SUBSCRIPTION_LIMIT: SwitchLimit = {
   title: 'Newsletter consent',
-  body: 'Importing a person does not subscribe them. Record permission individually or use an opt-in form on Grassroots or Movement. Keep your original consent records.',
+  body: 'Importing a person does not subscribe them unless you confirm that everyone in the file agreed to get email from you. You can also record permission one person at a time, or use an opt-in form on Grassroots or Movement. Keep your original consent records.',
 };
 
 const GIVING_LIMIT: SwitchLimit = {

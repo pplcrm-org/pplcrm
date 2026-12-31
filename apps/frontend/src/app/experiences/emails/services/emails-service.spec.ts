@@ -277,7 +277,7 @@ describe('EmailsService', () => {
  */
 describe('EmailsService: the plan refusal of the sidebar Inbox count is not reported', () => {
   const PLAN_REFUSAL =
-    'Shared inbox (mailbox sync) requires the Grassroots plan or higher. Upgrade on the Billing page to unlock it.';
+    'Shared inbox (mailbox sync) requires the Movement plan or higher. Upgrade on the Billing page to unlock it.';
   const originalFetch = globalThis.fetch;
   let handle: ReturnType<typeof vi.fn>;
   let real: EmailsService;
@@ -512,8 +512,8 @@ describe('readSendResponse', () => {
   });
 
   it('reads a plain { error } body', async () => {
-    await expect(readSendResponse(json({ error: 'Shared inbox requires Grassroots' }, 403))).rejects.toThrow(
-      'Shared inbox requires Grassroots',
+    await expect(readSendResponse(json({ error: 'Shared inbox requires Movement' }, 403))).rejects.toThrow(
+      'Shared inbox requires Movement',
     );
   });
 });

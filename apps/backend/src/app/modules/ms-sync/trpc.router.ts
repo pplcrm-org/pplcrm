@@ -54,7 +54,7 @@ function getAuthUrl() {
     .input(z.object({ campaignId: idSchema, returnTo: z.string().optional() }))
     .query(async ({ ctx, input }) => {
       // Mailbox sync is configuration — locked during the demo test drive, and paid-only
-      // (the shared inbox is Grassroots+; connecting is the entry point, so the query form
+      // (the shared inbox is Movement+; connecting is the entry point, so the query form
       // of the gate matters here even though planFeatureGate would only catch mutations).
       await assertNotDemoMode(BaseRepository.dbInstance, ctx.auth.tenant_id);
       await assertPlanFeature(BaseRepository.dbInstance, ctx.auth.tenant_id, 'inbox');

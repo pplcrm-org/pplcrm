@@ -131,7 +131,8 @@ Set the backend env on `pplcrm-api` (from `.env.production.example`). Required f
 - [ ] Integration keys (most mock silently if unset; **the backend refuses to start in production without
       `SENDGRID_API_KEY` and `POSTMARK_SERVER_TOKEN`**, as it does for the Stripe keys and the two mail webhook
       keys): Stripe (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
-      `STRIPE_PLAN_GRASSROOTS_PRICE_ID`, `STRIPE_PLAN_MOVEMENT_PRICE_ID`), Postmark
+      `STRIPE_PLAN_GRASSROOTS_PRICE_ID`, `STRIPE_PLAN_MOVEMENT_PRICE_ID`, `STRIPE_CAMPAIGN_ADDON_PRICE_ID`,
+      `STRIPE_EXTRA_SEAT_PRICE_ID`, `STRIPE_EXTRA_SEAT_ANNUAL_PRICE_ID`), Postmark
       (`POSTMARK_SERVER_TOKEN`, `POSTMARK_FROM_EMAIL`, `POSTMARK_WEBHOOK_TOKEN`), SendGrid
       (`SENDGRID_API_KEY`, `SENDGRID_WEBHOOK_VERIFICATION_KEY`, `SENDGRID_FREE_TIER_SUBUSER`,
       `SENDGRID_SHARED_SENDING_DOMAIN` — see "Platform sending domain" below), Twilio
@@ -268,7 +269,7 @@ Dashboard, **live checkout-session creation fails**. One-time setup in the platf
 - [ ] Set the **preset product tax code** to the SaaS (business-use) code and **default tax
       behavior = exclusive** (tax is added on top of listed plan prices — decided 2026-07-16).
 - [ ] Set `tax_behavior = exclusive` on both live plan Prices (`STRIPE_PLAN_GRASSROOTS_PRICE_ID`,
-      `STRIPE_PLAN_MOVEMENT_PRICE_ID`).
+      `STRIPE_PLAN_MOVEMENT_PRICE_ID`) and on the add-on and extra-user Prices.
 - [ ] Add **tax registrations** for every jurisdiction where we're registered to collect.
       Everywhere else Stripe calculates zero tax and charges no Tax fee — that is correct behavior,
       not a bug.

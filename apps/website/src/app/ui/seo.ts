@@ -6,7 +6,7 @@ import { environment } from '../../environments/environment';
 
 /** Site-wide fallback description for any route that doesn't declare its own. */
 export const SITE_DESCRIPTION =
-  'CRM software for constituency offices, campaigns, non-profits and churches. Start free with unlimited contacts and households. Workspace data is hosted in Canada.';
+  'CRM software for constituency offices, campaigns, non-profits and churches. Start free with up to 10,000 contacts. Workspace data is hosted in Canada.';
 
 /** The social share card served from the marketing origin (see index.html). */
 const OG_IMAGE = `${environment.siteUrl}/assets/og-card.png`;

@@ -1,5 +1,6 @@
 import type { EmailContent } from '../../lib/mail/email-content';
 import {
+  extraSeatsEmail,
   type LimitedResource,
   outgrownPlanEmail,
   planLimitEmail,
@@ -11,7 +12,9 @@ import {
   annualPriceForQuantity,
   bracketForQuantity,
   bracketIndexForSubscribers,
+  campaignAddonIsOn,
   emailCapForQuantity,
+  extraSeatPriceLabel,
   getPlanDef,
   GB,
   hasSettledPlan,
@@ -27,6 +30,8 @@ import { logger } from '../../logger';
 import { throwIfWorkspacesFailed } from '../../lib/jobs/failed-workspaces';
 import { SettingsRepo } from '../settings/repositories/settings.repo';
 import { sendWindow } from '../newsletters/send-guards';
+import { countContacts } from './contact-limit';
+import { currentSeatLimit, extraSeatsNeeded, lowerExtraSeatsBeforeRenewal, setExtraSeats } from './extra-seats';
 import { countStaffSeats } from './staff-seats';
 import { countEmailableSubscribers } from './subscriber-count';
 import { allowanceQuantity } from './paid-quantity';
@@ -36,6 +41,8 @@ export { countEmailableSubscribers } from './subscriber-count';
 
 export interface PlanLimits {
   price: string;
+  /** People the workspace can hold (Infinity = unlimited). */
+  contacts: number;
   /** Emailable-subscriber cap (Infinity = unlimited). */
   subscribers: number;
   seats: number;
@@ -72,6 +79,7 @@ export function getPlanLimits(
   if (!plan.pricing) {
     return {
       price: 'Custom',
+      contacts: orUnlimited(plan.contacts),
       subscribers: Number.POSITIVE_INFINITY,
       seats: orUnlimited(plan.seats),
       emails: Number.POSITIVE_INFINITY,
@@ -89,6 +97,7 @@ export function getPlanLimits(
         : `$${bracket.price}/month`;
   return {
     price,
+    contacts: orUnlimited(plan.contacts),
     subscribers: subscriberCapForQuantity(plan.key, quantity),
     seats: orUnlimited(plan.seats),
     emails: emailCapForQuantity(plan.key, quantity),
@@ -222,8 +231,12 @@ export async function checkTenantUsage(tenantId: string, db: Kysely<Models>): Pr
   };
 
   const resources: { key: LimitedResource; current: number; limit: number }[] = [
+    { key: 'contacts', current: await countContacts(tenantId, db), limit: planLimits.contacts },
     { key: 'subscribers', current: currentSubscribers, limit: planLimits.subscribers },
-    { key: 'seats', current: currentSeats, limit: planLimits.seats },
+    // Where seats are sold, all of them being in use is normal and stops nothing.
+    ...(plan.sellsExtraSeats
+      ? []
+      : [{ key: 'seats' as const, current: currentSeats, limit: orUnlimited(currentSeatLimit(tenant)) }]),
     { key: 'emails', current: totalEmailsSent, limit: planLimits.emails },
     { key: 'storage', current: bytesToGB(currentStorageBytes), limit: bytesToGB(planLimits.storageBytes) },
   ];
@@ -357,6 +370,17 @@ export async function checkTenantUsage(tenantId: string, db: Kysely<Models>): Pr
     } else {
       // Back in step with the billed bracket — clear any stale flags.
       clearBracketFlags();
+    }
+  }
+
+  if (followsListSize && plan.sellsExtraSeats) {
+    const needed = extraSeatsNeeded(plan.key, currentSeats, campaignAddonIsOn(tenant.campaign_addon_status));
+    if (needed < tenant.extra_staff_seats) await lowerExtraSeatsBeforeRenewal(tenantId, needed);
+    // Users are added only after their seat is paid for. More of them than seats means that the Campaign
+    // add-on ended and the charge that follows it has not gone through yet.
+    else if (needed > tenant.extra_staff_seats && (await setExtraSeats(tenantId, needed))) {
+      const price = extraSeatPriceLabel(needed, tenant.subscription_interval === 'year' ? 'year' : 'month');
+      await emailAdmins(tenantId, adminsList, db, (firstName) => extraSeatsEmail({ firstName, users: needed, price }));
     }
   }
 

@@ -12,7 +12,7 @@ export const MAILCHIMP: ToolComparison = {
     'You keep families, gifts, events and volunteers in the same place as your email list.',
     'You answer incoming mail as a team and assign it to someone.',
     'You collect donations and send receipts.',
-    'You don’t want stored contacts to raise your price.',
+    'You store many people but email only some of them.',
   ],
   readingNote:
     'Mailchimp describes itself as a marketing platform and says to keep donor records in a separate donor database. Several answers below follow from that.',

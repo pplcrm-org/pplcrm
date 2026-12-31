@@ -104,7 +104,10 @@ const fileRow = (id: string) => db.selectFrom('files').selectAll().where('id', '
 
 beforeAll(async () => {
   tenantId = rand();
-  await db.insertInto('tenants').values({ id: tenantId, name: 'File access', subscription_plan: 'movement' }).execute();
+  await db
+    .insertInto('tenants')
+    .values({ id: tenantId, name: 'File access', subscription_plan: 'movement', campaign_addon_status: 'active' })
+    .execute();
   const admin = (callers.admin = await seedCaller('admin', null, FILES));
   callers.owner = await seedCaller('owner', null, FILES);
   const audit = { createdby_id: admin.userId, updatedby_id: admin.userId };

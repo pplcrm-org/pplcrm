@@ -1,5 +1,6 @@
 import { Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { PLANS_BY_KEY } from '@common';
 import type { OrgMode } from '@common';
 
 /**
@@ -27,7 +28,7 @@ import type { OrgMode } from '@common';
           {{ summary() }}
         </p>
         @if (signupUrl(); as url) {
-          <p class="mt-4 text-sm font-semibold">Unlimited contacts and households on every plan · Canadian hosting</p>
+          <p class="mt-4 text-sm font-semibold">Free for up to {{ freeContacts }} contacts · Canadian hosting</p>
           <div class="mt-6 flex flex-wrap justify-center gap-3">
             <a [href]="url" [attr.data-audience]="audience()" class="btn btn-primary rounded-field px-5"
               >Get started for free</a
@@ -47,6 +48,7 @@ import type { OrgMode } from '@common';
   styleUrl: './network-hero.css',
 })
 export class NetworkHero {
+  protected readonly freeContacts = PLANS_BY_KEY.free.contacts?.toLocaleString('en-US');
   public readonly heading = input.required<string>();
   public readonly summary = input.required<string>();
   public readonly signupUrl = input<string>();

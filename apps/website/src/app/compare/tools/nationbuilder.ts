@@ -9,7 +9,7 @@ export const NATIONBUILDER: ToolComparison = {
     'You campaign in the US and want the voter file supplied.',
   ],
   chooseUs: [
-    'You want volunteers to record visits on their phones, even offline, without buying another app.',
+    'You want an app for canvassing on phones, even offline, from the same company as your database.',
     'You deliver lawn signs.',
     'You store many people but email only some of them.',
     'You want to start on a free plan.',

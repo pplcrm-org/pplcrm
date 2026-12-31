@@ -43,7 +43,15 @@ async function seedFixture(): Promise<Fixture> {
   const adminId = rand();
   const campaignId = rand();
   const householdId = rand();
-  await db.insertInto('tenants').values({ id: tenantId, name: 'Join ceiling spec' }).execute();
+  await db
+    .insertInto('tenants')
+    .values({
+      id: tenantId,
+      name: 'Join ceiling spec',
+      subscription_plan: 'grassroots',
+      campaign_addon_status: 'active',
+    })
+    .execute();
   await db
     .insertInto('authusers')
     .values({

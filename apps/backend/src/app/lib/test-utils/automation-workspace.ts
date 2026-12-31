@@ -28,7 +28,7 @@ export async function seedAutomationWorkspace(): Promise<AutomationWorkspace> {
   const by = { createdby_id: w.userId, updatedby_id: w.userId };
   await db
     .insertInto('tenants')
-    .values({ id: w.tenantId, name: 'Automation spec', subscription_plan: 'movement' })
+    .values({ id: w.tenantId, name: 'Automation spec', subscription_plan: 'movement', campaign_addon_status: 'active' })
     .execute();
   await db
     .insertInto('authusers')

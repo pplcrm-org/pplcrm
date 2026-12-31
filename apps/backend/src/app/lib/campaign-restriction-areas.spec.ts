@@ -91,7 +91,7 @@ beforeAll(async () => {
   tenantId = rand();
   await db
     .insertInto('tenants')
-    .values({ id: tenantId, name: 'Campaign areas', subscription_plan: 'movement' })
+    .values({ id: tenantId, name: 'Campaign areas', subscription_plan: 'movement', campaign_addon_status: 'active' })
     .execute();
   admin = await seedCaller('Ada', 'admin', null);
   const audit = { createdby_id: admin.id, updatedby_id: admin.id };

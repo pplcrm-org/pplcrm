@@ -61,6 +61,24 @@ export const BillingRouter = router({
     return controller.cancelSubscription(ctx.auth);
   }),
 
+  /** Buy the Campaign add-on: returns the address of the Stripe page to pay on. */
+  startCampaignAddon: adminOrOwnerProcedure.mutation(async ({ ctx }) => {
+    await assertBillingOpen(ctx.auth.tenant_id);
+    return controller.startCampaignAddon(ctx.auth);
+  }),
+
+  /** End the add-on when the month that is paid for is over. */
+  cancelCampaignAddon: adminOrOwnerProcedure.mutation(async ({ ctx }) => {
+    await assertBillingOpen(ctx.auth.tenant_id);
+    return controller.cancelCampaignAddon(ctx.auth);
+  }),
+
+  /** Undo that before it happens. */
+  resumeCampaignAddon: adminOrOwnerProcedure.mutation(async ({ ctx }) => {
+    await assertBillingOpen(ctx.auth.tenant_id);
+    await controller.resumeCampaignAddon(ctx.auth);
+  }),
+
   /** Undo a scheduled period-end cancellation before it takes effect. */
   resumeSubscription: adminOrOwnerProcedure.mutation(async ({ ctx }) => {
     await assertBillingOpen(ctx.auth.tenant_id);

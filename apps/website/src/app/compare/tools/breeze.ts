@@ -12,7 +12,7 @@ export const BREEZE: ToolComparison = {
     'You visit people at home and want volunteers to record visits on their phones.',
     'You need a shared inbox for Gmail or Microsoft mail.',
     'You want your records stored in Canada.',
-    'You want to start on a free plan that includes newsletters and unlimited contacts.',
+    'You want to start on a free plan that includes newsletters.',
   ],
   readingNote:
     'Breeze is now sold as Tithely Church Management. We couldn’t open Tithely’s help centre, so these answers come from its product pages, articles and API documentation.',

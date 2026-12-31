@@ -77,6 +77,8 @@
       <p class="text-xs text-muted">Pick one below to get started. Free is a real plan, not a trial.</p>
       } @if (usageSummary()) {
       <p class="text-xs font-medium text-base-content/70">{{ usageSummary() }}</p>
+      } @if (seatSummary()) {
+      <p class="text-xs text-muted">{{ seatSummary() }}</p>
       }
     </div>
 
@@ -233,6 +235,58 @@
         </div>
       </div>
       }
+    </div>
+
+    <!-- The add-on sits under the cards, not among them: it goes with a plan and never replaces one. -->
+    <div class="pc-panel flex flex-wrap items-start justify-between gap-6 p-6" [class.border-primary]="addon()">
+      <div class="min-w-0 flex-1 space-y-3">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <h4 class="text-lg font-extrabold text-base-content">{{ addonDef.name }}</h4>
+          @if (addon(); as current) { @if (current.paymentFailed) {
+          <pc-status-badge type="warning">Payment failed</pc-status-badge>
+          } @else if (current.cancelled) {
+          <pc-status-badge type="warning">Ends {{ current.endsAt | pcDate: 'compact' }}</pc-status-badge>
+          } @else {
+          <pc-status-badge type="success"> <pc-icon name="check-circle" /> On </pc-status-badge>
+          } }
+        </div>
+        <p class="text-xs text-muted">
+          Add it to Grassroots or Movement for a campaign, and remove it when the campaign is over.
+        </p>
+        <ul class="grid gap-x-6 gap-y-2.5 text-xs text-base-content/80 sm:grid-cols-2">
+          @for (feature of addonDef.features; track feature) {
+          <li class="flex items-center gap-2">
+            <pc-icon name="check-circle" class="text-primary shrink-0" />
+            {{ feature }}
+          </li>
+          }
+        </ul>
+      </div>
+      <div class="w-full space-y-3 sm:w-64">
+        <div class="flex items-baseline text-base-content">
+          <span class="text-4xl font-extrabold tracking-tight">+${{ addonDef.monthlyPrice }}</span>
+          <span class="ml-1 text-xs font-semibold text-muted">/ month</span>
+        </div>
+        <p class="text-xs text-muted">
+          @if (addon(); as current) { @if (current.cancelled) { It won’t renew. } @else if (current.endsAt) { Renews on
+          {{ current.endsAt | pcDate: 'compact' }}. } } @else { The same price for any number of subscribers. Billed one
+          month at a time, also with an annual plan. }
+        </p>
+        <button
+          type="button"
+          class="btn w-full"
+          [class]="addon() && !addon()?.cancelled ? 'btn-outline btn-error' : 'btn-primary'"
+          [disabled]="busy() || addonBlockedReason() !== null"
+          (click)="changeAddon()"
+        >
+          @if (addonPending()) {
+          <span class="loading loading-spinner loading-xs"></span>
+          } {{ !addon() ? 'Add to my plan' : addon()?.cancelled ? 'Keep the add-on' : 'Remove add-on' }}
+        </button>
+        @if (addonBlockedReason(); as reason) {
+        <p class="text-center text-xs leading-relaxed text-muted">{{ reason }}</p>
+        }
+      </div>
     </div>
 
     <!-- Enterprise footnote -->

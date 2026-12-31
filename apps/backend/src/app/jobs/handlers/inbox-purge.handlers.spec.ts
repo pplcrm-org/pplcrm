@@ -317,7 +317,7 @@ describe('purge_downgraded_inboxes cron', () => {
   });
 
   it('never purges a tenant whose plan still includes the inbox, even with a deadline in the past', async () => {
-    const ws = await seedWorkspace({ plan: 'grassroots', purgeScheduledAt: daysFromNow(-90), emailCount: 3 });
+    const ws = await seedWorkspace({ plan: 'movement', purgeScheduledAt: daysFromNow(-90), emailCount: 3 });
 
     await handlePurgeDowngradedInboxes(db);
 
@@ -382,7 +382,7 @@ describe('purge_downgraded_inboxes cron', () => {
 
   it('purging one workspace leaves another workspace untouched', async () => {
     const doomed = await seedWorkspace({ plan: 'free', purgeScheduledAt: daysFromNow(-1), emailCount: 2 });
-    const neighbour = await seedWorkspace({ plan: 'grassroots', purgeScheduledAt: null, emailCount: 3 });
+    const neighbour = await seedWorkspace({ plan: 'movement', purgeScheduledAt: null, emailCount: 3 });
 
     await handlePurgeDowngradedInboxes(db);
 
@@ -407,7 +407,7 @@ describe('purge_downgraded_inboxes cron', () => {
     // The caller must then treat the run as a skip, not as a finished purge. `delete` returns an
     // awaited promise, so an async implementation is correct here.
     storageDeleteSpy.mockImplementation(async (): Promise<void> => {
-      await db.updateTable('tenants').set({ subscription_plan: 'grassroots' }).where('id', '=', ws.tenantId).execute();
+      await db.updateTable('tenants').set({ subscription_plan: 'movement' }).where('id', '=', ws.tenantId).execute();
     });
 
     await handlePurgeDowngradedInboxes(db);

@@ -635,7 +635,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'A sign-up sheet shows one of your published [forms](/help/forms) on a volunteer’s tablet. A member of the public types their own details and submits. The tablet thanks them and shows an empty form for the next person. It keeps working with no connection and uploads the entries when it is back online. Sign-up sheets use the volunteer app, which is part of the Movement plan. Donation pages can’t be used as a sign-up sheet.',
+        text: 'A sign-up sheet shows one of your published [forms](/help/forms) on a volunteer’s tablet. A member of the public types their own details and submits. The tablet thanks them and shows an empty form for the next person. It keeps working with no connection and uploads the entries when it is back online. Sign-up sheets use the volunteer app, which is part of the Campaign add-on. Donation pages can’t be used as a sign-up sheet.',
       },
       { kind: 'h2', id: 'create', text: 'Create a link' },
       {
@@ -761,7 +761,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'A door check-in link opens the guest list of one event on a volunteer’s phone. The volunteer searches by name and taps **Check in**. It keeps working with no signal and sends the check-ins when the connection returns. The volunteer needs no pplCRM account. Door check-in uses the volunteer app, which is part of the Movement plan. On other plans, check guests in on the event’s **Attendees** tab, as described in [Events and shifts](/help/events-shifts).',
+        text: 'A door check-in link opens the guest list of one event on a volunteer’s phone. The volunteer searches by name and taps **Check in**. It keeps working with no signal and sends the check-ins when the connection returns. The volunteer needs no pplCRM account. Door check-in uses the volunteer app, which is part of the Campaign add-on. Without it, check guests in on the event’s **Attendees** tab, as described in [Events and shifts](/help/events-shifts).',
       },
       { kind: 'h2', id: 'create', text: 'Create the link' },
       {
@@ -1281,7 +1281,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Every request is tied to a household, so its map location comes from the household’s address. The **Readiness** chip tells you the geocode state (**Located**, **Locating…**, **Waiting: daily limit**, or **Address problem**), and a request must be approved and located before it can go out. A red **Do not contact** beside the status means that the household asked not to be contacted: the request waits until staff remove that mark on the household page. Select rows and use **Approve** or **Decline** in the selection bar; the count is repeated on every button. The **Kind** column says what the household is owed — a yard sign or a flyer.',
+        text: 'Every request is tied to a household, so its map location comes from the household’s address. The **Readiness** chip tells you the geocode state (**Located**, **Locating…**, **Waiting: lookup limit**, or **Address problem**), and a request must be approved and located before it can go out. A red **Do not contact** beside the status means that the household asked not to be contacted: the request waits until staff remove that mark on the household page. Select rows and use **Approve** or **Decline** in the selection bar; the count is repeated on every button. The **Kind** column says what the household is owed — a yard sign or a flyer.',
       },
       {
         kind: 'p',

@@ -25,27 +25,38 @@ export interface ShiftRow {
 export type StoryArt =
   | { readonly kind: 'rows'; readonly rows: readonly StoryRow[] }
   | { readonly kind: 'email'; readonly subject: string; readonly to?: string }
-  | { readonly kind: 'gifts'; readonly label: string }
-  | { readonly kind: 'ticket'; readonly event: string; readonly guest: string; readonly status: string }
-  | { readonly kind: 'home'; readonly address: string; readonly tags: readonly [string, ...string[]] }
   | { readonly kind: 'shifts'; readonly shifts: readonly ShiftRow[] }
   | { readonly kind: 'chart'; readonly caption: string };
 
-/** One way an organization may know the person. */
-export interface PersonRole {
+/** One time the person got in touch or took part, and what that adds to her record. */
+export interface RecordStep {
+  readonly when: string;
+  /** How the organization knows her from then on: a label on the drawing. */
   readonly label: string;
-  readonly heading: string;
-  readonly art: StoryArt;
+  readonly event: string;
+  readonly result: string;
   readonly link: StoryLink;
 }
 
-export interface PersonStory {
+export interface RecordStory {
   readonly heading: string;
   readonly intro: string;
   readonly firstName: string;
   readonly lastName: string;
   /** Six, one for each place in the drawing, clockwise from the top left. */
-  readonly roles: readonly [PersonRole, PersonRole, PersonRole, PersonRole, PersonRole, PersonRole];
+  readonly steps: readonly [RecordStep, RecordStep, RecordStep, RecordStep, RecordStep, RecordStep];
+}
+
+/** A question that a list answers. `rules` are fields of the list builder (list-rule-fields.ts). */
+export interface RecordQuestion {
+  readonly question: string;
+  readonly rules: readonly string[];
+  readonly next: string;
+}
+
+export interface QuestionsStory {
+  readonly heading: string;
+  readonly questions: readonly [RecordQuestion, RecordQuestion, RecordQuestion];
 }
 
 export interface ChatStory {
@@ -87,10 +98,10 @@ export interface ClosingStory {
 }
 
 export interface PageStory {
-  readonly person: PersonStory;
+  readonly record: RecordStory;
+  readonly questions: QuestionsStory;
   readonly chat: ChatStory;
   readonly field: FieldStory;
-  readonly tiles: TilesStory;
-  readonly plans: { readonly grassroots: string; readonly movement: string };
+  readonly plans: { readonly grassroots: string; readonly movement: string; readonly campaign: string };
   readonly closing: ClosingStory;
 }

@@ -2,6 +2,7 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { describe, expect, it } from 'vitest';
 
+import { isCampaignAddonFeature } from '@common';
 import { HELP_ARTICLES } from '@common/help';
 
 import { appRoutes } from '../app.routes';
@@ -50,9 +51,17 @@ describe('what the comparison pages state', () => {
     };
     expect(plan('tags')).toBe('Every plan');
     expect(plan('web_forms')).toBe('Grassroots and above');
-    expect(plan('turf_cutting')).toBe('Movement plan');
+    expect(plan('shared_inbox')).toBe('Movement plan');
+    expect(plan('turf_cutting')).toBe('Campaign add-on, with a paid plan');
     expect(plan('sso')).toBe('');
   });
+});
+
+it('says “Sold separately” for exactly the features of the Campaign add-on', () => {
+  const soldSeparately = features.filter((feature) => feature.own.support === 'addon');
+  const inAddon = features.filter((feature) => feature.own.gate && isCampaignAddonFeature(feature.own.gate));
+  expect(soldSeparately).toEqual(inAddon);
+  expect(inAddon.length).toBeGreaterThan(0);
 });
 
 describe('the page for one product', () => {

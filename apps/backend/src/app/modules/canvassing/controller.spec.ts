@@ -45,7 +45,10 @@ async function seed(db: Db, opts: { geocoded: number; ungeocoded: number }): Pro
   const campaignId = rand();
   const listId = rand();
 
-  await db.insertInto('tenants').values({ id: tenantId, name: 'Canvass Test' }).execute();
+  await db
+    .insertInto('tenants')
+    .values({ id: tenantId, name: 'Canvass Test', subscription_plan: 'grassroots', campaign_addon_status: 'active' })
+    .execute();
   await db
     .insertInto('authusers')
     .values({

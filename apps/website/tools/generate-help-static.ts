@@ -128,7 +128,7 @@ function buildLlmsTxt(): string {
   const lines: string[] = [
     '# pplCRM',
     '',
-    '> CRM software for constituency offices, campaigns, non-profits and churches. Start free with unlimited contacts and households. Workspace data is hosted in Canada.',
+    '> CRM software for constituency offices, campaigns, non-profits and churches. Start free with up to 10,000 contacts. Workspace data is hosted in Canada.',
     '',
     '## Product',
     '',

@@ -1,4 +1,4 @@
-import { GATED_FEATURES, PLANS_BY_KEY } from '@common';
+import { CAMPAIGN_ADDON, GATED_FEATURES, PLANS_BY_KEY, isCampaignAddonFeature } from '@common';
 
 import type { CompareSlug } from './compare-tools';
 import type { OwnAnswer, ToolComparison } from './compare-types';
@@ -19,10 +19,12 @@ export const COMPARISONS: Readonly<Record<CompareSlug, ToolComparison>> = {
   breeze: BREEZE,
 };
 
-/** The lowest pplCRM plan with this feature, in words. */
+/** The lowest pplCRM plan with this feature, or the add-on it needs, in words. */
 export function ownPlanLabel(own: OwnAnswer): string {
   if (own.support === 'no') return '';
+  if (own.plan) return own.plan;
   if (!own.gate) return 'Every plan';
+  if (isCampaignAddonFeature(own.gate)) return `${CAMPAIGN_ADDON.name}, with a paid plan`;
   const plan = GATED_FEATURES[own.gate].minPlan;
   return plan === 'grassroots' ? 'Grassroots and above' : `${PLANS_BY_KEY[plan].name} plan`;
 }

@@ -30,7 +30,15 @@ describe('households.retryGeocoding', () => {
 
   async function addTenant(plan = 'movement'): Promise<IAuthKeyPayload> {
     const id = rand();
-    await db.insertInto('tenants').values({ id, name: 'Retry Lookup', subscription_plan: plan }).execute();
+    await db
+      .insertInto('tenants')
+      .values({
+        id,
+        name: 'Retry Lookup',
+        subscription_plan: plan,
+        campaign_addon_status: plan === 'movement' ? 'active' : null,
+      })
+      .execute();
     await db
       .insertInto('authusers')
       .values({

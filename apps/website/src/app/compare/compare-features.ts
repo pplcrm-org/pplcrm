@@ -7,7 +7,12 @@
  * here in the same commit. A key added here must be answered for every product in `tools/`, or the
  * build fails.
  */
+import { CAMPAIGN_ADDON, PLANS_BY_KEY } from '@common';
+
 import type { CompareGroup } from './compare-types';
+
+const { free, movement } = PLANS_BY_KEY;
+const count = (value: number | null | undefined): string => (value ?? 0).toLocaleString('en-US');
 
 export const COMPARE_GROUPS = [
   {
@@ -19,7 +24,7 @@ export const COMPARE_GROUPS = [
         label: 'Free plan',
         own: {
           support: 'yes',
-          note: 'Two staff users and up to 1,000 email subscribers, with no end date.',
+          note: `${count(free.seats)} staff users, ${count(free.contacts)} contacts and ${count(free.pricing?.brackets[0]?.upTo)} email subscribers, with no end date.`,
           link: '/pricing',
         },
       },
@@ -28,7 +33,8 @@ export const COMPARE_GROUPS = [
         label: 'Unlimited contacts',
         own: {
           support: 'yes',
-          note: 'Contacts are unlimited on every plan. The price depends on how many people you can email.',
+          note: `Free holds ${count(free.contacts)}. On paid plans, the price depends on how many people are subscribed, not how many you store.`,
+          plan: 'Grassroots and above',
           link: '/pricing',
         },
       },
@@ -289,7 +295,7 @@ export const COMPARE_GROUPS = [
         label: 'Check-in at the door',
         own: {
           support: 'yes',
-          note: 'Check guests in from a computer. On Movement, volunteers can use their own phones, even offline.',
+          note: 'Check guests in from a computer. With the Campaign add-on, volunteers can use their own phones, even offline.',
           gate: 'volunteers',
           link: '/docs/event-check-in',
         },
@@ -329,7 +335,7 @@ export const COMPARE_GROUPS = [
         key: 'turf_cutting',
         label: 'Dividing up the doors',
         own: {
-          support: 'yes',
+          support: 'addon',
           note: 'Choose a list and the number of doors. pplCRM groups the households into turfs.',
           gate: 'canvassing',
           link: '/canvassing',
@@ -340,8 +346,8 @@ export const COMPARE_GROUPS = [
         label: 'Matching addresses to districts',
         own: {
           support: 'yes',
-          note: 'Six federal, provincial and state maps are included. Import or draw wards and polls yourself.',
-          gate: 'canvassing',
+          note: `Six federal, provincial and state maps are included. Import or draw others. Movement has ${count(movement.addressLookups)} address lookups a month, and the add-on adds ${count(CAMPAIGN_ADDON.addressLookups)}.`,
+          plan: 'Movement or the Campaign add-on',
           link: '/districts',
         },
       },
@@ -349,7 +355,7 @@ export const COMPARE_GROUPS = [
         key: 'walk_sheets',
         label: 'Printed walk sheets',
         own: {
-          support: 'yes',
+          support: 'addon',
           note: 'A map, doors in walking order and a QR code for the phone.',
           gate: 'canvassing',
           link: '/canvassing',
@@ -359,7 +365,7 @@ export const COMPARE_GROUPS = [
         key: 'canvass_app',
         label: 'Canvassing on a phone',
         own: {
-          support: 'yes',
+          support: 'addon',
           note: 'Volunteers open a link in their phone’s browser. They don’t need a staff account.',
           gate: 'canvassing',
           link: '/canvassing',
@@ -369,7 +375,7 @@ export const COMPARE_GROUPS = [
         key: 'offline_canvassing',
         label: 'Canvassing offline',
         own: {
-          support: 'yes',
+          support: 'addon',
           note: 'Visits stay on the phone and sync when it reconnects.',
           gate: 'canvassing',
           link: '/canvassing',
@@ -384,7 +390,7 @@ export const COMPARE_GROUPS = [
         key: 'sign_deliveries',
         label: 'Lawn sign deliveries',
         own: {
-          support: 'yes',
+          support: 'addon',
           note: 'Collect requests, group them into outings and record each delivery on a phone.',
           gate: 'deliveries',
           link: '/deliveries',

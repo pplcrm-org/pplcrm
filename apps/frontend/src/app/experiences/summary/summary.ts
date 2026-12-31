@@ -30,12 +30,11 @@ import {
   DASHBOARD_STATS_WINDOW_KEYS,
   DashboardStatsWindowKey,
   DashboardWindowStatsType,
-  effectivePlanKey,
   isPrivilegedRole,
-  planAllowsFeature,
   type GatedFeature,
 } from '@common';
 import { localDateKey } from '../tasks/services/task-due-date';
+import { workspaceHasFeature } from '../../auth/workspace-access';
 
 interface UpcomingEvent {
   id: string;
@@ -141,7 +140,7 @@ export class Summary implements OnInit {
   protected readonly volunteersWaiting = this.volunteerAccessSvc.pendingApprovals;
   private readonly planAllows = (feature: GatedFeature): boolean => {
     const user = this.auth.getUserSignal()();
-    return planAllowsFeature(effectivePlanKey(user?.tenant_plan, user?.tenant_demo_mode_at), feature);
+    return workspaceHasFeature(user, feature);
   };
   protected readonly showCanvassingRows = computed(
     () => this.orgMode.moduleVisibilities().get('canvassing') === 'on' && this.planAllows('canvassing'),

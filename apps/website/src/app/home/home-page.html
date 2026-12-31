@@ -8,11 +8,15 @@
     </figure>
   </pc-network-hero>
 
-  <pc-person-map id="features" class="scroll-mt-16" [story]="story.person" />
+  <pc-record-story id="features" class="scroll-mt-16" [story]="story.record" />
+  <pc-questions-band [story]="story.questions" />
   <pc-chat-band [story]="story.chat" />
   <pc-field-band [story]="story.field" />
-  <pc-feature-tiles [story]="story.tiles" />
-  <pc-plans-band [grassroots]="story.plans.grassroots" [movement]="story.plans.movement" />
+  <pc-plans-band
+    [grassroots]="story.plans.grassroots"
+    [movement]="story.plans.movement"
+    [campaign]="story.plans.campaign"
+  />
   <pc-data-band />
   <pc-closing-band [story]="story.closing" [signupUrl]="signup" />
 </main>

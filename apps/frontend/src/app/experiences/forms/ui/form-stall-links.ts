@@ -1,6 +1,6 @@
 import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { STALL_GRACE_DAYS, effectivePlanKey, isPrivilegedRole, planAllowsFeature, type StallLinkRow } from '@common';
+import { STALL_GRACE_DAYS, isPrivilegedRole, type StallLinkRow } from '@common';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
@@ -14,6 +14,7 @@ import { getUserErrorMessage } from '../../../services/api/user-message';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { PcDateTimePipe } from '../../../shared/pipes/pc-date-time.pipe';
 import { StallLinksService } from '../services/stall-links-service';
+import { workspaceHasFeature } from '../../../auth/workspace-access';
 
 type LinksState = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; links: StallLinkRow[] };
 
@@ -42,7 +43,7 @@ const LABEL_MAX = 120;
 
       @if (!planAllows()) {
         <p class="rounded-lg bg-base-200 px-4 py-3 text-sm text-base-content/80">
-          Sign-up sheets use the volunteer app, which is part of the Movement plan.
+          Sign-up sheets use the volunteer app, which is part of the Campaign add-on.
           <a routerLink="/workspace/billing" class="link link-primary">See plans on the Billing page</a>
         </p>
       } @else if (!published()) {
@@ -171,7 +172,7 @@ export class FormStallLinks {
   protected readonly canManage = computed(() => isPrivilegedRole(this.auth.getUserSignal()()?.role));
   protected readonly planAllows = computed(() => {
     const user = this.auth.getUserSignal()();
-    return planAllowsFeature(effectivePlanKey(user?.tenant_plan, user?.tenant_demo_mode_at), 'companions');
+    return workspaceHasFeature(user, 'companions');
   });
 
   private readonly links = computed(() => {

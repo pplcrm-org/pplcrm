@@ -19,10 +19,13 @@ export interface ToolAnswer {
 }
 
 export interface OwnAnswer {
-  readonly support: Exclude<Support, 'addon' | 'integration' | 'unlisted'>;
+  /** "addon" is for the features of the Campaign add-on, which is sold on top of a paid plan. */
+  readonly support: Exclude<Support, 'integration' | 'unlisted'>;
   readonly note: string;
   /** The plan comes from the billing code, so a feature that moves to another plan moves here too. */
   readonly gate?: GatedFeature;
+  /** What it needs, in words, for a limit that is not one of the gated features. Used in place of `gate`. */
+  readonly plan?: string;
   /** A page of this site that explains the feature. */
   readonly link?: `/${string}`;
 }

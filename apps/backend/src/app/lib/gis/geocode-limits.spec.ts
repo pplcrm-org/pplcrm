@@ -2,7 +2,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { BaseRepository } from '../base.repo';
 import { GeocodeLimitReachedError } from './geocode-errors';
-import { geocodeDayStart, isGeocodeLimitReached, nextGeocodeDayStart, takeGeocodeRequest } from './geocode-limits';
+import {
+  geocodeDayStart,
+  geocodeLimitEnds,
+  nextGeocodeDayStart,
+  nextGeocodeMonthStart,
+  takeGeocodeRequest,
+} from './geocode-limits';
 
 /**
  * The daily limits on paid Google requests, against the real database. Each test uses its own day far
@@ -17,13 +23,18 @@ describe('daily limits on address lookups', () => {
   let tenantA: string;
   let tenantB: string;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     now = new Date(Date.UTC(2090, 0, 1, 12) + Math.floor(Math.random() * 1_000_000) * DAY_MS);
     tenantA = rand();
     tenantB = rand();
+    await db
+      .insertInto('tenants')
+      .values([tenantA, tenantB].map((id) => ({ id, name: 'Lookup limits', subscription_plan: 'grassroots' })))
+      .execute();
   });
 
   afterEach(async () => {
+    await db.deleteFrom('tenants').where('id', 'in', [tenantA, tenantB]).execute();
     await db
       .deleteFrom('rate_limits')
       .where('key', 'like', 'geocode:day:%')
@@ -45,7 +56,7 @@ describe('daily limits on address lookups', () => {
   /** Runs every claim at once and returns how many were granted, and why the others were refused. */
   async function takeAtOnce(
     tenantIds: string[],
-    limits: { workspace: number; allWorkspaces: number },
+    limits: { workspace: number; allWorkspaces: number; workspaceMonth: number },
   ): Promise<{ granted: string[]; refused: unknown[] }> {
     const results = await Promise.allSettled(tenantIds.map((id) => takeGeocodeRequest(id, limits, now)));
     return {
@@ -55,7 +66,7 @@ describe('daily limits on address lookups', () => {
   }
 
   it('grants exactly the workspace limit when many workers ask at once', async () => {
-    const limits = { workspace: 30, allWorkspaces: 1000 };
+    const limits = { workspace: 30, allWorkspaces: 1000, workspaceMonth: 1000 };
     for (let i = 0; i < 20; i++) await takeGeocodeRequest(tenantA, limits, now);
 
     const { granted, refused } = await takeAtOnce(Array<string>(60).fill(tenantA), limits);
@@ -67,7 +78,7 @@ describe('daily limits on address lookups', () => {
   });
 
   it('grants exactly the limit for all workspaces, and counts nothing for a refused request', async () => {
-    const limits = { workspace: 25, allWorkspaces: 40 };
+    const limits = { workspace: 25, allWorkspaces: 40, workspaceMonth: 1000 };
     const askers = Array.from({ length: 80 }, (_, i) => (i % 2 === 0 ? tenantA : tenantB));
 
     const { granted, refused } = await takeAtOnce(askers, limits);
@@ -85,18 +96,48 @@ describe('daily limits on address lookups', () => {
   });
 
   it('starts again from zero at midnight UTC', async () => {
-    const limits = { workspace: 1, allWorkspaces: 10 };
+    const limits = { workspace: 1, allWorkspaces: 10, workspaceMonth: 1000 };
     await takeGeocodeRequest(tenantA, limits, now);
     await expect(takeGeocodeRequest(tenantA, limits, now)).rejects.toMatchObject({
       scope: 'workspace',
       nextDay: nextGeocodeDayStart(now),
     });
-    expect(await isGeocodeLimitReached(db, tenantA, limits, now)).toBe(true);
-    expect(await isGeocodeLimitReached(db, tenantB, limits, now)).toBe(false);
+    expect(await geocodeLimitEnds(db, tenantA, limits, now)).toEqual(nextGeocodeDayStart(now));
+    expect(await geocodeLimitEnds(db, tenantB, limits, now)).toBeNull();
 
     const nextDay = nextGeocodeDayStart(now);
     expect(nextDay.toISOString()).toMatch(/T00:00:00\.000Z$/);
-    expect(await isGeocodeLimitReached(db, tenantA, limits, nextDay)).toBe(false);
+    expect(await geocodeLimitEnds(db, tenantA, limits, nextDay)).toBeNull();
     await takeGeocodeRequest(tenantA, limits, nextDay);
+  });
+
+  it('stops at the lookups included for the month, and starts again in the next one', async () => {
+    const limits = { workspace: 1000, allWorkspaces: 1000, workspaceMonth: 12 };
+
+    const { granted, refused } = await takeAtOnce(Array<string>(30).fill(tenantA), limits);
+
+    expect(granted).toHaveLength(12);
+    expect(refused.every((e) => e instanceof GeocodeLimitReachedError && e.scope === 'workspace_month')).toBe(true);
+    const nextMonth = nextGeocodeMonthStart(now);
+    expect(nextMonth.toISOString()).toMatch(/-01T00:00:00\.000Z$/);
+    expect(await geocodeLimitEnds(db, tenantA, limits, now)).toEqual(nextMonth);
+    expect(await geocodeLimitEnds(db, tenantB, limits, now)).toBeNull();
+    // A refused request takes nothing from the day.
+    expect((await counts())['geocode:day:all']).toBe(12);
+
+    expect(await geocodeLimitEnds(db, tenantA, limits, nextMonth)).toBeNull();
+    await takeGeocodeRequest(tenantA, limits, nextMonth);
+    await db.deleteFrom('rate_limits').where('window_start', '=', nextMonth).execute();
+  });
+
+  it('counts nothing for the month when a daily limit refuses', async () => {
+    const limits = { workspace: 2, allWorkspaces: 1000, workspaceMonth: 100 };
+    await takeAtOnce(Array<string>(10).fill(tenantA), limits);
+    const row = await db
+      .selectFrom('tenants')
+      .select('address_lookup_count')
+      .where('id', '=', tenantA)
+      .executeTakeFirstOrThrow();
+    expect(row.address_lookup_count).toBe(2);
   });
 });
