@@ -49,6 +49,7 @@ describe('entering the code sent to the sending phone', () => {
         `phoneVerifyRequest:${phone}`,
         `phoneVerifyRequest:${tenant_id}`,
         `phoneVerifyConfirm:${tenant_id}`,
+        `sms:day:tenant:${tenant_id}`,
       ])
       .execute();
     for (const table of ['background_jobs', 'user_activity', 'authusers']) {
@@ -108,6 +109,18 @@ describe('entering the code sent to the sending phone', () => {
     expect((await tenant()).sending_phone_verified_at).toBeNull();
 
     await enter(await requestCode());
+    expect((await tenant()).sending_phone_verified_at).not.toBeNull();
+  });
+
+  it('says so when the workspace has used its text messages, and the code sent before still works', async () => {
+    const code = await requestCode();
+    await db.updateTable('tenants').set({ sms_daily_limit: 1 }).where('id', '=', auth.tenant_id).execute();
+
+    await expect(settings.requestPhoneVerification(auth, phone)).rejects.toThrow(
+      /reached its limit for text messages today\. Try again in about/,
+    );
+
+    await enter(code);
     expect((await tenant()).sending_phone_verified_at).not.toBeNull();
   });
 

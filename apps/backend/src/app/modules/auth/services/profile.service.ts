@@ -44,6 +44,7 @@ import { normalizeE164 } from '../../../lib/sms/phone';
 import { logger } from '../../../logger';
 import { assertReauthenticated } from '../reauth';
 import { AVATAR_ALLOWED_TYPES, AVATAR_MAX_BYTES } from '../auth-constants';
+import { assertStaffAccountMailAllowed } from '../../../lib/staff-account-mail-limit';
 import { runAcrossTenants } from '../../../lib/tenant-context';
 import { AuthServiceBase } from './auth-service-base';
 import type { AuthServiceDeps } from './auth-service-base';
@@ -472,6 +473,11 @@ export class AuthProfileService extends AuthServiceBase {
     if (Object.keys(row).length > 0) {
       row['updated_at'] = new Date();
       row['updatedby_id'] = auth.user_id;
+    }
+
+    // Last, after everything that can refuse the change. The new address gets a verification link.
+    if (isEmailChange && !isOwnEmailChange && data.email) {
+      await assertStaffAccountMailAllowed(auth.tenant_id, data.email);
     }
 
     let updated = existingUser;

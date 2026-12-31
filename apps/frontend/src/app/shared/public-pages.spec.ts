@@ -17,10 +17,15 @@ describe('submitRefusalMessage', () => {
 
 describe('volunteerLinkDeliverySentence', () => {
   it.each([
-    [{ email: true, sms: true }, 'We’ll email and text the link.'],
-    [{ email: true, sms: false }, 'We’ll email the link.'],
-    [{ email: false, sms: true }, 'We’ll text the link.'],
-    [{ email: false, sms: false }, null],
+    [{ email: true, sms: true, sms_limit_reached: false }, 'We’ll email and text the link.'],
+    [{ email: true, sms: false, sms_limit_reached: false }, 'We’ll email the link.'],
+    [{ email: false, sms: true, sms_limit_reached: false }, 'We’ll text the link.'],
+    [{ email: false, sms: false, sms_limit_reached: false }, null],
+    [
+      { email: true, sms: false, sms_limit_reached: true },
+      'We’ll email the link. It won’t go by text, because the text message limit is reached.',
+    ],
+    [{ email: false, sms: false, sms_limit_reached: true }, null],
   ])('%o', (sent, expected) => {
     expect(volunteerLinkDeliverySentence(sent)).toBe(expected);
   });

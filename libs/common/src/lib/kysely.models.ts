@@ -1444,6 +1444,12 @@ interface Tenants
   /** First day of the month `address_lookup_count` counts Google lookups for. */
   address_lookup_month: Timestamp | null;
   address_lookup_count: Generated<number>;
+  /** First day of the month `sms_count` counts text messages for. */
+  sms_month: Timestamp | null;
+  sms_count: Generated<number>;
+  /** Limits on texts for this workspace, set by the operator. Null = the standard limit. */
+  sms_monthly_limit: number | null;
+  sms_daily_limit: number | null;
   deletion_scheduled_at: Timestamp | null;
   suspended_at: Timestamp | null;
   paused_at: Timestamp | null;

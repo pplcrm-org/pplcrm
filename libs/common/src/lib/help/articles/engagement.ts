@@ -1027,7 +1027,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'You can send links to as many different volunteers as you need. There are limits on repeats: three links an hour to one person for the same turf, and five an hour to one mobile number. If your workspace has emailed its contacts more than 200 times in an hour, the remaining link emails wait and go out later, within 24 hours.',
+        text: 'You can send links to as many different volunteers as you need. There are limits on repeats: three links an hour to one person for the same turf, and five an hour to one mobile number. If your workspace has emailed its contacts more than 200 times in an hour, the remaining link emails wait and go out later, within 24 hours. A workspace can send 500 text messages a day and 1,500 a month, codes included. After that, links and codes go by email only, and the page shows who did not get a text. To raise the limit for a large volunteer drive, contact support a few days before.',
       },
       { kind: 'h2', id: 'refresh', text: 'Refresh addresses after a list changes' },
       {
@@ -1076,7 +1076,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'To prevent misuse, one phone number or email address can be sent at most five sign-up codes an hour and ten a day through join links. Someone who reaches that limit can try again later or sign up with their other contact.',
+        text: 'To prevent misuse, one phone number or email address can be sent at most five sign-up codes an hour and ten a day through join links. Someone who reaches that limit can try again later or sign up with their other contact. If codes can’t go by text because your workspace has used its text messages, the app asks people to use their email address instead.',
       },
       { kind: 'h2', id: 'join-link-limit', text: 'How many people one link accepts' },
       {

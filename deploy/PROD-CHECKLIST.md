@@ -401,6 +401,29 @@ live separately):
   If the file is already gone from `main`, bring it back unchanged with
   `git restore --source=<faulty commit> -- apps/backend/src/app/_migrations/<file>`, commit and push.
 
+- **Text message limits.** One workspace can queue 500 texts a day and 1,500 a month; all workspaces
+  together 1,500 a day. Days and months are in UTC. The code is `apps/backend/src/app/lib/sms/sms-limits.ts`.
+  `OPS_ALERT_EMAIL` gets one email when a workspace reaches 80% of its month, one when it reaches its
+  monthly or daily limit, and one a day when the total is reached. At a limit, links and codes go by email.
+
+  **Raise the limits of one workspace** (for a large volunteer drive). It works at once, without a release.
+  The tenant number is in the email. From an IP allowed through the Postgres firewall, connect with `psql`
+  as the owner role and run:
+
+  ```sql
+  BEGIN;
+  UPDATE tenants SET sms_monthly_limit = 5000, sms_daily_limit = 1200 WHERE id = <tenant number>;
+  -- It must say "UPDATE 1". Check the name and the numbers, then COMMIT; otherwise ROLLBACK.
+  SELECT id, name, sms_month, sms_count, sms_monthly_limit, sms_daily_limit FROM tenants WHERE id = <tenant number>;
+  COMMIT;
+  ```
+
+  Set both columns back to `NULL` for the standard limits. `0` turns texts off for the workspace.
+
+  **Raise the total for all workspaces** when the daily limit of one workspace comes near 1,500, because the
+  total also applies to it. Set `SMS_DAILY_LIMIT_ALL_WORKSPACES` on the Container App (this restarts it):
+  `az containerapp update -n <api app> -g <resource group> --set-env-vars SMS_DAILY_LIMIT_ALL_WORKSPACES=3000`
+
 - [ ] Turn on recovery of deleted files on the production storage account (7 days). It is in
       `infra/azure/main.bicep`, which is deployed by hand, so either deploy that or run:
       `az storage account blob-service-properties update --account-name <storage account> -g <resource group> --enable-delete-retention true --delete-retention-days 7 --enable-container-delete-retention true --container-delete-retention-days 7`
