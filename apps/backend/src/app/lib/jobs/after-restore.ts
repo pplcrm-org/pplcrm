@@ -91,35 +91,45 @@ export interface AfterRestoreReport {
   pausedAutomations: { id: string; tenant_id: string; name: string; trigger_type: string | null }[];
 }
 
+export interface AfterRestoreOptions {
+  /** When the workers of the OLD database stopped. */
+  workersStoppedAt: Date;
+  /** The moment to which the database was restored. */
+  restoredTo: Date;
+  apply: boolean;
+}
+
 /**
- * Reports what is changed, and changes it only when `apply` is true. All in the caller's transaction. `workersStoppedAt` is when the
- * workers of the OLD database stopped. Running it again finds nothing more.
+ * Reports what is changed, and changes it only when `apply` is true. All in the caller's transaction.
+ * Running it again finds nothing more.
  */
 export async function prepareRestoredQueue(
   trx: Transaction<Models>,
-  options: { workersStoppedAt: Date; apply: boolean },
+  options: AfterRestoreOptions,
 ): Promise<AfterRestoreReport> {
-  const { workersStoppedAt, apply } = options;
+  const { workersStoppedAt, restoredTo, apply } = options;
   if (Number.isNaN(workersStoppedAt.getTime()) || workersStoppedAt.getTime() > Date.now()) {
     throw new Error('The time when the workers stopped must be a moment in the past');
   }
+  // The old database passes the first check once its workers are stopped, but not the second.
   await assertNoWorkerRanSince(trx, workersStoppedAt);
+  await assertNoWorkerRanSince(trx, restoredTo);
   const report = await readReport(trx, workersStoppedAt);
   if (apply) await applyChanges(trx, workersStoppedAt, report);
   return report;
 }
 
 /** On a database that is in use, the jobs found here are waiting for the first time. */
-async function assertNoWorkerRanSince(trx: Transaction<Models>, workersStoppedAt: Date): Promise<void> {
+async function assertNoWorkerRanSince(trx: Transaction<Models>, time: Date): Promise<void> {
   const beat = await trx
     .selectFrom('ops_heartbeats')
     .select('beat_at')
     .where('name', '=', 'ops_watchdog')
     .executeTakeFirst();
-  if (beat && new Date(beat.beat_at) > workersStoppedAt) {
+  if (beat && new Date(beat.beat_at) > time) {
     throw new Error(
-      `Job workers used this database at ${new Date(beat.beat_at).toISOString()}, after the time given. ` +
-        'It is not a freshly restored one, or the time is wrong. Nothing was changed.',
+      `Job workers used this database at ${new Date(beat.beat_at).toISOString()}, after ${time.toISOString()}. ` +
+        'It is not the restored one, or a time is wrong. Nothing was changed.',
     );
   }
 }

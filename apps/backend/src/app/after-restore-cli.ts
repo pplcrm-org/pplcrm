@@ -4,9 +4,10 @@
  * are in deploy/PROD-CHECKLIST.md, section 10.
  *
  *   DB_HOST=<restored server> node --env-file=<env file> --import tsx \
- *     apps/backend/src/app/after-restore-cli.ts --workers-stopped-at 2026-01-31T14:05:00Z
+ *     apps/backend/src/app/after-restore-cli.ts \
+ *     --restored-to 2026-01-31T13:00:00Z --workers-stopped-at 2026-01-31T14:05:00Z
  *       lists what would be stopped and changes nothing
- *   ... --workers-stopped-at 2026-01-31T14:05:00Z --apply
+ *   ... --apply
  *       stops it
  *
  * Like requeue-webhook-events-cli.ts, it reads only the DB_* variables and connects as the runtime role.
@@ -37,7 +38,7 @@ function printList(title: string, lines: string[]): void {
 }
 
 async function main(args: string[]): Promise<void> {
-  const { workersStoppedAt, apply } = parseAfterRestoreArgs(args);
+  const options = parseAfterRestoreArgs(args);
   const host = required('DB_HOST');
   const database = required('DB_NAME');
   const db = new Kysely<Models>({
@@ -57,8 +58,10 @@ async function main(args: string[]): Promise<void> {
   });
 
   try {
-    print(`Database ${database} on ${host}. Workers of the old database stopped at ${workersStoppedAt.toISOString()}.`);
-    const report = await db.transaction().execute((trx) => prepareRestoredQueue(trx, { workersStoppedAt, apply }));
+    print(
+      `Database ${database} on ${host}. Workers of the old database stopped at ${options.workersStoppedAt.toISOString()}.`,
+    );
+    const report = await db.transaction().execute((trx) => prepareRestoredQueue(trx, options));
     printList(
       'Waiting jobs that end without running',
       report.droppedJobs.map((job) => `${job.type}: ${job.count}`),
@@ -79,7 +82,7 @@ async function main(args: string[]): Promise<void> {
       'Automations switched off, because they would start again for the same people',
       report.pausedAutomations.map((w) => `${w.id}  tenant ${w.tenant_id}  ${w.trigger_type}  ${w.name}`),
     );
-    print(apply ? '\nDone. All of this was changed.' : '\nNothing was changed. Add --apply to change it.');
+    print(options.apply ? '\nDone. All of this was changed.' : '\nNothing was changed. Add --apply to change it.');
   } finally {
     await db.destroy();
   }

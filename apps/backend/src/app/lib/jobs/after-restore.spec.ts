@@ -19,7 +19,8 @@ describe('prepareRestoredQueue', () => {
 
   const audit = () => ({ tenant_id: tenantId, createdby_id: userId, updatedby_id: userId });
 
-  const run = (apply: boolean) => prepareRestoredQueue(ctx.trx, { workersStoppedAt: STOPPED_AT, apply });
+  const run = (apply: boolean, restoredTo = STOPPED_AT) =>
+    prepareRestoredQueue(ctx.trx, { workersStoppedAt: STOPPED_AT, restoredTo, apply });
 
   const setLastBeat = (beat_at: Date) =>
     ctx.trx
@@ -290,9 +291,22 @@ describe('prepareRestoredQueue', () => {
     expect((await job(id)).status).toBe('completed');
   });
 
+  it('refuses the old database, whose workers ran until they were stopped', async () => {
+    const id = await addJob({ type: 'send-sms' });
+    const lastBeat = new Date(STOPPED_AT.getTime() - 60_000);
+    await setLastBeat(lastBeat);
+    await expect(run(true, new Date(lastBeat.getTime() - 1))).rejects.toThrow('Job workers used this database');
+    expect((await job(id)).status).toBe('pending');
+
+    await run(true, lastBeat);
+    expect((await job(id)).status).toBe('completed');
+  });
+
   it('refuses a time in the future', async () => {
     const workersStoppedAt = new Date(Date.now() + 60_000);
-    await expect(prepareRestoredQueue(ctx.trx, { workersStoppedAt, apply: true })).rejects.toThrow('in the past');
+    await expect(
+      prepareRestoredQueue(ctx.trx, { workersStoppedAt, restoredTo: STOPPED_AT, apply: true }),
+    ).rejects.toThrow('in the past');
   });
 
   it('leaves the recurring jobs waiting', async () => {
@@ -305,20 +319,28 @@ describe('prepareRestoredQueue', () => {
 });
 
 describe('parseAfterRestoreArgs', () => {
-  const time = ['--workers-stopped-at', '2026-01-31T14:05:00Z'];
+  const restored = ['--restored-to', '2026-01-31T13:00:00Z'];
+  const time = [...restored, '--workers-stopped-at', '2026-01-31T14:05:00Z'];
+  const restoredTo = new Date('2026-01-31T13:00:00Z');
 
   it('only lists unless --apply is given', () => {
-    expect(parseAfterRestoreArgs(time)).toEqual({ workersStoppedAt: STOPPED_AT, apply: false });
-    expect(parseAfterRestoreArgs([...time, '--apply'])).toEqual({ workersStoppedAt: STOPPED_AT, apply: true });
+    expect(parseAfterRestoreArgs(time)).toEqual({ workersStoppedAt: STOPPED_AT, restoredTo, apply: false });
+    expect(parseAfterRestoreArgs([...time, '--apply'])).toEqual({
+      workersStoppedAt: STOPPED_AT,
+      restoredTo,
+      apply: true,
+    });
   });
 
   it.each([
     [[]],
     [['--apply']],
-    [['--workers-stopped-at']],
-    [['--workers-stopped-at', '2026-01-31T14:05:00']],
-    [['--workers-stopped-at', '2026-01-31T14:05:00-05:00']],
-    [['--workers-stopped-at', '2026-13-31T14:05:00Z']],
+    [restored],
+    [['--workers-stopped-at', '2026-01-31T14:05:00Z']],
+    [[...restored, '--workers-stopped-at']],
+    [[...restored, '--workers-stopped-at', '2026-01-31T14:05:00']],
+    [[...restored, '--workers-stopped-at', '2026-01-31T14:05:00-05:00']],
+    [[...restored, '--workers-stopped-at', '2026-13-31T14:05:00Z']],
     [[...time, '--aply']],
   ])('refuses %j', (args) => {
     expect(() => parseAfterRestoreArgs(args)).toThrow();

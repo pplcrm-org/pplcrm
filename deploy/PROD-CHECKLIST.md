@@ -487,12 +487,13 @@ file. The first command changes nothing. Read its list, then run the second one.
 ```bash
 NEW_HOST=$NEW.postgres.database.azure.com
 DB_HOST=$NEW_HOST node --env-file=.env.production --import tsx \
-  apps/backend/src/app/after-restore-cli.ts --workers-stopped-at "$STOPPED_AT" | tee after-restore.txt
+  apps/backend/src/app/after-restore-cli.ts --restored-to "$RESTORE_TO" --workers-stopped-at "$STOPPED_AT" | tee after-restore.txt
 DB_HOST=$NEW_HOST node --env-file=.env.production --import tsx \
-  apps/backend/src/app/after-restore-cli.ts --workers-stopped-at "$STOPPED_AT" --apply
+  apps/backend/src/app/after-restore-cli.ts --restored-to "$RESTORE_TO" --workers-stopped-at "$STOPPED_AT" --apply
 ```
 
-Check that the first line names the new server. The command treats everything that was due before
+Check that the first line names the new server. The command refuses a database whose workers ran after
+`RESTORE_TO`, which the old one is. It treats everything that was due before
 `STOPPED_AT` as done:
 
 - Account emails, SMS, automation emails, notices and Zapier calls that were waiting are dropped.
@@ -601,6 +602,9 @@ something that may go out:
 SELECT payload->>'type' AS type, count(*), min(run_at) AS first_due
 FROM background_jobs WHERE status IN ('pending', 'processing') GROUP BY 1 ORDER BY 3;
 ```
+
+An `import_csv` line is a file import that runs again. Its people start the workspace's "contact created"
+automations again, so switch those off until the import is finished.
 
 ```bash
 az containerapp update -n pplcrm-api -g $RG --set-env-vars PROCESS_ROLE=all --output none

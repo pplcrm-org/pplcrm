@@ -5,7 +5,7 @@ import { z } from 'zod';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../env';
 import { logger } from '../../logger';
-import { escapeHtml } from '../../lib/html-escape';
+import { html } from '../../lib/html-escape';
 import type { EmailContent } from '../../lib/mail/email-content';
 import { NewsletterEmailService } from '../../lib/mail/newsletter-mail.service';
 import type { MailAttachment } from '../../lib/mail/transactional-mail.service';
@@ -242,7 +242,8 @@ async function sendOperatorReport(mail: { to: string } & EmailContent): Promise<
         recipients: [{ email: mail.to }],
         subject: mail.subject,
         text: `${notice}\n\n${mail.text}`,
-        html: `<p>${escapeHtml(notice)}</p>${String(mail.html)}`,
+        html: html`<p>${notice}</p>
+          ${mail.html}`.value,
       });
     } catch (sendgridError) {
       throw new AggregateError(
