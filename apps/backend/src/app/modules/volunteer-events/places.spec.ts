@@ -474,6 +474,19 @@ describe('Places at a volunteer event', () => {
     expect(await reminders()).toEqual([REMINDER_AT]);
   });
 
+  it('deletes one shift and leaves the others, of the same event and of another one', async () => {
+    const [event, otherEvent] = [await addEvent(null), await addEvent(null)];
+    const person = await addPerson();
+    const deleted = await add(event.id, person);
+    const colleague = await add(event.id, await addPerson());
+    const elsewhere = await add(otherEvent.id, person);
+
+    expect(await controller.deleteShift(String(deleted.id), auth)).toBe(true);
+
+    expect((await rows(event.id)).map((row) => String(row.id))).toEqual([String(colleague.id)]);
+    expect((await rows(otherEvent.id)).map((row) => String(row.id))).toEqual([String(elsewhere.id)]);
+  });
+
   // C5:FORMS-2: "All Volunteers" and the volunteer pickers go by this status, not by the tag.
   describe('volunteer status after a public sign-up', () => {
     const statusOf = async (email: string): Promise<string | null | undefined> =>
