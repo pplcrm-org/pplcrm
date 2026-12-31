@@ -179,7 +179,8 @@ the watchdog passes lint only because `ops_heartbeats` and `background_jobs` are
   try/catch + `AbortSignal.timeout(30s)`: network-level failure → JSON 503
   (`{status:'unavailable'}`, `retry-after: 30`); pplforms' `/d/*` browser navigations get a tiny
   inline HTML page. Backend 5xx _responses_ pass through untouched — only thrown fetches are caught.
-- `deploy.yml` "Smoke test backend /healthz": after `az containerapp update`, polls
+- `deploy.yml` "Smoke test backend /healthz": after `az containerapp update` (skipped when
+  the release leaves out the back end), polls
   `https://api.pplcrm.com/healthz` 12×15 s and fails the workflow (before edge deploys) unless it
   gets HTTP 200 **and** a `build` field equal to the deployed `github.sha`. The SHA check exists
   because single-revision Container Apps keep the OLD revision serving (and answering 200) when

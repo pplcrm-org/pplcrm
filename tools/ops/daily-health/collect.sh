@@ -70,6 +70,18 @@ if deploy=$(with_timeout 45 gh run list -R "$GH_REPO" --workflow deploy.yml --li
 else
   printf -- '- GITHUB UNAVAILABLE (deploy lookup): %s\n' "$(printf '%s' "$deploy" | oneline)"
 fi
+# A release can leave out the back end; its title says what it published ("Publish: website"). A title
+# without that is a release from before 2027, which always published everything.
+if releases=$(with_timeout 45 gh run list -R "$GH_REPO" --workflow deploy.yml --branch main --status success --limit 50 \
+      --json createdAt,headSha,displayTitle 2>&1); then
+  printf '%s' "$releases" | jq -r '
+      [.[] | select(.displayTitle | IN("Publish: website", "Publish: front end") | not)][0]
+      | if . == null then "- latest successful deploy of the back end: none among the last 50 deploys"
+        else "- latest successful deploy of the back end: at \(.createdAt), commit \(.headSha[0:8])" end' 2>/dev/null \
+    || printf -- '- latest deploy of the back end: could not parse: %s\n' "$(printf '%s' "$releases" | oneline)"
+else
+  printf -- '- GITHUB UNAVAILABLE (back-end deploy lookup): %s\n' "$(printf '%s' "$releases" | oneline)"
+fi
 if runs=$(with_timeout 45 gh run list -R "$GH_REPO" --limit 40 --json name,status,conclusion,createdAt,headSha 2>&1); then
   printf '%s' "$runs" | jq -r --arg since "$SINCE" '
       [.[] | select(.createdAt >= $since)] as $r

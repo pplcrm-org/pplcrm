@@ -2,10 +2,11 @@
 /**
  * Says which tests and builds a change needs, as lines for $GITHUB_OUTPUT:
  *
- *   node tools/deploy/changed-parts.mjs [branch]
+ *   node tools/deploy/changed-parts.mjs [branch | --website]
  *
  * verify.yml runs this first. For a pull request it names the target branch, and gets what the files
  * changed since then can break. Without a branch, as for a release, the answer is everything.
+ * With `--website`, for a release of the website alone, it is the website and the libraries it uses.
  *
  * A file that no rule below knows also means everything. `changed-parts.spec.ts` in the backend checks the
  * rules against the imports in the code. It cannot see a test that reads files of another part: add that here.
@@ -24,6 +25,7 @@ const EVERYTHING = {
   builds: APPS,
   e2e: true,
 };
+const WEBSITE_ALONE = { tests: ['website', 'common', 'uxcommon'], builds: ['website'], e2e: false };
 const NOTHING = { tests: [], builds: [], e2e: false };
 
 /** The first rule that fits a file decides. */
@@ -78,8 +80,10 @@ function filesChangedSince(branch) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const branch = process.argv[2];
-  const { tests, builds, e2e, code } = branch ? neededFor(filesChangedSince(branch)) : { ...EVERYTHING, code: true };
+  const argument = process.argv[2];
+  const release = { ...(argument === '--website' ? WEBSITE_ALONE : EVERYTHING), code: true };
+  const { tests, builds, e2e, code } =
+    argument && argument !== '--website' ? neededFor(filesChangedSince(argument)) : release;
   const among = (names) => names.filter((name) => tests.includes(name)).join(',');
   const outputs = {
     code,

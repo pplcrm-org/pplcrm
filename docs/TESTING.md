@@ -24,7 +24,8 @@ Run everything with `npx nx test` (all seven unit projects). Each project's thre
 `vite.config`.
 
 A pull request runs the suites that its files can break, by the rules in `tools/deploy/changed-parts.mjs`;
-a file without a rule runs all of them. A release runs all of them. A test that reads files of another
+a file without a rule runs all of them. A release runs all of them, except that
+a release of only the website runs those of the website, `common` and `uxcommon`. A test that reads files of another
 project needs a rule there, or a change of those files does not run it until the release.
 
 ## 2. Which layer a test belongs in
