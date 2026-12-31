@@ -145,6 +145,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
           '**Change a scheduled send**. Find the **Scheduled** newsletter in [Newsletters](/newsletters). Select **Cancel schedule** to return it to drafts, or open it and select **Send now**. Archiving its campaign also returns it to drafts, and it cannot be sent while the campaign is archived.',
           '**Send a draft from the list**. Click **Send…** and confirm. If the button is disabled, hover over it to see what’s missing. Check the audience, subject, content and your organization’s mailing address for the footer.',
           '**If a scheduled send is blocked**, the newsletter returns to drafts and you’ll get a notification explaining why. Check for a sending pause or failed deliverability check. At send time, pplCRM also checks that you’re using a verified domain or your workspace’s pplCRM address.',
+          '**If pplCRM can’t start a scheduled send within 6 hours** of the time you chose, for example because of an outage, it doesn’t send the newsletter late. The newsletter returns to drafts and you’ll get a notification. Check that it is still up to date, then send it or schedule it again. This doesn’t affect a newsletter that is already being sent, or one you sent with **Send now**.',
         ],
       },
       {

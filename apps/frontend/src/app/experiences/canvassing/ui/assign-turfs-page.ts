@@ -36,6 +36,8 @@ interface LinkRow {
 type Step = 'choose' | 'review' | 'sent';
 
 const NO_CONTACT = 'No email or mobile on file, so they are not added. Add one to their record first.';
+const TEXT_LIMIT_NO_EMAIL =
+  'Added, but the link can’t go by text, because the text message limit is reached. They have no email on file.';
 
 const reachable = (v: AssignableVolunteer): boolean => v.can_email || v.can_text;
 
@@ -78,9 +80,9 @@ export class AssignTurfsPage implements OnInit {
   private readonly pairings = signal<readonly Pairing[]>([]);
   private readonly pickedTurfId = signal<string | null>(null);
   /** What happened to each link, and the turfs that got someone, once they were sent. */
-  private readonly outcome = signal<{ rows: LinkRow[]; added: number; turfIds: string[] }>({
+  private readonly outcome = signal<{ rows: LinkRow[]; queued: number; turfIds: string[] }>({
     rows: [],
-    added: 0,
+    queued: 0,
     turfIds: [],
   });
 
@@ -152,7 +154,7 @@ export class AssignTurfsPage implements OnInit {
       case 'review':
         return 'Check before sending';
       case 'sent':
-        return `${countOf(this.outcome().added, 'link', 'links')} queued to send`;
+        return `${countOf(this.outcome().queued, 'link', 'links')} queued to send`;
     }
   });
 
@@ -292,6 +294,7 @@ export class AssignTurfsPage implements OnInit {
 
     const rows = new Map<string, LinkRow>();
     const added = new Set<string>();
+    let queued = 0;
     const turfIds = new Set<string>();
     for (const [index, pairing] of links.entries()) {
       this.sending.set(index);
@@ -305,10 +308,15 @@ export class AssignTurfsPage implements OnInit {
         });
         added.add(key);
         turfIds.add(turf.id);
+        const delivery = volunteerLinkDeliverySentence(sent);
+        if (delivery) queued++;
+        const undelivered = sent.sms_limit_reached
+          ? TEXT_LIMIT_NO_EMAIL
+          : 'Added, but there is no contact to send the link to.';
         rows.set(key, {
           ...this.row(pairing),
-          how: volunteerLinkDeliverySentence(sent) ?? 'Added, but there is no contact to send the link to.',
-          tone: volunteerLinkDeliverySentence(sent) ? '' : 'text-warning',
+          how: delivery ?? undelivered,
+          tone: delivery && !sent.sms_limit_reached ? '' : 'text-warning',
         });
       } catch (err) {
         const reason = getUserErrorMessage(err, 'We couldn’t confirm that they were added. Check the turf first.');
@@ -319,7 +327,7 @@ export class AssignTurfsPage implements OnInit {
 
     this.outcome.set({
       rows: all.map((p) => rows.get(keyOf(p)) ?? { ...this.row(p), how: NO_CONTACT, tone: 'text-warning' }),
-      added: added.size,
+      queued,
       turfIds: [...turfIds],
     });
     this.pairings.set(all.filter((p) => !added.has(keyOf(p))));

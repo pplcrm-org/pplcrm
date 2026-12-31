@@ -99,10 +99,14 @@ describe('the daily check for missed SendGrid events', () => {
     }
   };
 
+  /** The email the watchdog sends, or nothing if it is only about what other specs left in the database. */
   const report = async (): Promise<string> => {
     sendMail.mockClear();
     await handleOpsWatchdog(db);
-    return sendMail.mock.calls.map(([mail]) => String(mail.text)).join('\n');
+    return sendMail.mock.calls
+      .map(([mail]) => String(mail.text))
+      .filter((text) => text.includes('Missed Stripe and SendGrid events:'))
+      .join('\n');
   };
 
   const removeState = async (): Promise<void> => {

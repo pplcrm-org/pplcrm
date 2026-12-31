@@ -72,7 +72,8 @@ group with no SMS receiver. Provisioned:
   over an hour (a revision stuck on ImagePullBackOff beside the serving one — usually the
   `ghcrio-pplcrm` registry token expired; it must be a **classic** GitHub token with
   `read:packages`) (the workflow looks up `containerAppResourceId`; skipped until the
-  hand-created app exists), Postgres `cpu_percent` > 90, `storage_percent` > 80,
+  hand-created app exists), Container App `MemoryPercentage` > 75 and `CpuPercentage` > 80 (15-minute
+  averages), Postgres `cpu_percent` > 90, `storage_percent` > 65 and again > 80,
   `cpu_credits_remaining` < 30 (a burstable server is throttled at zero credits without
   `cpu_percent` reaching 90), `active_connections` > `pgConnectionAlertThreshold` (28; B1ms allows
   50 and keeps 15 for Azure, so 35 are usable).
@@ -118,7 +119,7 @@ cron chain can't silently die), and handlers pull their `scheduleNextRun` interv
 `cron-registry.spec.ts` hard-codes the expected type list as a drift tripwire. Each cycle it:
 
 1. Digests **new** `status='failed'` rows in `background_jobs` (grouped by `payload->>'type'`) and
-   `webhook_events`, queue backlog (oldest runnable pending job > 15 min, not counting address
+   `webhook_events`, queue backlog (oldest runnable pending job > 10 min, not counting address
    lookups, which wait at `GEOCODE_PRIORITY` while other work is due), and tenants newly
    `sending_paused_at` — watermarked via `details.last_checked_at`, so nothing is reported twice.
 2. Emails the digest to `OPS_ALERT_EMAIL` **directly** through `TransactionalEmailService` — never
@@ -126,7 +127,8 @@ cron chain can't silently die), and handlers pull their `scheduleNextRun` interv
    New failed jobs, new failed webhooks and newly paused tenants always alert — the watermark
    means each is seen exactly once, so suppressing one would lose it for good. Only the queue
    backlog (a condition still true on the next cycle) is fingerprinted (`'backlog'`) and held back
-   for 6 h. If the alert email fails, `last_checked_at` is not advanced, so the next cycle re-reads
+   for 6 h. If Postmark refuses the email, it goes out through SendGrid with the platform key
+   (`sendOperatorReport`). If both fail, `last_checked_at` is not advanced, so the next cycle re-reads
    and re-sends the same failures.
 3. Upserts `ops_heartbeats` (`name='ops_watchdog'`) — the dead-man beat `GET /healthz/worker`
    reads. The beat lands only after a full claim→execute→complete cycle, which is exactly why the

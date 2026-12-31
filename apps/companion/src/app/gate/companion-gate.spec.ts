@@ -360,6 +360,78 @@ describe('CompanionGate', () => {
     expect(verifyConfirm).toHaveBeenCalledWith('join', 'claim-1', '654321');
   });
 
+  describe('when a code can’t go by text', () => {
+    const NO_TEXTS = 'We can’t send codes by text right now. Use your email address instead.';
+    const alert = (fixture: ComponentFixture<unknown>): string =>
+      fixture.nativeElement.querySelector('[role="alert"]')?.textContent ?? '';
+    const contactField = (fixture: ComponentFixture<unknown>): HTMLInputElement | null =>
+      fixture.nativeElement.querySelector('input[name="contact"]');
+    async function join(fixture: ComponentFixture<CompanionGate>, contact: string): Promise<void> {
+      fixture.componentInstance['joinName'] = 'Dana';
+      fixture.componentInstance['joinContact'] = contact;
+      await fixture.componentInstance['submitIdentity'](new Event('submit'));
+      await settle(fixture);
+    }
+
+    it('the sign-up form stays, says why, and does not say that a code was sent', async () => {
+      getAccess.mockResolvedValue({ state: 'need_identity' });
+      joinStart.mockRejectedValueOnce(new CompanionApiError(NO_TEXTS, 429));
+      const fixture = await createGate('join', 'JOINCODE1');
+      await join(fixture, '613 555 0142');
+
+      expect(alert(fixture)).toContain(NO_TEXTS);
+      expect(contactField(fixture)).not.toBeNull();
+      expect(fixture.nativeElement.textContent).not.toContain('Enter the 6-digit code');
+
+      joinStart.mockResolvedValueOnce({ claim: 'claim-2', channel: 'email', masked: 'd•••@example.com' });
+      await join(fixture, 'dana@example.com');
+      expect(fixture.nativeElement.textContent).toContain('Enter the 6-digit code sent to d•••@example.com');
+    });
+
+    it('someone who joined with a mobile number can go back and give an email address', async () => {
+      getAccess.mockResolvedValue({ state: 'need_identity' });
+      joinStart.mockResolvedValueOnce({ claim: 'claim-1', channel: 'sms', masked: '•••0142' });
+      const fixture = await createGate('join', 'JOINCODE1');
+      await join(fixture, '613 555 0142');
+      verifyStart.mockRejectedValueOnce(new CompanionApiError(NO_TEXTS, 429));
+      await fixture.componentInstance['send']('sms');
+      await settle(fixture);
+      expect(alert(fixture)).toContain(NO_TEXTS);
+
+      buttonByText(fixture, 'Use your email instead').click();
+      await settle(fixture);
+      expect(contactField(fixture)?.value).toBe('');
+      expect(alert(fixture)).toBe('');
+
+      joinStart.mockResolvedValueOnce({ claim: 'claim-2', channel: 'email', masked: 'd•••@example.com' });
+      await join(fixture, 'dana@example.com');
+      verifyConfirm.mockResolvedValue({ status: 'pending_approval', sessionToken: 's', expiresAt: '2099-01-01' });
+      fixture.componentInstance['codeValue'] = '654321';
+      await fixture.componentInstance['confirm'](new Event('submit'));
+      expect(verifyConfirm).toHaveBeenCalledWith('join', 'claim-2', '654321');
+    });
+
+    it('a personal link still offers the email', async () => {
+      getAccess.mockResolvedValue({
+        state: 'need_verification',
+        contacts: [
+          { channel: 'email', masked: 'j•••@example.com' },
+          { channel: 'sms', masked: '•••1234' },
+        ],
+      });
+      verifyStart.mockRejectedValueOnce(new CompanionApiError('Get the code by email instead.', 429));
+      const fixture = await createGate('turf', 'tok-1');
+      buttonByText(fixture, 'Text a code').click();
+      await settle(fixture);
+      expect(alert(fixture)).toContain('Get the code by email instead.');
+
+      verifyStart.mockResolvedValueOnce({ masked: 'j•••@example.com' });
+      buttonByText(fixture, 'Email a code').click();
+      await settle(fixture);
+      expect(fixture.nativeElement.textContent).toContain('Enter the 6-digit code sent to j•••@example.com');
+    });
+  });
+
   it('tells a new person that a full link needs replacing, and still lets someone who joined sign in', async () => {
     getAccess.mockResolvedValue({ state: 'need_identity', organizerName: 'Avery', full: true });
     const fixture = await createGate('join', 'JOINCODE1');

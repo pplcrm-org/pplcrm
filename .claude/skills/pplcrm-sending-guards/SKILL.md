@@ -23,7 +23,11 @@ Until 2026-07-27 the Postmark pipe had **no** guards at all, which made it a usa
 message by audience and gates accordingly:
 
 - `account` — security mail to a login (password reset, verification, invites). **Never gated**:
-  a suspended tenant's owner still has to be able to sign in and read notices.
+  a suspended tenant's owner still has to be able to sign in and read notices. Account mail that staff
+  cause for **somebody else** (invitation, resend, password reset for a colleague, a changed address) is
+  limited where it is requested: `assertStaffAccountMailAllowed` (`lib/staff-account-mail-limit.ts`), 30 an
+  hour and 100 a day per workspace and 3 an hour per address. Sender verification emails: 20 a day per
+  workspace. A new path of this kind needs the same call. A person's own requests are never counted there.
 - `staff` — internal notices to the tenant's own users. Gated on suspension, capped 500/h.
 - `contact` — audience-facing mail (event confirmations, form autoresponders, volunteer mail).
   Gated on suspension AND `sending_paused_at` AND demo mode (`demo_mode_at` set, reason
@@ -398,6 +402,9 @@ tests: its list is shared by all tenants on one SendGrid account. Unsubscribe li
 `jobs/handlers/newsletter.handlers.ts`) fires `status='scheduled'` rows through
 `sendNewsletter`, so guards + preflight run at fire time; refusals revert to draft + notify. A temporary error
 leaves the row scheduled and the next run retries, for up to an hour past its send time.
+A newsletter whose planned time is more than 6 hours past (`SCHEDULED_SEND_MAX_LATE_HOURS`) goes back to
+draft with a notice, both here and when its job starts (`scheduledFor` in the payload). A send that has
+begun or waits for a limit, and "Send now", are not affected.
 Scheduling itself flows through generic CRUD add/update, so `NewslettersController.add/update`
 validate server-side (`assertSchedulable`): setting `status='scheduled'` requires a non-null,
 future `send_date` (BAD_REQUEST otherwise) — a NULL date would never match the cron's

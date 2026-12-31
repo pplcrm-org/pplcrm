@@ -677,6 +677,67 @@ describe('newsletter send: ownership, resume position and status', () => {
     expect(Number(claimed.total_recipients) - Number(claimed.send_offset)).toBe(6);
   });
 
+  describe('a scheduled newsletter whose send job starts late', () => {
+    const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
+    const NOW = new Date('2026-06-01T12:00:00.000Z');
+    const plannedAgo = (ms: number): string => new Date(NOW.getTime() - ms).toISOString();
+    const readNotices = (): Promise<any[]> =>
+      db.selectFrom('notifications').select(['user_id', 'title']).where('tenant_id', '=', tenantId).execute();
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+      fakeSendGrid();
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it('is sent when it is exactly six hours late', async () => {
+      await insertSendJob({}, { scheduledFor: plannedAgo(SIX_HOURS_MS) });
+      await runNextJob();
+      expect(accepted).toEqual(people(1, 2, 3, 4, 5, 6, 7, 8));
+    });
+
+    it('is not sent when it is later: it goes back to draft and the person who scheduled it is told', async () => {
+      await setNewsletter({ send_date: new Date(plannedAgo(SIX_HOURS_MS + 1)), send_offset: 0 });
+      await insertSendJob({}, { scheduledFor: plannedAgo(SIX_HOURS_MS + 1) });
+      await runNextJob();
+
+      expect(accepted).toEqual([]);
+      expect(await readNewsletter()).toMatchObject({ status: 'draft', send_date: null, send_offset: null });
+      expect(await readNotices()).toEqual([{ user_id: userId, title: 'Scheduled newsletter not sent' }]);
+    });
+
+    it('is sent when it was sent with "Send now", however long the job waited', async () => {
+      await setNewsletter({ send_date: new Date(plannedAgo(30 * 24 * 60 * 60 * 1000)) });
+      await insertSendJob();
+      await runNextJob();
+      expect(accepted).toEqual(people(1, 2, 3, 4, 5, 6, 7, 8));
+    });
+
+    it('goes on after a wait for the sending limits, even when it had mailed nobody before the wait', async () => {
+      mocks.allowance.mockResolvedValueOnce(0);
+      await insertSendJob({}, { scheduledFor: plannedAgo(0) });
+      await runNextJob();
+      expect(accepted).toEqual([]);
+
+      vi.setSystemTime(NOW.getTime() + SIX_HOURS_MS + 60_000);
+      await runNextJob();
+      expect(accepted).toEqual(people(1, 2, 3, 4, 5, 6, 7, 8));
+      expect((await readNewsletter()).status).toBe('sent');
+    });
+
+    it('goes on after a batch that SendGrid refused', async () => {
+      vi.unstubAllGlobals();
+      fakeSendGrid(['reject']);
+      await insertSendJob({}, { scheduledFor: plannedAgo(0) });
+      await runNextJob();
+      expect(rejected).toEqual(people(1, 2));
+
+      vi.setSystemTime(NOW.getTime() + SIX_HOURS_MS + 60_000);
+      await runNextJob();
+      expect(accepted).toEqual(people(1, 2, 3, 4, 5, 6, 7, 8));
+    });
+  });
+
   describe('N-7: the newsletter status is respected', () => {
     it.each(['paused', 'archived'])('stops a running send when the newsletter becomes %s', async (status) => {
       await insertSendJob();
@@ -791,7 +852,17 @@ describe('newsletter send: ownership, resume position and status', () => {
         await runCron();
 
         expect((await readNewsletter()).status).toBe('queuing');
-        expect(await readJobs()).toHaveLength(1);
+        const jobs = await readJobs();
+        expect(jobs).toHaveLength(1);
+        // The job checks again how late it is when it starts.
+        expect(jobs[0].payload.scheduledFor).toBe(PAST.toISOString());
+      });
+
+      it('"Send now" on a scheduled newsletter does not name the planned time', async () => {
+        await controller.sendNewsletter(tenantId, newsletterId, userId);
+        const jobs = await readJobs();
+        expect(jobs).toHaveLength(1);
+        expect(jobs[0].payload).not.toHaveProperty('scheduledFor');
       });
 
       it.each([

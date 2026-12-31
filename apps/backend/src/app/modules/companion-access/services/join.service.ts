@@ -12,7 +12,13 @@ import type {
   CompanionJoinStartType,
   CompanionVerifyChannel,
 } from '../../../../../../../libs/common/src';
-import { BadRequestError, ForbiddenError, NotFoundError, UnauthorizedError } from '../../../errors/app-errors';
+import {
+  BadRequestError,
+  ForbiddenError,
+  NotFoundError,
+  TooManyRequestsError,
+  UnauthorizedError,
+} from '../../../errors/app-errors';
 import { emitDomainEvent } from '../../../lib/domain-events';
 import { insertPersonWithPublicId } from '../../../lib/person-public-id';
 import { volunteerAppIsOn } from '../../../lib/plan-gate';
@@ -50,6 +56,10 @@ const JOIN_REFUSAL = 'That code is not accepting new volunteers. Ask your organi
 
 /** The link's campaign is archived. The page says so too, before anything is typed. */
 const JOIN_CLOSED = 'This campaign is closed and takes no new volunteers. Ask your organizer for a new link.';
+
+/** A limit on texts is reached. The same for everyone, so it tells nothing about who is on file. */
+const JOIN_NO_TEXTS =
+  'We can’t send codes by text right now. Enter your email address instead, and we’ll send the code there.';
 
 const PERSON_CREATED_SAVEPOINT = 'join_person_created';
 
@@ -183,7 +193,7 @@ export class JoinService extends CompanionAccessService {
           trx,
         );
       } else {
-        await this.smsService.enqueueSms(
+        const text = await this.smsService.enqueueSms(
           {
             to: destination,
             body: `${orgName} code: ${verifyCode}. Expires in 10 minutes.`,
@@ -191,6 +201,8 @@ export class JoinService extends CompanionAccessService {
           },
           trx,
         );
+        // Undoes the sign-up too: this person joins with their email address instead.
+        if (text.status === 'limit') throw new TooManyRequestsError(JOIN_NO_TEXTS);
       }
     });
 

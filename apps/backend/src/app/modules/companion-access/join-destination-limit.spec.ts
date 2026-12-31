@@ -158,7 +158,7 @@ describe('join codes: per-destination limit and default maximum uses (PUB-2)', (
     vi.setSystemTime(midday);
     enqueueSms = vi
       .spyOn(SmsService.prototype, 'enqueueSms')
-      .mockImplementation((): Promise<void> => Promise.resolve());
+      .mockImplementation(() => Promise.resolve({ status: 'queued' as const }));
     enqueueMail = vi
       .spyOn(TransactionalEmailService.prototype, 'enqueueMail')
       .mockImplementation((): Promise<void> => Promise.resolve());
