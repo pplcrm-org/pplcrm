@@ -27,6 +27,7 @@ import {
   startCampaignAddon,
   syncCampaignAddon,
 } from './campaign-addon';
+import { catchUpAddresses } from './address-catch-up';
 import { currentSeatLimit, extraSeatChange, extraSeatsNeeded, readSeatColumns } from './extra-seats';
 import { restorePaidQuantity, syncSubscriptionQuantity } from './subscription-sync';
 import { queueFreeTierDomainAssociation } from '../settings/free-tier-domains';
@@ -93,6 +94,7 @@ export class BillingController {
   public getDowngradeImpact(auth: { tenant_id: string }): Promise<{
     activeAutomations: number;
     apiKeys: number;
+    boundaryMaps: number;
     openEvents: number;
     openShifts: number;
     publishedForms: number;
@@ -677,7 +679,7 @@ export class BillingController {
     }
 
     await syncInboxPurgeSchedule(tenantsRepo.db, tenant.id);
-    await this.webhookService.queueSkippedLookups(tenant.id);
+    await catchUpAddresses(tenantsRepo.db, tenant.id);
     return { synced: true, plan: planName };
   }
 

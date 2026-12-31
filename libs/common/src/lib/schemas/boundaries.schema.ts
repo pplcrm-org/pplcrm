@@ -60,8 +60,23 @@ export const BOUNDARY_MAX_FEATURES_PER_SET = 5_000;
 /** Most points one area's outline may contain, counting every ring of every part. */
 export const BOUNDARY_MAX_VERTICES_PER_FEATURE = 50_000;
 
+/**
+ * Most points one uploaded file may contain. The server reads the whole file in its own memory, and a
+ * point takes the same room there however few digits it is written with.
+ */
+export const BOUNDARY_UPLOAD_MAX_POINTS = 1_000_000;
+
 /** Most layers one workspace may hold at once, across every source. */
 export const BOUNDARY_MAX_SETS_PER_TENANT = 50;
+
+/**
+ * Most outline data the uploaded and drawn maps of one workspace may hold together, measured as JSON
+ * without spaces. Published maps are shared by all workspaces and do not count.
+ */
+export const BOUNDARY_TOTAL_MAX_BYTES = 100 * 1024 * 1024;
+
+/** Human-readable form of {@link BOUNDARY_TOTAL_MAX_BYTES}, for messages the user reads. */
+export const BOUNDARY_TOTAL_MAX_LABEL = '100 MB';
 
 /**
  * Most serialized geometry one `features` response carries.
@@ -167,6 +182,14 @@ export const boundaryGeometrySchema = z.discriminatedUnion('type', [
 ]);
 
 export type BoundaryGeometryType = z.infer<typeof boundaryGeometrySchema>;
+
+/**
+ * True for a value the geometry schema accepts. The value itself is then the geometry: the object that
+ * parsing returns is a copy, which takes about three times the memory of the original.
+ */
+export function isBoundaryGeometry(value: unknown): value is BoundaryGeometryType {
+  return boundaryGeometrySchema.safeParse(value).success;
+}
 
 /** [minLng, minLat, maxLng, maxLat] — the pre-filter tested before the full ray cast. */
 export type BoundaryBBoxType = [number, number, number, number];

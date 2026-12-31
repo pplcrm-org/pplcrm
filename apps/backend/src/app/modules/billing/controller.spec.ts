@@ -909,6 +909,7 @@ describe('BillingController.getDowngradeImpact', () => {
   });
 
   afterEach(async () => {
+    await db.deleteFrom('boundary_sets').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('workflows').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('events').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('volunteer_events').where('tenant_id', '=', tenantId).execute();
@@ -961,12 +962,28 @@ describe('BillingController.getDowngradeImpact', () => {
       .execute();
   }
 
+  async function addMap(source: 'drawn' | 'upload' | 'import'): Promise<void> {
+    await db
+      .insertInto('boundary_sets')
+      .values({
+        tenant_id: tenantId,
+        slug: `${source}-map`,
+        label: source,
+        jurisdiction: 'other',
+        role: 'seat_area',
+        source,
+        createdby_id: userId,
+      })
+      .execute();
+  }
+
   it('reports nothing to lose for a workspace using none of the gated features', async () => {
     // A zero result is what suppresses the warning dialog entirely, so it has to be reachable —
     // otherwise every card update nags.
     expect(await controller.getDowngradeImpact({ tenant_id: tenantId })).toEqual({
       activeAutomations: 0,
       apiKeys: 0,
+      boundaryMaps: 0,
       openEvents: 0,
       openShifts: 0,
       publishedForms: 0,
@@ -994,6 +1011,11 @@ describe('BillingController.getDowngradeImpact', () => {
       openEvents: 1,
       openShifts: 1,
     });
+  });
+
+  it('counts the maps with outlines, and not the area names that a CSV file brought', async () => {
+    for (const source of ['drawn', 'upload', 'import'] as const) await addMap(source);
+    expect((await controller.getDowngradeImpact({ tenant_id: tenantId })).boundaryMaps).toBe(2);
   });
 
   it('counts only ACTIVE automations — a paused or draft one is already not sending', async () => {
@@ -1089,6 +1111,7 @@ describe('BillingController.getDowngradeImpact', () => {
       await addEvent('coming');
       await addShift('first');
       await addShift('second');
+      await addMap('drawn');
       await db
         .insertInto('workspace_api_keys')
         .values({ tenant_id: tenantId, slot: 1, key_hash: `hash-${tenantId}`, key_preview: 'ws_p1' })
@@ -1109,13 +1132,14 @@ describe('BillingController.getDowngradeImpact', () => {
       expect(text).toContain('2 upcoming volunteer shifts stopped taking sign-ups.');
       expect(text).toContain('1 API key stopped working');
       expect(text).toContain('1 automation stopped running.');
+      expect(text).toContain('New addresses are not matched to your 1 boundary map.');
     });
 
     it('claims nothing stopped for a workspace that used none of it and fits the Free plan', async () => {
       subscribers.count = 1000;
       const text = await end();
       expect(text).toContain('Your paid plan has ended');
-      expect(text).not.toMatch(/what changed|can't send|delete the email|stopped/);
+      expect(text).not.toMatch(/what changed|can't send|delete the email|stopped|boundary map/);
     });
   });
 });

@@ -41,7 +41,8 @@ const SLIDER_STOPS = [
   ),
 ].sort((a, b) => a - b);
 
-/** Ridings and districts come from mapped addresses, and mapping one takes a lookup. */
+/** Ridings and districts come from mapped addresses, and mapping one takes a lookup. The boundary
+ * maps themselves come with Movement or the Campaign add-on. */
 const LOOKUPS_LINE = `Riding or district for ${PLANS_BY_KEY.movement.addressLookups} new addresses a month`;
 
 /** What each plan card lists. The staff users come from plans.ts; the rest mirrors GATED_FEATURES

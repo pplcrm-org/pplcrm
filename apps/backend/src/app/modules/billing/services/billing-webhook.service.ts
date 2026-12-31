@@ -7,13 +7,13 @@ import {
 import type Stripe from 'stripe';
 import { getPlanDef, maxQuantity, type BillingInterval, type PlanKey } from '@common';
 import { emitDomainEvent } from '../../../lib/domain-events';
-import { queueSkippedHouseholds } from '../../../lib/gis/geocode-queue';
 import { TransactionalEmailService } from '../../../lib/mail/transactional-mail.service';
 import { getStripe } from '../../../lib/stripe-platform-client';
 import { findStaffAlertRecipient } from '../../../lib/tenant-members';
 import { logger } from '../../../logger';
 import { exceededSubscriberCap } from '../../newsletters/send-guards';
 import { queueFreeTierDomainAssociation } from '../../settings/free-tier-domains';
+import { catchUpAddresses } from '../address-catch-up';
 import { syncInboxPurgeSchedule } from '../inbox-purge';
 import { applyCampaignAddon, endCampaignAddonWithoutPlan, isCampaignAddon } from '../campaign-addon';
 import { currentSeatLimit, readSeatColumns } from '../extra-seats';
@@ -42,11 +42,11 @@ import {
 
 /**
  * Applies a platform Stripe event (a workspace's own pplCRM subscription) to the `tenants` row and
- * runs what follows from it: the inbox-purge schedule, the address-lookup queue and the emails.
+ * runs what follows from it: the inbox-purge schedule, the queues for addresses and the emails.
  *
- * `processWebhookEvent` is what the Stripe webhook worker calls. `handleSubscriptionChange`,
- * `queueSkippedLookups` and `getDowngradeImpact` are public because `BillingController` also uses
- * them, for the plan changes made inside the app; the controller holds one instance.
+ * `processWebhookEvent` is what the Stripe webhook worker calls. `handleSubscriptionChange` and
+ * `getDowngradeImpact` are public because `BillingController` also uses them, for the plan changes made
+ * inside the app; the controller holds one instance.
  */
 /** Marks plan emails sent where Stripe is not connected. */
 const MOCK_PREFIX = '[MOCK] ';
@@ -67,6 +67,7 @@ export class BillingWebhookService {
   public async getDowngradeImpact(auth: { tenant_id: string }): Promise<{
     activeAutomations: number;
     apiKeys: number;
+    boundaryMaps: number;
     openEvents: number;
     openShifts: number;
     publishedForms: number;
@@ -74,15 +75,16 @@ export class BillingWebhookService {
     const countOf = async (rows: Promise<{ n: string | number | bigint } | undefined>): Promise<number> =>
       Number((await rows)?.n ?? 0);
 
-    const [publishedForms, openEvents, openShifts, apiKeys, activeAutomations] = await Promise.all([
+    const [publishedForms, openEvents, openShifts, apiKeys, activeAutomations, boundaryMaps] = await Promise.all([
       countOf(billingRepo.countPublishedForms(auth.tenant_id)),
       countOf(billingRepo.countOpenEvents(auth.tenant_id)),
       countOf(billingRepo.countOpenShifts(auth.tenant_id)),
       countOf(billingRepo.countApiKeys(auth.tenant_id)),
       countOf(billingRepo.countActiveWorkflows(auth.tenant_id)),
+      countOf(billingRepo.countBoundaryMaps(auth.tenant_id)),
     ]);
 
-    return { activeAutomations, apiKeys, openEvents, openShifts, publishedForms };
+    return { activeAutomations, apiKeys, boundaryMaps, openEvents, openShifts, publishedForms };
   }
 
   /**
@@ -596,15 +598,6 @@ export class BillingWebhookService {
     }
   }
 
-  /** Never throws: a failure here must not undo or hide the plan change it follows. */
-  public async queueSkippedLookups(tenantId: string): Promise<void> {
-    try {
-      await queueSkippedHouseholds(tenantsRepo.db, tenantId);
-    } catch (err) {
-      logger.error({ err }, `Failed to queue address lookups after a plan change for tenant ${tenantId}`);
-    }
-  }
-
   /**
    * Runs the side effects of a subscription landing on `planName`: keep the inbox-purge schedule
    * in step, then (only when `notify` is true) reset the `billing.limit_alerts_sent` dedup flags
@@ -651,8 +644,8 @@ export class BillingWebhookService {
     }
     // A landing on Free: link verified sending domains to the shared subuser that will send its mail.
     await queueFreeTierDomainAssociation(tenantsRepo.db, tenantId);
-    // Addresses saved without address lookups are looked up once the workspace has them.
-    await this.queueSkippedLookups(tenantId);
+    // Addresses saved without address lookups or boundary maps in the plan get them once it has them.
+    await catchUpAddresses(tenantsRepo.db, tenantId);
 
     if (!notify) return;
 
@@ -746,6 +739,7 @@ export class BillingWebhookService {
         openShifts: impact.openShifts,
         apiKeys: impact.apiKeys,
         activeAutomations: impact.activeAutomations,
+        boundaryMaps: impact.boundaryMaps,
         campaignAddonEnded,
         prefix: isMock ? MOCK_PREFIX : '',
       }),

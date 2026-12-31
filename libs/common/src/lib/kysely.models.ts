@@ -514,6 +514,8 @@ export interface BoundaryFeatures {
   geometry: Json;
   /** [minLng, minLat, maxLng, maxLat] — tested before the point-in-polygon ray cast. */
   bbox: Json;
+  /** Length of `geometry` as JSON without spaces, computed by the database. 0 when it is no outline. */
+  geometry_bytes: Computed<number>;
   createdby_id: string;
   updatedby_id: string | null;
   created_at: Generated<Timestamp>;

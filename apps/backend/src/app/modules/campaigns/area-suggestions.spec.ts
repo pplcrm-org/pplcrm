@@ -2,14 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { IAuthKeyPayload } from '@common';
 import { BaseRepository } from '../../lib/base.repo';
-import type { LoadedBoundarySet } from '../../lib/gis/boundary-match';
-import type * as BoundaryStore from '../../lib/gis/boundary-store';
-import { loadBoundarySets } from '../../lib/gis/boundary-store';
+import type * as BoundaryAreas from '../../lib/gis/boundary-areas';
+import { listAreaNames } from '../../lib/gis/boundary-areas';
 import { CampaignsController } from './controller';
 
-vi.mock('../../lib/gis/boundary-store', async (importOriginal) => ({
-  ...(await importOriginal<typeof BoundaryStore>()),
-  loadBoundarySets: vi.fn(),
+vi.mock('../../lib/gis/boundary-areas', async (importOriginal) => ({
+  ...(await importOriginal<typeof BoundaryAreas>()),
+  listAreaNames: vi.fn(),
 }));
 
 /** The areas the campaign form offers. The maps' outlines are not read here, only their names and codes. */
@@ -66,25 +65,9 @@ describe('area suggestions', () => {
         updatedby_id: userId,
       })
       .execute();
-    vi.mocked(loadBoundarySets).mockImplementation(async (conn, tenant, ids) => {
-      const rows = await conn
-        .selectFrom('boundary_sets')
-        .select(['id', 'slug', 'label', 'role', 'source'])
-        .where('tenant_id', '=', tenant)
-        .where('id', 'in', ids)
-        // The real function gives them back in no particular order either.
-        .orderBy('id', 'asc')
-        .execute();
-      return rows.map((row): LoadedBoundarySet => ({
-        ...row,
-        id: String(row.id),
-        features: (areasBySet.get(String(row.id)) ?? []).map((area) => ({
-          ...area,
-          geometry: { type: 'Polygon', coordinates: [] },
-          bbox: [0, 0, 0, 0],
-        })),
-      }));
-    });
+    vi.mocked(listAreaNames).mockImplementation((_conn, _tenant, set) =>
+      Promise.resolve(areasBySet.get(set.id) ?? null),
+    );
   });
 
   afterEach(async () => {

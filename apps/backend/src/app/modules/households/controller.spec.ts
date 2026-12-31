@@ -862,6 +862,7 @@ describe('HouseholdsController', () => {
   });
 
   it('replaces only the layers an address edit actually loaded — not an import, not an unreadable published map', async () => {
+    await db.updateTable('tenants').set({ subscription_plan: 'movement' }).where('id', '=', tenantId).execute();
     const created = (await controller.addHousehold({ street1: '7 Rematch Rd' }, auth)) as { id: string };
 
     const addSet = (slug: string, source: string, jurisdiction: string) =>

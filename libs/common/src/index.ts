@@ -1013,6 +1013,7 @@ export {
   campaignAddonIsOn,
   hasCampaignTools,
   isCampaignAddonFeature,
+  isPlanOrAddonFeature,
   staffSeatLimit,
   workspaceAllowsFeature,
   workspaceAllowsGeocoding,

@@ -227,7 +227,7 @@ describe('BoundariesSettingsComponent', () => {
         { provide: BoundariesService, useValue: boundaries },
         { provide: AlertService, useValue: alerts },
         { provide: ConfirmDialogService, useValue: dialogs },
-        { provide: AuthService, useValue: { getUserSignal: () => signal({ role: 'admin' }) } },
+        { provide: AuthService, useValue: { getUserSignal: () => signal({ role: 'admin', tenant_plan: 'movement' }) } },
       ],
     });
   });
@@ -252,9 +252,9 @@ describe('BoundariesSettingsComponent', () => {
       expect(cards).toHaveLength(PUBLISHED_BOUNDARY_ENTRIES.length > 0 ? 4 : 3);
     });
 
-    it('says plainly that adding and re-matching a map costs nothing', () => {
+    it('says plainly that adding and re-matching a map uses no address lookups', () => {
       const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
-      expect(text).toContain('cost nothing and call no paid service');
+      expect(text).toContain('use none of your address lookups');
     });
 
     it('links to each of the three help articles it references', () => {
@@ -916,7 +916,9 @@ describe('BoundariesSettingsComponent', () => {
 
   describe('permissions', () => {
     it('tells a viewer that only an admin or owner can change a map', async () => {
-      TestBed.overrideProvider(AuthService, { useValue: { getUserSignal: () => signal({ role: 'viewer' }) } });
+      TestBed.overrideProvider(AuthService, {
+        useValue: { getUserSignal: () => signal({ role: 'viewer', tenant_plan: 'movement' }) },
+      });
       await build([]);
       expect(component['state'].canEdit()).toBe(false);
       expect((fixture.nativeElement as HTMLElement).textContent).toContain('Only an admin or the workspace owner');
@@ -926,7 +928,9 @@ describe('BoundariesSettingsComponent', () => {
       ['admin', true],
       ['viewer', false],
     ])('a member with the role %s may change or delete a map and its areas: %s', async (role, allowed) => {
-      TestBed.overrideProvider(AuthService, { useValue: { getUserSignal: () => signal({ role }) } });
+      TestBed.overrideProvider(AuthService, {
+        useValue: { getUserSignal: () => signal({ role, tenant_plan: 'movement' }) },
+      });
       await build([makeSet()]);
       const page = fixture.nativeElement as HTMLElement;
       const usable = (label: string): boolean => {

@@ -37,6 +37,8 @@ import { changedValues } from '../../../shared/changed-values';
 
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { OrgModeService } from '../../../services/org-mode.service';
+import { AuthService } from '../../../auth/auth-service';
+import { workspaceHasFeature } from '../../../auth/workspace-access';
 import { CampaignDetail, CampaignsService } from '../services/campaigns-service';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
@@ -178,10 +180,12 @@ export class CampaignFormComponent implements OnInit {
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly alerts = inject(AlertService);
+  private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly campaignsSvc = inject(CampaignsService);
   private readonly context = inject(CampaignContextService);
   private readonly orgMode = inject(OrgModeService);
+  protected readonly mapsIncluded = computed(() => workspaceHasFeature(this.auth.getUserSignal()(), 'boundaryMaps'));
 
   protected readonly isNew = computed(() => !this.id());
   protected readonly detail = signal<CampaignDetail | null>(null);

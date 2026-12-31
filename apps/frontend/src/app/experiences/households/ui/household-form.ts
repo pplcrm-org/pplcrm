@@ -19,6 +19,8 @@ import { GeocodeRetry, type GeocodeRetryResult } from './geocode-retry';
 import { GeocodeChip } from '@uxcommon/components/geocode-chip/geocode-chip';
 
 import type { Selectable } from 'kysely';
+import { AuthService } from '../../../auth/auth-service';
+import { workspaceHasFeature } from '../../../auth/workspace-access';
 import { changedValues } from '../../../shared/changed-values';
 import { HouseholdsService } from '../services/households-service';
 import { readHouseholdAreas, isWaitingForDailyLimit } from '../services/household-areas';
@@ -75,6 +77,8 @@ const ADDRESS_GROUP = [['apt', ...LOCATION_FIELDS, 'formatted_address', 'type', 
 export class HouseholdForm {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly alertSvc = inject(AlertService);
+  private readonly auth = inject(AuthService);
+  protected readonly mapsIncluded = computed(() => workspaceHasFeature(this.auth.getUserSignal()(), 'boundaryMaps'));
   private readonly householdsSvc = inject(HouseholdsService);
   private readonly tagOptionsSvc = inject(TagOptionsService);
   private readonly router = inject(Router);

@@ -26,6 +26,7 @@ import {
   EXTRA_SEAT_MONTHLY_PRICE,
   extraSeatPriceLabel,
   isCampaignAddonFeature,
+  isPlanOrAddonFeature,
   staffSeatLimit,
   workspaceAllowsFeature,
   GB,
@@ -195,7 +196,9 @@ describe('getPlanDef legacy alias resolution', () => {
 });
 
 const ALL_FEATURES = Object.keys(GATED_FEATURES) as GatedFeature[];
-const PLAN_FEATURES = ALL_FEATURES.filter((feature): feature is PlanFeature => !isCampaignAddonFeature(feature));
+const PLAN_FEATURES = ALL_FEATURES.filter(
+  (feature): feature is PlanFeature => !isCampaignAddonFeature(feature) && !isPlanOrAddonFeature(feature),
+);
 
 describe('the Campaign add-on', () => {
   const allows = (plan: string, campaignAddon: boolean, feature: GatedFeature): boolean =>
@@ -217,6 +220,12 @@ describe('the Campaign add-on', () => {
       ]);
       expect(allows('enterprise', false, feature)).toBe(true);
     }
+  });
+
+  it('opens boundary maps on Grassroots, which Movement includes by itself', () => {
+    const plans = ['free', 'grassroots', 'movement', 'enterprise'];
+    expect(plans.map((plan) => allows(plan, false, 'boundaryMaps'))).toEqual([false, false, true, true]);
+    expect(plans.map((plan) => allows(plan, true, 'boundaryMaps'))).toEqual([false, true, true, true]);
   });
 
   it('opens nothing else', () => {

@@ -187,7 +187,7 @@ describe('the Campaign add-on and extra staff seats', () => {
 
   afterEach(async () => {
     vi.restoreAllMocks();
-    for (const table of ['background_jobs', 'notifications', 'settings', 'authusers']) {
+    for (const table of ['background_jobs', 'boundary_sets', 'notifications', 'settings', 'authusers']) {
       if (table === 'authusers') await setTenant({ admin_id: null });
       await db.deleteFrom(table).where('tenant_id', '=', tenantId).execute();
     }
@@ -209,6 +209,18 @@ describe('the Campaign add-on and extra staff seats', () => {
       });
       expect(await tenant()).toMatchObject({ campaign_addon_status: null });
 
+      await db
+        .insertInto('boundary_sets')
+        .values({
+          tenant_id: tenantId,
+          slug: 'wards',
+          label: 'Wards',
+          jurisdiction: 'other',
+          role: 'seat_area',
+          source: 'drawn',
+          createdby_id: ownerId,
+        })
+        .execute();
       addAddon();
       await controller.processWebhookEvent(
         event('checkout.session.completed', { ...session, id: 'cs_1', subscription: addonSub }) as never,
@@ -224,6 +236,11 @@ describe('the Campaign add-on and extra staff seats', () => {
       expect(stripe.cancel).not.toHaveBeenCalled();
       const details = await controller.getBillingDetails({ tenant_id: tenantId } as never);
       expect(details).toMatchObject({ plan: 'movement', campaignAddon: { cancelled: false, paymentFailed: false } });
+      // Addresses saved without boundary maps in the plan are matched now.
+      const jobs = await db.selectFrom('background_jobs').select('payload').where('tenant_id', '=', tenantId).execute();
+      expect(jobs.map((job: { payload: unknown }) => job.payload)).toContainEqual(
+        expect.objectContaining({ type: 'match_boundaries', set_id: null, scope: 'unmatched' }),
+      );
     });
 
     it('turns it on for a customer who returns before the webhook arrives', async () => {
@@ -304,7 +321,17 @@ describe('the Campaign add-on and extra staff seats', () => {
         ['price_seat', 3],
       ]);
       expect(subjects()).toEqual(['Your Campaign add-on has ended']);
-      expect(String(sendMail.mock.calls[0]?.[0].html)).toContain('3 users at $60 a month');
+      const html = String(sendMail.mock.calls[0]?.[0].html);
+      expect(html).toContain('3 users at $60 a month');
+      // Movement has boundary maps of its own.
+      expect(html).not.toContain('no longer matched to ridings');
+    });
+
+    it('says that boundary maps end with it on Grassroots', async () => {
+      await setTenant({ subscription_plan: 'grassroots' });
+      addAddon({ status: 'canceled' });
+      await notify(addonSub, 'customer.subscription.deleted');
+      expect(String(sendMail.mock.calls[0]?.[0].html)).toContain('no longer matched to ridings, wards and districts');
     });
 
     it('tries the seat charge again the next day when the card was declined', async () => {

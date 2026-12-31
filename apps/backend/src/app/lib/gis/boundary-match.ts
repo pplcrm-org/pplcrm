@@ -3,18 +3,19 @@ import { sql } from 'kysely';
 
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { chunk } from '../chunk';
-import type { LoadedBoundarySet } from './boundary-store';
-import { featureContainsPoint, loadBoundarySets } from './boundary-store';
+import { hasPlanFeature } from '../plan-gate';
+import type { MapPoint } from './boundary-areas';
+import { findAreasAt, findBoundarySets } from './boundary-areas';
+import { enqueueBoundaryMatch } from './boundary-jobs';
 
 /**
  * Boundary matching — deciding which named areas cover one address.
  *
  * THE GOVERNING DISTINCTION, and the reason this file and `geocode-queue.ts` are treated so
- * differently: matching is free and geocoding is not. Turning an address into coordinates is billed
- * per request by Google. Deciding which polygons contain a coordinate is pure CPU with no external
- * call at all. So geocoding is plan-gated, metered and spread across days, while matching may be
- * re-run as often as anyone likes — every time a map is drawn, redrawn, uploaded or deleted. An
- * admin who redraws a ward boundary twenty times pays nothing.
+ * differently: matching calls no outside service and geocoding does. Turning an address into coordinates
+ * is billed per request by Google. Deciding which polygons contain a coordinate is pure CPU. Both need the
+ * Movement plan or the Campaign add-on, but only geocoding is metered and spread across days. A workspace that
+ * has maps may re-run the match every time one is drawn, redrawn, uploaded or deleted.
  */
 
 /**
@@ -64,8 +65,15 @@ export interface HouseholdBoundaryMatches {
  * both simpler and the reason an Arizona workspace never holds another state's map to begin with.
  * A workspace is capped at 50 layers of at most 5,000 areas each, so the ceiling is bounded either
  * way.
+ *
+ * ## Without the plan or the add-on: none
+ *
+ * Every automatic match asks this function first, so this is where the plan is checked. A workspace that
+ * has no boundary maps in its plan (`GATED_FEATURES.boundaryMaps`) is matched against nothing, without an
+ * error, and the answers it already has stay. {@link queueMatchAfterBillingChange} catches up later.
  */
 export async function requiredSetIdsForTenant(db: Kysely<Models>, tenantId: string): Promise<string[]> {
+  if (!(await hasPlanFeature(db, tenantId, 'boundaryMaps'))) return [];
   const sets = await db
     .selectFrom('boundary_sets')
     .select(['id'])
@@ -77,55 +85,51 @@ export async function requiredSetIdsForTenant(db: Kysely<Models>, tenantId: stri
 }
 
 /**
- * Match one point against layers already loaded into memory. Pure CPU, no query, no network.
- *
- * At most one area per layer, because a household is in one ward and one precinct and one
- * congressional district — but in as many layers as the workspace holds, which is the entire point
- * of the rework. The three fixed text columns this replaces could hold three answers, so every
- * geocoding pass overwrote the previous campaign's geography.
- *
- * When hand-drawn areas overlap, the first area in the layer's fixed sort order wins. That is a
- * choice, not an accident: see `compareFeatures` in ./boundary-store. The overlap itself is
- * reported through the validation counts rather than hidden.
+ * Match the addresses that were saved, or whose map changed, while the workspace had no boundary maps in its
+ * plan. Safe to call after any billing change: without maps, or without the plan for them, it queues nothing.
  */
-export function matchPointToLoadedSets(lat: number, lng: number, sets: readonly LoadedBoundarySet[]): BoundaryMatch[] {
-  const matches: BoundaryMatch[] = [];
-  for (const set of sets) {
-    for (const feature of set.features) {
-      if (featureContainsPoint(lat, lng, feature)) {
-        matches.push({ set_id: set.id, name: feature.name, code: feature.code });
-        break;
-      }
-    }
-  }
-  return matches;
+export async function queueMatchAfterBillingChange(db: Kysely<Models>, tenantId: string): Promise<void> {
+  const setIds = await requiredSetIdsForTenant(db, tenantId);
+  if (setIds.length > 0) await enqueueBoundaryMatch(db, tenantId, null, 'unmatched');
 }
 
-/** How many areas of one layer contain the point. Two or more is an overlap in a hand-drawn map. */
-export function countContainingFeatures(lat: number, lng: number, set: LoadedBoundarySet): number {
-  let count = 0;
-  for (const feature of set.features) {
-    if (featureContainsPoint(lat, lng, feature)) count++;
-  }
-  return count;
+/** What the maps say about some points. */
+export interface PointsMatch {
+  /**
+   * The maps that were consulted. A map whose outlines could not be read is missing here: it has no
+   * answer, so the answers already stored for it must be left alone.
+   */
+  setIds: string[];
+  /** For each point, the areas it is in. */
+  matches: BoundaryMatch[][];
 }
 
 /**
- * Match one point against the given boundary sets. Pure CPU, no network.
+ * Match points against the given boundary sets. No paid service, and an amount of memory that does not
+ * depend on the number or the size of the maps (see ./boundary-areas).
  *
- * This loads the layers on every call, which is right for a single household saved in the UI and
- * wrong for a batch: use `loadBoundarySets` once and `matchPointToLoadedSets` per point when
- * matching thousands of households, as the sweep job does.
+ * At most one area per layer, because a household is in one ward and one precinct and one
+ * congressional district — but in as many layers as the workspace holds.
+ *
+ * When hand-drawn areas overlap, the first area in the layer's fixed sort order wins. That is a
+ * choice, not an accident: see `compareAreas` in ./boundary-store. The overlap itself is
+ * reported through the validation counts rather than hidden.
  */
-export async function matchPointToSets(
+export async function matchPointsToSets(
   db: Kysely<Models>,
   tenantId: string,
-  lat: number,
-  lng: number,
-  setIds: string[],
-): Promise<BoundaryMatch[]> {
-  const sets = await loadBoundarySets(db, tenantId, setIds);
-  return matchPointToLoadedSets(lat, lng, sets);
+  points: readonly MapPoint[],
+  setIds: readonly string[],
+): Promise<PointsMatch> {
+  const sets = await findBoundarySets(db, tenantId, setIds);
+  const answers = await findAreasAt(db, tenantId, sets, points, 'first');
+  const matches = points.map((_, i) =>
+    [...answers].flatMap(([set_id, answer]) => {
+      const area = answer[i]?.first;
+      return area ? [{ set_id, name: area.name, code: area.code }] : [];
+    }),
+  );
+  return { setIds: [...answers.keys()], matches };
 }
 
 /**
@@ -251,24 +255,17 @@ export async function matchHouseholdBoundaries(
   const setIds = await requiredSetIdsForTenant(db, tenantId);
   if (setIds.length === 0) return [];
 
-  // Replace only the layers this call actually consulted, exactly as the batch job does — and note
-  // that this is the LOADED list, not the required one. A published layer whose file could not be
-  // read is absent from the loaded list, so its rows survive: "we could not open that map" is not
-  // the same answer as "that map places this household nowhere", and storing the second in place of
-  // the first would erase a household's riding because of a storage hiccup.
-  const sets = await loadBoundarySets(db, tenantId, setIds);
-  if (sets.length === 0) return [];
+  // Replace only the layers this call actually consulted, exactly as the batch job does: "we could not
+  // open that map" is not the same answer as "that map places this household nowhere", and storing the
+  // second in place of the first would erase a household's riding because of a storage hiccup.
+  const consulted = await matchPointsToSets(db, tenantId, [{ lat, lng }], setIds);
+  if (consulted.setIds.length === 0) return [];
 
-  const matches = matchPointToLoadedSets(lat, lng, sets);
-  await applyHouseholdMatchesBatch(
-    db,
-    tenantId,
-    [{ householdId, matches }],
-    sets.map((set) => set.id),
-  );
+  const matches = consulted.matches[0] ?? [];
+  await applyHouseholdMatchesBatch(db, tenantId, [{ householdId, matches }], consulted.setIds);
   // Tested against every map, so "in none of its areas" is now an answer. Not when a map could not be
   // read, and not when the household was given another position in the meantime.
-  if (sets.length === setIds.length) {
+  if (consulted.setIds.length === setIds.length) {
     await db
       .updateTable('households')
       .set({ boundary_checked_at: new Date() })
@@ -296,7 +293,3 @@ export function asCoordinate(value: unknown): number | null {
   }
   return null;
 }
-
-/** Re-exported so a caller can hold layers across many points without importing two modules. */
-export { loadBoundarySets } from './boundary-store';
-export type { LoadedBoundaryFeature, LoadedBoundarySet } from './boundary-store';

@@ -270,7 +270,8 @@ export const AT_LARGE_EXAMPLES: readonly string[] = ['US Senate', 'Mayor or at-l
  * house districts. **Municipal wards and precincts are not published and are not included** — those
  * still arrive by import, upload or drawing, so the site must never say the product knows your
  * city council's lines. When a jurisdiction is added to or removed from that file, this list and
- * the copy around it change in the same commit.
+ * the copy around it change in the same commit. Selecting, uploading and drawing need Movement or
+ * the Campaign add-on (`GATED_FEATURES.boundaryMaps`). Importing names works on every plan.
  */
 export interface MapSource {
   readonly n: string;
