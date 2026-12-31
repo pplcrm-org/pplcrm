@@ -5,8 +5,8 @@ name: Verify
 # broken code reached main unnoticed (see the pplcrm-quality-gate skill).
 #
 # A pull request runs the tests and builds that its files can break (`changes`). Anything the rules do
-# not know runs everything. A release runs everything: `deploy.yml` calls this workflow via
-# `workflow_call` and will not deploy unless every job here is green.
+# not know runs everything. A release runs everything, unless it publishes only the website: `deploy.yml`
+# calls this workflow via `workflow_call` and will not deploy unless every job here is green.
 #
 # Job split rationale:
 #   changes — which of the jobs below a pull request needs, from tools/deploy/changed-parts.mjs.
@@ -32,6 +32,11 @@ on:
   pull_request:
   # NOT `push: branches: [main]`: the pull request was tested, and the release tests everything again.
   workflow_call:
+    inputs:
+      website_only:
+        description: 'Only the website is published, so run only the tests that it can fail.'
+        type: boolean
+        default: false
   workflow_dispatch:
 
 concurrency:
@@ -65,9 +70,11 @@ jobs:
       # GITHUB_BASE_REF has a value only for a pull request.
       - name: Find what the changed files can break
         id: parts
+        env:
+          WEBSITE_ONLY: ${{ inputs.website_only && 'yes' || '' }}
         run: |
           set -euo pipefail
-          node tools/deploy/changed-parts.mjs ${GITHUB_BASE_REF:+"origin/$GITHUB_BASE_REF"} | tee -a "$GITHUB_OUTPUT"
+          node tools/deploy/changed-parts.mjs ${GITHUB_BASE_REF:+"origin/$GITHUB_BASE_REF"} ${WEBSITE_ONLY:+--website} | tee -a "$GITHUB_OUTPUT"
 
   lint:
     needs: changes
@@ -84,23 +91,22 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
-      # What production has. A release contains everything merged since then.
-      - name: Find the last release
+      # The backend that production runs, and so the migrations it has. The last release may have published
+      # only another part.
+      - name: Find the last release of the backend
         id: last-release
         if: github.event_name != 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          commit="$(gh run list --workflow deploy.yml --branch main --status success --limit 1 --json headSha -q '.[0].headSha // empty' || true)"
-          echo "Last release: ${commit:-not found}"
+          commit="$(node tools/deploy/live-backend.mjs)"
+          echo "Last release of the backend: ${commit:-not found}"
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
       # The other jobs only ever migrate an empty database, where the order of the files does not
       # matter. In production a migration that sorts before one already applied, or an applied one that
       # is gone, stops the release at the migrate job of deploy.yml.
       #
-      # A pull request is compared with its target branch, a release with the last release. When that is
-      # not known, the previous commit is used.
+      # A pull request is compared with its target branch, a release with the last release of the
+      # backend. When that is not known, the previous commit is used.
       - name: Migration names fit after those on the target branch
         env:
           PULL_REQUEST_TARGET: ${{ github.base_ref }}

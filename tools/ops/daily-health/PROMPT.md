@@ -14,7 +14,8 @@ Then a blank line, then these sections, each with one to five short bullet point
 
 1. `## Needs attention` — what the operator should do today, with the action. If nothing: `- Nothing.`
 2. `## Availability` — which HTTP checks returned 200, their response times, and whether the
-   `/healthz` build SHA equals the commit of the latest successful deploy.
+   `/healthz` build SHA equals the commit of the latest successful deploy of the back end. A later deploy of
+   only the website or the front end does not change that SHA.
 3. `## Deploys and CI` — the latest deploy result; any failed, cancelled or still-running
    workflow runs in the last 24 hours.
 4. `## Azure` — alerts fired in the last 24 hours; container app status and restarts; Postgres
@@ -29,8 +30,8 @@ At most 30 lines in total. No preamble, no closing remarks, no markdown tables.
 
 - RED: an HTTP check that is not 200 or failed to connect; `/healthz/worker` not 200 (the
   background worker's heartbeat is stale); a fired alert whose condition is still "Fired"; the
-  latest deploy failed; or the `/healthz` build SHA differs from the latest successful deploy's
-  commit (the old revision is still serving); the uptime probe (the Cloudflare Worker that
+  latest deploy failed; or the `/healthz` build SHA differs from the commit of the latest
+  successful deploy of the back end (the old revision is still serving); the uptime probe (the Cloudflare Worker that
   sends the outage SMS and email) is STALE or has never run, because then nothing is paging; or
   any uptime probe target is FAILING.
 - YELLOW (when nothing is RED): a failed or cancelled workflow run; Postgres peaks above 70%

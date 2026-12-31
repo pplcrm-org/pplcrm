@@ -4,7 +4,7 @@
  *
  *   node tools/deploy/check-migration-names.mjs [branch]
  *
- * verify.yml runs this on every pull request, and in a release with the commit of the last release. Run it
+ * verify.yml runs this on every pull request, and in a release with the commit of the backend in production. Run it
  * yourself before a push straight to main (after `git fetch`), and after a `git revert`, to find out
  * earlier. Files that are not committed yet are checked too.
  *

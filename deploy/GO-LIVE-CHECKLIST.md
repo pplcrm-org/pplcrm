@@ -78,6 +78,21 @@ of a fault easy to find. It runs all tests, then: build 4 apps → migrations �
 GHCR (`ghcr.io/pplcrm-org/pplcrm/backend`, **private**, pulled via PAT registry secret) → `az containerapp
 update` → deploy 2 Pages + 2 Workers.
 
+**Publishing a part:** choose it in the list "What to publish", or add for example `-f publish=website`.
+
+| Choice                   | Publishes                                                                           |
+| ------------------------ | ----------------------------------------------------------------------------------- |
+| `everything` (default)   | All of the below                                                                    |
+| `website`                | `pplcrm.com`. Runs only the website's tests, and no migrations                      |
+| `front end`              | `app.pplcrm.com`, `*.pplforms.com` and `go.pplcrm.com`. No migrations               |
+| `back end`               | Migrations, then `api.pplcrm.com`                                                   |
+| `front end and back end` | Migrations, then `api.pplcrm.com`, then the three of the front end. Not the website |
+
+- `front end` stops at once when `main` has code in `apps/backend` or `libs/common` that production does not
+  run yet, because newer apps on an older back end can lose data. Choose `front end and back end` then.
+- Wait for a release to finish before you start the next two. GitHub keeps only one run waiting, and a newer
+  one cancels it.
+
 **Backend runs one process** that also runs the in-process job worker + cron (transactional outbox in
 `background_jobs`). Scale is currently **min 1 / max 1**, 0.5 CPU / 1 GiB.
 
