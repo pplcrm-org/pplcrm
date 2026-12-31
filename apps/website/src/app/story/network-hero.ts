@@ -13,7 +13,7 @@ import type { OrgMode } from '@common';
   imports: [RouterLink],
   host: { class: 'block' },
   template: `
-    <section class="network-hero px-5 text-center sm:px-8" [class.compact]="!signupUrl()">
+    <section class="network-hero px-5 text-center sm:px-8" [class.compact]="!signupUrl()" [class.short]="short()">
       <div class="hero-copy mx-auto max-w-[850px]">
         <input
           class="motion-toggle"
@@ -52,5 +52,7 @@ export class NetworkHero {
   public readonly heading = input.required<string>();
   public readonly summary = input.required<string>();
   public readonly signupUrl = input<string>();
+  /** A lower band with a smaller headline, for a page whose first task is below it. */
+  public readonly short = input(false);
   public readonly audience = input<OrgMode | null>(null);
 }

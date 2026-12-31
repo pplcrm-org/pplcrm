@@ -1,61 +1,88 @@
 <pc-site-header variant="solid" />
 <main>
-  <pc-audience-bar />
   <pc-network-hero
-    heading="How pplCRM compares to what you use now"
-    summary="See how each tool handles families, billing, canvassing and follow-up."
+    [short]="true"
+    heading="Compare pplCRM with the tool you use now"
+    summary="Choose a product to see both side by side, feature by feature."
   />
 
-  <section class="story story-wrap flex flex-col gap-16 px-6 pb-20 pt-20 md:pb-28 md:pt-[104px]">
-    @for (row of rows; track row.question) {
-    <article>
-      <h2 class="story-tile-title">{{ row.question }}</h2>
-      <div class="mt-7 grid gap-5 md:grid-cols-2">
-        <div class="flex flex-col items-start gap-3.5 rounded-3xl bg-mist p-6 text-lg leading-normal md:p-9">
-          <h3 class="text-2xl font-bold tracking-[-0.02em]">{{ row.name }}</h3>
-          <p>{{ row.alternative }}</p>
-          @if (row.source) {
-          <a [href]="row.source" class="mt-auto text-[15px] font-semibold text-primary hover:underline"
-            >{{ row.name }} documentation ↗</a
-          >
+  <section class="story story-wrap px-6 pt-12 md:pt-[72px]">
+    <h2 class="text-[34px] font-extrabold leading-tight tracking-[-0.03em]">What do you use now?</h2>
+    <ul class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      @for (tool of tools; track tool.slug) {
+      <li>
+        <a
+          [routerLink]="tool.href"
+          class="flex h-full flex-col gap-1.5 rounded-[22px] bg-mist p-6 text-night hover:bg-mint lg:min-h-[158px]"
+        >
+          <span class="text-[23px] font-bold leading-[1.15] tracking-[-0.025em]">{{ tool.name }}</span>
+          <span class="text-[15px]">{{ tool.kind }}</span>
+          <span class="mt-auto pt-1 font-bold">Compare →</span>
+        </a>
+      </li>
+      }
+    </ul>
+  </section>
+
+  <section class="story story-wrap px-6 pb-16 pt-16 md:pb-[88px] md:pt-20">
+    <h2 class="text-[34px] font-extrabold leading-tight tracking-[-0.03em]">All products at a glance</h2>
+    <ul class="mt-5 flex flex-wrap gap-x-6.5 gap-y-2.5 text-[15px]" aria-label="What the signs mean">
+      @for (support of legend; track support) {
+      <li><pc-support-mark [support]="support" /></li>
+      }
+    </ul>
+
+    @for (group of groups; track group.id) {
+    <h3 class="mt-11 text-2xl font-bold tracking-[-0.02em]">{{ group.label }}</h3>
+    <div class="relative overflow-x-auto" role="region" [attr.aria-label]="group.label" tabindex="0">
+      <table
+        class="w-full min-w-[860px] table-fixed border-separate border-spacing-0 text-left text-[15px] leading-snug"
+      >
+        <thead>
+          <tr class="align-top">
+            <th
+              scope="col"
+              class="sticky left-0 z-10 w-[26%] border-b-2 border-night bg-base-100 py-3 pr-3 font-semibold max-md:w-[150px]"
+            >
+              Feature
+            </th>
+            <th scope="col" class="border-b-2 border-night bg-mint px-2 py-3 text-center font-bold">pplCRM</th>
+            @for (tool of tools; track tool.slug) {
+            <th scope="col" class="border-b-2 border-night px-2 py-3 text-center font-semibold">{{ tool.name }}</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of group.rows; track row.key) {
+          <tr>
+            <th scope="row" class="sticky left-0 z-10 border-b border-[#b9d3e6] bg-base-100 py-3 pr-3 font-semibold">
+              {{ row.label }}
+            </th>
+            <td class="border-b border-[#b9d3e6] bg-mint/15 px-2 py-2.5 text-center">
+              <pc-support-mark [support]="row.own" [compact]="true" />
+            </td>
+            @for (other of row.others; track other.slug) {
+            <td class="border-b border-[#b9d3e6] px-2 py-2.5 text-center">
+              <pc-support-mark [support]="other.support" [compact]="true" />
+            </td>
+            }
+          </tr>
           }
-        </div>
-        <div class="flex flex-col items-start gap-3.5 rounded-3xl bg-mint p-6 text-lg leading-normal md:p-9">
-          <h3 class="text-2xl font-bold tracking-[-0.02em]">pplCRM</h3>
-          <p>{{ row.crm }}</p>
-          <a [routerLink]="row.path" class="story-more mt-auto text-base">{{ row.link }} →</a>
-        </div>
-      </div>
-    </article>
+        </tbody>
+      </table>
+    </div>
     }
-    <p class="text-lg leading-normal">
+    <p class="mt-7 max-w-[720px] text-[15px] leading-relaxed text-base-content/75">
+      We checked each company’s own website on {{ verifiedOn }}. “Not found” means we couldn’t find the feature there.
+      Each product’s page has the plans and the sources. The product names are trademarks of their owners, and pplCRM
+      isn’t affiliated with them.
+    </p>
+    <p class="mt-6 text-lg leading-normal">
       Do you pay for more than one of these?
       <a routerLink="/pricing" fragment="separate-tools" class="story-more">See what separate tools would cost →</a>
     </p>
-    <p class="text-[15px] text-base-content/75">We checked the linked product documentation on {{ verifiedOn }}.</p>
   </section>
 
-  <section class="story bg-mist">
-    <div class="story-wrap px-6 py-20 md:py-24">
-      <h2 class="story-display">Moving from another tool</h2>
-      <ul class="mt-10 flex flex-wrap gap-3.5">
-        @for (tool of movingFrom; track tool.path) {
-        <li>
-          <a
-            [routerLink]="tool.path"
-            class="block rounded-full bg-night px-7 py-4 text-xl font-bold text-white hover:bg-night-soft"
-            >{{ tool.name }} →</a
-          >
-        </li>
-        }
-      </ul>
-      <p class="mt-6 text-lg leading-normal">
-        Each guide shows what you can bring with you. If you’re moving from something else,
-        <a routerLink="/switch" class="font-semibold text-primary underline">start with a CSV file</a>.
-      </p>
-    </div>
-  </section>
-
-  <pc-closing-band [story]="closing" [showWalkthrough]="true" />
+  <pc-closing-band [story]="closing" [showCrowd]="false" [showWalkthrough]="true" />
 </main>
 <pc-site-footer />
