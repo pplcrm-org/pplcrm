@@ -29,7 +29,10 @@ describe('Seats at an event', () => {
     const campaign_id = rand();
     by = { createdby_id: user, updatedby_id: user };
     auth = { tenant_id, user_id: user, name: 'T U', session_id: 'sess' };
-    await db.insertInto('tenants').values({ id: tenant_id, name: 'Seats at an event' }).execute();
+    await db
+      .insertInto('tenants')
+      .values({ id: tenant_id, name: 'Seats at an event', subscription_plan: 'grassroots' })
+      .execute();
     await db
       .insertInto('authusers')
       .values({

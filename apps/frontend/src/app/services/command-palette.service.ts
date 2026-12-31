@@ -48,7 +48,7 @@ const CREATE_COMMANDS: readonly CreateCommand[] = [
   },
   { label: 'New newsletter', url: '/newsletters/add', keywords: 'campaign send email' },
   { label: 'New list', url: '/lists/add', keywords: 'segment', feature: 'lists' },
-  { label: 'New event', url: '/events/add', feature: 'volunteers' },
+  { label: 'New event', url: '/events/pages/add', feature: 'volunteers' },
   { label: 'New shift', url: '/shifts/add', keywords: 'volunteer', feature: 'volunteers' },
   { label: 'New form', url: '/forms/add', keywords: 'signup petition survey', feature: 'forms' },
 ];

@@ -20,6 +20,7 @@ import {
   requireSubmissionEmail,
 } from '../../lib/public-submission';
 import { notesWithAddress, readPublicEventAnswers } from '../../lib/public-event-answers';
+import { hasPlanFeature } from '../../lib/plan-gate';
 import { isRateLimited } from '../../lib/rate-limiter';
 import { MISSING_REFERENCE, runAgainAfterCollision } from '../../lib/run-again';
 import { CampaignsRepo } from '../campaigns/repositories/campaigns.repo';
@@ -133,7 +134,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
    * Everything the public /e/:slug SPA page renders, in one payload: the event, its ticket types,
    * live capacity, the org name, the currency the ticket prices are in, and the
    * time zone the event's times are in. Unpublished/unknown slugs throw NOT_FOUND.
-   * An event of an archived campaign answers `closed`, with only its name and the org name.
+   * An event that takes no registrations (`isClosedToVisitors`) answers `closed`, with only its name and the org name.
    */
   public async getPublicEventConfig(tenantId: string, slug: string) {
     const event = await this.getEventBySlug(tenantId, slug);
@@ -141,7 +142,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
       throw new TRPCError({ code: 'NOT_FOUND', message: 'We couldn’t find that event. It may have been deleted.' });
     }
 
-    if (await this.isCampaignArchived(event)) {
+    if (await this.isClosedToVisitors(event)) {
       return { status: 'closed' as const, orgName: await publicOrgName(tenantId), name: String(event.name) };
     }
 
@@ -192,6 +193,12 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     };
   }
 
+  /** Whether an event takes no registrations: its campaign is archived, or the plan has no events. */
+  private async isClosedToVisitors(event: { tenant_id: string; campaign_id: string }): Promise<boolean> {
+    if (await this.isCampaignArchived(event)) return true;
+    return !(await hasPlanFeature(this.getRepo().db, String(event.tenant_id), 'volunteers'));
+  }
+
   /** Whether an event takes no registrations because its campaign is archived. In `trx` the answer holds until it ends. */
   private isCampaignArchived(
     event: { tenant_id: string; campaign_id: string },
@@ -203,14 +210,8 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     );
   }
 
-  /** Refuses a public registration for an event of an archived campaign. */
-  private async assertRegistrationOpen(
-    event: { tenant_id: string; campaign_id: string },
-    trx?: Transaction<Models>,
-  ): Promise<void> {
-    if (await this.isCampaignArchived(event, trx)) {
-      throw new PublicPageClosedError('Registration is closed', 'Your registration was not saved.');
-    }
+  private closedError(): PublicPageClosedError {
+    return new PublicPageClosedError('Registration is closed', 'Your registration was not saved.');
   }
 
   public async getRegistrationCountForEvent(eventId: string, tenantId: string): Promise<number> {
@@ -757,7 +758,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
     if (!event) {
       throw new TRPCError({ code: 'NOT_FOUND', message: 'We couldn’t find that event. It may have been deleted.' });
     }
-    await this.assertRegistrationOpen(event);
+    if (await this.isClosedToVisitors(event)) throw this.closedError();
     if (!opts?.skipIpRateLimit) await checkSignupLimit('event-rsvp', tenantId, clientIp);
 
     // Honeypot
@@ -779,7 +780,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
         .transaction()
         .execute(async (trx: Transaction<Models>) => {
           // Asked again, because the campaign may have been archived since the event was loaded.
-          await this.assertRegistrationOpen(event, trx);
+          if (await this.isCampaignArchived(event, trx)) throw this.closedError();
           const tenantRow = await this.rsvpRepo.findTenantSignupDefaults(trx, tenantId);
 
           const householdId = tenantRow?.placeholder_household_id;

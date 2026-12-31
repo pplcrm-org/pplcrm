@@ -109,7 +109,8 @@ or delivery outing), `/r/:token` the retired delivery-route links (shows "this l
 | Campaign add-on | +$99 a month beside either paid plan: canvassing, deliveries, volunteer app (unlimited volunteers), sign-up sheet mode for forms, door check-in links for events, 10,000 more address lookups a month, 5 more staff users. Removable any month; data stays viewable. |
 
 Gates block mutations only (reads stay open on downgrade) — except the inbox, which blocks
-reads and purges synced mail 30 days after downgrade. Demo workspaces gate as Movement with the
+reads and purges synced mail 30 days after downgrade. Public pages of forms, donations, events and
+shifts show "closed" and refuse sign-ups on Free. Demo workspaces gate as Movement with the
 add-on, except API access, which always follows the stored plan (`DEMO_EXCLUDED_FEATURES`). Free has
 2 staff users; file storage is 1 GB / 10 GB / 200 GB.
 Metering is **email subscribers (people subscribed in a campaign), not contacts**. Pricing: Free $0; Grassroots $29→$419

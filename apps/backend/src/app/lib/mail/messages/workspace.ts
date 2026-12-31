@@ -209,6 +209,9 @@ export interface MovedToFreeInput {
   /** The day synced mail is deleted, or null when there is none. */
   inboxDeletedOn: string | null;
   publishedForms: number;
+  /** Published events, and volunteer shifts, that have not ended. */
+  openEvents: number;
+  openShifts: number;
   apiKeys: number;
   activeAutomations: number;
   /** The workspace had the Campaign add-on, which ended with its plan. */
@@ -231,6 +234,8 @@ export function movedToFreeEmail(input: MovedToFreeInput): EmailContent {
     input.campaignAddonEnded &&
       'The Campaign add-on ended with your plan. Canvassing, deliveries and the volunteer app are off, and what your team collected is still there.',
     input.publishedForms > 0 && `${plural(input.publishedForms, 'published form')} stopped accepting responses.`,
+    input.openEvents > 0 && `${plural(input.openEvents, 'published event')} stopped taking registrations.`,
+    input.openShifts > 0 && `${plural(input.openShifts, 'upcoming volunteer shift')} stopped taking sign-ups.`,
     input.activeAutomations > 0 && `${plural(input.activeAutomations, 'automation')} stopped running.`,
     input.apiKeys > 0 &&
       `${plural(input.apiKeys, 'API key')} stopped working, along with anything connected through ${input.apiKeys === 1 ? 'it' : 'them'}.`,
