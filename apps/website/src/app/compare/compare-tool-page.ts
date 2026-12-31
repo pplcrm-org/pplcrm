@@ -8,6 +8,7 @@ import { SiteFooter } from '../ui/site-footer';
 import { SiteHeader } from '../ui/site-header';
 import { COMPARISONS, VERIFIED_ON, ownPlanLabel } from './compare-content';
 import { COMPARE_GROUPS } from './compare-features';
+import { COMPARE_PRICES_CHECKED_ON, TOOL_PRICES, ownPriceNotes, priceRows } from './compare-prices';
 import { COMPARE_TOOLS, compareToolBySlug } from './compare-tools';
 import type { OwnAnswer } from './compare-types';
 import { SupportMark } from './support-mark';
@@ -23,6 +24,10 @@ export class CompareToolPage {
   protected readonly tools = COMPARE_TOOLS;
   protected readonly comparison = COMPARISONS[this.tool.slug];
   protected readonly verifiedOn = VERIFIED_ON;
+  protected readonly priceRows = priceRows(this.tool.slug);
+  protected readonly priceNotes = [...TOOL_PRICES[this.tool.slug].notes, ...ownPriceNotes()];
+  protected readonly priceSources = TOOL_PRICES[this.tool.slug].sources;
+  protected readonly pricesCheckedOn = COMPARE_PRICES_CHECKED_ON;
   protected readonly closing = HOME_STORY.closing;
 
   protected readonly onlyDifferences = signal(false);

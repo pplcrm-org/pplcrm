@@ -1,11 +1,14 @@
 /**
  * The features on every comparison page, and what pplCRM does for each one.
  *
- * Where pplCRM does not have something, say "no". Sources of truth: the plan of a feature is
- * `GATED_FEATURES` in `libs/common/src/lib/billing/plans.ts`; the rest is the linked Help article
- * and the `pplcrm-feature-catalog` skill. When a feature on this list ships or changes, change it
- * here in the same commit. A key added here must be answered for every product in `tools/`, or the
- * build fails.
+ * Where pplCRM does not have something on this list, say "no". The list is a selection, so the pages
+ * must not say that it is every feature: on 2026-12-30 the operator removed eleven rows that pplCRM
+ * answered with "no" (such as A/B testing, paid tickets and single sign-on).
+ *
+ * Sources of truth: the plan of a feature is `GATED_FEATURES` in `libs/common/src/lib/billing/plans.ts`;
+ * the rest is the linked Help article and the `pplcrm-feature-catalog` skill. When a feature on this
+ * list ships or changes, change it here in the same commit. A key added here must be answered for
+ * every product in `tools/`, or the build fails.
  */
 import { CAMPAIGN_ADDON, PLANS_BY_KEY } from '@common';
 
@@ -125,11 +128,6 @@ export const COMPARE_GROUPS = [
         },
       },
       {
-        key: 'ab_testing',
-        label: 'A/B testing',
-        own: { support: 'no', note: 'Each newsletter goes out in one version.' },
-      },
-      {
         key: 'resend_nonopeners',
         label: 'Resend to people who didn’t open',
         own: { support: 'yes', note: 'One follow-up with a new subject line.', link: '/docs/newsletters' },
@@ -154,11 +152,6 @@ export const COMPARE_GROUPS = [
           link: '/features/casework',
         },
       },
-      {
-        key: 'bulk_sms',
-        label: 'Text messages to a list',
-        own: { support: 'no', note: 'pplCRM texts volunteers their links and codes, but not your contacts.' },
-      },
     ],
   },
   {
@@ -176,10 +169,10 @@ export const COMPARE_GROUPS = [
       },
       {
         key: 'casework',
-        label: 'Following a person’s request',
+        label: 'Casework: tracking a request until it is closed',
         own: {
-          support: 'partial',
-          note: 'Assigned emails and linked tasks show on the person’s page. There are no numbered cases.',
+          support: 'yes',
+          note: 'Assign the email, add tasks with due dates and close it when it’s done. It all shows on the person’s page. Cases aren’t numbered.',
           gate: 'inbox',
           link: '/features/casework',
         },
@@ -286,11 +279,6 @@ export const COMPARE_GROUPS = [
         },
       },
       {
-        key: 'paid_tickets',
-        label: 'Paid tickets',
-        own: { support: 'no', note: 'You can show a price, but pplCRM doesn’t collect payment for events.' },
-      },
-      {
         key: 'event_checkin',
         label: 'Check-in at the door',
         own: {
@@ -299,11 +287,6 @@ export const COMPARE_GROUPS = [
           gate: 'volunteers',
           link: '/docs/event-check-in',
         },
-      },
-      {
-        key: 'child_checkin',
-        label: 'Children’s check-in',
-        own: { support: 'no', note: 'There are no name labels or guardian matching.' },
       },
       {
         key: 'volunteer_shifts',
@@ -326,11 +309,6 @@ export const COMPARE_GROUPS = [
     id: 'field',
     label: 'Canvassing and field work',
     features: [
-      {
-        key: 'voter_data',
-        label: 'Voter data supplied',
-        own: { support: 'no', note: 'You import your own voter list.' },
-      },
       {
         key: 'turf_cutting',
         label: 'Dividing up the doors',
@@ -382,11 +360,6 @@ export const COMPARE_GROUPS = [
         },
       },
       {
-        key: 'phone_banking',
-        label: 'Phone banking',
-        own: { support: 'no', note: 'You can log a call on a person’s page, but there is no calling screen.' },
-      },
-      {
         key: 'sign_deliveries',
         label: 'Lawn sign deliveries',
         own: {
@@ -430,11 +403,6 @@ export const COMPARE_GROUPS = [
           note: 'Forms, donations, events and shifts have their own pages. You need a separate website.',
         },
       },
-      {
-        key: 'social_media',
-        label: 'Social media posting',
-        own: { support: 'no', note: 'You can save a person’s social links.' },
-      },
     ],
   },
   {
@@ -456,11 +424,6 @@ export const COMPARE_GROUPS = [
         own: { support: 'yes', note: 'You can require it for everyone. Passkeys work too.', link: '/security' },
       },
       {
-        key: 'sso',
-        label: 'Single sign-on',
-        own: { support: 'no', note: 'Not on the Free, Grassroots or Movement plans.' },
-      },
-      {
         key: 'audit_log',
         label: 'Log of staff changes',
         own: {
@@ -468,11 +431,6 @@ export const COMPARE_GROUPS = [
           note: 'Administrators see who changed what in the last 90 days.',
           link: '/docs/activity-log',
         },
-      },
-      {
-        key: 'staff_mobile_app',
-        label: 'iPhone and Android app for staff',
-        own: { support: 'no', note: 'Staff use pplCRM in a browser.' },
       },
       {
         key: 'api',
@@ -495,11 +453,6 @@ export const COMPARE_GROUPS = [
         },
       },
       {
-        key: 'app_marketplace',
-        label: 'Directory of add-on apps',
-        own: { support: 'no', note: 'Gmail, Microsoft and Stripe are built in.' },
-      },
-      {
         key: 'data_location',
         label: 'Records stored in Canada',
         own: {
@@ -507,11 +460,6 @@ export const COMPARE_GROUPS = [
           note: 'Workspace data is hosted in Canada. Some providers process data elsewhere.',
           link: '/security',
         },
-      },
-      {
-        key: 'phone_support',
-        label: 'Phone support',
-        own: { support: 'no', note: 'Support is by email on paid plans.' },
       },
     ],
   },

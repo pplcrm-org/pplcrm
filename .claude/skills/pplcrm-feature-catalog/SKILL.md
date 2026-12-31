@@ -144,7 +144,7 @@ Metering is **email subscribers (people subscribed in a campaign), not contacts*
 `apps/website/src/app/features/feature-list.ts`) plus the deep pages `/canvassing`, `/deliveries`,
 `/districts`; audience pages `/for/offices`, `/for/campaigns`, `/for/nonprofits`, `/for/churches`;
 `/use-cases` hub + six walkthroughs; `/switch` hub + Breeze, Planning Center, NationBuilder and
-Mailchimp pages; `/compare` (54 features against all five products) and one page per product
+Mailchimp pages; `/compare` (43 selected features against all five products) and one page per product
 (`/compare/nationbuilder`, `mailchimp`, `hubspot`, `planning-center`, `breeze`). The pplCRM column
 is `apps/website/src/app/compare/compare-features.ts`: **update it when you ship, change or remove a
 feature it lists** — it says "No" where pplCRM lacks one, and "Sold separately" for the Campaign add-on;

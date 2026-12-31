@@ -76,12 +76,6 @@ export const HUBSPOT: ToolComparison = {
       note: 'Bulk marketing email with a drag-and-drop editor and scheduling. The free edition sends 2,000 emails a month with HubSpot branding.',
       source: 'https://legal.hubspot.com/hubspot-product-and-services-catalog/free-tools',
     },
-    ab_testing: {
-      support: 'yes',
-      note: 'A/B tests of email send the best-performing version to the remaining recipients.',
-      plan: 'Marketing Hub Professional or Enterprise',
-      source: 'https://knowledge.hubspot.com/marketing-email/run-a-b-tests-on-marketing-email-subject-lines',
-    },
     resend_nonopeners: {
       support: 'partial',
       note: 'The send-to-more feature skips original recipients. HubSpot recommends cloning the email and sending the clone to a chosen segment.',
@@ -98,12 +92,6 @@ export const HUBSPOT: ToolComparison = {
       note: 'Team email from Gmail or Office 365 arrives in a shared inbox where conversations can be assigned. Free edition: one inbox.',
       plan: 'All plans; automatic routing needs a Sales Seat or Service Seat',
       source: 'https://knowledge.hubspot.com/inbox/connect-channels-to-the-conversations-inbox',
-    },
-    bulk_sms: {
-      support: 'addon',
-      note: 'Bulk text messages need an SMS add-on and contact opt-in. Messages go only from US-based numbers to +1 numbers.',
-      plan: 'Marketing Hub Professional or Enterprise, plus an SMS add-on',
-      source: 'https://legal.hubspot.com/hubspot-product-and-services-catalog/add-ons',
     },
     tasks: {
       support: 'yes',
@@ -166,21 +154,11 @@ export const HUBSPOT: ToolComparison = {
       plan: 'Forms and pages: all plans; workflow registration: Professional or Enterprise',
       source: 'https://knowledge.hubspot.com/integrations/use-marketing-events',
     },
-    paid_tickets: {
-      support: 'partial',
-      note: 'An event registration form can send people to a payment link. HubSpot does not describe issuing tickets; marketplace apps do.',
-      plan: 'Every plan with Stripe; HubSpot payments needs a paid plan',
-      source: 'https://knowledge.hubspot.com/forms/redirect-a-form-to-a-payment-link',
-    },
     event_checkin: {
       support: 'integration',
       note: 'Third-party HubSpot Marketplace apps such as hapily check guests in with QR codes. HubSpot itself records attendance by import or workflow.',
       plan: 'Third-party app from the HubSpot Marketplace',
       source: 'https://ecosystem.hubspot.com/marketplace/listing/hapily-event-management-for-hubspot-3974203',
-    },
-    child_checkin: {
-      support: 'unlisted',
-      note: 'We found no mention of children’s check-in, guardian matching or check-in labels.',
     },
     volunteer_shifts: {
       support: 'partial',
@@ -192,11 +170,6 @@ export const HUBSPOT: ToolComparison = {
       note: 'Volunteers are contacts and can be grouped with segments. HubSpot’s Teams feature is for account users, not volunteers.',
       plan: 'Segments: all plans; user teams: Professional or Enterprise',
       source: 'https://www.hubspot.com/nonprofits',
-    },
-    voter_data: {
-      support: 'no',
-      note: 'HubSpot says it is not a voter-file management system and does not replace one.',
-      source: 'https://blog.hubspot.com/marketing/crm-for-political-campaigns',
     },
     turf_cutting: {
       support: 'unlisted',
@@ -217,12 +190,6 @@ export const HUBSPOT: ToolComparison = {
       note: 'Offline mode shows the 50 most recently viewed contacts, logs activities and syncs later. It has no canvassing tool.',
       plan: 'Any Starter, Professional or Enterprise Hub; Smart CRM or Revenue Hub Professional or Enterprise',
       source: 'https://knowledge.hubspot.com/records/access-records-offline-in-the-hubspot-mobile-app',
-    },
-    phone_banking: {
-      support: 'yes',
-      note: 'The sales power dialer queues selected contacts, and callers record an outcome and notes after each call.',
-      plan: 'Sales Hub Enterprise; single calls from the browser: Sales Hub or Service Hub Starter and above',
-      source: 'https://knowledge.hubspot.com/calling/use-the-sales-power',
     },
     sign_deliveries: {
       support: 'unlisted',
@@ -245,12 +212,6 @@ export const HUBSPOT: ToolComparison = {
       plan: 'All plans; Content Hub Starter and above removes HubSpot branding',
       source: 'https://knowledge.hubspot.com/website-and-landing-pages/create-and-customize-pages',
     },
-    social_media: {
-      support: 'yes',
-      note: 'Staff can publish and schedule posts and monitor mentions for networks such as Facebook, Instagram, LinkedIn, X and YouTube.',
-      plan: 'Marketing Hub Professional or Enterprise',
-      source: 'https://knowledge.hubspot.com/social/create-and-publish-social-posts',
-    },
     roles: {
       support: 'yes',
       note: 'Admins set what each user can view, create, edit or delete.',
@@ -261,22 +222,11 @@ export const HUBSPOT: ToolComparison = {
       note: 'Required for password sign-in in paid accounts. In free accounts it is optional and can be made required.',
       source: 'https://knowledge.hubspot.com/account-security/set-up-two-factor-authentication-for-your-hubspot-login',
     },
-    sso: {
-      support: 'yes',
-      note: 'SAML single sign-on can be set up and made mandatory for users.',
-      plan: 'Professional or Enterprise edition of any Hub',
-      source: 'https://knowledge.hubspot.com/account-security/set-up-single-sign-on-sso',
-    },
     audit_log: {
       support: 'yes',
       note: 'Logs user actions. Starter covers logins, security and content activity. Changes to contacts and other records are listed for Professional and Enterprise.',
       plan: 'Starter, Professional or Enterprise; the free edition is not listed',
       source: 'https://knowledge.hubspot.com/account-management/view-and-export-account-activity-history',
-    },
-    staff_mobile_app: {
-      support: 'yes',
-      note: 'The HubSpot mobile app runs on iOS and Android and lets staff view and edit records.',
-      source: 'https://knowledge.hubspot.com/account-mangagement/how-to-install-the-hubspot-mobile-application',
     },
     api: {
       support: 'yes',
@@ -288,23 +238,12 @@ export const HUBSPOT: ToolComparison = {
       note: 'A Zapier app is in the HubSpot Marketplace and needs a Zapier account.',
       source: 'https://knowledge.hubspot.com/integrations/how-to-use-zapier-and-hubspot',
     },
-    app_marketplace: {
-      support: 'yes',
-      note: 'The HubSpot Marketplace lists third-party apps, agents and templates. Its page showed more than 2,800 results when checked.',
-      source: 'https://knowledge.hubspot.com/marketplace/install-apps-in-the-hubspot-marketplace',
-    },
     data_location: {
       support: 'yes',
       note: 'Data centers are in the US, Canada (Montreal), Germany and Australia. Paid accounts can migrate; free accounts are assigned the US.',
       plan: 'Starter, Professional or Enterprise to change location',
       source:
         'https://knowledge.hubspot.com/account-security/hubspot-cloud-infrastructure-and-data-hosting-frequently-asked-questions',
-    },
-    phone_support: {
-      support: 'yes',
-      note: 'Phone support is included with Professional and Enterprise and is offered in English only. Starter has chat and email support.',
-      plan: 'Professional or Enterprise',
-      source: 'https://knowledge.hubspot.com/help-and-resources/get-help-with-hubspot',
     },
   },
 };

@@ -11,7 +11,7 @@ export const COMPARE_TOOLS = [
     moving: '/switch/nationbuilder',
     kind: 'Campaigns and advocacy',
     description:
-      'Compare pplCRM and NationBuilder feature by feature: canvassing, voter data, email, donations, websites, plans and limits.',
+      'Compare pplCRM and NationBuilder feature by feature: canvassing, electoral districts, email, donations, websites, plans and limits.',
   },
   {
     slug: 'mailchimp',

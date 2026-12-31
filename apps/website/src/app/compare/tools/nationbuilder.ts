@@ -71,12 +71,6 @@ export const NATIONBUILDER: ToolComparison = {
       note: 'Drag-and-drop editor with scheduling. The Starter and Pro plans have an email cap.',
       source: 'https://support.nationbuilder.com/en/articles/8077751-create-an-email-blast',
     },
-    ab_testing: {
-      support: 'yes',
-      note: 'Tests the email sender or the subject line, one variable at a time.',
-      plan: 'Pro or Enterprise',
-      source: 'https://support.nationbuilder.com/en/articles/2344147-a-b-test-your-email-blasts',
-    },
     resend_nonopeners: {
       support: 'partial',
       note: 'Staff build and save a filter of people who have not opened the email, then create another email blast to them.',
@@ -91,12 +85,6 @@ export const NATIONBUILDER: ToolComparison = {
       support: 'partial',
       note: 'Incoming email arrives at a NationBuilder address or by forwarding. Gmail, Yahoo and AOL addresses can’t be connected.',
       source: 'https://support.nationbuilder.com/en/articles/2343575-connect-an-email-address-to-a-broadcaster',
-    },
-    bulk_sms: {
-      support: 'yes',
-      note: 'Text blasts to opted-in people in the US and Canada. Messages beyond the plan allowance cost extra.',
-      plan: 'Pro or Enterprise; add-on for Starter',
-      source: 'https://support.nationbuilder.com/en/articles/2344046-text-messaging-with-nationbuilder',
     },
     tasks: {
       support: 'partial',
@@ -156,19 +144,10 @@ export const NATIONBUILDER: ToolComparison = {
       note: 'Public event pages accept RSVPs and can have a maximum capacity.',
       source: 'https://support.nationbuilder.com/en/articles/2319673-setting-up-an-event',
     },
-    paid_tickets: {
-      support: 'yes',
-      note: 'Event pages sell tickets at several price levels, using a linked donation page for payment.',
-      source: 'https://support.nationbuilder.com/en/articles/9981557-sell-tickets-to-an-event-using-nationbuilder',
-    },
     event_checkin: {
       support: 'yes',
       note: 'Staff tick attendees in the control panel or on a printed list. QR check-in is through the third-party HandyNation app.',
       source: 'https://nationbuilder.com/stop_chasing_rsvps',
-    },
-    child_checkin: {
-      support: 'unlisted',
-      note: 'We found no mention of children’s check-in, labels or guardian matching in the help centre or on the website.',
     },
     volunteer_shifts: {
       support: 'yes',
@@ -180,11 +159,6 @@ export const NATIONBUILDER: ToolComparison = {
       note: 'Volunteers choose roles, which add tags. Groups assign staff users to some of the people, on Enterprise and Network only.',
       plan: 'Enterprise or Network for Groups',
       source: 'https://support.nationbuilder.com/en/articles/5587516-how-to-use-groups',
-    },
-    voter_data: {
-      support: 'yes',
-      note: 'NationBuilder says it provides the voter file from the state government. Pro and Enterprise can also import voter data and election history.',
-      source: 'https://support.nationbuilder.com/en/articles/2290973-guide-build-your-campaign',
     },
     turf_cutting: {
       support: 'yes',
@@ -216,11 +190,6 @@ export const NATIONBUILDER: ToolComparison = {
       plan: 'HandyNation (third-party app)',
       source: 'https://nationbuilder.com/handynation',
     },
-    phone_banking: {
-      support: 'yes',
-      note: 'Volunteers call through a list in call view and record results on profiles. Printed call sheets need Pro or Enterprise.',
-      source: 'https://support.nationbuilder.com/en/articles/2306427-set-up-a-phone-bank',
-    },
     sign_deliveries: {
       support: 'partial',
       note: 'NationBuilder gives an example of tracking yard sign requests on a path. We found no delivery feature.',
@@ -241,10 +210,6 @@ export const NATIONBUILDER: ToolComparison = {
       note: 'Hosted website with themes, custom domain and more than 30 page types. Starter and Pro include one website.',
       source: 'https://nationbuilder.com/pricing',
     },
-    social_media: {
-      support: 'unlisted',
-      note: 'Staff can connect a Facebook page to record people’s interactions with it. We couldn’t confirm that NationBuilder publishes posts.',
-    },
     roles: {
       support: 'yes',
       note: 'Permission sets control what each staff user can see and do. The number of sets depends on the plan.',
@@ -256,22 +221,10 @@ export const NATIONBUILDER: ToolComparison = {
       source:
         'https://support.nationbuilder.com/en/articles/9789620-configure-multi-factor-authentication-mfa-for-your-nation',
     },
-    sso: {
-      support: 'yes',
-      note: 'Single sign-on with SAML, OIDC, Okta, Microsoft Entra ID and Google Workspace.',
-      plan: 'Enterprise or Network',
-      source: 'https://support.nationbuilder.com/en/articles/10732604-integrate-single-sign-on-sso',
-    },
     audit_log: {
       support: 'partial',
       note: 'Logs permanent deletions, personal data downloads and digital will changes, which staff read from a snapshot. We found no general log of staff changes.',
       source: 'https://support.nationbuilder.com/en/articles/2309057-remove-a-profile',
-    },
-    staff_mobile_app: {
-      support: 'integration',
-      note: 'Its directory lists HandyNation, made by another company. We found no app made by NationBuilder.',
-      plan: 'HandyNation (third-party app)',
-      source: 'https://nationbuilder.com/handynation',
     },
     api: {
       support: 'yes',
@@ -284,19 +237,9 @@ export const NATIONBUILDER: ToolComparison = {
       note: 'NationBuilder has its own Zapier integration, with documented triggers and actions.',
       source: 'https://support.nationbuilder.com/en/articles/10128896-connecting-zapier-to-nationbuilder',
     },
-    app_marketplace: {
-      support: 'yes',
-      note: 'Public directory of third-party apps and integrations.',
-      source: 'https://nationbuilder.com/apps_integrations_directory',
-    },
     data_location: {
       support: 'unlisted',
       note: 'Terms allow storage in the United States or other countries. We found no customer choice of location and no Canadian option.',
-    },
-    phone_support: {
-      support: 'no',
-      note: 'General support phone line ended in 2022; support is by chat and email. Enterprise account managers take scheduled calls.',
-      source: 'https://nationbuilder.com/the_next_evolution_of_support',
     },
   },
 };

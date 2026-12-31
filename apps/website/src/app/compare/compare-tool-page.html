@@ -3,7 +3,7 @@
   <pc-network-hero
     [short]="true"
     [heading]="'pplCRM and ' + tool.name + ' compared'"
-    [summary]="'Every feature side by side, with the plan it needs and a link to what ' + tool.shortName + ' says about it.'"
+    [summary]="'Features side by side, with the plan each one needs and a link to what ' + tool.shortName + ' says about it.'"
   />
 
   <nav aria-label="Choose a product to compare" class="story bg-mist">
@@ -43,9 +43,64 @@
     </div>
   </section>
 
+  <section class="story story-wrap px-6 pt-11 md:pt-[72px]" aria-labelledby="prices">
+    <h2 id="prices" class="scroll-mt-20 text-[34px] font-extrabold leading-[1.05] tracking-[-0.035em] md:text-[44px]">
+      Monthly prices
+    </h2>
+    <!-- On a phone each list is a heading above the two prices, as in the feature tables below. -->
+    <table
+      class="mt-6 block w-full text-left md:[display:table] md:table-fixed"
+      role="table"
+      [attr.aria-label]="'Monthly price of pplCRM and ' + tool.shortName"
+    >
+      <thead class="block md:table-header-group" role="rowgroup">
+        <tr class="grid grid-cols-2 gap-x-4 border-b-2 border-night md:table-row" role="row">
+          <th scope="col" class="sr-only md:not-sr-only md:w-1/3 md:py-3! md:font-semibold" role="columnheader">
+            Your list
+          </th>
+          <th scope="col" class="py-2.5 font-bold md:w-1/3 md:py-3" role="columnheader">pplCRM</th>
+          <th scope="col" class="py-2.5 font-bold md:w-1/3 md:py-3" role="columnheader">{{ tool.name }}</th>
+        </tr>
+      </thead>
+      <tbody class="block md:table-row-group" role="rowgroup">
+        @for (row of priceRows; track row.list) {
+        <tr class="grid grid-cols-2 gap-x-4 border-b border-[#b9d3e6] py-4 align-top md:table-row md:py-0" role="row">
+          <th scope="row" class="col-span-2 pb-2.5 text-[17px] font-bold md:py-4 md:pr-4" role="rowheader">
+            {{ row.list }}
+          </th>
+          <td class="md:py-4 md:pr-7" role="cell">
+            <span class="block text-2xl font-bold tabular-nums tracking-[-0.02em]">{{ row.own }}</span>
+            <span class="text-[15px]">{{ row.ownPlan }}</span>
+          </td>
+          <td class="md:py-4" role="cell">
+            <span class="block text-2xl font-bold tabular-nums tracking-[-0.02em]">{{ row.other }}</span>
+            <span class="text-[15px]">{{ row.otherPlan }}</span>
+          </td>
+        </tr>
+        }
+      </tbody>
+    </table>
+    <ul class="mt-5 flex max-w-[820px] list-disc flex-col gap-2 pl-5 text-[15px] leading-relaxed">
+      @for (note of priceNotes; track note) {
+      <li>{{ note }}</li>
+      }
+    </ul>
+    <p class="mt-4 max-w-[820px] text-[15px] leading-relaxed text-base-content/75">
+      Regular prices in US dollars, billed monthly, before tax and discounts. We checked them on {{ pricesCheckedOn }}:
+      @for (source of priceSources; track source.url; let last = $last) {<a
+        [href]="source.url"
+        class="font-semibold text-primary hover:underline"
+        >{{ source.label }} ↗</a
+      >{{ last ? '.' : ', ' }}}
+    </p>
+    <p class="mt-4 text-lg font-bold">
+      <a routerLink="/pricing" class="text-primary hover:underline">See all pplCRM prices →</a>
+    </p>
+  </section>
+
   <section class="story story-wrap px-6 pb-16 pt-11 md:pb-20 md:pt-[72px]">
     <div class="flex flex-wrap items-end justify-between gap-x-8 gap-y-2.5">
-      <h2 class="text-[34px] font-extrabold leading-[1.05] tracking-[-0.035em] md:text-[44px]">All features</h2>
+      <h2 class="text-[34px] font-extrabold leading-[1.05] tracking-[-0.035em] md:text-[44px]">Features</h2>
       <label class="flex min-h-11 cursor-pointer items-center gap-3 text-[17px] font-semibold">
         <input
           type="checkbox"

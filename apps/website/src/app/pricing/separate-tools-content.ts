@@ -3,8 +3,8 @@ import { CAMPAIGN_ADDON, PLANS_BY_KEY, bracketIndexForSubscribers, priceForQuant
 /**
  * What the shared inbox, newsletters and canvassing cost when they are bought from separate
  * companies. Every vendor figure is the regular month-to-month price in US dollars, read from
- * that vendor's own pricing page on PRICES_CHECKED_ON. When one changes, recheck all of them and
- * update the date (pplcrm-website-claims).
+ * that vendor's own pricing page on PRICES_CHECKED_ON. When one changes, recheck all of them, and
+ * those in `compare/compare-prices.ts`, and update both dates (pplcrm-website-claims).
  */
 export const PRICES_CHECKED_ON = '30 December 2026';
 
@@ -57,6 +57,11 @@ function stepPrice(steps: readonly PriceStep[], contacts: number): number {
   return step.price;
 }
 
+/** The regular monthly price of Mailchimp Standard for this many stored contacts. */
+export function mailchimpStandardPrice(contacts: number): number {
+  return stepPrice(MAILCHIMP, contacts);
+}
+
 export interface NeedRow {
   readonly need: string;
   readonly plan: string;
@@ -79,8 +84,8 @@ function planPrice(plan: 'grassroots' | 'movement', subscribers: number): number
  * Ecanvasser for every contact.
  */
 export function needRows(subscribers: number, contacts: number): readonly NeedRow[] {
-  const allContacts = stepPrice(MAILCHIMP, contacts);
-  const subscribersOnly = stepPrice(MAILCHIMP, subscribers);
+  const allContacts = mailchimpStandardPrice(contacts);
+  const subscribersOnly = mailchimpStandardPrice(subscribers);
   const doors = stepPrice(ECANVASSER, contacts);
   const inbox = HELP_SCOUT_PER_USER * INBOX_USERS;
 

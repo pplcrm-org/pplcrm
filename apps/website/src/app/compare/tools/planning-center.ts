@@ -80,7 +80,6 @@ export const PLANNING_CENTER: ToolComparison = {
       plan: 'People',
       source: 'https://help.planningcenter.com/en/139176-send-an-email-to-a-list.html',
     },
-    ab_testing: { support: 'unlisted', note: 'We found no mention. Styled bulk email is handed to Mailchimp.' },
     resend_nonopeners: {
       support: 'unlisted',
       note: 'We found no mention in the list email or message history articles.',
@@ -94,12 +93,6 @@ export const PLANNING_CENTER: ToolComparison = {
     shared_inbox: {
       support: 'unlisted',
       note: 'We found no connected team mailbox. Replies to emails sent by hand from a workflow card show on that card.',
-    },
-    bulk_sms: {
-      support: 'addon',
-      note: 'US customers only: texts to lists need a paid toll-free number and message credits. Replies are not received.',
-      plan: 'People plus Text Messaging number and credits',
-      source: 'https://help.planningcenter.com/en/139180-set-up-text-messaging.html',
     },
     tasks: {
       support: 'yes',
@@ -167,23 +160,11 @@ export const PLANNING_CENTER: ToolComparison = {
       plan: 'Registrations',
       source: 'https://help.planningcenter.com/en/139321-share-your-public-signups.html',
     },
-    paid_tickets: {
-      support: 'yes',
-      note: 'Prices, deposits, add-ons and discounts. Event payments work in the US, Canada, Australia and New Zealand.',
-      plan: 'Registrations',
-      source: 'https://www.planningcenter.com/registrations',
-    },
     event_checkin: {
       support: 'yes',
       note: 'Registrations has an attendance roster. A signup synced with Check-Ins adds check-in stations and printed labels.',
       plan: 'Registrations or Check-Ins',
       source: 'https://help.planningcenter.com/en/139344-take-attendance-for-registrations-signups.html',
-    },
-    child_checkin: {
-      support: 'yes',
-      note: 'Printed labels carry a security code that changes each check-in. Trusted and not-authorized adults are listed for pick-up.',
-      plan: 'Check-Ins',
-      source: 'https://help.planningcenter.com/en/138190-security.html',
     },
     volunteer_shifts: {
       support: 'yes',
@@ -197,7 +178,6 @@ export const PLANNING_CENTER: ToolComparison = {
       plan: 'Services',
       source: 'https://help.planningcenter.com/en/140130-create-or-edit-a-team.html',
     },
-    voter_data: { support: 'unlisted', note: 'We found no mention in the help centre or product pages.' },
     turf_cutting: { support: 'unlisted', note: 'We found no mention in the help centre or product pages.' },
     electoral_districts: { support: 'unlisted', note: 'We found no mention in the help centre or product pages.' },
     walk_sheets: {
@@ -206,10 +186,6 @@ export const PLANNING_CENTER: ToolComparison = {
     },
     canvass_app: { support: 'unlisted', note: 'We found no mention in the help centre or product pages.' },
     offline_canvassing: { support: 'unlisted', note: 'We found no mention in the help centre or product pages.' },
-    phone_banking: {
-      support: 'unlisted',
-      note: 'We found no calling tool. A workflow step can hold a phone script and notes about the call.',
-    },
     sign_deliveries: { support: 'unlisted', note: 'We found no mention in the help centre or product pages.' },
     web_forms: {
       support: 'yes',
@@ -224,10 +200,6 @@ export const PLANNING_CENTER: ToolComparison = {
       plan: 'Publishing; Plus or Premium for custom pages',
       source: 'https://www.planningcenter.com/publishing',
     },
-    social_media: {
-      support: 'unlisted',
-      note: 'We found no publishing or monitoring. Profiles and pages can hold links to social media accounts.',
-    },
     roles: {
       support: 'yes',
       note: 'Permission levels are set separately in each product, for example manager, editor and viewer in People.',
@@ -238,17 +210,11 @@ export const PLANNING_CENTER: ToolComparison = {
       note: 'Text message or authenticator app codes. Required for organization administrators and billing managers, optional for others.',
       source: 'https://help.planningcenter.com/en/136813-manage-two-step-verification.html',
     },
-    sso: { support: 'unlisted', note: 'We found no mention of SAML or signing in through an identity provider.' },
     audit_log: {
       support: 'partial',
       note: 'Giving logs every change and who made it. A separate history covers account access. We found no single log for all products.',
       plan: 'Giving system logs; security history in Account settings',
       source: 'https://help.planningcenter.com/en/138366-system-logs.html',
-    },
-    staff_mobile_app: {
-      support: 'yes',
-      note: 'Planning Center app for iOS and Android has dashboards, tasks and notifications. Services and Check-Ins have their own apps.',
-      source: 'https://help.planningcenter.com/en/144868-planning-center-mobile-app.html',
     },
     api: {
       support: 'yes',
@@ -260,20 +226,10 @@ export const PLANNING_CENTER: ToolComparison = {
       note: 'Zapier integration built by Planning Center.',
       source: 'https://www.planningcenter.com/integrations',
     },
-    app_marketplace: {
-      support: 'yes',
-      note: 'Integrations directory lists tools built by Planning Center, verified add-ons and third-party products.',
-      source: 'https://www.planningcenter.com/integrations',
-    },
     data_location: {
       support: 'no',
       note: 'Stored in the United States, in AWS data centres in Virginia. No choice of country is offered on the page.',
       source: 'https://www.planningcenter.com/gdpr',
-    },
-    phone_support: {
-      support: 'partial',
-      note: 'Support is mainly by email. The help centre says customers can schedule a phone call.',
-      source: 'https://help.planningcenter.com/en/136864-toolbar-overview.html',
     },
   },
 };
