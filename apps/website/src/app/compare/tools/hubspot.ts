@@ -4,7 +4,7 @@ import type { ToolComparison } from '../compare-types';
 export const HUBSPOT: ToolComparison = {
   chooseThem: [
     'You have a sales team, or several departments sharing one system.',
-    'You need your own fields on every record.',
+    'You need your own fields on companies, deals or other records, not only on people.',
     'You want your website, social posts and ads run from the same place.',
     'You need numbered tickets, a help desk or phone support.',
   ],

@@ -1,5 +1,7 @@
 import type { QueryBuilderField } from '@frontend/shared/components/query-builder/query-builder';
 
+import { type CustomField, customFieldFilter, customFieldKey } from '@common';
+
 import type { ListObject } from './list-member-actions';
 import {
   ANY_ELECTORAL_AREA_FIELD,
@@ -104,21 +106,63 @@ const ANY_ELECTORAL_AREA_OPERATORS: RuleOperator[] = [
   { value: 'isEmpty', label: 'is not set' },
 ];
 
+/** "is on or before" and "is on or after" keep the day itself, which the table's own date filter does not. */
+const DATE_OPERATORS: RuleOperator[] = [
+  { value: 'lte', label: 'is on or before' },
+  { value: 'gte', label: 'is on or after' },
+  { value: 'lt', label: 'is before' },
+  { value: 'gt', label: 'is after' },
+  { value: 'equals', label: 'is on' },
+  { value: 'isNotEmpty', label: 'is set' },
+  { value: 'isEmpty', label: 'is not set' },
+];
+
+/** How a rule on a custom field is offered in the builder and worded in the "Definition" sentence. */
+export function customRuleField(field: CustomField): QueryBuilderField {
+  const name = customFieldKey(field.id);
+  const { kind, choices } = customFieldFilter(field);
+  const base = { name, label: field.name };
+  switch (kind) {
+    case 'amount':
+      return { ...base, inputType: 'number', operators: NUMERIC_OPERATORS };
+    case 'date':
+      return { ...base, inputType: 'date', operators: DATE_OPERATORS };
+    case 'choice':
+      return {
+        ...base,
+        inputType: 'select',
+        operators: withHonestNegatives(name, CHOICE_OPERATORS),
+        choices: [...(choices ?? [])],
+      };
+    default:
+      return { ...base, inputType: 'text', operators: withHonestNegatives(name, TEXT_OPERATORS) };
+  }
+}
+
+/** A negative rule leaves out people with no value, so its words say so. */
+const withHonestNegatives = (field: string, operators: RuleOperator[]): RuleOperator[] =>
+  operators.map((op) => ({ ...op, label: ruleNegativeOpLabel(field, op.value) ?? op.label }));
+
 /**
  * The fields a rule can be written against, per list type. Names are the keys the backend's
  * `columnMapping` resolves; labels and choices come from list-rule-fields so the picker and the saved
  * definition read alike.
  *
  * Ordered by what people reach for: who they are (tags/issues), then their standing with the campaign
- * (volunteer, subscriber, staff, support, voting, DNC), then contact details and address.
+ * (volunteer, subscriber, staff, support, voting, DNC), then contact details and address, then the
+ * organization's own custom fields, which only people have.
  */
-export function listRuleFields(object: ListObject, seat: string): QueryBuilderField[] {
+export function listRuleFields(
+  object: ListObject,
+  seat: string,
+  customFields: readonly CustomField[] = [],
+): QueryBuilderField[] {
   const isPeople = object === 'people';
 
   const field = (name: string, inputType: QueryBuilderField['inputType'], operators: RuleOperator[]) => ({
     name,
     label: ruleFieldLabel(name, seat),
-    operators: operators.map((op) => ({ ...op, label: ruleNegativeOpLabel(name, op.value) ?? op.label })),
+    operators: withHonestNegatives(name, operators),
     inputType,
     ...(RULE_FIELD_CHOICES[name] ? { choices: RULE_FIELD_CHOICES[name] } : {}),
   });
@@ -176,6 +220,7 @@ export function listRuleFields(object: ListObject, seat: string): QueryBuilderFi
       text('zip'),
       text('country'),
       text('notes'),
+      ...customFields.map(customRuleField),
     ];
   }
   return [

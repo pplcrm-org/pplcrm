@@ -158,6 +158,7 @@ export const SEGMENTATION_ARTICLES: HelpArticle[] = [
         kind: 'list',
         items: [
           '**Contact details and status**. Filter people by name, address, tags, issues, volunteer or staff status, email subscription, support level, voting status or do-not-contact preference. Choose a status or use **is set** or **is not set**.',
+          '**Custom fields**. Filter people by the [fields your organization added](/help/custom-fields). Numbers and dates can be compared, such as a renewal date before a day you choose.',
           '**Electoral area**. Look for your campaign’s local term, such as precinct. Until you add a [boundary map](/help/district-boundaries) or import area names, this field won’t match any records.',
           '**Campaign activity**. Filter by days since a donation, door knock or event registration, total donations this year or an active recurring pledge. The year starts and ends at midnight in Toronto, as on receipts. You can also filter households by days since the last knock.',
           '**Workspace activity**. Days since a newsletter open or volunteer shift include activity across campaigns.',

@@ -1,4 +1,6 @@
 import type { GridColumnFilter } from './schemas/core.schema';
+import { customFieldKey, parseCustomDate, parseCustomNumber } from './custom-fields';
+import type { CustomField } from './custom-fields';
 import {
   SUPPORT_LEVELS,
   SUPPORT_LEVEL_LABELS,
@@ -32,10 +34,12 @@ export interface GridFilterOption {
  * - `choice`: one value of a fixed set, picked from a select; a record may have none;
  * - `status`: like `choice`, but every record has a value, so nothing asks whether it is set;
  * - `number`: how many of something a record has, a whole number from 0;
+ * - `amount`: any number, below zero and with decimals too; a record may have none;
+ * - `date`: a calendar date, written YYYY-MM-DD; a record may have none;
  * - `tag`: one of several names on the record. The queries compare one name at a time, so
  *   "does not contain" and "is empty" would give wrong rows and are not offered.
  */
-export type GridFilterKind = 'text' | 'choice' | 'status' | 'number' | 'tag';
+export type GridFilterKind = 'text' | 'choice' | 'status' | 'number' | 'amount' | 'date' | 'tag';
 
 /** `columns`: "+ Add filter", the filter panel and the column header menu. `rules`: the query builder. */
 export type GridFilterMenu = 'columns' | 'rules';
@@ -88,6 +92,20 @@ export const GRID_FILTER_OPERATORS: Readonly<Record<GridFilterKind, readonly Gri
     { value: 'gt', label: 'more than' },
     { value: 'lt', label: 'fewer than' },
     { value: 'isEmpty', label: 'none' },
+  ],
+  amount: [
+    { value: 'equals', label: 'equals' },
+    { value: 'gt', label: 'more than' },
+    { value: 'lt', label: 'less than' },
+    { value: 'isEmpty', label: 'is empty' },
+    { value: 'isNotEmpty', label: 'is not empty' },
+  ],
+  date: [
+    { value: 'equals', label: 'is on' },
+    { value: 'gt', label: 'is after' },
+    { value: 'lt', label: 'is before' },
+    { value: 'isEmpty', label: 'is empty' },
+    { value: 'isNotEmpty', label: 'is not empty' },
   ],
   tag: [
     { value: 'contains', label: 'contains' },
@@ -185,6 +203,43 @@ export const EVENT_FILTER_FIELDS: GridFilterFields = {
   boundaryMaps: false,
 };
 
+/** How the values of a custom field are filtered, in the menus and in list rules. */
+export function customFieldFilter(field: CustomField): GridFilterField {
+  switch (field.field_type) {
+    case 'text':
+      return TEXT;
+    case 'number':
+      return { kind: 'amount', menus: EVERY_MENU };
+    case 'date':
+      return { kind: 'date', menus: EVERY_MENU };
+    case 'boolean':
+      return {
+        kind: 'choice',
+        menus: EVERY_MENU,
+        choices: [
+          { value: 'true', label: 'Yes' },
+          { value: 'false', label: 'No' },
+        ],
+      };
+    case 'choice':
+      return {
+        kind: 'choice',
+        menus: EVERY_MENU,
+        choices: field.choices.map((value) => ({ value, label: value })),
+      };
+    default: {
+      const unknownType: never = field.field_type;
+      throw new Error(`Unknown custom field type: ${String(unknownType)}`);
+    }
+  }
+}
+
+/** The set of a page together with the custom fields of the organization. */
+export function withCustomFieldFilters(set: GridFilterFields, customFields: readonly CustomField[]): GridFilterFields {
+  const added = customFields.map((field) => [customFieldKey(field.id), customFieldFilter(field)] as const);
+  return { ...set, fields: { ...set.fields, ...Object.fromEntries(added) } };
+}
+
 /** How a column can be filtered in one menu, or null when that menu must not offer it. */
 export function gridFilterField(set: GridFilterFields, name: string, menu: GridFilterMenu): GridFilterField | null {
   if (set.boundaryMaps && name.startsWith(AREA_SET_FIELD_PREFIX)) return TEXT;
@@ -213,5 +268,7 @@ export function isOfferedGridFilter(field: GridFilterField, filter: GridColumnFi
   if (isValuelessFilterOperator(op)) return true;
   if (filter.value == null || String(filter.value).trim() === '') return false;
   if (field.kind === 'number') return parseGridCount(filter.value) !== null;
+  if (field.kind === 'amount') return parseCustomNumber(filter.value) !== null;
+  if (field.kind === 'date') return parseCustomDate(filter.value) !== null;
   return !field.choices || field.choices.some((offered) => offered.value === filter.value);
 }

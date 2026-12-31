@@ -57,6 +57,7 @@ import { ApiKeysSettingsComponent } from './api-keys/api-keys-settings';
 import { BillingSettingsComponent } from './billing/billing-settings';
 import { BoundariesSettingsComponent } from './boundaries/boundaries-settings';
 import { CampaignsSettingsComponent } from './campaigns/campaigns-settings';
+import { CustomFieldsSettings } from './custom-fields/custom-fields-settings';
 import { ModulesSettings } from './modules/modules-settings';
 import { DomainSettingsComponent } from './domains/domains-settings';
 import { PhoneVerification } from './phone/phone-verification';
@@ -117,6 +118,7 @@ interface NavGroup {
     BillingSettingsComponent,
     BoundariesSettingsComponent,
     CampaignsSettingsComponent,
+    CustomFieldsSettings,
     DomainSettingsComponent,
     DonationsSettingsComponent,
     EmptyState,

@@ -54,7 +54,7 @@ describe('what the comparison pages state', () => {
     expect(plan('web_forms')).toBe('Grassroots and above');
     expect(plan('shared_inbox')).toBe('Movement plan');
     expect(plan('turf_cutting')).toBe('Campaign add-on, with a paid plan');
-    expect(plan('custom_fields')).toBe('');
+    expect(plan('custom_fields')).toBe('Every plan');
   });
 });
 
@@ -131,5 +131,21 @@ describe('the page with every product', () => {
     const host = fixture.nativeElement as HTMLElement;
     expect(host.querySelectorAll('td pc-support-mark')).toHaveLength(features.length * (COMPARE_TOOLS.length + 1));
     for (const tool of COMPARE_TOOLS) expect(host.querySelector(`main a[href="${tool.href}"]`)).not.toBeNull();
+  });
+
+  it('shows the same prices as the page for one product, and links to them', () => {
+    TestBed.configureTestingModule({ imports: [ComparePage], providers: [provideRouter([])] });
+    const fixture = TestBed.createComponent(ComparePage);
+    fixture.detectChanges();
+    const table = (fixture.nativeElement as HTMLElement).querySelector('[aria-label="Monthly prices"] table');
+    const shown = [...(table?.querySelectorAll('tr[data-list]') ?? [])].map((row) =>
+      [...row.querySelectorAll('[data-price]')].map((price) => price.textContent.trim()),
+    );
+    expect(shown).toEqual([
+      ['$29', '$55', '$45', '$20', '$32', '$72'],
+      ['$49', '$165', '$135', '$120', '$32', '$72'],
+      ['$89', '$575', '$135', '$410', '$32', '$72'],
+    ]);
+    for (const tool of COMPARE_TOOLS) expect(table?.querySelector(`a[href="${tool.href}#prices"]`)).not.toBeNull();
   });
 });

@@ -10,7 +10,7 @@
  * list ships or changes, change it here in the same commit. A key added here must be answered for
  * every product in `tools/`, or the build fails.
  */
-import { CAMPAIGN_ADDON, PLANS_BY_KEY } from '@common';
+import { CAMPAIGN_ADDON, CUSTOM_FIELD_LIMIT, PLANS_BY_KEY } from '@common';
 
 import type { CompareGroup } from './compare-types';
 
@@ -64,7 +64,11 @@ export const COMPARE_GROUPS = [
       {
         key: 'custom_fields',
         label: 'Your own fields on a person',
-        own: { support: 'no', note: 'Use tags, issues and notes for details that have no field.' },
+        own: {
+          support: 'yes',
+          note: `Up to ${CUSTOM_FIELD_LIMIT}: text, numbers, dates, yes or no, and dropdowns. Not for households or companies.`,
+          link: '/docs/custom-fields',
+        },
       },
       {
         key: 'tags',

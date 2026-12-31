@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { CustomFieldsRouter } from '../modules/custom-fields/trpc.router';
 import { PersonsRouter } from '../modules/persons/trpc.router';
 import { HouseholdsRouter } from '../modules/households/trpc.router';
 import { DonationsRouter } from '../modules/donations/trpc.router';
@@ -308,6 +309,7 @@ async function purgeTenant(t: SeededTenant): Promise<void> {
   await db.deleteFrom('files').where('tenant_id', '=', t.tenantId).execute();
   await db.deleteFrom('donations').where('tenant_id', '=', t.tenantId).execute();
   await db.deleteFrom('donation_pledges').where('tenant_id', '=', t.tenantId).execute();
+  await db.deleteFrom('custom_fields').where('tenant_id', '=', t.tenantId).execute();
   await db.deleteFrom('persons').where('tenant_id', '=', t.tenantId).execute();
   await db.deleteFrom('households').where('tenant_id', '=', t.tenantId).execute();
   await db.deleteFrom('campaigns').where('tenant_id', '=', t.tenantId).execute();
@@ -733,6 +735,29 @@ describe('Cross-tenant API isolation (IDOR probe)', () => {
       expect(after).toBeTruthy();
       expect(after?.status).toBe('completed');
       expect(after?.file_name).toBe(tenantB.exportFileName);
+    });
+  });
+
+  describe('custom fields router', () => {
+    it("never reads, changes or deletes another tenant's field", async () => {
+      const name = `Marker ${rand()}`;
+      const owner = CustomFieldsRouter.createCaller(ctxFor(tenantB));
+      const { id } = await owner.add({ name, field_type: 'text' });
+      // The owner sees it, so the denials below are meaningful.
+      expect(payloadContains(await owner.list(), name)).toBe(true);
+
+      const caller = CustomFieldsRouter.createCaller(ctxFor(tenantA));
+      expect(payloadContains(await caller.list(), name)).toBe(false);
+      await settle(caller.update({ id, name: 'Taken over' }));
+      await settle(caller.reorder({ ids: [id] }));
+      await settle(caller.delete({ id }));
+      const persons = PersonsRouter.createCaller(ctxFor(tenantA));
+      const written = await settle(
+        persons.update({ id: tenantA.personId, data: { custom_fields: { [id]: 'from another tenant' } } }),
+      );
+
+      expect(written.ok).toBe(false);
+      expect(await owner.list()).toEqual([{ id, name, field_type: 'text', choices: [] }]);
     });
   });
 

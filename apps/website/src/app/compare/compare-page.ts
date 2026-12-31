@@ -8,13 +8,14 @@ import { SiteFooter } from '../ui/site-footer';
 import { SiteHeader } from '../ui/site-header';
 import { COMPARISONS, VERIFIED_ON } from './compare-content';
 import { COMPARE_GROUPS } from './compare-features';
+import { COMPARE_PRICES_CHECKED_ON, OWN_FREE, TOOL_PRICES, allPriceRows, ownPriceNotes } from './compare-prices';
 import { COMPARE_TOOLS } from './compare-tools';
 import type { Support } from './compare-types';
 import { SupportMark } from './support-mark';
 
 const LEGEND: readonly Support[] = ['yes', 'partial', 'addon', 'integration', 'no', 'unlisted'];
 
-/** Every product in one table of signs, and the way to the page that compares two of them in detail. */
+/** The prices of every product, their features in tables of signs, and the way to the page that compares two of them in detail. */
 @Component({
   selector: 'pc-compare-page',
   imports: [SiteHeader, SiteFooter, RouterLink, NetworkHero, ClosingBand, SupportMark],
@@ -40,4 +41,10 @@ export class ComparePage {
   }));
 
   protected readonly legend = LEGEND;
+
+  protected readonly ownFree = OWN_FREE;
+  protected readonly toolsFree = COMPARE_TOOLS.map((tool) => ({ slug: tool.slug, free: TOOL_PRICES[tool.slug].free }));
+  protected readonly priceRows = allPriceRows(COMPARE_TOOLS.map((tool) => tool.slug));
+  protected readonly priceNotes = ownPriceNotes();
+  protected readonly pricesCheckedOn = COMPARE_PRICES_CHECKED_ON;
 }

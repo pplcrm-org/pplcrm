@@ -109,8 +109,8 @@
         } @else {
         <input
           [type]="grid.filterInputTypeFor(grid.addFilterField())"
-          min="0"
-          step="1"
+          [attr.min]="grid.filterIsCount(grid.addFilterField()) ? 0 : null"
+          [attr.step]="grid.filterIsCount(grid.addFilterField()) ? 1 : 'any'"
           class="input input-xs w-full"
           placeholder="Value"
           aria-label="Value"

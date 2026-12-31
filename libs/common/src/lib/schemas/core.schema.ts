@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { quickBooksExportSettings } from './quickbooks-export.schema';
+import { customFieldIdOf, parseCustomDate } from '../custom-fields';
 
 export const sortModelItem = z.object({
   colId: z.string(),
@@ -61,10 +62,14 @@ function withinRuleLimit(filter: unknown): boolean {
 }
 
 const OPERATORS_WITHOUT_VALUE: readonly unknown[] = ['isEmpty', 'isNotEmpty', 'empty', 'notempty'];
-const NUMBER_ONLY_OPERATORS: readonly unknown[] = ['gt', 'gte', 'lt', 'lte'];
+const COMPARING_OPERATORS: readonly unknown[] = ['gt', 'gte', 'lt', 'lte'];
 
 const readKey = (value: unknown, key: string): unknown =>
   typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined;
+
+/** Whether a rule can compare with this value: a number, or a date for a custom field, which can hold dates. */
+const isComparable = (field: string, text: string): boolean =>
+  Number.isFinite(Number(text)) || (customFieldIdOf(field) !== null && parseCustomDate(text) !== null);
 
 /**
  * Whether the rules of a list have one that still needs a value, at any depth. A query skips such a
@@ -82,11 +87,12 @@ export function hasUnfinishedRule(definition: unknown): boolean {
       pending.push(...children);
       continue;
     }
-    if (typeof readKey(node, 'field') !== 'string') continue;
+    const field = readKey(node, 'field');
+    if (typeof field !== 'string') continue;
     const op = readKey(node, 'op');
     if (OPERATORS_WITHOUT_VALUE.includes(op)) continue;
     const text = String(readKey(node, 'value') ?? '').trim();
-    if (text === '' || (NUMBER_ONLY_OPERATORS.includes(op) && !Number.isFinite(Number(text)))) return true;
+    if (text === '' || (COMPARING_OPERATORS.includes(op) && !isComparable(field, text))) return true;
   }
   return false;
 }

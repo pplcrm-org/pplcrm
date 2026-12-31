@@ -82,6 +82,16 @@ describe('the prices on the pricing page', () => {
     expect(card('Movement')).toMatch(/\$[\d,]+ per month/);
   });
 
+  it('start with Free for a list it covers, and say where it ends', async () => {
+    await open();
+    const words = (): string => host().querySelector('[data-plan]')?.textContent.replace(/\s+/g, ' ') ?? '';
+    expect(words()).toContain('$0');
+    expect(words()).toContain('You can email 1,000 subscribers for free');
+    slideTo('2,500');
+    expect(words()).toContain('For up to 1,000 subscribers. You need a paid plan for 2,500.');
+    expect(words()).not.toContain('for free');
+  });
+
   it('are shown in the currency of the visitor, as an estimate', async () => {
     geo = { country: 'CA', rates: { CAD: 1.4 } };
     await open();
@@ -137,6 +147,17 @@ describe('the prices on the pricing page', () => {
       slideTo('2,500');
       expect(prices('Send newsletters and knock on doors')).toEqual([withAddon(2), '$334']);
       expect(host().textContent).toContain('$60, $150, $259 and $349');
+    });
+
+    it('names the Free plan only for a list that fits in it', async () => {
+      const line = 'the Free plan covers this list for $0';
+      await open();
+      expect(host().textContent).toContain(line);
+      chooseContacts('15000');
+      expect(host().textContent).not.toContain(line);
+      chooseContacts('10000');
+      slideTo('2,500');
+      expect(host().textContent).not.toContain(line);
     });
 
     it('charges only the other tools for the contacts', async () => {

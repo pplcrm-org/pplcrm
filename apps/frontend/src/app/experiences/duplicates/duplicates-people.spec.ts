@@ -1,3 +1,4 @@
+import { MEMBER_NUMBER, PAID, provideCustomFields, setCustomFields, SHIRT } from '@frontend/testing/custom-fields';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -70,6 +71,7 @@ describe('PeopleDuplicatesComponent', () => {
     await TestBed.configureTestingModule({
       imports: [PeopleDuplicatesComponent],
       providers: [
+        provideCustomFields(),
         provideRouter([]),
         { provide: DuplicatesService, useValue: mockDuplicatesSvc },
         { provide: PersonsService, useValue: mockPersonsSvc },
@@ -429,6 +431,7 @@ describe('PeopleDuplicatesComponent: what the merge will do', () => {
     await TestBed.configureTestingModule({
       imports: [PeopleDuplicatesComponent],
       providers: [
+        provideCustomFields(),
         provideRouter([]),
         {
           provide: DuplicatesService,
@@ -446,6 +449,7 @@ describe('PeopleDuplicatesComponent: what the merge will do', () => {
         { provide: ConfirmDialogService, useValue: { confirm: vi.fn() } },
       ],
     }).compileComponents();
+    setCustomFields([MEMBER_NUMBER, PAID, SHIRT]);
     const fixture = TestBed.createComponent(PeopleDuplicatesComponent);
     fixture.detectChanges();
     await fixture.whenStable();
@@ -482,6 +486,15 @@ describe('PeopleDuplicatesComponent: what the merge will do', () => {
       'email old@example.com kept as secondary email and mobile 4165559999 kept as home phone',
     );
     expect(page.textContent).not.toContain('will be deleted');
+  });
+
+  it('compares the custom fields, and names the value that the merge deletes or fills in', async () => {
+    await show({ custom_fields: { '7': 12 } }, { custom_fields: { '7': 15, '9': 'M' } });
+    expect(page.textContent).toContain('Shirt filled in from the duplicate');
+    expect(page.textContent).toContain('the duplicate’s Member number 15 will be deleted, not kept');
+    const labels = [...page.querySelectorAll('tbody th')].map((th) => th.textContent?.trim());
+    expect(labels).toEqual(expect.arrayContaining(['Member number', 'Shirt']));
+    expect(labels).not.toContain('Paid');
   });
 
   it('names a value that fills in a blank one as kept', async () => {

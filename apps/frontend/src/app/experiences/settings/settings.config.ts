@@ -49,7 +49,10 @@ export interface SettingsNavGroup {
 }
 
 export const WORKSPACE_NAV_GROUPS: SettingsNavGroup[] = [
-  { label: 'Workspace', ids: ['organization', 'modules', 'campaigns', 'boundaries', 'access', 'data'] },
+  {
+    label: 'Workspace',
+    ids: ['organization', 'modules', 'campaigns', 'boundaries', 'custom-fields', 'access', 'data'],
+  },
   { label: 'Email', ids: ['communications', 'email-sync', 'domains'] },
   { label: 'Features', ids: ['sla', 'donations', 'app'] },
   { label: 'Plan & account', ids: ['storage', 'billing', 'api-keys', 'account'] },
@@ -370,6 +373,13 @@ export const CUSTOM_SECTIONS: CustomSectionConfig[] = [
     title: 'Boundaries',
     description:
       'The maps your households are matched against: wards, ridings, districts, precincts, or your own organizing areas. Import the names you already have, upload a published GeoJSON file, or draw the areas yourself.',
+  },
+  {
+    id: 'custom-fields',
+    icon: 'identification',
+    title: 'Custom fields',
+    description:
+      'Your own fields on every person: a membership number, a renewal date, a T-shirt size. They can be columns in People, rules in a list, and part of every import and export.',
   },
   {
     id: 'email-sync',

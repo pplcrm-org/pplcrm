@@ -3,7 +3,7 @@
   <pc-audience-bar />
   <pc-network-hero
     heading="Pick a plan. Add campaign tools when you need them."
-    summary="You pay for the people subscribed to your newsletters. All your other contacts are free on a paid plan."
+    [summary]="'The Free plan covers up to ' + maxSubscribersLabel(free) + ' newsletter subscribers. On a paid plan you pay for subscribers only, and all your other contacts are free.'"
   />
 
   <!-- The slider sets the prices of the plans and of the comparison below. -->
@@ -57,9 +57,39 @@
       </div>
     </div>
 
+    <div
+      class="mt-6 grid gap-x-10 gap-y-6 rounded-[28px] border-2 border-night p-[clamp(22px,2.6vw,32px)] md:grid-cols-[auto_minmax(0,1fr)] lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:items-center"
+      data-plan
+    >
+      <h2 class="text-2xl font-bold tracking-[-0.02em]">
+        {{ free.name }}
+        <span class="block text-[clamp(46px,5vw,64px)] font-extrabold leading-[1.25] tracking-[-0.045em]"
+          >{{ price(0) }}</span
+        >
+      </h2>
+      <div class="text-[17px] leading-normal">
+        <p class="text-xl font-bold leading-snug" aria-live="polite">
+          @if (overMax(free)) { For up to {{ maxSubscribersLabel(free) }} subscribers. You need a paid plan for {{
+          subscribersLabel() }}. } @else { You can email {{ subscribersLabel() }} subscribers for free, with no end
+          date. }
+        </p>
+        <p class="mt-2">
+          Includes {{ freeEmails }} emails a month, {{ count(free.contacts) }} contacts and {{ free.seats }} staff
+          users. Lists, forms, donations, automations, volunteers and events need a paid plan.
+        </p>
+      </div>
+      <a
+        [href]="signupUrl"
+        class="btn btn-lg justify-self-start rounded-[10px] text-[17px] font-bold md:col-start-2 lg:col-start-3"
+        [class.btn-primary]="!overMax(free)"
+        [class.btn-outline]="overMax(free)"
+        >Start on Free</a
+      >
+    </div>
+
     <!-- On a phone each caption stays above its cards, so the add-on never reads as a third plan. -->
     <div class="mt-10 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_40px_minmax(0,1fr)]">
-      <p class="text-lg font-bold lg:col-span-2">Choose one plan</p>
+      <p class="text-lg font-bold lg:col-span-2">Or choose a paid plan</p>
       <p class="hidden text-lg font-bold lg:col-start-4 lg:block" aria-hidden="true">Add it for a campaign</p>
       @for (tier of tiers; track tier.key) {
       <div class="rounded-[28px] border-2 border-[#b9d3e6] p-[clamp(22px,2.6vw,32px)]" data-plan>
@@ -106,10 +136,6 @@
         </ul>
       </div>
     </div>
-    <p class="mt-4 rounded-[20px] border-2 border-[#b9d3e6] px-[clamp(20px,2.6vw,32px)] py-4.5 text-[17px]">
-      <b>Just starting?</b> The Free plan has newsletters for up to {{ maxSubscribersLabel(free) }} subscribers, {{
-      count(free.contacts) }} contacts and {{ free.seats }} staff users.
-    </p>
 
     <div class="mt-12 flex flex-wrap items-center gap-x-7 gap-y-4">
       <a [href]="signupUrl" class="btn btn-primary btn-lg rounded-[10px] text-[17px] font-bold"
@@ -131,6 +157,11 @@
       These are the prices with monthly billing for <b class="tabular-nums">{{ subscribersLabel() }}</b> subscribers.
       The other tools can charge for every contact, so tell us how many you have in all.
     </p>
+    @if (freeCovers()) {
+    <p class="mt-3 max-w-[820px] text-lg leading-normal">
+      If you only need newsletters, the Free plan covers this list for {{ price(0) }}.
+    </p>
+    }
     <p class="mt-5 flex flex-wrap items-center gap-3 text-lg font-semibold">
       <label for="contact-count">All contacts</label>
       <select id="contact-count" class="select select-lg w-auto tabular-nums" (change)="onContacts($event)">

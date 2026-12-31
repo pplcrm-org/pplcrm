@@ -13,6 +13,7 @@ import { CanWriteDirective } from '@uxcommon/write-access';
 import { MAX_PAGE_SIZE, UpdateListType } from '../../../../../../../libs/common/src';
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
 import { CampaignContextService } from '../../../services/campaign-context.service';
+import { CustomFieldsService } from '@frontend/services/custom-fields.service';
 import { DateFormatService } from '../../../shared/services/date-format.service';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -82,6 +83,7 @@ export class ListsGridComponent implements OnInit {
   private readonly refreshSvc = inject(ListsRefreshService);
   private readonly listsSvc = inject(ListsService);
   private readonly campaignCtx = inject(CampaignContextService);
+  private readonly customFields = inject(CustomFieldsService);
   private readonly grid = viewChild<DataGrid<'lists', UpdateListType>>('grid');
 
   /** The active campaign's word for the seat it contests, or null when it declares no office. */
@@ -113,6 +115,8 @@ export class ListsGridComponent implements OnInit {
 
   public ngOnInit(): void {
     void this.campaignCtx.ensureLoaded();
+    // Only the names in the "Definition" sentences depend on this, so a failure needs no message.
+    this.customFields.load().catch((err: unknown) => console.error('Failed to load the custom fields', err));
     void this.loadCounts();
   }
 
@@ -185,7 +189,8 @@ export class ListsGridComponent implements OnInit {
       headerName: 'Definition',
       // The seat label makes an electoral rule read in the campaign's own word ("Ward is 'Ward 4'"),
       // matching what the rule builder offered when the list was written.
-      valueFormatter: (p: CellParams) => describeListDefinition(p?.data?.['definition'], this.seatLabel()),
+      valueFormatter: (p: CellParams) =>
+        describeListDefinition(p?.data?.['definition'], this.seatLabel(), this.customFields.fields()),
     },
     {
       field: 'list_size',

@@ -524,7 +524,7 @@ describe('PersonsRepo Integration', () => {
         // Where the kept row was first captured, and the import that created it.
         ...['campaign_id', 'file_id'],
         // Carried over by rules of their own.
-        ...['household_id', 'do_not_contact', 'do_not_contact_channels'],
+        ...['household_id', 'do_not_contact', 'do_not_contact_channels', 'custom_fields'],
       ];
       const { rows } = await sql<{ column_name: string }>`
         SELECT column_name FROM information_schema.columns

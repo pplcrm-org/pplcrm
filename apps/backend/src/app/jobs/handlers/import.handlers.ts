@@ -5,7 +5,7 @@ import type { z } from 'zod';
 import {
   CompaniesImportRowObj,
   HouseholdsImportRowObj,
-  PersonsImportRowObj,
+  PersonsImportFileRowObj,
   TasksImportRowObj,
   importRowLimitFor,
   PLANS_BY_KEY,
@@ -346,7 +346,7 @@ export async function handleLegacyImportJob(payload: LegacyImportJobPayload, db:
 
 /** Which shared row schema validates a mapped record, by `data_imports.source`. */
 const CSV_IMPORT_ROW_SCHEMAS: Record<JobPayloadOf<'import_csv'>['source'], z.ZodType> = {
-  persons: PersonsImportRowObj,
+  persons: PersonsImportFileRowObj,
   households: HouseholdsImportRowObj,
   companies: CompaniesImportRowObj,
   tasks: TasksImportRowObj,

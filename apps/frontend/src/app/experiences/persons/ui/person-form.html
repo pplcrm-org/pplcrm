@@ -208,6 +208,40 @@
             </div>
           </pc-card>
 
+          @if (customFieldsFailed()) {
+          <pc-load-failed
+            [compact]="true"
+            message="We couldn’t load your custom fields."
+            [busy]="customFieldsReading()"
+            (retry)="loadCustomFields()"
+          />
+          } @else if (customFields().length) {
+          <pc-card title="Custom fields">
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+              @for (field of customFields(); track field.id) { @if (customControl(field.id); as control) { @switch
+              (field.field_type) { @case ('boolean') {
+              <pc-select [label]="field.name" placeholder="Not set" [formField]="control">
+                <option value="true">Yes</option>
+                <option value="false">No</option>
+              </pc-select>
+              } @case ('choice') {
+              <pc-select [label]="field.name" placeholder="Not set" [formField]="control">
+                @for (choice of field.choices; track choice) {
+                <option [value]="choice">{{ choice }}</option>
+                }
+              </pc-select>
+              } @default {
+              <pc-input
+                [label]="field.name"
+                [type]="customInputType(field)"
+                autocomplete="off"
+                [formField]="control"
+              ></pc-input>
+              } } } }
+            </div>
+          </pc-card>
+          }
+
           <!-- Tags & issues -->
           <pc-card>
             <!-- Tags -->

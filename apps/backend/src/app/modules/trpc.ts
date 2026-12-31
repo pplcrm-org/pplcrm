@@ -40,6 +40,7 @@ import { stallController } from './stall.wiring';
 import { DemoRouter } from './demo/trpc.router';
 import { BugReportsRouter } from './bug-reports/trpc.router';
 import { BoundariesRouter } from './boundaries/trpc.router';
+import { CustomFieldsRouter } from './custom-fields/trpc.router';
 
 export type TRPCRouter = typeof trpcRouter;
 
@@ -86,6 +87,7 @@ export const trpcRouter = router({
   demo: DemoRouter,
   bugReports: BugReportsRouter,
   boundaries: BoundariesRouter,
+  customFields: CustomFieldsRouter,
 });
 
 // Re-export individual routers for convenience.

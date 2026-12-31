@@ -83,6 +83,7 @@ libs/
           connections.schema.ts
           content-check.schema.ts
           core.schema.ts
+          custom-fields.schema.ts
           dashboard.schema.ts
           deliveries.schema.ts
           donation-receipts.schema.ts
@@ -111,6 +112,7 @@ libs/
         canvass-universes.ts
         contact-field-input.ts
         csv.ts
+        custom-fields.ts
         data-residency.ts
         dns-label.ts
         donation-amount.ts

@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { getUserErrorMessage } from '@frontend/services/api/user-message';
 import { CampaignContextService } from '@frontend/services/campaign-context.service';
 import type { GridBulkAction, GridFiltersInForce } from '@frontend/shared/components/datagrid/types';
+import { CustomFieldsService } from '@frontend/services/custom-fields.service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
@@ -43,6 +44,7 @@ export function injectListMemberActions(host: ListMemberActionsHost) {
   const lists = inject(ListsService);
   const campaigns = inject(CampaignContextService);
   const router = inject(Router);
+  const customFields = inject(CustomFieldsService);
 
   /** The selected ids while the "Add to list" dialog is open. */
   const adding = signal<string[] | null>(null);
@@ -77,7 +79,7 @@ export function injectListMemberActions(host: ListMemberActionsHost) {
   }
 
   function saveAsSmartList(filters: GridFiltersInForce): void {
-    const { rules, cannot } = smartListFromFilters(host.object, campaigns.seatLabel(), filters);
+    const { rules, cannot } = smartListFromFilters(host.object, campaigns.seatLabel(), filters, customFields.fields());
     if (cannot.length) {
       alerts.showInfo(
         `A smart list cannot store this: ${cannot.join('; ')}. Remove ${cannot.length === 1 ? 'it' : 'them'} from the filters, then save again.`,

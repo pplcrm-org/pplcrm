@@ -474,6 +474,38 @@ export {
 } from './lib/schemas/core.schema';
 
 export type {
+  CustomField,
+  CustomFieldType,
+  CustomFieldValue,
+  CustomFieldValues,
+  ParsedCustomFieldValue,
+} from './lib/custom-fields';
+export {
+  CUSTOM_FIELD_CHOICES_MAX,
+  CUSTOM_FIELD_KEY_PATTERN,
+  CUSTOM_FIELD_KEY_PREFIX,
+  CUSTOM_FIELD_LIMIT,
+  CUSTOM_FIELD_NAME_MAX,
+  CUSTOM_FIELD_TEXT_MAX,
+  CUSTOM_FIELD_TYPES,
+  CUSTOM_FIELD_TYPE_LABELS,
+  customFieldIdOf,
+  customFieldKey,
+  customFieldText,
+  parseCustomDate,
+  parseCustomFieldValue,
+  parseCustomNumber,
+  readCustomFieldValues,
+} from './lib/custom-fields';
+export type { AddCustomFieldType, UpdateCustomFieldType } from './lib/schemas/custom-fields.schema';
+export {
+  AddCustomFieldObj,
+  CustomFieldValuesObj,
+  ReorderCustomFieldsObj,
+  UpdateCustomFieldObj,
+} from './lib/schemas/custom-fields.schema';
+
+export type {
   GridFilterField,
   GridFilterFields,
   GridFilterKind,
@@ -488,11 +520,13 @@ export {
   GRID_FILTER_OPERATORS,
   HOUSEHOLD_FILTER_FIELDS,
   PEOPLE_FILTER_FIELDS,
+  customFieldFilter,
   gridFilterField,
   gridFilterFieldNames,
   isOfferedGridFilter,
   isValuelessFilterOperator,
   parseGridCount,
+  withCustomFieldFilters,
 } from './lib/grid-filter-fields';
 
 export { contactFieldInput, type ContactFieldInput } from './lib/contact-field-input';
@@ -1081,6 +1115,7 @@ export {
 
 export {
   ELECTORAL_IMPORT_ROW_FIELDS,
+  PersonsImportFileRowObj,
   PersonsImportRowObj,
   HouseholdsImportRowObj,
   CompaniesImportRowObj,

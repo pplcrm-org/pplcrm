@@ -1,3 +1,4 @@
+import { provideCustomFields } from '@frontend/testing/custom-fields';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { ListsGridComponent } from './lists-grid';
@@ -65,6 +66,7 @@ describe('ListsGridComponent', () => {
     await TestBed.configureTestingModule({
       imports: [ListsGridComponent],
       providers: [
+        provideCustomFields(),
         provideRouter([]),
         { provide: CAN_WRITE, useValue: canWrite },
 

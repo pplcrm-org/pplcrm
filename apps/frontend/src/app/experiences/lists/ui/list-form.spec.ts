@@ -1,3 +1,4 @@
+import { provideCustomFields } from '@frontend/testing/custom-fields';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { HouseholdsService } from '@experiences/households/services/households-service';
@@ -71,6 +72,7 @@ describe('ListForm', () => {
     await TestBed.configureTestingModule({
       imports: [ListForm],
       providers: [
+        provideCustomFields(),
         provideRouter([]),
         { provide: AlertService, useValue: alerts },
         { provide: PersonsService, useValue: persons },

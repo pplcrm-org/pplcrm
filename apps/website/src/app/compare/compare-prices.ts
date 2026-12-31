@@ -1,5 +1,6 @@
 /**
- * What pplCRM and each other product cost for the same three lists, shown on the page of one product.
+ * What pplCRM and each other product cost for the same three lists, shown on the page of one product
+ * and, in one table, on the page with every product.
  *
  * Every price is the regular price in US dollars with monthly billing, before tax and without
  * discounts for new customers, read from the maker's own page. pplCRM's own prices come from
@@ -29,9 +30,13 @@ export const PRICE_CASES = [
 interface CasePrice {
   readonly price: number;
   readonly plan: string;
+  /** The plan in fewer words, for the narrow columns of the table with every product. */
+  readonly shortPlan?: string;
 }
 
 interface ToolPrices {
+  /** What the free plan covers, in a few words. The full answer, with its source, is `free_plan` in `tools/*.ts`. */
+  readonly free: string;
   /** One for each of PRICE_CASES, in the same order. */
   readonly prices: readonly [CasePrice, CasePrice, CasePrice];
   /** What the price depends on and what it leaves out. */
@@ -45,6 +50,11 @@ const HUBSPOT_EXTRA_CONTACTS = { upTo3000: 100, upTo10000: 390 } as const;
 
 const PLANNING_CENTER_PLAN = 'People, and Giving for up to 200 donations a month';
 const PLANNING_CENTER_GIVING = 32;
+const planningCenter: CasePrice = {
+  price: PLANNING_CENTER_GIVING,
+  plan: PLANNING_CENTER_PLAN,
+  shortPlan: 'People and Giving',
+};
 const TITHELY_CHURCH_MANAGEMENT = 72;
 
 const mailchimp = ({ contacts }: PriceCase): CasePrice => ({
@@ -54,6 +64,7 @@ const mailchimp = ({ contacts }: PriceCase): CasePrice => ({
 
 export const TOOL_PRICES: Readonly<Record<CompareSlug, ToolPrices>> = {
   nationbuilder: {
+    free: 'No free plan',
     prices: [
       { price: 55, plan: 'Starter' },
       { price: 165, plan: 'Starter' },
@@ -66,6 +77,7 @@ export const TOOL_PRICES: Readonly<Record<CompareSlug, ToolPrices>> = {
     sources: [{ label: 'NationBuilder pricing', url: 'https://nationbuilder.com/pricing' }],
   },
   mailchimp: {
+    free: 'Up to 250 contacts',
     prices: [mailchimp(PRICE_CASES[0]), mailchimp(PRICE_CASES[1]), mailchimp(PRICE_CASES[2])],
     notes: [
       `Mailchimp charges for every contact you store there. If you put only the 2,500 subscribers in Mailchimp, the second price is $${mailchimpStandardPrice(2_500)}.`,
@@ -74,6 +86,7 @@ export const TOOL_PRICES: Readonly<Record<CompareSlug, ToolPrices>> = {
     sources: [{ label: 'Mailchimp pricing', url: 'https://mailchimp.com/pricing/marketing/' }],
   },
   hubspot: {
+    free: 'Up to 1,000 contacts',
     prices: [
       { price: HUBSPOT_STARTER_SEAT, plan: 'Marketing Hub Starter, 1 user' },
       { price: HUBSPOT_STARTER_SEAT + HUBSPOT_EXTRA_CONTACTS.upTo3000, plan: 'Marketing Hub Starter, 1 user' },
@@ -92,11 +105,8 @@ export const TOOL_PRICES: Readonly<Record<CompareSlug, ToolPrices>> = {
     ],
   },
   'planning-center': {
-    prices: [
-      { price: PLANNING_CENTER_GIVING, plan: PLANNING_CENTER_PLAN },
-      { price: PLANNING_CENTER_GIVING, plan: PLANNING_CENTER_PLAN },
-      { price: PLANNING_CENTER_GIVING, plan: PLANNING_CENTER_PLAN },
-    ],
+    free: 'People records, and a free level of each other product',
+    prices: [planningCenter, planningCenter, planningCenter],
     notes: [
       'People is free for any number of people. Giving is free for up to 10 donations a month, then costs $15 to $239 by the number of donations.',
       'Registrations, Check-Ins and Services are separate. Each has a free level, then costs $15 to $239 a month.',
@@ -107,6 +117,7 @@ export const TOOL_PRICES: Readonly<Record<CompareSlug, ToolPrices>> = {
     ],
   },
   breeze: {
+    free: 'Giving account only',
     prices: [
       { price: TITHELY_CHURCH_MANAGEMENT, plan: 'Church Management' },
       { price: TITHELY_CHURCH_MANAGEMENT, plan: 'Church Management' },
@@ -130,6 +141,11 @@ function planPrice(plan: 'grassroots' | 'movement', subscribers: number): number
 const dollars = (amount: number): string => `$${amount.toLocaleString('en-US')}`;
 const people = (count: number): string => count.toLocaleString('en-US');
 
+const listLabel = (list: PriceCase): string =>
+  list.contacts === list.subscribers
+    ? `${people(list.contacts)} contacts, all subscribed`
+    : `${people(list.contacts)} contacts, ${people(list.subscribers)} subscribed`;
+
 export interface PriceRow {
   readonly list: string;
   readonly own: string;
@@ -143,10 +159,7 @@ export function priceRows(slug: CompareSlug): readonly PriceRow[] {
     const other = TOOL_PRICES[slug].prices[index];
     if (!other) throw new Error(`${slug} has no price for list ${index}`);
     return {
-      list:
-        list.contacts === list.subscribers
-          ? `${people(list.contacts)} contacts, all subscribed`
-          : `${people(list.contacts)} contacts, ${people(list.subscribers)} subscribed`,
+      list: listLabel(list),
       own: dollars(planPrice('grassroots', list.subscribers)),
       ownPlan: PLANS_BY_KEY.grassroots.name,
       other: dollars(other.price),
@@ -154,6 +167,36 @@ export function priceRows(slug: CompareSlug): readonly PriceRow[] {
     };
   });
 }
+
+interface PriceCell {
+  readonly slug: CompareSlug;
+  readonly price: string;
+  readonly plan: string;
+}
+
+export interface AllPricesRow {
+  readonly list: string;
+  readonly own: string;
+  readonly ownPlan: string;
+  readonly others: readonly PriceCell[];
+}
+
+/** One row for each list, with the price of every product. */
+export function allPriceRows(slugs: readonly CompareSlug[]): readonly AllPricesRow[] {
+  return PRICE_CASES.map((list, index) => ({
+    list: listLabel(list),
+    own: dollars(planPrice('grassroots', list.subscribers)),
+    ownPlan: PLANS_BY_KEY.grassroots.name,
+    others: slugs.map((slug) => {
+      const other = TOOL_PRICES[slug].prices[index];
+      if (!other) throw new Error(`${slug} has no price for list ${index}`);
+      return { slug, price: dollars(other.price), plan: other.shortPlan ?? other.plan };
+    }),
+  }));
+}
+
+/** What pplCRM's Free plan covers, in a few words. */
+export const OWN_FREE = `Up to ${people(PLANS_BY_KEY.free.pricing?.brackets[0]?.upTo ?? 0)} subscribers and ${people(PLANS_BY_KEY.free.contacts ?? 0)} contacts`;
 
 /** What pplCRM's prices in the table depend on and leave out. */
 export function ownPriceNotes(): readonly string[] {

@@ -73,7 +73,7 @@ export class PricingPage {
     return this.currency.isConverted() ? `${selected} prices are estimates.` : 'Conversion unavailable. Showing USD.';
   });
 
-  /** The plans on sale. The add-on goes with either of them, and Free has a line of its own. */
+  /** The plans on sale. The add-on goes with either of them, and Free has a card of its own. */
   protected readonly tiers: readonly PlanDef[] = PLANS.filter((plan) => plan.displayed && plan.purchasable);
   protected readonly free = PLANS_BY_KEY.free;
   protected readonly movement = PLANS_BY_KEY.movement;
@@ -88,6 +88,10 @@ export class PricingPage {
   private readonly chosenContacts = signal(FIRST_CONTACTS);
   /** At least as many contacts as subscribers, whatever was chosen before the slider moved. */
   protected readonly contacts = computed(() => Math.max(this.chosenContacts(), this.subscribers()));
+  /** Whether the list chosen for the comparison fits in the Free plan. */
+  protected readonly freeCovers = computed(
+    () => !this.overMax(this.free) && this.contacts() <= (this.free.contacts ?? Number.POSITIVE_INFINITY),
+  );
   /** The prices of each job. Null for a list longer than the other companies publish prices for. */
   protected readonly needs = computed(() =>
     this.subscribers() > MAX_COMPARED_CONTACTS ? null : needRows(this.subscribers(), this.contacts()),

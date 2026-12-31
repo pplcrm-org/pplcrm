@@ -46,7 +46,9 @@ import {
   autoMapHeaders,
   isImportEntityType,
   type ImportEntityType,
+  withCustomFieldColumns,
 } from '../import-entity-config';
+import { CustomFieldsService } from '../../../services/custom-fields.service';
 import { ImportWatchService } from '../services/import-watch.service';
 import { ImportsService } from '../services/imports-service';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
@@ -179,7 +181,10 @@ export class ImportWizard {
   protected readonly entity = signal<ImportEntityType>(
     isImportEntityType(this.requestedType) ? this.requestedType : 'people',
   );
-  protected readonly config = computed(() => IMPORT_ENTITY_CONFIGS[this.entity()]);
+  private readonly customFields = inject(CustomFieldsService);
+  protected readonly config = computed(() =>
+    withCustomFieldColumns(IMPORT_ENTITY_CONFIGS[this.entity()], this.customFields.fields()),
+  );
 
   protected readonly step = signal<WizardStep>('upload');
   protected readonly stepOrder: WizardStep[] = ['upload', 'map', 'review', 'confirm'];
@@ -497,7 +502,7 @@ export class ImportWizard {
   protected setEntity(type: ImportEntityType): void {
     if (this.entity() === type || this.importActive()) return;
     this.entity.set(type);
-    this.mapping.set(autoMapHeaders(IMPORT_ENTITY_CONFIGS[type], this.headers()));
+    this.mapping.set(autoMapHeaders(this.config(), this.headers()));
     this.duplicateDecision.set('merge');
     this.tagsText.set('');
     this.listName.set('');
@@ -537,6 +542,19 @@ export class ImportWizard {
     return this.previewMode() ? `Previewing the first ${size}` : size;
   });
 
+  /** A file is only mapped once this has answered, so that its columns can find the custom fields. */
+  private readonly customFieldsReady = this.loadCustomFields();
+
+  private async loadCustomFields(): Promise<void> {
+    try {
+      await this.customFields.load();
+    } catch (err) {
+      this.alerts.showError(
+        getUserErrorMessage(err, 'We couldn’t load your custom fields. Refresh the page before you import into them.'),
+      );
+    }
+  }
+
   private async readFile(file: File): Promise<void> {
     if (file.size > MAX_IMPORT_FILE_BYTES) {
       this.alerts.showError(
@@ -560,6 +578,7 @@ export class ImportWizard {
         this.chooseAnotherFile();
         return;
       }
+      await this.customFieldsReady;
       this.headers.set(headers);
       this.rawRows.set(preview ? rows.slice(0, PREVIEW_ROW_LIMIT) : rows);
       this.mapping.set(autoMapHeaders(this.config(), headers));

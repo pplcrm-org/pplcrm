@@ -123,8 +123,17 @@
         <input
           aria-label="Value"
           type="number"
+          step="any"
           class="input input-sm w-full bg-base-100 text-xs sm:max-w-32"
           placeholder="Type a number"
+          [value]="item.value || ''"
+          (input)="setRuleValue(i, $any($event.target).value)"
+        />
+        } @else if (fieldDef?.inputType === 'date') {
+        <input
+          aria-label="Value"
+          type="date"
+          class="input input-sm w-full bg-base-100 text-xs sm:max-w-40"
           [value]="item.value || ''"
           (input)="setRuleValue(i, $any($event.target).value)"
         />

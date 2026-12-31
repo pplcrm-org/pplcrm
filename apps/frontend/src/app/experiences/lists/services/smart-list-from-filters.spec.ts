@@ -1,4 +1,5 @@
 import type { GridFiltersInForce } from '@frontend/shared/components/datagrid/types';
+import { MEMBER_NUMBER, PAID, RENEWAL } from '@frontend/testing/custom-fields';
 import { describe, expect, it } from 'vitest';
 
 import type { QueryBuilderNode } from '../../../../../../../libs/common/src';
@@ -70,6 +71,24 @@ describe('smart list from the filters of a page', () => {
       withoutRule: ['Search: "ann"'],
     });
     expect(cannot).toEqual(['Search: "ann"', 'School board', 'Advanced query']);
+  });
+
+  it('takes over filters on custom fields, with the operators of their type', () => {
+    const { rules, cannot } = smartListFromFilters(
+      'people',
+      'Ward',
+      {
+        ...NONE,
+        columns: [
+          { field: 'custom_field_7', label: 'Member number', op: 'gt', value: '100' },
+          { field: 'custom_field_8', label: 'Renewal', op: 'lt', value: '2027-01-01' },
+          { field: 'custom_field_10', label: 'Paid', op: 'equals', value: 'true' },
+        ],
+      },
+      [MEMBER_NUMBER, RENEWAL, PAID],
+    );
+    expect(words(rules)).toBe('(custom_field_7 gt 100 AND custom_field_8 lt 2027-01-01 AND custom_field_10 eq true)');
+    expect(cannot).toEqual([]);
   });
 
   it('knows the address column of the Households page', () => {

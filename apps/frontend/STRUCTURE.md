@@ -370,6 +370,7 @@ apps/
               visual-newsletter-editor.ts
           persons/
             services/
+              custom-field-display.ts
               persons-service.ts
             ui/
               add-connection-drawer.ts
@@ -426,6 +427,9 @@ apps/
             campaigns/
               campaigns-settings.html
               campaigns-settings.ts
+            custom-fields/
+              custom-fields-settings.html
+              custom-fields-settings.ts
             domains/
               domains-settings.html
               domains-settings.ts
@@ -654,6 +658,7 @@ apps/
           campaign-context.service.ts
           command-palette.service.ts
           connectivity.service.ts
+          custom-fields.service.ts
           error.service.ts
           focus-first-invalid-field.ts
           fullscreen.service.ts
@@ -781,6 +786,7 @@ apps/
           tab-in-address.ts
           workspace-zone.ts
         testing/
+          custom-fields.ts
           date-format.ts
           many-lists.ts
           no-address-params.ts
