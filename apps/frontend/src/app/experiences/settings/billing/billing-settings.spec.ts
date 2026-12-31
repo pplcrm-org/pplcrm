@@ -63,7 +63,14 @@ describe('BillingSettingsComponent', () => {
     ...over,
   });
 
-  const noImpact = { activeAutomations: 0, apiKeys: 0, openEvents: 0, openShifts: 0, publishedForms: 0 };
+  const noImpact = {
+    activeAutomations: 0,
+    apiKeys: 0,
+    boundaryMaps: 0,
+    openEvents: 0,
+    openShifts: 0,
+    publishedForms: 0,
+  };
 
   /** Builds the fixture with `api` stubbed *before* the first change detection, because
    * `ngOnInit` immediately fires `getDetails`/`getUsage` through it. */
@@ -189,6 +196,16 @@ describe('BillingSettingsComponent', () => {
       expect(mockApi.billing.cancelCampaignAddon.mutate).toHaveBeenCalledTimes(1);
     });
 
+    it.each([
+      ['grassroots', true],
+      ['movement', false],
+    ])('takes boundary maps away when it is removed on %s: %s', async (plan, taken) => {
+      await render({ details: { plan, campaignAddon: addon } });
+      await press('Remove add-on');
+      const { message } = mockDialogs.confirm.mock.calls[0][0];
+      expect(message.includes('New addresses will not be matched to boundary maps')).toBe(taken);
+    });
+
     it('cannot be removed on Grassroots while its seats are needed', async () => {
       await render({ details: { campaignAddon: addon }, usage: { staffSeats: 6, seatLimit: 8 } });
       expect(card()).toContain('Deactivate or delete 3 users');
@@ -273,6 +290,16 @@ describe('BillingSettingsComponent', () => {
 
     it('names automations', async () => {
       expect(await warn({ activeAutomations: 1 })).toContain('1 active automation will stop sending');
+    });
+
+    it('names boundary maps only when the plan or the add-on includes them now', async () => {
+      const lost = 'new addresses will not be matched to your 2 boundary maps';
+      expect(await warn({ boundaryMaps: 2 })).not.toContain('boundary map');
+      const campaignAddon = { endsAt: null, cancelled: false, paymentFailed: false };
+      component['details'].update((details) => details && { ...details, campaignAddon });
+      expect(await warn({ boundaryMaps: 2 })).toContain(lost);
+      component['details'].update((details) => details && { ...details, plan: 'movement', campaignAddon: null });
+      expect(await warn({ boundaryMaps: 2 })).toContain(lost);
     });
 
     it('pluralizes each count independently', async () => {
@@ -690,6 +717,15 @@ describe('BillingSettingsComponent', () => {
 
       expect(mockDialogs.confirm).toHaveBeenCalled();
       expect(mockApi.billing.switchPlan.mutate).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['without the Campaign add-on', null, true],
+      ['with it', { endsAt: null, cancelled: false, paymentFailed: false }, false],
+    ])('names boundary maps among what turns off on Grassroots %s', async (_label, campaignAddon, lost) => {
+      await render({ details: { plan: 'movement', campaignAddon } });
+      await component['choosePlan'](paidPlan('grassroots'));
+      expect(mockDialogs.confirm.mock.calls[0][0].message.includes('Boundary maps')).toBe(lost);
     });
 
     it('names the Movement-only features that turn off before a paid downgrade', async () => {

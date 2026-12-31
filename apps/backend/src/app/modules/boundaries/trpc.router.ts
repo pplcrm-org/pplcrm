@@ -11,6 +11,7 @@ import {
   UploadBoundarySetObj,
 } from '../../../../../../libs/common/src/lib/schemas/boundaries.schema';
 import { adminOrOwnerProcedure, authProcedure, router } from '../../../trpc';
+import { planFeatureGate } from '../../lib/plan-gate';
 import { BoundariesController } from './controller';
 
 const controller = new BoundariesController();
@@ -22,12 +23,12 @@ const controller = new BoundariesController();
  * reading a household. Every mutation is admin-or-owner: a boundary set is workspace-wide
  * configuration, and one redrawn ward changes which turf every door falls in.
  *
- * There is deliberately no plan gate here. The gate that exists next door
- * (`addressLookupsPerMonth`) controls spend on the Google Geocoding API; nothing in this router calls
- * a paid service, because matching re-reads coordinates already on file. Gating a free operation
- * would restrict a workspace without any cost behind the restriction. The abuse ceiling is instead
- * the caps in `boundaries.schema.ts`, which bound the CPU one workspace can ask for.
+ * Adding, changing and matching maps needs the Movement plan or the Campaign add-on
+ * (`GATED_FEATURES.boundaryMaps`), as address lookups do. Reading, checking and deleting stay open on every
+ * plan, so a workspace that moved to a smaller plan can still see its maps and remove them. The matcher
+ * applies the same rule to its background jobs and to saved addresses (`requiredSetIdsForTenant`).
  */
+const mapProcedure = adminOrOwnerProcedure.use(planFeatureGate('boundaryMaps'));
 
 function listSets() {
   return authProcedure.query(({ ctx }) => controller.listSets(ctx.auth));
@@ -64,7 +65,7 @@ function householdPins() {
 }
 
 function createDrawn() {
-  return adminOrOwnerProcedure
+  return mapProcedure
     .input(AddDrawnBoundarySetObj)
     .mutation(({ ctx, input }) => controller.createDrawnSet(ctx.auth, input));
 }
@@ -77,15 +78,13 @@ function createDrawn() {
  * about which maps exist.
  */
 function addPublished() {
-  return adminOrOwnerProcedure
+  return mapProcedure
     .input(AddPublishedBoundarySetObj)
     .mutation(({ ctx, input }) => controller.addPublishedSet(ctx.auth, input));
 }
 
 function upload() {
-  return adminOrOwnerProcedure
-    .input(UploadBoundarySetObj)
-    .mutation(({ ctx, input }) => controller.uploadSet(ctx.auth, input));
+  return mapProcedure.input(UploadBoundarySetObj).mutation(({ ctx, input }) => controller.uploadSet(ctx.auth, input));
 }
 
 function deleteSet() {
@@ -95,13 +94,11 @@ function deleteSet() {
 }
 
 function addFeature() {
-  return adminOrOwnerProcedure
-    .input(AddBoundaryFeatureObj)
-    .mutation(({ ctx, input }) => controller.addFeature(ctx.auth, input));
+  return mapProcedure.input(AddBoundaryFeatureObj).mutation(({ ctx, input }) => controller.addFeature(ctx.auth, input));
 }
 
 function updateFeature() {
-  return adminOrOwnerProcedure
+  return mapProcedure
     .input(z.object({ id: idSchema, data: UpdateBoundaryFeatureObj }))
     .mutation(({ ctx, input }) => controller.updateFeature(ctx.auth, input.id, input.data));
 }
@@ -112,9 +109,9 @@ function deleteFeature() {
     .mutation(({ ctx, input }) => controller.deleteFeature(ctx.auth, input.id));
 }
 
-/** Re-run the match. Free to press: it calls no paid service and duplicates are coalesced. */
+/** Re-run the match. It calls no paid service and duplicates are coalesced. */
 function rematch() {
-  return adminOrOwnerProcedure
+  return mapProcedure
     .input(z.object({ setId: idSchema.nullable().optional() }))
     .mutation(({ ctx, input }) => controller.requestRematch(ctx.auth, input.setId ?? null));
 }

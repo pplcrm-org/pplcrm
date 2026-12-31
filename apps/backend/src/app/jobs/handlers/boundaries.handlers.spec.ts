@@ -1,8 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { BoundaryGeometryType } from '../../../../../../libs/common/src/lib/schemas/boundaries.schema';
 import { boundaryBBoxOf } from '../../../../../../libs/common/src/lib/schemas/boundaries.schema';
 import { BaseRepository } from '../../lib/base.repo';
+import { mapReadSlots } from '../../lib/gis/boundary-areas';
 import { invalidateBoundarySetCache } from '../../lib/gis/boundary-store';
 import type { JobPayloadOf } from '../../lib/jobs/job-payloads';
 import { handleMatchBoundaries } from './boundaries.handlers';
@@ -75,9 +76,6 @@ describe('handleMatchBoundaries', () => {
         updatedby_id: userId,
       })
       .execute();
-    // Features are written straight to the table, so the set row's cache version never moves;
-    // clear the entry explicitly, exactly as the controller does after a save.
-    invalidateBoundarySetCache(setId);
   }
 
   async function makeHousehold(lat: number, lng: number, geocodingStatus: string): Promise<string> {
@@ -139,7 +137,10 @@ describe('handleMatchBoundaries', () => {
   beforeEach(async () => {
     tenantId = rand();
     userId = rand();
-    await db.insertInto('tenants').values({ id: tenantId, name: 'Boundary Handler Test' }).execute();
+    await db
+      .insertInto('tenants')
+      .values({ id: tenantId, name: 'Boundary Handler Test', subscription_plan: 'movement' })
+      .execute();
     await db
       .insertInto('authusers')
       .values({
@@ -218,6 +219,55 @@ describe('handleMatchBoundaries', () => {
     const rechecked = await checkedAtOf(outside);
     expect(rechecked).not.toBeNull();
     expect(rechecked?.getTime()).toBeGreaterThan(aged.getTime());
+  });
+
+  it('does not mark a home as tested against a map that changed while the pass was running', async () => {
+    const wards = await makeSet('wards');
+    await addFeature(wards, 'Ward 1', box(-76, 45, -75, 46));
+    const ridings = await makeSet('ridings');
+    await addFeature(ridings, 'Milton', box(-76, 45, -75, 46));
+    const home = await makeHousehold(45.5, -75.5, 'success');
+
+    // The ward map gets another area after the pass has read it, and before the pass is over.
+    const run = mapReadSlots.run.bind(mapReadSlots);
+    const spy = vi.spyOn(mapReadSlots, 'run').mockImplementationOnce(async (work) => {
+      const result = await run(work);
+      await addFeature(wards, 'Annex', box(-76, 45, -75, 46));
+      await db
+        .updateTable('boundary_sets')
+        .set({ updated_at: new Date() })
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', wards)
+        .execute();
+      return result;
+    });
+    await handleMatchBoundaries(matchPayload('unmatched'), db);
+    spy.mockRestore();
+    expect(await districtNamesOf(home)).toEqual(['Milton', 'Ward 1']);
+
+    // The next pass still finds the home, and gives it the area that now comes first.
+    await handleMatchBoundaries(matchPayload('unmatched'), db);
+    expect(await districtNamesOf(home)).toEqual(['Annex', 'Milton']);
+    const checked = await checkedAtOf(home);
+    await handleMatchBoundaries(matchPayload('unmatched'), db);
+    expect((await checkedAtOf(home))?.getTime()).toBe(checked?.getTime());
+  });
+
+  it('reads the maps one after another', async () => {
+    for (const slug of ['a', 'b', 'c']) await addFeature(await makeSet(slug), slug, box(-76, 45, -75, 46));
+    const home = await makeHousehold(45.5, -75.5, 'success');
+    let reading = 0;
+    let most = 0;
+    const run = mapReadSlots.run.bind(mapReadSlots);
+    const spy = vi.spyOn(mapReadSlots, 'run').mockImplementation(async (work) => {
+      most = Math.max(most, ++reading);
+      return run(work).finally(() => reading--);
+    });
+    await handleMatchBoundaries(matchPayload('all'), db);
+    expect(spy).toHaveBeenCalledTimes(3);
+    expect(most).toBe(1);
+    spy.mockRestore();
+    expect(await districtNamesOf(home)).toEqual(['a', 'b', 'c']);
   });
 
   it('breaks a concurrent-job tie by id: higher defers with jitter, lowest proceeds', async () => {

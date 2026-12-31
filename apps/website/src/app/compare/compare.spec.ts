@@ -54,6 +54,7 @@ describe('what the comparison pages state', () => {
     expect(plan('web_forms')).toBe('Grassroots and above');
     expect(plan('shared_inbox')).toBe('Movement plan');
     expect(plan('turf_cutting')).toBe('Campaign add-on, with a paid plan');
+    expect(plan('electoral_districts')).toBe('Movement or the Campaign add-on');
     expect(plan('custom_fields')).toBe('Every plan');
   });
 });

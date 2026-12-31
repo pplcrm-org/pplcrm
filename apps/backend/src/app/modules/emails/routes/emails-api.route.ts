@@ -821,7 +821,7 @@ const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
     const ccList = parseRecipientField(fields.cc, 'cc');
     const bccList = parseRecipientField(fields.bcc, 'bcc');
     const subject = fields.subject || '';
-    const html = sanitizeComposedHtml(fields.html);
+    const html = await sanitizeComposedHtml(fields.html, { tenantId, from: 'request' });
     // The composer's own draft, if it has one: a failed send updates it instead of adding another.
     const composerDraftId = fields.draftId && /^\d+$/.test(fields.draftId) ? fields.draftId : undefined;
     // The email a Reply / Reply all answers, so this one joins its conversation.

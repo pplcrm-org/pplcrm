@@ -21,6 +21,7 @@
         "outputPath": "dist/apps/backend",
         "format": ["esm"],
         "main": "apps/backend/src/main.ts",
+        "additionalEntryPoints": ["apps/backend/src/html-cleaning.worker.ts"],
         "tsConfig": "apps/backend/tsconfig.app.json",
         "assets": [
           {

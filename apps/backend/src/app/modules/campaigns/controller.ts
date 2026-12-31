@@ -23,7 +23,7 @@ import {
 import { BadRequestError, NotFoundError, PreconditionFailedError } from '../../errors/app-errors';
 import { BaseController } from '../../lib/base.controller';
 import { enqueueBoundaryMatch } from '../../lib/gis/boundary-jobs';
-import { loadBoundarySets } from '../../lib/gis/boundary-store';
+import { findBoundarySets, listAreaNames } from '../../lib/gis/boundary-areas';
 import { logger } from '../../logger';
 import { emitDomainEvent } from '../../lib/domain-events';
 import { parseProfilePreferences } from '../../lib/profile-preferences';
@@ -312,7 +312,7 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
     const setById = new Map(sets.map((set, index) => [String(set.id), { ...set, index }]));
     // Reads stored rows and published files alike, so a drawn ward map and a published riding map
     // both answer here without the caller knowing which is which.
-    const loaded = await loadBoundarySets(
+    const loaded = await findBoundarySets(
       db,
       auth.tenant_id,
       sets.map((set) => String(set.id)),
@@ -326,7 +326,7 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
     const suggestions: SeatAreaSuggestionType[] = [];
     for (const set of loaded) {
       const nationwide = set.source === 'bundled' && setById.get(set.id)?.region == null;
-      for (const feature of set.features) {
+      for (const feature of (await listAreaNames(db, auth.tenant_id, set)) ?? []) {
         const name = feature.name.trim();
         const code = feature.code;
         if (name.length === 0) continue;
@@ -337,7 +337,7 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
         if (earlier.set_id !== set.id || earlier.codes.has(code)) continue;
         earlier.codes.add(code);
         offered.set(key, earlier);
-        suggestions.push({ name, code, set_id: set.id, set_label: setById.get(set.id)?.label ?? set.label });
+        suggestions.push({ name, code, set_id: set.id, set_label: setById.get(set.id)?.label ?? '' });
       }
     }
     suggestions.sort((a, b) => a.name.localeCompare(b.name) || (a.code ?? '').localeCompare(b.code ?? ''));

@@ -1,4 +1,4 @@
-import { CAMPAIGN_ADDON, GATED_FEATURES, PLANS_BY_KEY, isCampaignAddonFeature } from '@common';
+import { CAMPAIGN_ADDON, GATED_FEATURES, PLANS_BY_KEY, isCampaignAddonFeature, isPlanOrAddonFeature } from '@common';
 
 import type { CompareSlug } from './compare-tools';
 import type { OwnAnswer, ToolComparison } from './compare-types';
@@ -26,5 +26,6 @@ export function ownPlanLabel(own: OwnAnswer): string {
   if (!own.gate) return 'Every plan';
   if (isCampaignAddonFeature(own.gate)) return `${CAMPAIGN_ADDON.name}, with a paid plan`;
   const plan = GATED_FEATURES[own.gate].minPlan;
+  if (isPlanOrAddonFeature(own.gate)) return `${PLANS_BY_KEY[plan].name} or the ${CAMPAIGN_ADDON.name}`;
   return plan === 'grassroots' ? 'Grassroots and above' : `${PLANS_BY_KEY[plan].name} plan`;
 }

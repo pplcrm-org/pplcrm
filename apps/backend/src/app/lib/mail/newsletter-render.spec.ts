@@ -91,9 +91,13 @@ describe('injectPreheader', () => {
 });
 
 describe('renderNewsletterHtml', () => {
-  it('composes strip + image rewrite + preheader', () => {
+  it('composes strip + image rewrite + preheader', async () => {
     const html = '<html><body><img src="assets/n/x.png"><!-- PPLCRM_VISUAL_BLOCKS_DATA: z --></body></html>';
-    const out = renderNewsletterHtml(html, { baseUrl: 'https://app.example.com', previewText: 'Hello' });
+    const out = await renderNewsletterHtml(
+      html,
+      { baseUrl: 'https://app.example.com', previewText: 'Hello' },
+      { tenantId: '1', from: 'job' },
+    );
     expect(out).not.toContain('PPLCRM_VISUAL_BLOCKS_DATA');
     expect(out).toContain('https://app.example.com/assets/n/x.png');
     expect(out).toContain('data-pc-preheader');
@@ -103,36 +107,38 @@ describe('renderNewsletterHtml', () => {
 
 // mail2-6: the default sanitizer drops the head and the body element, and the stylesheet with them.
 describe('renderNewsletterHtml with a complete HTML document', () => {
-  const render = (html: string, previewText?: string): string =>
-    renderNewsletterHtml(html, { baseUrl: 'https://app.example.com', previewText });
+  const render = (html: string, previewText?: string): Promise<string> =>
+    renderNewsletterHtml(html, { baseUrl: 'https://app.example.com', previewText }, { tenantId: '1', from: 'job' });
   const DOCUMENT =
     '<!DOCTYPE html><html><head><title>My title</title><style>.a{color:red}</style></head>' +
     '<body style="background:#eee"><p class="a">x</p></body></html>';
 
-  it('keeps the stylesheet and the body style, and returns a fragment without the title', () => {
-    expect(render(DOCUMENT)).toBe('<style>.a{color:red}</style><div style="background:#eee"><p class="a">x</p></div>');
+  it('keeps the stylesheet and the body style, and returns a fragment without the title', async () => {
+    expect(await render(DOCUMENT)).toBe(
+      '<style>.a{color:red}</style><div style="background:#eee"><p class="a">x</p></div>',
+    );
   });
 
-  it('keeps a style element at the start of a fragment', () => {
-    expect(render('<style>.a{color:red}</style><p class="a">x</p>')).toBe(
+  it('keeps a style element at the start of a fragment', async () => {
+    expect(await render('<style>.a{color:red}</style><p class="a">x</p>')).toBe(
       '<style>.a{color:red}</style><p class="a">x</p>',
     );
   });
 
-  it('still removes scripts and event handlers', () => {
-    const out = render(
+  it('still removes scripts and event handlers', async () => {
+    const out = await render(
       '<html><head><script>alert(1)</script><style>.a{color:red}</style></head>' +
         '<body onload="x()" style="margin:0"><p onclick="x()">x</p><script>alert(2)</script></body></html>',
     );
     expect(out).toBe('<style>.a{color:red}</style><div style="margin:0"><p>x</p></div>');
   });
 
-  it('leaves a plain fragment unchanged', () => {
-    expect(render('<p>Hi <b>you</b></p>')).toBe('<p>Hi <b>you</b></p>');
+  it('leaves a plain fragment unchanged', async () => {
+    expect(await render('<p>Hi <b>you</b></p>')).toBe('<p>Hi <b>you</b></p>');
   });
 
-  it('adds the preview text once', () => {
-    expect(render(DOCUMENT, 'Preview').match(/data-pc-preheader/g)).toHaveLength(1);
+  it('adds the preview text once', async () => {
+    expect((await render(DOCUMENT, 'Preview')).match(/data-pc-preheader/g)).toHaveLength(1);
   });
 });
 

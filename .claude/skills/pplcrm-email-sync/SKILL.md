@@ -218,8 +218,10 @@ id. Later runs fetch it by id until it is saved, has left the folder, or has use
 ## Body and attachment decoding
 
 - **HTML is measured before it is cleaned** (`lib/mail/html-limits.ts`: depth, parts, attributes per
-  element), and the cleaning is stopped after 5 seconds (`lib/time-limit.ts`), because no count holds
-  every kind of slow HTML. Without this one message can block the API for minutes. Received
+  element), and the cleaning runs in a separate thread that is ended after 5 seconds
+  (`lib/mail/html-cleaning-threads.ts`; the program of the thread is `src/html-cleaning.worker.ts`), because no
+  count holds every kind of slow HTML. The API goes on answering meanwhile. Workspaces take turns, and the
+  functions in `sanitize-util.ts` need the workspace and `'request'` or `'job'`. Received
   mail above a limit is stored as text with a notice; mail that a user writes is refused
   (`sanitizeComposedHtml` in `lib/mail/sanitize-util.ts`), never altered silently. Address headers go through
   `lib/mail/address-list.ts`, which reads them once; do not split them with a regular expression.

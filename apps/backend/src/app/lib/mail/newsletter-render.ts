@@ -1,8 +1,9 @@
+import type { CleaningCaller } from './html-cleaning-threads';
 import { sanitizeEmailDocument } from './sanitize-util';
 
 /**
- * Pure, I/O-free render transforms applied to newsletter content at send time. Kept side-effect free
- * so they can be unit-tested in isolation (see newsletter-render.spec.ts). The send handler
+ * Render transforms applied to newsletter content at send time. Apart from `renderNewsletterHtml`,
+ * which waits for the cleaning, they are pure functions (see newsletter-render.spec.ts). The send handler
  * (`jobs/handlers/newsletter.handlers.ts`) and the test-email path
  * (`modules/newsletters/controller.ts`) both compose these before handing HTML to SendGrid.
  */
@@ -120,9 +121,22 @@ function leaveUnsubscribeLinksUntracked(html: string): string {
  * already survived the allow-list. The result is always a fragment, never an <html> document: the
  * preheader goes before it and the footer after it.
  */
-export function renderNewsletterHtml(html: string, options: { baseUrl: string; previewText?: string | null }): string {
-  let out = sanitizeEmailDocument(html);
-  out = stripEditorBlockData(out);
+export async function renderNewsletterHtml(
+  html: string,
+  options: RenderOptions,
+  caller: CleaningCaller,
+): Promise<string> {
+  return finishNewsletterHtml(await sanitizeEmailDocument(html, caller), options);
+}
+
+export interface RenderOptions {
+  baseUrl: string;
+  previewText?: string | null;
+}
+
+/** Every step of `renderNewsletterHtml` after the cleaning. `cleaned` comes from the sanitizer. */
+export function finishNewsletterHtml(cleaned: string, options: RenderOptions): string {
+  let out = stripEditorBlockData(cleaned);
   out = rewriteRelativeImageUrls(out, options.baseUrl);
   out = leaveUnsubscribeLinksUntracked(out);
   out = injectPreheader(out, options.previewText);

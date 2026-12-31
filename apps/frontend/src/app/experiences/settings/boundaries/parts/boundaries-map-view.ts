@@ -77,6 +77,7 @@ export class BoundariesMapViewComponent {
 
   protected readonly activeSet = this.state.activeSet;
   protected readonly canEdit = this.state.canEdit;
+  protected readonly mapsIncluded = this.state.mapsIncluded;
   protected readonly saving = this.state.saving;
   protected readonly features = this.state.features;
   protected readonly featuresLoaded = this.state.featuresLoaded;
