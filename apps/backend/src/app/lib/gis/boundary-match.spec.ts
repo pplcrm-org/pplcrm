@@ -435,12 +435,11 @@ describe('boundary matching', () => {
     for (let i = 0; i < MAPS; i++) {
       setIds.push(await makeSet({ slug: `many-${i}`, label: `Map ${i}`, jurisdiction: 'other', role: 'subdivision' }));
     }
-    const householdIds = Array.from({ length: HOUSEHOLDS }, () => rand());
-    await db
+    // The database gives the ids: of this many random ones, one may be taken by another spec.
+    const households = await db
       .insertInto('households')
       .values(
-        householdIds.map((id) => ({
-          id,
+        Array.from({ length: HOUSEHOLDS }, () => ({
           tenant_id: tenantId,
           street_num: '1',
           street1: 'Test St',
@@ -449,7 +448,9 @@ describe('boundary matching', () => {
           updatedby_id: userId,
         })),
       )
+      .returning('id')
       .execute();
+    const householdIds = households.map(({ id }: { id: string }) => String(id));
     const stored = async (): Promise<{ name: string; count: number }[]> => {
       const rows = await db
         .selectFrom('household_districts')
