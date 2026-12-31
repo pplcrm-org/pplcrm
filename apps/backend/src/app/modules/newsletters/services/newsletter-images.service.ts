@@ -15,6 +15,7 @@ import { env } from '../../../../env';
 import { BadRequestError, NotFoundError } from '../../../errors/app-errors';
 import { currentFileReader } from '../../../lib/file-access';
 import { StorageService } from '../../../lib/storage.service';
+import { uploadedFileSize } from '../../../lib/uploaded-file-size';
 import { NewsletterImagesRepo } from '../repositories/newsletter-images.repo';
 
 /** Random bytes in a public id: 16 bytes = 128 bits = 22 base64url characters. */
@@ -68,7 +69,7 @@ export class NewsletterImagesService {
     const existing = await this.repo.findByFileId({ tenant_id, file_id: file.id });
     if (existing) return { url: this.urlFor(existing.public_id, existing.content_type, file.filename) };
 
-    const sizeBytes = (await this.storage.getSizeBytes(file.storage_key)) ?? Number(file.size_bytes ?? 0);
+    const sizeBytes = (await uploadedFileSize(this.storage, file.storage_key)) ?? 0;
     if (sizeBytes <= 0) {
       throw new BadRequestError('We couldn’t read that upload. Upload the image again.');
     }

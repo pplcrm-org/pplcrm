@@ -631,7 +631,10 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
         Selectable<Models['email_bodies']> | undefined;
       if (email) {
         // The HTML may live in blob storage rather than on the row; getBodyHtml resolves either.
-        const html = sanitizeHtml(await this.bodiesRepo.getBodyHtml(tenant_id, value));
+        const html = await sanitizeHtml(await this.bodiesRepo.getBodyHtml(tenant_id, value), {
+          tenantId: tenant_id,
+          from: 'request',
+        });
         // Stored in Spam, a body keeps its own references to its pictures. Once the email has left
         // Spam they are linked here.
         const cids = html.includes('cid:') ? await this.attachmentsRepo.getShownContentIds(tenant_id, value) : [];
@@ -900,7 +903,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
         });
     try {
       if (draft.body_html) {
-        draft.body_html = sanitizeComposedHtml(draft.body_html);
+        draft.body_html = await sanitizeComposedHtml(draft.body_html, { tenantId: tenant_id, from: 'request' });
       }
       const saved = await this.draftsRepo.saveDraft(tenant_id, campaignId, user_id, draft);
       // An update that matched nothing: the draft was deleted, or it is someone else's.

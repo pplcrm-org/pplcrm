@@ -38,8 +38,8 @@ describe('plainTextToHtml', () => {
   // brackets was taken for a tag and removed, and every line break collapsed.
   const plain = 'Hi,\n\nJane Doe <jane@example.org> wrote:\n  > see you at 5 & bring <b>snacks</b>';
 
-  it('keeps angle-bracketed text and line breaks through the sanitizer', () => {
-    const html = sanitizeHtml(plainTextToHtml(plain));
+  it('keeps angle-bracketed text and line breaks through the sanitizer', async () => {
+    const html = await sanitizeHtml(plainTextToHtml(plain), { tenantId: '1', from: 'job' });
     expect(html).toContain('&lt;jane@example.org&gt;');
     expect(html).toContain('&lt;b&gt;snacks&lt;/b&gt;');
     expect(html).not.toContain('<b>');
@@ -47,8 +47,8 @@ describe('plainTextToHtml', () => {
     expect(html).toContain('Hi,\n\nJane');
   });
 
-  it('extracts the same text it was given', () => {
-    expect(extractBodyText(sanitizeHtml(plainTextToHtml(plain)))).toBe(
+  it('extracts the same text it was given', async () => {
+    expect(extractBodyText(await sanitizeHtml(plainTextToHtml(plain), { tenantId: '1', from: 'job' }))).toBe(
       'Hi, Jane Doe <jane@example.org> wrote: > see you at 5 & bring <b>snacks</b>',
     );
   });

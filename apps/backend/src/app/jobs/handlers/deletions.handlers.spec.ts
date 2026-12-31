@@ -648,6 +648,70 @@ describe('scheduled tenant deletion — every blob the workspace owns', () => {
   });
 });
 
+// F-6. The teams module refuses such a lead; a row that has one must still not stop the deletion.
+describe('scheduled tenant deletion — a team of another workspace led by one of its users', () => {
+  const db = BaseRepository.dbInstance;
+  const rand = (): string => String(Math.floor(Math.random() * 100000000) + 10000000);
+  const due = { tenantId: rand(), userId: rand() };
+  const other = { tenantId: rand(), userId: rand() };
+
+  afterEach(async () => {
+    for (const { tenantId } of [other, due]) {
+      await db.deleteFrom('teams').where('tenant_id', '=', tenantId).execute();
+      await db.deleteFrom('authusers').where('tenant_id', '=', tenantId).execute();
+      await db.deleteFrom('tenants').where('id', '=', tenantId).execute();
+    }
+  });
+
+  it('deletes the workspace, and only takes the lead from that team', async () => {
+    for (const { tenantId, userId } of [due, other]) {
+      await db
+        .insertInto('tenants')
+        .values({
+          id: tenantId,
+          name: 'Team lead test',
+          deletion_scheduled_at: tenantId === due.tenantId ? new Date(Date.now() - 1000) : null,
+        })
+        .execute();
+      await db
+        .insertInto('authusers')
+        .values({
+          id: userId,
+          tenant_id: tenantId,
+          email: `${userId}@example.com`,
+          password: 'x',
+          first_name: 'L',
+          createdby_id: userId,
+          updatedby_id: userId,
+        })
+        .execute();
+    }
+    const by = { tenant_id: other.tenantId, createdby_id: other.userId, updatedby_id: other.userId };
+    await db
+      .insertInto('teams')
+      .values([
+        { ...by, name: 'Led from outside', team_lead_user_id: due.userId },
+        { ...by, name: 'Led from inside', team_lead_user_id: other.userId },
+      ])
+      .execute();
+
+    await performScheduledDeletions(db);
+    await runCleanupJobs(due.tenantId);
+
+    expect(await db.selectFrom('tenants').select('id').where('id', '=', due.tenantId).execute()).toEqual([]);
+    const teams = await db
+      .selectFrom('teams')
+      .select(['name', 'team_lead_user_id'])
+      .where('tenant_id', '=', other.tenantId)
+      .orderBy('name')
+      .execute();
+    expect(teams.map((team) => [team.name, team.team_lead_user_id && String(team.team_lead_user_id)])).toEqual([
+      ['Led from inside', other.userId],
+      ['Led from outside', null],
+    ]);
+  });
+});
+
 describe('scheduled tenant deletion — newsletter image blobs', () => {
   const db = BaseRepository.dbInstance;
   const rand = (): string => String(Math.floor(Math.random() * 100000000) + 10000000);

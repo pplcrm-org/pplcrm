@@ -71,6 +71,7 @@ apps/
           2026-12-31-custom-fields.ts
           2026-12-31-f-claimable-jobs-index.ts
           2026-12-31-h-sms-limits.ts
+          2026-12-31-i-team-lead-workspace.ts
           schema.sql
         config/
           email-folders.config.ts
@@ -128,6 +129,8 @@ apps/
             geocoding.ts
             point-in-polygon.ts
           jobs/
+            after-restore-args.ts
+            after-restore.ts
             application-fee-queue.ts
             cron-registry.ts
             failed-workspaces.ts
@@ -170,6 +173,8 @@ apps/
             email-theme.ts
             email-verifier.service.ts
             from-address-policy.ts
+            html-cleaning-threads.ts
+            html-cleaning.ts
             html-limits.ts
             logo-asset.ts
             mentions-util.ts
@@ -296,12 +301,12 @@ apps/
           tag-rules.ts
           tenant-context.ts
           tenant-members.ts
-          time-limit.ts
           token-hash.ts
           tombstone-user.ts
           trust-proxy.ts
           undone-knock.ts
           upload-content-types.ts
+          uploaded-file-size.ts
           user-activity.repo.ts
           validate-api-key.ts
           validation-message.ts
@@ -812,6 +817,7 @@ apps/
           security-headers.ts
         types/
           fastify-jsend.ts
+        after-restore-cli.ts
         health-routes.ts
         kyselyinit.ts
         logger.ts
@@ -826,6 +832,7 @@ apps/
       context.ts
       env.ts
       fastify.server.ts
+      html-cleaning.worker.ts
       instrument.ts
       main.ts
       shutdown.ts

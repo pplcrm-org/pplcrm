@@ -5,6 +5,7 @@ import { env } from './env';
 
 import { migrateToLatest } from './app/kyselyinit';
 import { setJobRuntimeLoader } from './app/lib/jobs/job-runtime';
+import { closeHtmlCleaning } from './app/lib/mail/sanitize-util';
 import { WebhookEventWorker } from './app/lib/jobs/webhook-worker';
 import { BackgroundJobWorker } from './app/lib/jobs/worker';
 import { logger } from './app/logger';
@@ -52,4 +53,5 @@ onShutdown(async () => {
   }
   logger.info('Closing DB…');
   await server.close();
+  await closeHtmlCleaning();
 });

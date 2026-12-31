@@ -138,6 +138,57 @@ describe('scheduled newsletter "not sent" notice', () => {
     },
   );
 
+  describe('when the planned time is long past', () => {
+    const SIX_HOURS_MS = 6 * 60 * 60_000;
+    const NOW = new Date('2026-06-01T12:00:00.000Z');
+
+    const planFor = (lateMs: number): Promise<unknown> =>
+      ctx.trx
+        .updateTable('newsletters')
+        .set({ send_date: new Date(NOW.getTime() - lateMs) })
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', newsletterId)
+        .execute();
+    const newsletter = () =>
+      ctx.trx
+        .selectFrom('newsletters')
+        .select(['status', 'send_date'])
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', newsletterId)
+        .executeTakeFirstOrThrow();
+    const sendsStarted = (): number =>
+      vi.mocked(NewslettersController.prototype.sendNewsletter).mock.calls.filter(([, id]) => id === newsletterId)
+        .length;
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+      vi.mocked(NewslettersController.prototype.sendNewsletter).mockImplementation(async (_tenant, id) => {
+        if (id !== newsletterId) throw new ConflictError('not this test');
+        return undefined as never;
+      });
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it('still starts the send exactly six hours late', async () => {
+      await planFor(SIX_HOURS_MS);
+      await handleProcessScheduledNewsletters(ctx.trx);
+      expect(sendsStarted()).toBe(1);
+      expect(await notices()).toEqual([]);
+    });
+
+    it('does not start it later than that: it is a draft again and the person who scheduled it is told', async () => {
+      await planFor(SIX_HOURS_MS + 1);
+      await handleProcessScheduledNewsletters(ctx.trx);
+
+      expect(sendsStarted()).toBe(0);
+      expect(await newsletter()).toEqual({ status: 'draft', send_date: null });
+      expect((await notices()).map((n) => n.user_id)).toEqual([editorId]);
+      expect(emailedTo()).toEqual([`eddie-${editorId}@example.com`]);
+      const mail = enqueueMail.mock.calls.find((call) => call[0].tenant_id === tenantId)?.[0];
+      expect(mail?.text).toContain('within 6 hours of that time');
+    });
+  });
+
   describe('when starting the send fails for a reason that is not a refusal', () => {
     const newsletter = () =>
       ctx.trx

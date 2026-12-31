@@ -7,6 +7,7 @@ import { env } from '../../../env';
 import { InternalError, NotFoundError, PreconditionFailedError } from '../../errors/app-errors';
 import { automationSubject, buildAutomationFooter, renderAutomationParts } from '../../lib/mail/automation-render';
 import { NewsletterEmailService } from '../../lib/mail/newsletter-mail.service';
+import { sanitizeEmailDocument } from '../../lib/mail/sanitize-util';
 import { markNewsletterImagesSent } from '../../lib/newsletter-images';
 import { checkRateLimit } from '../../lib/rate-limiter';
 import { assertNotDemoMode } from '../demo/demo-guard';
@@ -56,7 +57,7 @@ export async function sendAutomationTestEmail(
   const unsubscribeUrl = testUnsubscribeUrl();
   const recipient = { email: user.email, first_name: user.first_name, last_name: user.last_name, unsubscribeUrl };
   const content = {
-    html_content: email.html_content ?? null,
+    cleanedHtml: await sanitizeEmailDocument(email.html_content, { tenantId, from: 'request' }),
     plain_text_content: email.plain_text_content ?? null,
     preview_text: email.preview_text ?? null,
   };
@@ -77,6 +78,6 @@ export async function sendAutomationTestEmail(
   if (delivered === 0) throw new InternalError('The mail provider accepted no recipient for a test email');
 
   // A test email is a sent email: its uploaded images must keep loading in that inbox.
-  await markNewsletterImagesSent(db, tenantId, content.html_content);
+  await markNewsletterImagesSent(db, tenantId, email.html_content ?? null);
   return { to: user.email, hasFromAddress: sender.fromEmail !== undefined };
 }
