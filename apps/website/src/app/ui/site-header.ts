@@ -22,7 +22,7 @@ type HeaderVariant = 'over-hero' | 'solid';
   template: `
     <header [class]="barClass()">
       <div class="site-wrap flex items-center justify-between gap-4 px-5 py-3.5 sm:px-8">
-        <a routerLink="/" class="flex items-center" aria-label="pplCRM home">
+        <a routerLink="/" class="flex items-center" aria-label="pplCRM home" (click)="open.set(false)">
           <pc-site-logo />
         </a>
 
