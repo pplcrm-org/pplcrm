@@ -36,9 +36,9 @@ _WIP — the `pplcrm-api` Container App is appended when the checklist reaches �
 - **Action group `pplcrm-ops-ag`**: Azure mobile-app push + email to `opsAlertEmail`, plus an SMS
   receiver when `opsAlertSmsNumber` is supplied (the `smsAlertReceiverConfiguredOut` output says
   whether one was created)
-- **Metric alerts**: Container App restarts / zero replicas / more than one replica for an hour
-  (the workflow looks up `containerAppResourceId`; skipped until the app exists), Postgres
-  cpu/storage/connection saturation. The extra-replica alert exists because a revision that cannot
+- **Metric alerts**: Container App restarts / zero replicas / more than one replica for an hour,
+  memory above 75% and CPU above 80% on average over 15 minutes (the workflow looks up `containerAppResourceId`; skipped until the app exists), Postgres
+  cpu/storage/connection saturation (storage at 65% and again at 80%). The extra-replica alert exists because a revision that cannot
   pull its image (expired GHCR token in the app's `ghcrio-pplcrm` registry secret — it must be a
   **classic** token with `read:packages`) leaves a second replica beside the serving one, and both
   bill at the active rate; that ran unnoticed 2026-10-30 → 2026-11-24

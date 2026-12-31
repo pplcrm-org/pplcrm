@@ -307,6 +307,7 @@ export class NewsletterSendService extends NewsletterService {
           offset: resumeOffset,
           delivered_count: resumeDelivered,
           cursor: resumeCursor,
+          scheduled_for: onlyIfDueAt && row.send_date ? new Date(row.send_date) : null,
         },
         trx,
       );

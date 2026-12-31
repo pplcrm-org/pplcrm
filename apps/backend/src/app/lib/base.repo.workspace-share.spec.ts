@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import type { Models } from '../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../env';
+import { AppError } from '../errors/app-errors';
 import { BaseRepository } from './base.repo';
 import { runAcrossTenants, runWithTenant } from './tenant-context';
 
@@ -71,11 +72,12 @@ describe('the database connections of one workspace', () => {
     await query(LARGE);
   });
 
-  it('refuse a query that waited as long as for the pool, and say what to do', async () => {
+  it('refuse a query that waited as long as for the pool, as a passing fault and not as a final answer', async () => {
     for (let i = 0; i < SHARE; i++) await hold(LARGE);
     const waiting = outcomeOf(query(LARGE));
     await expect.poll(() => waiting.state, { timeout: 2 * WAIT_MS }).toBe('refused');
-    expect(waiting.error).toMatchObject({ status: 429, message: expect.stringMatching(/try again/i) });
+    expect(waiting.error).toBeInstanceOf(Error);
+    expect(waiting.error).not.toBeInstanceOf(AppError);
   });
 
   it('are given back by a query that failed', async () => {

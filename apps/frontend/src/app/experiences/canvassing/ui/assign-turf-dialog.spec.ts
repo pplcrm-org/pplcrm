@@ -27,7 +27,7 @@ describe('AssignTurfDialog — what it says about personal links', () => {
     assign = vi.fn(({ volunteer_person_id }: { volunteer_person_id: string }) =>
       Promise.resolve({
         token: `tok-${volunteer_person_id}`,
-        sent: { email: volunteer_person_id === 'p1', sms: false },
+        sent: { email: volunteer_person_id === 'p1', sms: false, sms_limit_reached: false },
       }),
     );
     alerts = { showError: vi.fn(), showSuccess: vi.fn() };
@@ -89,6 +89,25 @@ describe('AssignTurfDialog — what it says about personal links', () => {
       dlg.dispatchEvent(new Event('close'));
     };
   }
+
+  it('names the people who get no text because the limit is reached, and shows the link of one without an email', async () => {
+    const CY = { id: 'p3', name: 'Cy', contact: 'cy@example.org' };
+    const limited = { sms: false, sms_limit_reached: true };
+    assign.mockResolvedValueOnce({ token: 'tok-p1', sent: { email: true, ...limited } });
+    assign.mockResolvedValueOnce({ token: 'tok-p2', sent: { email: false, ...limited } });
+    assign.mockResolvedValueOnce({ token: 'tok-p3', sent: { email: true, sms: true, sms_limit_reached: false } });
+    await add(ANN, BO, CY);
+
+    expect(text()).toContain('these people get their link by email only: Ann.');
+    expect(text()).toContain('We can’t text Bo this link, because the text message limit is reached');
+    expect(links()).toHaveLength(1);
+    expect(links()[0]).toContain('/t/tok-p2');
+
+    // The next add starts without the old names.
+    assign.mockResolvedValue({ token: 't', sent: { email: true, sms: true, sms_limit_reached: false } });
+    await add(CY);
+    expect(text()).not.toContain('by email only');
+  });
 
   it('asks before Done drops the people who were picked and not added', async () => {
     const closed = vi.fn();
@@ -191,7 +210,7 @@ describe('AssignTurfDialog — what it says about personal links', () => {
     c.stage(FOUND_ANN);
     const running = c.save();
     c.stage(FOUND_BO);
-    finish({ token: 'tok-p1', sent: { email: true, sms: false } });
+    finish({ token: 'tok-p1', sent: { email: true, sms: false, sms_limit_reached: false } });
     await running;
     fixture.detectChanges();
     expect(c.staged()).toEqual([BO]);

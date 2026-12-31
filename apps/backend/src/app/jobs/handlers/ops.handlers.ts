@@ -5,6 +5,9 @@ import { z } from 'zod';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../env';
 import { logger } from '../../logger';
+import { html } from '../../lib/html-escape';
+import type { EmailContent } from '../../lib/mail/email-content';
+import { NewsletterEmailService } from '../../lib/mail/newsletter-mail.service';
 import type { MailAttachment } from '../../lib/mail/transactional-mail.service';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { StorageService } from '../../lib/storage.service';
@@ -20,7 +23,7 @@ const HEARTBEAT_NAME = 'ops_watchdog';
 // First run (or lost details) looks back this far for failures.
 const DEFAULT_LOOKBACK_MS = 15 * 60 * 1000;
 // Oldest eligible pending job older than this = the queue is jammed/backlogged.
-const BACKLOG_ALERT_MS = 15 * 60 * 1000;
+const BACKLOG_ALERT_MS = 10 * 60 * 1000;
 // A persistent condition (the queue backlog) is re-alerted at most once per this window. New
 // failures found in a cycle are never suppressed — see handleOpsWatchdog.
 const ALERT_SUPPRESSION_MS = 6 * 60 * 60 * 1000;
@@ -139,7 +142,7 @@ export async function handleOpsWatchdog(db: Kysely<Models>): Promise<void> {
 
   let alertFingerprint = details.last_alert_fingerprint;
   let alertedAt = details.last_alerted_at;
-  // If the alert email throws (e.g. a Postmark outage — exactly when the watchdog has findings),
+  // If the alert cannot be sent by either route (see sendOperatorReport),
   // the failure is held here so the heartbeat write and next-run scheduling below still happen,
   // then rethrown at the end so the job is still recorded as failed.
   let mailFailure: { error: unknown } | undefined;
@@ -171,7 +174,7 @@ export async function handleOpsWatchdog(db: Kysely<Models>): Promise<void> {
       // Send directly (not via the mail queue): if the queue is the sick component, the alert
       // would sit behind the very backlog it is reporting.
       try {
-        await mailService.sendMail({
+        await sendOperatorReport({
           to: env.opsAlertEmail,
           ...operationsReport({
             subject: `pplCRM ops: ${summarize(failedJobs, failedWebhooks, backlogged, newlyPausedTenants.length, missedEvents?.summary)}`,
@@ -214,6 +217,42 @@ export async function handleOpsWatchdog(db: Kysely<Models>): Promise<void> {
   // reschedule.ts), so this rethrow path — where the worker's rescheduleCronJobOnFailure also
   // runs — cannot double-queue the chain.
   if (mailFailure) throw mailFailure.error;
+}
+
+/**
+ * Send the problem report by Postmark, and by SendGrid when Postmark does not take it. The report is
+ * often about Postmark itself: then every sign-in and receipt email fails, and so would the message
+ * that says so. Throws only when neither service took it, so the caller reports the findings again.
+ */
+async function sendOperatorReport(mail: { to: string } & EmailContent): Promise<void> {
+  try {
+    await mailService.sendMail(mail);
+  } catch (postmarkError) {
+    logger.error({ err: postmarkError }, 'Ops watchdog: Postmark did not take the report, trying SendGrid');
+    // Without a key the newsletter service only writes to the log and reports success.
+    if (!env.sendgridApiKey) throw postmarkError;
+    const cause = postmarkError instanceof Error ? (postmarkError.cause ?? postmarkError) : postmarkError;
+    const notice =
+      'Postmark did not take this report, so it was sent by SendGrid. Sign-in, account and receipt emails go by ' +
+      `Postmark and probably fail too. Postmark error: ${cause instanceof Error ? cause.message : String(cause)}`;
+    try {
+      await new NewsletterEmailService().sendNewsletter({
+        fromName: env.postmarkFromName,
+        fromEmail: env.postmarkFromEmail,
+        recipients: [{ email: mail.to }],
+        subject: mail.subject,
+        text: `${notice}\n\n${mail.text}`,
+        html: html`<p>${notice}</p>
+          ${mail.html}`.value,
+      });
+    } catch (sendgridError) {
+      throw new AggregateError(
+        [postmarkError, sendgridError],
+        'The operator report could not be sent by Postmark or by SendGrid',
+        { cause: sendgridError },
+      );
+    }
+  }
 }
 
 // Postmark's total-message cap is 10 MB; leave headroom for the body + inline logo.

@@ -416,6 +416,8 @@ export const jobPayloadSchema = z.discriminatedUnion('type', [
     // sends it again; absent means its outcome is unknown or it was delivered. See
     // newsletter-send-state.ts.
     claimFailed: z.boolean().nullish(),
+    // The planned time of a scheduled newsletter, until its first batch is claimed. Absent for "Send now".
+    scheduledFor: z.string().nullish(),
   }),
   z.object({ type: z.literal('prune_newsletter_events') }),
   z.object({ type: z.literal('process_scheduled_newsletters') }),

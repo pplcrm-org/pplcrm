@@ -41,7 +41,7 @@ import {
   recordDeliveredPosition,
   recordNewsletterRecipients,
 } from '../../lib/jobs/newsletter-send-state';
-import { DAY_MS, scheduleNextRun } from '../../lib/jobs/reschedule';
+import { DAY_MS, HOUR_MS, scheduleNextRun } from '../../lib/jobs/reschedule';
 import { findStaffAlertRecipient, findUserToNotify } from '../../lib/tenant-members';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { isSendableFromAddress, loadFromAddressPolicy } from '../../lib/mail/from-address-policy';
@@ -78,6 +78,14 @@ const RATE_CAP_DEFER_MS = 15 * 60 * 1000;
 const MAX_BATCHES_PER_EXECUTION = 10;
 // How long past its send time a scheduled newsletter keeps being tried after temporary errors.
 const SCHEDULED_SEND_GIVE_UP_MS = 60 * 60 * 1000;
+/**
+ * A scheduled newsletter that has not begun this long after its planned time is not sent: after an
+ * outage its text can be out of date, such as "vote tomorrow". Exactly this late is still sent.
+ */
+const SCHEDULED_SEND_MAX_LATE_HOURS = 6;
+const TOO_LATE_REASON =
+  `pplCRM could not start sending it within ${SCHEDULED_SEND_MAX_LATE_HOURS} hours of that time, ` +
+  'so it was held back in case it is out of date.';
 // The yield is not a backoff: the continuation is runnable the moment a slot frees up.
 const YIELD_DEFER_MS = 0;
 
@@ -95,6 +103,10 @@ type RecipientRow = Pick<
 function sendRefusalMessage(err: unknown): string | null {
   if (err instanceof TRPCError) return err.code === 'INTERNAL_SERVER_ERROR' ? null : err.message;
   return isAppErrorLike(err) && err.status < 500 ? err.message : null;
+}
+
+function isTooLateToSend(plannedFor: Date, now: Date): boolean {
+  return now.getTime() - plannedFor.getTime() > SCHEDULED_SEND_MAX_LATE_HOURS * HOUR_MS;
 }
 
 export async function handleSendNewsletter(
@@ -127,6 +139,22 @@ export async function handleSendNewsletter(
     logger.warn(
       { tenantId, newsletterId, status: newsletter.status },
       'Skipping send job for a newsletter that is not in a sendable state',
+    );
+    return;
+  }
+
+  // Only the first job of a scheduled send names its planned time. Once a batch is claimed, or the send
+  // waits for the sending limits, the payload no longer does, so a send that has begun is never late.
+  if (
+    payload.scheduledFor &&
+    newsletter.send_cursor === null &&
+    isTooLateToSend(new Date(payload.scheduledFor), new Date())
+  ) {
+    await returnToDraftWithNotice(
+      db,
+      { tenantId, newsletterId, name: newsletter.name, updatedById: userId },
+      'claimed',
+      TOO_LATE_REASON,
     );
     return;
   }
@@ -721,21 +749,26 @@ export async function buildNewsletterAttachments(
 /**
  * Put a scheduled newsletter that cannot be sent back into drafts and tell someone. All of it is
  * saved together: a draft is not looked at again, so a notice that failed on its own would be lost.
+ * `from` is what the newsletter must still be: scheduled, or claimed by a send job that mailed nobody.
  */
 async function returnToDraftWithNotice(
   db: Kysely<Models>,
-  newsletter: { tenantId: string; newsletterId: string; name: string; updatedById: string; dueAt: Date },
+  newsletter: { tenantId: string; newsletterId: string; name: string; updatedById: string },
+  from: { scheduledUntil: Date } | 'claimed',
   reason: string,
 ): Promise<void> {
-  const { tenantId, newsletterId, name, updatedById, dueAt } = newsletter;
+  const { tenantId, newsletterId, name, updatedById } = newsletter;
   const work = async (trx: Kysely<Models>): Promise<void> => {
     const reverted = await trx
       .updateTable('newsletters')
-      .set({ status: 'draft', send_date: null, updated_at: new Date() })
+      .set({ status: 'draft', send_date: null, send_offset: null, send_cursor: null, updated_at: new Date() })
       .where('tenant_id', '=', tenantId)
       .where('id', '=', newsletterId)
-      .where('status', '=', 'scheduled')
-      .where('send_date', '<=', dueAt)
+      .where((eb) =>
+        from === 'claimed'
+          ? eb.and([eb('status', 'in', ['queuing', 'sending']), eb('send_cursor', 'is', null)])
+          : eb.and([eb('status', '=', 'scheduled'), eb('send_date', '<=', from.scheduledUntil)]),
+      )
       .executeTakeFirst();
     if (Number(reverted.numUpdatedRows) === 0) {
       // It was sent, archived, deleted, unscheduled or moved after the run read it. Writing 'draft'
@@ -801,6 +834,9 @@ async function returnToDraftWithNotice(
  * A temporary error (the database, the network) leaves it scheduled, and the next run tries again,
  * for up to SCHEDULED_SEND_GIVE_UP_MS after its send time.
  *
+ * One that is more than SCHEDULED_SEND_MAX_LATE_HOURS late is not sent. The send job checks this again
+ * when it starts, because it can have waited through an outage too.
+ *
  * A newsletter that cannot fire (preflight turned blocked, tenant paused/suspended/payment hold,
  * allowance exhausted) reverts to draft with send_date cleared — it must not silently re-fire —
  * and the scheduling user is told via an in-app notification plus an email.
@@ -826,6 +862,23 @@ export async function handleProcessScheduledNewsletters(db: Kysely<Models>): Pro
       const tenantId = String(row.tenant_id);
       const newsletterId = String(row.id);
       const updatedById = String(row.updatedby_id);
+      const returnToDraft = async (reason: string): Promise<void> => {
+        try {
+          await returnToDraftWithNotice(
+            db,
+            { tenantId, newsletterId, name: row.name, updatedById },
+            { scheduledUntil: now },
+            reason,
+          );
+        } catch (err) {
+          // Nothing was saved, so it is still scheduled and the next run comes here again.
+          logger.error({ err, tenantId, newsletterId }, '[scheduled-newsletter] Could not return to draft');
+        }
+      };
+      if (row.send_date && isTooLateToSend(new Date(row.send_date), now)) {
+        await returnToDraft(TOO_LATE_REASON);
+        continue;
+      }
       try {
         await controller.sendNewsletter(tenantId, newsletterId, updatedById, { onlyIfDueAt: now });
         logger.info({ tenantId, newsletterId }, '[scheduled-newsletter] Fired at scheduled time');
@@ -847,17 +900,7 @@ export async function handleProcessScheduledNewsletters(db: Kysely<Models>): Pro
           logger.error({ err, tenantId, newsletterId, willRetry }, '[scheduled-newsletter] Failed to start the send');
           if (willRetry) continue;
         }
-        const reason = refusal ?? 'Something went wrong on our side and trying again did not help.';
-        try {
-          await returnToDraftWithNotice(
-            db,
-            { tenantId, newsletterId, name: row.name, updatedById, dueAt: now },
-            reason,
-          );
-        } catch (noticeErr) {
-          // Nothing was saved, so it is still scheduled and the next run comes here again.
-          logger.error({ err: noticeErr, tenantId, newsletterId }, '[scheduled-newsletter] Could not return to draft');
-        }
+        await returnToDraft(refusal ?? 'Something went wrong on our side and trying again did not help.');
       }
     }
   }

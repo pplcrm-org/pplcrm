@@ -70,6 +70,7 @@ apps/
           2026-12-30-campaign-addon-and-extra-seats.ts
           2026-12-31-custom-fields.ts
           2026-12-31-f-claimable-jobs-index.ts
+          2026-12-31-h-sms-limits.ts
           2026-12-31-i-team-lead-workspace.ts
           schema.sql
         config/
@@ -128,6 +129,8 @@ apps/
             geocoding.ts
             point-in-polygon.ts
           jobs/
+            after-restore-args.ts
+            after-restore.ts
             application-fee-queue.ts
             cron-registry.ts
             failed-workspaces.ts
@@ -200,6 +203,7 @@ apps/
             route-constants.ts
           sms/
             phone.ts
+            sms-limits.ts
             sms-safe-name.ts
             sms.service.ts
           test-utils/
@@ -278,6 +282,7 @@ apps/
           request-scope.ts
           request-slots.ts
           rest-auth.ts
+          retry-wait.ts
           run-again.ts
           savepoint.ts
           scheduled-newsletters.ts
@@ -286,6 +291,7 @@ apps/
           signin-attempts.ts
           sla-policy.ts
           slug.ts
+          staff-account-mail-limit.ts
           stall-origin.ts
           statement-timeout.ts
           storage-key.ts
@@ -811,6 +817,7 @@ apps/
           security-headers.ts
         types/
           fastify-jsend.ts
+        after-restore-cli.ts
         health-routes.ts
         kyselyinit.ts
         logger.ts

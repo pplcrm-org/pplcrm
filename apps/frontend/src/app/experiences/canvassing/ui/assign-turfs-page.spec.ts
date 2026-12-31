@@ -74,7 +74,7 @@ describe('AssignTurfsPage', () => {
     people = [ADA, BEN, CAM];
     svc.getTurfs.mockImplementation(() => Promise.resolve(turfs));
     svc.getAssignableVolunteers.mockImplementation(() => Promise.resolve({ rows: people, total: people.length }));
-    svc.assign.mockResolvedValue({ token: 't', sent: { email: true, sms: true } });
+    svc.assign.mockResolvedValue({ token: 't', sent: { email: true, sms: true, sms_limit_reached: false } });
     TestBed.configureTestingModule({
       imports: [AssignTurfsPage],
       providers: [
@@ -148,6 +148,20 @@ describe('AssignTurfsPage', () => {
     expect(text()).toContain('2 links queued to send');
     const print = [...el().querySelectorAll('a')].find((a) => a.textContent?.includes('Print 1 walk sheet'));
     expect(print?.getAttribute('href')).toBe('/canvassing/print?turfs=1');
+  });
+
+  it('says who gets no text because the limit is reached', async () => {
+    svc.assign.mockResolvedValueOnce({ token: 't', sent: { email: true, sms: false, sms_limit_reached: true } });
+    svc.assign.mockResolvedValueOnce({ token: 't', sent: { email: false, sms: false, sms_limit_reached: true } });
+    await open();
+    await tick('Ada');
+    await tick('Ben');
+    await press('Review and send links');
+    await press('Send 2 links');
+    const row = (name: string) => [...el().querySelectorAll('tr, li')].find((r) => r.textContent?.includes(name));
+    expect(row('Ada')?.textContent).toContain('It won’t go by text, because the text message limit is reached.');
+    expect(row('Ben')?.textContent).toContain('the link can’t go by text, because the text message limit is reached');
+    expect(text()).toContain('1 link queued to send');
   });
 
   it('does not add a person who has no email or mobile', async () => {
