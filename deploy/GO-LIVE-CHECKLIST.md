@@ -50,7 +50,9 @@ The tasks only the owner can do, or must decide, in the suggested order. The sec
 - [ ] 17. **Read the privacy policy's wording** on Turnstile and on visit counting.
 - [ ] 18. **Delete all test data** in production before the first real user. Required (decided 2026-12-30). See §8.
 - [ ] 19. **Send a test alert from the uptime checker** and confirm that one text and one email arrive. See §10.
-- [ ] 20. **Publish the Zapier app.**
+- [ ] 20. **Publish the Zapier app. Required before launch** (decided 2026-12-31). The comparison page and the forms
+      help article already say that customers can choose pplCRM in Zapier, which is not true until Zapier lists the
+      app. Zapier reviews the app first, so start early. See §10.
 
 **Not decided:** whether to limit releases to two a day once the repository is private.
 
@@ -247,7 +249,9 @@ This is why signup verification email to a gmail address failed in the smoke tes
 
 Key is present but the feature was **deferred** (mock mode).
 
-- [ ] Confirm `sendgrid-api-key` is a **live** key with the right scopes.
+- [ ] Confirm `sendgrid-api-key` is a **live** key with the right scopes. Besides sending, it must be allowed to
+      read suppressions (bounces and spam reports): the daily check for missed events reads those lists, and the
+      ops email says so when it may not.
 - [x] Complete **domain authentication** (sender identity) for `pplcrm.com` in SendGrid — **confirmed
       Verified in the dashboard 2026-07-21** (DKIM CNAMEs `s1`/`s2._domainkey` live in DNS).
 - [ ] Set up the **free-tier subuser** if using it to isolate free-plan sending reputation
@@ -411,7 +415,7 @@ Re-verified against the live Container App: all expected env vars present (incl.
       the same image with `PROCESS_ROLE=worker`, check that `https://api.pplcrm.com/healthz/worker` stays 200,
       and only then set the existing app to `api`. Both apps then need the same secrets and the same image on
       every deploy; `deploy.yml` updates only `pplcrm-api` today. Each process opens up to `DB_POOL_MAX`
-      database connections, plus two in a process that runs jobs, so lower `DB_POOL_MAX` first (B1ms allows 35).
+      database connections, plus one for its health check and two in a process that runs jobs, so lower `DB_POOL_MAX` first (B1ms allows 35).
   - [ ] Before more than one **API** replica: passkey sign-in keeps its challenge in the memory of one process
         (`lib/webauthn-challenges.ts`), so it fails when the second request reaches another replica. Store
         it in the database first. Sign-in and code limits are already shared between replicas.
@@ -491,16 +495,18 @@ Re-verified against the live Container App: all expected env vars present (incl.
       on the public donation/form/companion endpoints currently treats all Worker traffic as **one
       shared bucket** (one caller can exhaust it for everyone). Adjust `TRUST_PROXY` per the
       finding — and re-measure if `api.pplcrm.com` later moves behind the Cloudflare proxy.
-- [ ] **Publish the pplCRM Zapier app** from the Zapier developer account. The app definition lives
+- [ ] **Publish the pplCRM Zapier app (required before launch)** from the Zapier developer account. The app definition lives
       in `tools/zapier-app/` (five person-event instant triggers, create-or-update/tag/untag
       actions, find-person search, workspace-API-key auth); its README has the exact commands —
       `zapier register` once, then `zapier validate` + `zapier push`, then `zapier promote` plus
       Zapier's app review to appear in their public directory. The backend endpoints it calls are
-      already deployed. Until the app is live in the directory, the pricing page's "API access
-      and integrations" row is not something a customer can act on. After promotion, add a
-      "connect pplCRM in Zapier" sentence to the forms help article's API section
-      (`libs/common/src/lib/help/articles/engagement.ts`) — it deliberately does not claim a
-      directory listing exists yet.
+      already deployed. **The website already says the app is available** (owner decision
+      2026-12-31): the Zapier row on the comparison pages says "Yes"
+      (`apps/website/src/app/compare/compare-features.ts`), and the forms help article has a
+      "Connect pplCRM in Zapier" section (`libs/common/src/lib/help/articles/engagement.ts`).
+      After Zapier lists the app, follow that section once as a customer and correct any step
+      that differs. If the app is not listed by launch, change the row back to "Partly" and
+      remove the section.
 
 ## 11. Final go-live smoke test (against live keys)
 

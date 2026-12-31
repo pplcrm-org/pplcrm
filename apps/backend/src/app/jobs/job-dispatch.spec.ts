@@ -15,6 +15,7 @@ vi.mock('./handlers/import.handlers');
 vi.mock('./handlers/inbox-purge.handlers');
 vi.mock('./handlers/lists.handlers');
 vi.mock('./handlers/maintenance.handlers');
+vi.mock('./handlers/missed-events.handlers');
 vi.mock('./handlers/newsletter-images.handlers');
 vi.mock('./handlers/newsletter.handlers');
 vi.mock('./handlers/notifications.handlers');
@@ -42,6 +43,7 @@ import * as imports from './handlers/import.handlers';
 import * as inboxPurge from './handlers/inbox-purge.handlers';
 import * as lists from './handlers/lists.handlers';
 import * as maintenance from './handlers/maintenance.handlers';
+import * as missedEvents from './handlers/missed-events.handlers';
 import * as newsletterImages from './handlers/newsletter-images.handlers';
 import * as newsletters from './handlers/newsletter.handlers';
 import * as notifications from './handlers/notifications.handlers';
@@ -172,6 +174,7 @@ const JOBS: { [K in JobType]: [Omit<Extract<JobPayload, { type: K }>, 'type'>, u
     ],
     sweep_unmatched_boundaries: [{}, boundaries.handleSweepUnmatchedBoundaries, () => [db]],
     purge_canvass_pings: [{}, canvassLive.handlePurgeCanvassPings, () => [db]],
+    recover_missed_events: [{}, missedEvents.handleRecoverMissedEvents, () => [db]],
     sweep_newsletter_images: [{}, newsletterImages.handleSweepNewsletterImages, () => [db]],
     materialize_demo_attachments: [{ tenant_id, user_id }, demo.handleMaterializeDemoAttachments, (job) => [job, db]],
     schedule_sync_jobs: [{}, sync.handleScheduleSyncJobs, () => [db]],
@@ -343,6 +346,7 @@ const HANDLERS = [
   inboxPurge,
   lists,
   maintenance,
+  missedEvents,
   newsletterImages,
   newsletters,
   notifications,

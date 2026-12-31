@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  handleIssueDonationAcknowledgement,
   handleRenderReceiptPdf,
   handleRunYearEndStatements,
   renderAndDeliverReceipt,
@@ -363,6 +364,40 @@ describe('receipt corrections', () => {
       expect(TransactionalEmailService.prototype.sendMail).not.toHaveBeenCalled();
     });
 
+    it.each([
+      [
+        'staff cancel it',
+        (receiptId: string) => controller.cancelReceipt(auth(), receiptId, 'Wrong amount'),
+        'Wrong amount',
+      ],
+      [
+        'the gift is refunded',
+        (_receiptId: string, donationId: string) =>
+          db
+            .transaction()
+            .execute((trx: any) =>
+              controller.cancelReceiptsForReversedDonation(trx, seed.tenantId, seed.userId, donationId, 'refunded'),
+            ),
+        'Donation refunded',
+      ],
+    ] as const)('is not emailed when %s before the first email, and is still stored', async (_when, cancel, reason) => {
+      const cancelledGift = await insertDonation(db, seed, 10000);
+      const cancelled = await controller.issueReceipt(auth(), cancelledGift, {});
+      const valid = await controller.issueReceipt(auth(), await insertDonation(db, seed, 2500), {});
+      await cancel(String(cancelled.id), cancelledGift);
+
+      await runRenderJobs();
+
+      const attached = vi
+        .mocked(TransactionalEmailService.prototype.sendMail)
+        .mock.calls.flatMap(([mail]) => mail.attachments?.map((file) => file.name));
+      expect(attached).toEqual([`Receipt-${valid.receipt_number}.pdf`]);
+      const repo = new ReceiptsRepo();
+      expect((await repo.getReceiptById(seed.tenantId, String(cancelled.id)))?.emailed_at).toBeNull();
+      expect((await repo.getReceiptById(seed.tenantId, String(valid.id)))?.emailed_at).toBeInstanceOf(Date);
+      expect(await download(String(cancelled.id))).toEqual({ status: 'cancelled', cancelledReason: reason });
+    });
+
     it('is marked cancelled for the receipt that a replacement cancels', async () => {
       const donationId = await insertDonation(db, seed, 10000);
       const receipt = await controller.issueReceipt(auth(), donationId, {});
@@ -398,6 +433,60 @@ describe('receipt corrections', () => {
       await expect(deliver(String(receipt.id))).rejects.toThrow(/changed/);
       await runRenderJobs();
       expect(await download(String(receipt.id))).toEqual({ status: 'cancelled', cancelledReason: 'Wrong amount' });
+    });
+  });
+
+  describe('the job that acknowledges a gift', () => {
+    const acknowledge = (donationId: string) =>
+      handleIssueDonationAcknowledgement({
+        type: 'issue-donation-acknowledgement',
+        tenant_id: seed.tenantId,
+        donation_id: donationId,
+        user_id: seed.userId,
+      });
+    const acknowledgements = async () =>
+      (
+        await db
+          .selectFrom('donation_receipts')
+          .innerJoin('donation_receipt_items', 'donation_receipt_items.receipt_id', 'donation_receipts.id')
+          .select(['donation_receipt_items.donation_id', 'donation_receipts.kind', 'donation_receipts.serial'])
+          .where('donation_receipts.tenant_id', '=', seed.tenantId)
+          .orderBy('donation_receipts.id')
+          .execute()
+      ).map((row: { donation_id: unknown; kind: string; serial: unknown }) => ({
+        gift: String(row.donation_id),
+        kind: row.kind,
+        serial: Number(row.serial),
+      }));
+    const numbersUsed = () =>
+      db.selectFrom('receipt_counters').select(['kind', 'n']).where('tenant_id', '=', seed.tenantId).execute();
+
+    it('gives a gift one acknowledgement, also when it runs twice', async () => {
+      const gift = await insertDonation(db, seed, 10000);
+      await acknowledge(gift);
+      await acknowledge(gift);
+      expect(await acknowledgements()).toEqual([{ gift, kind: 'acknowledgement', serial: 1 }]);
+    });
+
+    it('writes nothing and uses no number for a gift that was refunded before it ran', async () => {
+      const refunded = await insertDonation(db, seed, 10000);
+      const kept = await insertDonation(db, seed, 2500);
+      await db
+        .updateTable('donations')
+        .set({ status: 'refunded' })
+        .where('tenant_id', '=', seed.tenantId)
+        .where('id', '=', refunded)
+        .execute();
+
+      await acknowledge(refunded);
+      expect(await acknowledgements()).toEqual([]);
+      expect(await numbersUsed()).toEqual([]);
+      expect(
+        await db.selectFrom('background_jobs').select('id').where('tenant_id', '=', seed.tenantId).execute(),
+      ).toEqual([]);
+
+      await acknowledge(kept);
+      expect(await acknowledgements()).toEqual([{ gift: kept, kind: 'acknowledgement', serial: 1 }]);
     });
   });
 

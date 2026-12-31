@@ -392,6 +392,8 @@ export const jobPayloadSchema = z.discriminatedUnion('type', [
   // Ops watchdog: cron that digests failed jobs/webhooks + queue backlog to the ops email and
   // writes the dead-man heartbeat behind GET /healthz/worker.
   z.object({ type: z.literal('ops_watchdog') }),
+  /** Daily: fetch the Stripe events and SendGrid bounces that no webhook delivery brought. */
+  z.object({ type: z.literal('recover_missed_events') }),
   // User-submitted bug report → ops email. Carries only the report id; the handler composes
   // the message and pulls the screenshot from storage (never the image in the payload).
   z.object({

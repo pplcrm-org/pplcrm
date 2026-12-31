@@ -344,6 +344,23 @@ live separately):
   lists the failed events and changes nothing; add event ids, or `--all`, to queue them again.
   Re-processing an event does not record a payment twice.
 
+- **After a long outage, or after a wrong webhook secret, wait for the check for missed events.** Stripe
+  stops delivering an event after three days, and SendGrid after 24 hours. The daily job
+  `recover_missed_events` asks both for what never arrived. It starts by itself when the backend runs
+  again, if its last run is a day ago. The ops email then says how many events were found, or which
+  account could not be asked and why. An account that could not be asked is asked for the same time on
+  the next day. Then:
+  1. Check that the `status` of the Stripe events in `webhook_events` becomes `processed`. For failed
+     ones, see the item above.
+  2. If the outage was longer than 30 days, the email names a time that Stripe no longer has events of.
+     Compare the payments, refunds and disputes of that time in the Stripe dashboard with the donations
+     in pplCRM, for the platform account and each connected account, and correct them by hand.
+  3. SendGrid gives only the bounced addresses and the spam complaints. pplCRM stops sending to them. The
+     delivered, opened, clicked and bounced numbers of newsletters sent just before or during the outage
+     stay too low, and the automatic pause for many bounces does not count these. If the email reports
+     many, look at the workspaces that sent in that time.
+  4. Postmark events are not checked.
+
 - **Go back to an earlier build: the web apps first, then the backend.** The CRM app, the public forms
   site and the volunteer app are published separately from the backend. A release publishes the backend
   first, so older apps work with a newer backend. The other way round is not safe: an older backend

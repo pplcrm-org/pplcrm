@@ -91,6 +91,30 @@ describe('saving the lists of a form', () => {
     expect(await rows('map_web_forms_lists')).toHaveLength(1);
   });
 
+  it.each([
+    ['on the Forms page', saveLive],
+    ['on the donation form page', saveSettings],
+  ])('leaves the lists of the other forms alone when one form is saved %s', async (_page, save) => {
+    const other = await addForm(w, 'petition');
+    const controller = new WebFormsController();
+    await controller.updateFormLive(other, { target_lists: [list] }, auth());
+    const formsWithTheList = async (): Promise<string[]> => {
+      const links = await db
+        .selectFrom('map_web_forms_lists')
+        .select('web_form_id')
+        .where('tenant_id', '=', w.tenantId)
+        .where('list_id', '=', list)
+        .execute();
+      return links.map((link: { web_form_id: unknown }) => String(link.web_form_id)).sort();
+    };
+
+    await save();
+    expect(await formsWithTheList()).toEqual([form, other].sort());
+
+    await controller.updateFormLive(form, { target_lists: [] }, auth());
+    expect(await formsWithTheList()).toEqual([other]);
+  });
+
   it('changes nothing else when the lists cannot be saved', async () => {
     vi.spyOn(WebFormsRepo.prototype, 'insertTargetLists').mockRejectedValue(new Error('connection lost'));
     const controller = new WebFormsController();

@@ -21,6 +21,7 @@ const EXPECTED_CRON_TYPES = [
   'prune_retention',
   'purge_canvass_pings',
   'purge_downgraded_inboxes',
+  'recover_missed_events',
   'recompute_address_fingerprints',
   'recompute_all_duplicates',
   'refresh_companies_google',

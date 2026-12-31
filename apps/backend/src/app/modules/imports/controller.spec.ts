@@ -355,6 +355,67 @@ describe('ImportsController Delete Import logic', () => {
     expect(subtaskInDb).toBeUndefined();
   });
 
+  it('deletes only the tasks of the import, and leaves every other task with what belongs to it', async () => {
+    const rand = () => String(Math.floor(Math.random() * 100000000) + 10000000);
+    const by = { createdby_id: userId, updatedby_id: userId };
+    const [importId, otherImportId] = [rand(), rand()];
+    for (const id of [importId, otherImportId]) {
+      await db
+        .insertInto('data_imports')
+        .values({
+          id,
+          tenant_id: tenantId,
+          file_name: 'tasks.csv',
+          source: 'tasks',
+          row_count: 1,
+          inserted_count: 1,
+          error_count: 0,
+          skipped_count: 0,
+          households_created: 0,
+          status: 'completed',
+          ...by,
+        })
+        .execute();
+    }
+
+    const [importedTask, handMadeTask, otherImportTask] = [rand(), rand(), rand()];
+    for (const [id, file_id] of [
+      [importedTask, importId],
+      [handMadeTask, null],
+      [otherImportTask, otherImportId],
+    ] as const) {
+      const child = { tenant_id: tenantId, task_id: id, ...by };
+      await db
+        .insertInto('tasks')
+        .values({ id, tenant_id: tenantId, name: `Task ${id}`, file_id, ...by })
+        .execute();
+      await db
+        .insertInto('task_subtasks')
+        .values({ ...child, name: 'Subtask' })
+        .execute();
+      await db
+        .insertInto('task_comments')
+        .values({ ...child, author_id: userId, comment: 'Comment' })
+        .execute();
+      await db
+        .insertInto('task_attachments')
+        .values({ ...child, filename: 'Attachment.txt' })
+        .execute();
+    }
+
+    await controller.deleteImport({ id: importId, deleteTasks: true }, auth);
+
+    const taskIds = async (table: string, column: string): Promise<string[]> => {
+      const rows = await db.selectFrom(table).select(`${column} as id`).where('tenant_id', '=', tenantId).execute();
+      return rows.map((row: { id: unknown }) => String(row.id)).sort();
+    };
+    const kept = [handMadeTask, otherImportTask].sort();
+    expect(await taskIds('tasks', 'id')).toEqual(kept);
+    expect(await taskIds('task_subtasks', 'task_id')).toEqual(kept);
+    expect(await taskIds('task_comments', 'task_id')).toEqual(kept);
+    expect(await taskIds('task_attachments', 'task_id')).toEqual(kept);
+  });
+
   it('deletes only the import`s own people and mappings — other records and their mappings survive', async () => {
     // The undo used to materialize every imported id into JS and bind it into IN (…) lists,
     // which failed outright past 65,535 rows. It now deletes by `file_id` predicates and
