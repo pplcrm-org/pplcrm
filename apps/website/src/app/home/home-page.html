@@ -8,12 +8,19 @@
     </figure>
   </pc-network-hero>
 
-  <pc-record-story id="features" class="scroll-mt-16" [story]="story().record" />
-  <pc-questions-band [story]="story().questions" />
+  @for (band of story().bands; track band) { @switch (band) { @case ('chat') {
   <pc-chat-band [story]="story().chat" />
+  } @case ('record') {
+  <pc-record-story id="features" class="scroll-mt-16" [story]="story().record" />
+  } @case ('questions') {
+  <pc-questions-band [story]="story().questions" />
+  } @case ('field') {
   <pc-field-band [story]="story().field" />
-  <pc-price-band [movement]="story().plans.movement" [campaign]="story().plans.campaign" />
+  } @case ('features') {
+  <pc-feature-index [story]="story().features" />
+  } } }
+  <pc-price-band [audience]="aud()" [movement]="story().plans.movement" [campaign]="story().plans.campaign" />
   <pc-data-band />
-  <pc-closing-band [story]="story().closing" [signupUrl]="signup()" />
+  <pc-closing-band [story]="story().closing" [signupUrl]="signup()" [showWalkthrough]="true" />
 </main>
 <pc-site-footer [signupUrl]="signup()" />

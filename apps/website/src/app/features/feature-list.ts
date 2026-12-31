@@ -6,6 +6,8 @@ export interface FeatureSummary {
   readonly menu: string;
   readonly href: `/${string}`;
   readonly body: string;
+  /** The plan it needs, as GATED_FEATURES in libs/common/src/lib/billing/plans.ts has it. */
+  readonly plan: string;
 }
 
 export interface FeatureGroup {
@@ -24,6 +26,7 @@ export const FEATURE_GROUPS = [
         menu: 'Contacts & households',
         href: '/features/contacts',
         body: 'Keep everyone at one address together, and give each person their own phone number, email preferences and history.',
+        plan: 'Every plan',
       },
       {
         icon: 'inbox',
@@ -31,6 +34,7 @@ export const FEATURE_GROUPS = [
         menu: 'Shared inbox & casework',
         href: '/features/casework',
         body: 'Answer your Gmail or Outlook mail as a team. See who is replying to each message and set a task for what comes next.',
+        plan: 'Tasks on every plan, inbox on Movement',
       },
     ],
   },
@@ -43,6 +47,7 @@ export const FEATURE_GROUPS = [
         menu: 'Newsletters',
         href: '/features/email',
         body: 'Write a newsletter, choose who gets it and see afterwards how many people opened it.',
+        plan: 'Every plan',
       },
       {
         icon: 'clipboard-document-list',
@@ -50,6 +55,7 @@ export const FEATURE_GROUPS = [
         menu: 'Forms & sign-up sheets',
         href: '/features/forms',
         body: 'Put a sign-up form on your website, or hand people a tablet at your table. Each answer is saved on the person’s record.',
+        plan: 'From Grassroots',
       },
       {
         icon: 'arrow-path',
@@ -57,6 +63,7 @@ export const FEATURE_GROUPS = [
         menu: 'Automations',
         href: '/features/automations',
         body: 'Send a welcome email when someone signs up, or remind a colleague to call a new donor. You set it up once.',
+        plan: 'From Grassroots',
       },
     ],
   },
@@ -69,6 +76,7 @@ export const FEATURE_GROUPS = [
         menu: 'Events & check-in',
         href: '/features/events',
         body: 'Share a registration page for your event, then check guests in at the door from a phone.',
+        plan: 'From Grassroots',
       },
       {
         icon: 'volunteer',
@@ -76,6 +84,7 @@ export const FEATURE_GROUPS = [
         menu: 'Volunteers & shifts',
         href: '/features/volunteers',
         body: 'Post your shifts and share the link. See which spots are still open and keep track of everyone’s hours.',
+        plan: 'From Grassroots',
       },
       {
         icon: 'credit-card',
@@ -83,6 +92,7 @@ export const FEATURE_GROUPS = [
         menu: 'Donations & receipts',
         href: '/features/fundraising',
         body: 'Take one-time and monthly donations online, record cheques and cash, and issue tax receipts for eligible Canadian gifts.',
+        plan: 'From Grassroots',
       },
     ],
   },
@@ -95,6 +105,7 @@ export const FEATURE_GROUPS = [
         menu: 'Canvassing & turfs',
         href: '/canvassing',
         body: 'Divide a neighbourhood into walking areas and give one to each volunteer, on their phone or on paper.',
+        plan: 'Campaign add-on',
       },
       {
         icon: 'yard-sign',
@@ -102,6 +113,7 @@ export const FEATURE_GROUPS = [
         menu: 'Yard signs & deliveries',
         href: '/deliveries',
         body: 'Collect sign requests, group nearby stops into trips and see which signs are up.',
+        plan: 'Campaign add-on',
       },
       {
         icon: 'map-pin',
@@ -109,6 +121,7 @@ export const FEATURE_GROUPS = [
         menu: 'Ridings & districts',
         href: '/districts',
         body: 'See which riding, ward or district each household is in, using a map we include or one you add.',
+        plan: 'Movement or the Campaign add-on',
       },
     ],
   },

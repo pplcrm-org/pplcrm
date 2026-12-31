@@ -1,6 +1,8 @@
-import { Component, input } from '@angular/core';
+import { Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { CAMPAIGN_ADDON } from '@common';
 
+import { CurrencyService } from '../ui/currency.service';
 import type { FieldStory } from './story-types';
 
 /** Canvassing without a connection, drawn as a street map with a walking route. */
@@ -13,9 +15,9 @@ import type { FieldStory } from './story-types';
       <div class="story-wrap grid items-center gap-14 px-6 py-20 md:grid-cols-[1fr_1.5fr] md:py-[120px]">
         <div>
           <h2 class="story-display">{{ story().heading }}</h2>
-          <p class="mt-7 max-w-[400px] text-xl leading-normal text-white/85">
-            Open your route before you head out. Your visits are saved on your phone. When you’re back online, each
-            answer is added to that person’s record.
+          <p class="mt-7 max-w-[400px] text-xl leading-normal text-white/85">{{ story().body }}</p>
+          <p class="mt-4 max-w-[400px] leading-normal text-white/85">
+            Canvassing is part of the {{ addonName }}: {{ addonPrice() }} a month on top of a paid plan.
           </p>
           <a routerLink="/canvassing" class="story-more mt-5 text-[17px] text-mint">See canvassing →</a>
         </div>
@@ -93,4 +95,8 @@ import type { FieldStory } from './story-types';
 })
 export class FieldBand {
   public readonly story = input.required<FieldStory>();
+
+  private readonly currency = inject(CurrencyService);
+  protected readonly addonName = CAMPAIGN_ADDON.name;
+  protected readonly addonPrice = computed(() => this.currency.format(CAMPAIGN_ADDON.monthlyPrice));
 }
