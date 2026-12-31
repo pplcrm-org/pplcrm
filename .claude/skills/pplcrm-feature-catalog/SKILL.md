@@ -99,20 +99,21 @@ or delivery outing), `/r/:token` the retired delivery-route links (shows "this l
   free point-in-polygon on our servers; statuses Located / Locating… / Address problem /
   Not geocoded (= plan-gated, not broken).
 
-## Plan gating (`libs/common/src/lib/billing/plans.ts`: GATED_FEATURES, FEATURE_MATRIX; `apps/backend/src/app/lib/plan-gate.ts`)
+## Plan gating (`libs/common/src/lib/billing/plans.ts`: GATED_FEATURES, CAMPAIGN_ADDON; `apps/backend/src/app/lib/plan-gate.ts`)
 
-| Minimum plan | Features                                                                                                                                                              |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Free         | Core CRM: people/households/companies unlimited, newsletters (1,000 subscribers, warm-up), imports/exports, dupes, tasks, activity, demo workspace.                   |
-| Grassroots   | Forms, shared inbox, API/Zapier, donations, automations, lists, volunteer mgmt (teams/events).                                                                        |
-| Movement     | Canvassing, deliveries, companion volunteers (unlimited, no seats), sign-up sheet mode for forms, door check-in links for events, real geocoding, data-region choice. |
+| Minimum plan    | Features                                                                                                                                                                                                                                                             |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Free            | Core CRM: 10,000 people, households/companies unlimited, newsletters (1,000 subscribers, warm-up), imports/exports, dupes, tasks, activity, demo workspace.                                                                                                          |
+| Grassroots      | Forms, API/Zapier, donations, automations, lists, volunteer mgmt (teams/events).                                                                                                                                                                                     |
+| Movement        | Shared inbox, 5 staff users then $20 a month each (Grassroots: 3, no extras), data-region choice, Google company lookups, 500 address lookups a month (riding/district of a household).                                                                              |
+| Campaign add-on | +$99 a month beside either paid plan: canvassing, deliveries, volunteer app (unlimited volunteers), sign-up sheet mode for forms, door check-in links for events, 10,000 more address lookups a month, 5 more staff users. Removable any month; data stays viewable. |
 
 Gates block mutations only (reads stay open on downgrade) — except the inbox, which blocks
-reads and purges synced mail 30 days after downgrade. Demo workspaces gate as Movement, except
-API access, which always follows the stored plan (`DEMO_EXCLUDED_FEATURES`). Staff seats: Free 2,
-Grassroots 5, Movement unlimited; file storage 1 GB / 10 GB / 200 GB.
-Metering is **emailable subscribers, not contacts**. Pricing: Free $0; Grassroots $29→$359
-(≤1k→100k); Movement $55→$665 (≤1k→200k); annual = 10× monthly.
+reads and purges synced mail 30 days after downgrade. Demo workspaces gate as Movement with the
+add-on, except API access, which always follows the stored plan (`DEMO_EXCLUDED_FEATURES`). Free has
+2 staff users; file storage is 1 GB / 10 GB / 200 GB.
+Metering is **email subscribers (people subscribed in a campaign), not contacts**. Pricing: Free $0; Grassroots $29→$419
+(≤1k→100k); Movement $89→$1,099 (≤1k→200k); annual = 10× monthly.
 
 ## Genuinely unusual vs a generic CRM (the marketing-grade list)
 
@@ -145,5 +146,6 @@ Metering is **emailable subscribers, not contacts**. Pricing: Free $0; Grassroot
 `/use-cases` hub + six walkthroughs; `/switch` hub + Breeze, Planning Center, NationBuilder and
 Mailchimp pages; `/compare` (question-by-question comparisons with Spreadsheets, Mailchimp,
 HubSpot, NationBuilder and Planning Center People; see `compare-content.ts` rules);
-plan grid on `/pricing` renders live from `FEATURE_MATRIX`. Copy constraints live in the
+the prices on `/pricing` render live from `plans.ts`; the card bullets are written in
+`pricing-page.ts`. Copy constraints live in the
 `pplcrm-website-claims` skill — read it before writing new claims.

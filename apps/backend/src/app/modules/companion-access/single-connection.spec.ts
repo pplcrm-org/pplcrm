@@ -55,7 +55,15 @@ describe('volunteer access writes on a pool of one connection (N-1)', () => {
     const by = { createdby_id: adminId, updatedby_id: adminId };
     const [campaignId, householdId, personId] = [rand(), rand(), rand()];
 
-    await db.insertInto('tenants').values({ id: tenantId, name: 'One connection' }).execute();
+    await db
+      .insertInto('tenants')
+      .values({
+        id: tenantId,
+        name: 'One connection',
+        subscription_plan: 'grassroots',
+        campaign_addon_status: 'active',
+      })
+      .execute();
     await db
       .insertInto('authusers')
       .values({

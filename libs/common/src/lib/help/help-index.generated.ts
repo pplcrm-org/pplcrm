@@ -646,6 +646,7 @@ export const HELP_INDEX: readonly (HelpIndexEntry & { id: HelpArticleId })[] = [
       'pending',
       'locating',
       'daily limit',
+      'lookup limit',
       'budget',
       'cost',
       'quota',

@@ -79,7 +79,12 @@ describe('canvassing writes on a pool of one connection (N-1)', () => {
     const by = { createdby_id: userId, updatedby_id: userId };
     await db
       .insertInto('tenants')
-      .values({ id: tenantId, name: 'One connection', subscription_plan: 'grassroots' })
+      .values({
+        id: tenantId,
+        name: 'One connection',
+        subscription_plan: 'grassroots',
+        campaign_addon_status: 'active',
+      })
       .execute();
     await db
       .insertInto('authusers')

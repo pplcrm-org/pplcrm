@@ -89,8 +89,8 @@ timestamp) and only sign up when none exists.
 locked during the demo (explained-disabled tooltip) — remove the demo data first. After that
 the limit is seats: the free plan has **2**, and an invitation takes a seat right away. For
 more, bump the throwaway tenant:
-`UPDATE tenants SET subscription_plan = 'grassroots' WHERE id = <n>;` (5 seats;
-'movement' = unlimited).
+`UPDATE tenants SET subscription_plan = 'grassroots' WHERE id = <n>;` (3 seats;
+'movement' = 5, and each one after that costs $20 a month and needs a confirmation).
 
 Clean up: `DELETE FROM tenants WHERE id=<n>` does **not** cascade everywhere
 (`campaign_person_facts` FK blocks it). Leave the throwaway tenant and say so in the

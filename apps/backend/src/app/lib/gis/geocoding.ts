@@ -18,7 +18,7 @@ import { hasWaitingGeocodeJob } from './geocode-queue';
  * Two steps with opposite economics, and keeping them straight is the point of this file:
  *
  *  - Geocoding costs money. It is billed per Google request, so it is plan-gated
- *    (`planAllowsGeocoding`), limited per day (`geocode-limits.ts`) and memoised by address
+ *    (`addressLookupsPerMonth`), limited per day (`geocode-limits.ts`) and memoised by address
  *    (`geocode-cache.ts`). A cached address makes no request.
  *  - Boundary matching costs nothing. It is a point-in-polygon test in this process. It runs inline
  *    the moment coordinates exist, and it re-runs whenever a map changes.

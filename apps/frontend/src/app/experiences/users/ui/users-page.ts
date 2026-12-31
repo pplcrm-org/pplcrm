@@ -175,7 +175,8 @@ export class UsersPageComponent implements OnInit {
     if (this.isDemo()) {
       return 'Inviting teammates is locked during the demo. Remove the demo data first.';
     }
-    if (this.seatsRemaining() === 0) {
+    // On a plan that sells seats, the invitation window states the price of one more.
+    if (this.seatsRemaining() === 0 && !this.seatUsage()?.nextSeatCost) {
       return `All ${this.seatUsage()?.seatLimit} seats on the ${this.planLabel()} plan are in use. Upgrade under Billing in Workspace settings, or deactivate a user.`;
     }
     return null;

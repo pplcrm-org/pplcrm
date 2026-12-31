@@ -270,7 +270,7 @@ export const jobPayloadSchema = z.discriminatedUnion('type', [
   // ── External account sync ───────────────────────────────────────────────
   z.object({ type: z.literal('schedule_sync_jobs') }),
   /** Permanently delete synced inbox mail for workspaces 30+ days past a downgrade to Free
-   * (the shared inbox is Grassroots+) — see billing/inbox-purge.ts for the scheduling rules. */
+   * (the shared inbox is Movement+) — see billing/inbox-purge.ts for the scheduling rules. */
   z.object({ type: z.literal('purge_downgraded_inboxes') }),
   z.object({
     type: z.literal('google_sync'),
@@ -486,6 +486,9 @@ export const jobPayloadSchema = z.discriminatedUnion('type', [
     duplicate_decision: z.enum(['merge', 'skip', 'import_new']).nullish(),
     // Persons only — static list every imported/merged person is added to.
     list_name: z.string().nullish(),
+    // Persons only — when the user confirmed that everyone in the file agreed to get email. Set means
+    // that the people of the file are subscribed in the import's campaign.
+    email_consent_at: z.string().nullish(),
   }),
 
   // ── Exports ──────────────────────────────────────────────────────────────

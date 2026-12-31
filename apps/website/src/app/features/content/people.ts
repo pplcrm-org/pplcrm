@@ -385,8 +385,8 @@ export const INBOX_GUIDE: FeatureGuide = {
   requirements: [
     {
       icon: 'banknotes',
-      title: 'Grassroots plan',
-      body: 'The shared inbox needs Grassroots or Movement. Tasks and contact notes are also on the Free plan.',
+      title: 'Movement plan',
+      body: 'The shared inbox needs Movement. Tasks and contact notes are also on the Free plan.',
     },
     {
       icon: 'inbox',

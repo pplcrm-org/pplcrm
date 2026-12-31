@@ -15,7 +15,7 @@ describe('geocodeChipSpec (binding §6 contract)', () => {
     expect(geocodeChipSpec('pending')).toEqual({ label: 'Locating…', type: 'info' });
   });
   it('says a waiting address is over the daily limit, and leaves the other states alone', () => {
-    expect(geocodeChipSpec('pending', true)).toEqual({ label: 'Waiting: daily limit', type: 'info' });
+    expect(geocodeChipSpec('pending', true)).toEqual({ label: 'Waiting: lookup limit', type: 'info' });
     expect(geocodeChipSpec('success', true).label).toBe('Located');
     expect(geocodeChipSpec('failed', true).label).toBe('Address problem');
   });

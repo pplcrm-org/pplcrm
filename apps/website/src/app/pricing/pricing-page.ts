@@ -6,14 +6,15 @@ import {
   bracketIndexForSubscribers,
   cadenceLabel,
   emailCapForQuantity,
-  FEATURE_MATRIX,
+  CAMPAIGN_ADDON,
+  EXTRA_SEAT_MONTHLY_PRICE,
   PLANS,
   PLANS_BY_KEY,
   maxQuantity,
   subscriberCapForQuantity,
   priceForQuantity,
 } from '@common';
-import type { BillingInterval, FeatureMatrixRow, PlanDef } from '@common';
+import type { BillingInterval, PlanDef } from '@common';
 
 import { AudienceBar } from '../story/audience-bar';
 import { ClosingBand } from '../story/closing-band';
@@ -23,6 +24,15 @@ import { CurrencySwitcher } from '../ui/currency-switcher';
 import { SiteFooter } from '../ui/site-footer';
 import { SiteHeader } from '../ui/site-header';
 import { SIGNUP_URL } from '../ui/site-nav';
+import {
+  CONTACT_CHOICES,
+  DOOR_ROWS,
+  INBOX_USERS,
+  MAX_COMPARED_CONTACTS,
+  needRows,
+  PRICES_CHECKED_ON,
+  PRICE_SOURCES,
+} from './separate-tools-content';
 
 // Price the same subscriber brackets as checkout, including the largest Movement tier.
 const SLIDER_STOPS = [
@@ -31,70 +41,26 @@ const SLIDER_STOPS = [
   ),
 ].sort((a, b) => a - b);
 
-/** The plan keys `FEATURE_MATRIX` carries values for (exactly the displayed plans). */
-type MatrixPlanKey = keyof FeatureMatrixRow['values'];
+/** Ridings and districts come from mapped addresses, and mapping one takes a lookup. */
+const LOOKUPS_LINE = `Riding or district for ${PLANS_BY_KEY.movement.addressLookups} new addresses a month`;
 
-function isMatrixPlanKey(key: string): key is MatrixPlanKey {
-  return key === 'free' || key === 'grassroots' || key === 'movement';
-}
-
-/** The lowest plan that has the feature, or null for a limit that every plan states in words. */
-function firstPlanWith(row: FeatureMatrixRow): MatrixPlanKey | null {
-  const { free, grassroots, movement } = row.values;
-  if (free === true) return 'free';
-  if (grassroots === true) return 'grassroots';
-  return movement === true ? 'movement' : null;
-}
-
-const MATRIX_ROWS: readonly FeatureMatrixRow[] = FEATURE_MATRIX.flatMap((group) => group.rows);
-/** No verified custom report builder, code editor or conditional content editor. */
-const NOT_ADVERTISED = ['Custom reports', 'Custom-coded templates', 'Dynamic content'];
-
-/** Plainer names for some of the shared matrix rows. */
-const FEATURE_LABELS: Readonly<Record<string, string>> = {
-  'AI deliverability check on every send': 'Newsletter content checks',
-  'People CRM': 'Contact records',
-  'CSV import/export': 'CSV import and export',
-  'Send from your own verified domain': 'Send from your own domain',
-  'Pre-built templates': 'Newsletter templates',
-  'Email scheduling': 'Scheduled sending',
-  'Role-based access': 'Staff permissions',
-  'Demo workspace': 'Sample workspace',
-  'Unlimited contacts & households': 'Unlimited contacts and households',
-  'Shared inbox (Gmail & Microsoft mailbox sync)': 'Shared inbox for Gmail and Outlook',
-  'Volunteer management (teams & events)': 'Volunteers, teams and events',
-  'Lists (segments)': 'Lists',
-  'Canvassing companion app': 'Canvassing app for volunteers',
-  'Turf cutting': 'Dividing up the doors',
-  'Walk lists & routes': 'Walk lists and routes',
-  'Deliveries companion app': 'Delivery app for volunteers',
-  'Route optimization': 'Delivery route planning',
-  'Delivery monitoring': 'Delivery progress',
-  'Companion volunteer access & monitoring': 'Volunteer access controls',
-  'Emailable subscribers': 'Email subscribers',
-  'Emails / month': 'Emails per month',
-  'Companion volunteers': 'Volunteers using the app',
+/** What each plan card lists. The staff users come from plans.ts; the rest mirrors GATED_FEATURES
+ * there, so a feature that changes plans changes here too (pplcrm-website-claims). */
+const CARD_LINES: Readonly<Record<string, readonly string[]>> = {
+  grassroots: ['Newsletters and automations', 'Lists, forms and donations', 'Volunteers and events'],
+  movement: ['Everything in Grassroots', 'Shared inbox for your team', LOOKUPS_LINE],
 };
 
-/** One-line summary per plan. Mirrors the GATED_FEATURES split in plans.ts; if a feature moves
- * between tiers, update this wording too (pplcrm-website-claims). */
-const STEP_UP_LABELS: Readonly<Record<string, string>> = {
-  free: 'Keep track of people and households, import CSV files and send newsletters.',
-  grassroots: 'Adds the shared inbox, forms, donations and volunteer shifts.',
-  movement: 'Adds canvassing, deliveries and an app that works offline for your volunteers.',
-};
+const BYTES_PER_GB = 1024 ** 3;
 
-/** The colors of a plan's top border. */
-const PLAN_BORDERS: Readonly<Record<string, string>> = {
-  free: 'border-sky',
-  grassroots: 'border-primary',
-  movement: 'border-mint',
-};
+/** The contacts the comparison starts with. Most lists hold more people than those who subscribe. */
+const FIRST_CONTACTS = 10_000;
 
 @Component({
   selector: 'pc-pricing-page',
   imports: [RouterLink, SiteHeader, SiteFooter, CurrencySwitcher, AudienceBar, NetworkHero, ClosingBand],
   templateUrl: './pricing-page.html',
+  styleUrl: './pricing-page.css',
 })
 export class PricingPage {
   protected readonly signupUrl = SIGNUP_URL;
@@ -107,31 +73,44 @@ export class PricingPage {
     return this.currency.isConverted() ? `${selected} prices are estimates.` : 'Conversion unavailable. Showing USD.';
   });
 
-  /** The self-service plans available through checkout. */
-  protected readonly tiers: readonly PlanDef[] = PLANS.filter((plan) => plan.displayed);
+  /** The plans on sale. The add-on goes with either of them, and Free has a line of its own. */
+  protected readonly tiers: readonly PlanDef[] = PLANS.filter((plan) => plan.displayed && plan.purchasable);
+  protected readonly free = PLANS_BY_KEY.free;
+  protected readonly movement = PLANS_BY_KEY.movement;
+  protected readonly grassroots = PLANS_BY_KEY.grassroots;
+  protected readonly addon = CAMPAIGN_ADDON;
+  protected readonly extraUserPrice = computed(() => this.currency.format(EXTRA_SEAT_MONTHLY_PRICE));
+  protected readonly addonPrice = computed(() => this.currency.format(CAMPAIGN_ADDON.monthlyPrice));
 
-  /** What each plan adds to the one before it. */
-  protected readonly included = [
-    { title: 'Every plan', key: 'free', card: 'bg-mist', chip: 'bg-white' },
-    { title: 'Grassroots adds', key: 'grassroots', card: 'bg-night-soft text-white', chip: 'bg-night' },
-    { title: 'Movement adds', key: 'movement', card: 'bg-night text-white', chip: 'bg-night-soft' },
-  ].map((card) => ({
-    ...card,
-    features: MATRIX_ROWS.filter((row) => firstPlanWith(row) === card.key && !NOT_ADVERTISED.includes(row.label)).map(
-      (row) => this.featureLabel(row.label),
-    ),
-  }));
-
-  /** The comparison table: the limits, which the plans state in words. */
-  protected readonly limits = MATRIX_ROWS.filter((row) => firstPlanWith(row) === null);
+  protected readonly contactChoices = computed(() =>
+    CONTACT_CHOICES.filter((contacts) => contacts >= this.subscribers()),
+  );
+  private readonly chosenContacts = signal(FIRST_CONTACTS);
+  /** At least as many contacts as subscribers, whatever was chosen before the slider moved. */
+  protected readonly contacts = computed(() => Math.max(this.chosenContacts(), this.subscribers()));
+  /** The prices of each job. Null for a list longer than the other companies publish prices for. */
+  protected readonly needs = computed(() =>
+    this.subscribers() > MAX_COMPARED_CONTACTS ? null : needRows(this.subscribers(), this.contacts()),
+  );
+  /** "$60, $150, $259 and $349": the separate tools with only the subscribers in Mailchimp. */
+  protected readonly lowerPrices = computed(() => {
+    const prices = (this.needs() ?? []).map((row) => this.price(row.toolsPriceSubscribersOnly));
+    return `${prices.slice(0, -1).join(', ')} and ${prices.at(-1)}`;
+  });
+  protected readonly maxCompared = MAX_COMPARED_CONTACTS.toLocaleString('en-US');
+  protected readonly freeEmails = emailCapForQuantity('free', 1).toLocaleString('en-US');
+  protected readonly doorRows = DOOR_ROWS;
+  protected readonly sources = PRICE_SOURCES;
+  protected readonly inboxUsers = INBOX_USERS;
+  protected readonly checkedOn = PRICES_CHECKED_ON;
   protected readonly closing = {
     heading: 'Try the paid features first',
     body: 'Try them with sample data. You can choose a plan when you’re ready to send email or connect your accounts.',
   };
 
-  /** Billing interval the cards and comparison table price at. The marketing page defaults to
-   * Annual (the in-app billing page keeps Monthly — see the plans.ts decision log). */
-  protected readonly interval = signal<BillingInterval>('year');
+  /** Billing interval the plan cards price at. Monthly first, because the add-on, the extra users
+   * and the comparison below are monthly prices and have to add up with the cards. */
+  protected readonly interval = signal<BillingInterval>('month');
   protected readonly annualBadge = `${ANNUAL_MONTHS_FREE} months free`;
 
   protected readonly maxStopIndex = SLIDER_STOPS.length - 1;
@@ -150,6 +129,26 @@ export class PricingPage {
     }
   }
 
+  protected onContacts(event: Event): void {
+    if (event.target instanceof HTMLSelectElement) this.chosenContacts.set(Number(event.target.value));
+  }
+
+  protected storage(plan: PlanDef): string {
+    return `${Number(plan.storageBytes) / BYTES_PER_GB} GB`;
+  }
+
+  protected cardLines(plan: PlanDef): readonly string[] {
+    return CARD_LINES[plan.key] ?? [];
+  }
+
+  protected price(usd: number): string {
+    return this.currency.format(usd);
+  }
+
+  protected count(value: number | null): string {
+    return (value ?? 0).toLocaleString('en-US');
+  }
+
   protected setInterval(interval: BillingInterval): void {
     this.interval.set(interval);
   }
@@ -157,7 +156,7 @@ export class PricingPage {
   /** Live price at the slider's subscriber count, formatted in the active display currency.
    * On annual, paid tiers show the rounded monthly-equivalent of the annual total (`$24` —
    * the exact total renders alongside via `annualNote`, with the rounding disclaimer below
-   * the cards); Free keeps its plain `$0` (nothing to bill annually). */
+   * the cards). */
   protected priceLabel(plan: PlanDef): string {
     const index = bracketIndexForSubscribers(plan.key, this.subscribers());
     if (index === null) return 'Contact us';
@@ -167,9 +166,9 @@ export class PricingPage {
     return this.currency.format(priceForQuantity(plan.key, index));
   }
 
-  /** The card's cadence line ('per month' / 'per month, billed annually' / 'forever'). */
+  /** The card's cadence line ('per month' / 'per month, billed annually'). */
   protected cadence(plan: PlanDef): string {
-    return plan.key === 'free' ? 'No subscription charge' : cadenceLabel(plan, this.interval());
+    return cadenceLabel(plan, this.interval());
   }
 
   /** "$290 per year" under an annual paid-tier price; null whenever
@@ -182,12 +181,7 @@ export class PricingPage {
     return `${total} per year`;
   }
 
-  /** The Free tier's $0, formatted in the active currency (shown when the slider sits above 1,000). */
-  protected zeroPrice(): string {
-    return this.currency.format(0);
-  }
-
-  /** The slider sits past this tier's largest bracket (Free above 1,000; Grassroots above 100,000). */
+  /** The slider sits past this tier's largest bracket (Grassroots above 100,000). */
   protected overMax(plan: PlanDef): boolean {
     return bracketIndexForSubscribers(plan.key, this.subscribers()) === null;
   }
@@ -199,24 +193,5 @@ export class PricingPage {
 
   protected maxSubscribersLabel(plan: PlanDef): string {
     return subscriberCapForQuantity(plan.key, maxQuantity(plan.key)).toLocaleString('en-US');
-  }
-
-  protected featureLabel(label: string): string {
-    return FEATURE_LABELS[label] ?? label;
-  }
-
-  protected planBorder(plan: PlanDef): string {
-    return PLAN_BORDERS[plan.key] ?? 'border-sky';
-  }
-
-  /** The card's "what this tier adds" one-liner. */
-  protected stepUpLabel(plan: PlanDef): string {
-    return STEP_UP_LABELS[plan.key] ?? plan.blurb;
-  }
-
-  /** One cell of the limits table. */
-  protected limitValue(row: FeatureMatrixRow, plan: PlanDef): string {
-    const value = isMatrixPlanKey(plan.key) ? row.values[plan.key] : '';
-    return value === 'Choose your region' ? 'Canada (US and EU requests recorded only)' : String(value);
   }
 }

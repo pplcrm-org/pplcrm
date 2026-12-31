@@ -1,12 +1,12 @@
 ---
 name: pplcrm-sending-guards
-description: "The anti-abuse layer around outbound email and plan enforcement: pre-send gates in send-guards.ts, the newsletter preflight score, bounce/complaint tripwires, the per-tenant hourly send cap, and the FEATURE_MATRIX plan gate (plan-gate.ts + GATED_FEATURES). USE WHEN a send is blocked/paused/suspended, a 'Deliverability score N' error blocks a send, a tenant hit 'requires the Grassroots plan', changing plan feature gates or send caps/tripwire/preflight thresholds, un-pausing a tenant, or touching newsletter_send_log / newsletter_content_checks / tenants.sending_paused_at / phone verification. EXAMPLES: 'why can't this free tenant send', 'why is this newsletter blocked at score 42', 'gate the new module to Movement'."
+description: "The anti-abuse layer around outbound email and plan enforcement: pre-send gates in send-guards.ts, the newsletter preflight score, bounce/complaint tripwires, the per-tenant hourly send cap, and the plan and Campaign add-on gate (plan-gate.ts + GATED_FEATURES). USE WHEN a send is blocked/paused/suspended, a 'Deliverability score N' error blocks a send, a tenant hit 'requires the Grassroots plan', changing plan feature gates or send caps/tripwire/preflight thresholds, un-pausing a tenant, or touching newsletter_send_log / newsletter_content_checks / tenants.sending_paused_at / phone verification. EXAMPLES: 'why can't this free tenant send', 'why is this newsletter blocked at score 42', 'gate the new module to Movement'."
 ---
 
 # Sending guards & plan enforcement (anti-abuse layer)
 
 Added 2026-07-14 to stop free-tier signups being used for spam. Two subsystems: **send guards**
-(newsletter sending) and **plan gates** (FEATURE_MATRIX enforcement).
+(newsletter sending) and **plan gates** (`GATED_FEATURES` enforcement).
 
 ## Which pipe is which — read this first
 
@@ -154,12 +154,12 @@ All constants (caps, rates, messages) live at the top of that file. Enforcement 
      settled plan, which since 2026-08-15 means the demo data must be gone first (see the
      demo/plan gate section below). UI: Workspace → Communications → "Sending phone
      verification", and step 4 of the go-live wizard.
-   - Free plan and emailable-subscriber count > 1,000 (the live count via
+   - Free plan and subscriber count (people subscribed in a campaign that is not archived) > 1,000 (the live count via
      `countEmailableSubscribers`, checked against `exceededSubscriberCap`) → PRECONDITION_FAILED
      (added 2026-08-01). Free only, by decision — paid tiers over their top bracket stay
      billed-at-max + warned, never blocked. The composer mirrors it via `sendQuota`'s
-     `subscriberCapBlock` (Send now disabled + error card). Known accepted limitation: rotating
-     do-not-contact flags can duck the live count, but total volume stays bounded by the monthly
+     `subscriberCapBlock` (Send now disabled + error card). Known accepted limitation: unsubscribing
+     people can duck the live count, but total volume stays bounded by the monthly
      allowance. Stated in EULA §8 + security page.
    - Free plan and tenant younger than 7 days → warm-up cap: ≤100 emails per rolling 24h
      (`warmupDailyCap`, summed from `newsletter_send_log`).
@@ -168,8 +168,8 @@ All constants (caps, rates, messages) live at the top of that file. Enforcement 
      `tenants.subscription_quantity`, or the higher size already paid for until the renewal when
      the list has shrunk (`allowanceQuantity` in `modules/billing/paid-quantity.ts`, read in
      `loadSendingTenant`) =
-     `emailsPerSubscriber` × the billed bracket's subscriber cap (2× Free, 8× Grassroots,
-     12× Movement; enterprise uncapped), metered from `newsletter_send_log` over `sendWindow()` —
+     `emailsPerSubscriber` × the billed bracket's subscriber cap (2× Free, 6× Grassroots,
+     8× Movement; enterprise uncapped), metered from `newsletter_send_log` over `sendWindow()` —
      the billing cycle stepped monthly back from `subscription_ends_at` (so annual still resets
      monthly), or the UTC calendar month for free tenants. This is the plan meter (added
      2026-07-18): sending N emails requires being billed like an N-sized audience, which closes
@@ -337,7 +337,7 @@ newsletter is then re-sent from the UI and resumes at its `send_offset`.
 
 **Website claims:** the 5% bounce / 1% complaint tripwires, the **import list-quality pause + DNS/disposable
 suppression on import** (EULA §8, security page — both updated 2026-07-24), the warm-up cap, the
-verified-domain requirement and the enforced monthly allowance (2×/8×/12× multipliers on the
+verified-domain requirement and the enforced monthly allowance (2×/6×/8× multipliers on the
 security page; "enforced at send time" in EULA §8) are quoted verbatim on the marketing site
 (EULA §8, security page, FAQ). The preflight is also stated publicly: the "below 50 cannot send" threshold (security page,
 EULA §8 bullet, help articles) and Anthropic in the privacy policy's subprocessor list + the
@@ -415,11 +415,9 @@ Apple users look like openers, so the resend under-reaches rather than over-reac
 
 ## Plan gates — `apps/backend/src/app/lib/plan-gate.ts`
 
-`GATED_FEATURES` in `libs/common/src/lib/billing/plans.ts` is the machine-readable core of
-FEATURE_MATRIX (keep both in sync): **inbox** (shared inbox / mailbox sync, added
-2026-08-01)/forms/donations/automations/lists/volunteers (staff-side management: teams,
-volunteer-events)/**api** → `grassroots`+; canvassing/deliveries/companions (companion-access) →
-`movement`+. `planFeatureGate(feature)` is a tRPC
+`GATED_FEATURES` in `libs/common/src/lib/billing/plans.ts` says what each feature needs: forms/donations/automations/lists/volunteers (staff-side management: teams,
+volunteer-events)/**api** → `grassroots`+; **inbox** (shared inbox / mailbox sync, Movement since
+2026-12-30) → `movement`+; canvassing/deliveries/companions (companion-access) → the Campaign add-on. `planFeatureGate(feature)` is a tRPC
 middleware that blocks **mutations only** (reads stay open — disclosure over suppression);
 gated routers rebind locally:
 
@@ -435,6 +433,14 @@ web-forms, donations (and `donations/receipts`, and the staff side of donor-port
 volunteer-events, and stall (sign-up sheets — needs **both** `companions` and `forms`). One
 single procedure is gated by itself: `newsletters.sendAutomationTest` (`automations`).
 Unknown/missing plan values fail closed to `free`.
+
+**The Campaign add-on (2026-12-30).** Canvassing, deliveries and companion access are not in any
+plan. They come with `CAMPAIGN_ADDON` ($99 a month, 5 seats, 10,000 address lookups a calendar month on top of the plan's: `addressLookupsPerMonth`), a separate monthly
+Stripe subscription beside either paid plan (`billing/campaign-addon.ts`, `tenants.campaign_addon_*`). Check these
+features with `workspaceAllowsFeature({ plan, demoModeAt, campaignAddon }, feature)` / `planFeatureGate(...)`, or
+`workspaceHasFeature(user, feature)` in the frontend, never with `planAllowsFeature`, whose type refuses them.
+Movement includes 5 staff seats and sells more at $20 a month (`billing/extra-seats.ts`): `requireSeat` refuses with the
+price until the caller sends `confirm_extra_seat`.
 
 **Demo mode gates as Movement (2026-08-10 operator decision):** every plan check that decides
 FEATURE access resolves through `effectivePlanKey(subscription_plan, demo_mode_at)` from

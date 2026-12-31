@@ -31,8 +31,7 @@ import type { Limit } from '../districts/districts-content';
  *    `addRequestsFromList` in the deliveries controller
  *  - the yard-sign standing card on household and person pages → experiences/households +
  *    experiences/persons
- *  - plan gating (deliveries and companions are Movement; a demo workspace gates as
- *    Movement) → `libs/common/src/lib/billing/plans.ts`
+ *  - plan gating (deliveries and companions need the Campaign add-on; a demo workspace has it) → `libs/common/src/lib/billing/plans.ts`
  *
  * If any of those change, this file changes in the same commit. Do not add a number here
  * that is not read off the code.
@@ -194,7 +193,7 @@ export const LIMITS: readonly Limit[] = [
   },
   {
     icon: 'banknotes',
-    title: 'Movement plan',
-    body: 'You need Movement to manage requests and send volunteers out with your own data.',
+    title: 'Campaign add-on',
+    body: 'You need the Campaign add-on to manage requests and send volunteers out with your own data. It works with Grassroots or Movement.',
   },
 ];

@@ -262,12 +262,12 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'monthly-allowance', text: 'The monthly email allowance' },
       {
         kind: 'p',
-        text: 'Every plan includes a monthly newsletter-email allowance tied to its subscriber bracket: **2×** your subscriber cap on Free, **8×** on Grassroots, and **12×** on Movement — enough for a weekly newsletter with plenty of room to spare. The composer’s **Review & send** step shows exactly how much remains, and a send larger than the remainder is declined with the numbers and the reset date rather than partially sent. Emails sent by [automations](/help/automations) count toward the same allowance and limits. The allowance resets every billing month, and because growing your list moves you up a bracket automatically, it grows with your audience — see [Plans and billing](/help/settings).',
+        text: 'Every plan includes a monthly newsletter-email allowance tied to its subscriber bracket: **2×** your subscriber cap on Free, **6×** on Grassroots, and **8×** on Movement — enough for a weekly newsletter on the paid plans. The composer’s **Review & send** step shows exactly how much remains, and a send larger than the remainder is declined with the numbers and the reset date rather than partially sent. Emails sent by [automations](/help/automations) count toward the same allowance and limits. The allowance resets every billing month, and because growing your list moves you up a bracket automatically, it grows with your audience — see [Plans and billing](/help/settings).',
       },
       { kind: 'h2', id: 'subscriber-cap', text: 'The Free-plan subscriber limit' },
       {
         kind: 'p',
-        text: 'The Free plan includes up to **1,000 emailable subscribers**, and the limit is enforced at send time: while your workspace has more than 1,000 emailable subscribers, newsletter sends are blocked — the composer says so on **Review & send** instead of surprising you with an error. Nothing is deleted: your contacts all stay, and the block lifts the moment your emailable list is back at 1,000 or fewer (remove email addresses or mark people **Do not contact**) or you upgrade. Only *emailable* people count — contacts without an email address, people who unsubscribed from all your emails, do-not-contact records and suppressed addresses don’t.',
+        text: 'The Free plan includes up to **1,000 email subscribers**, and the limit is enforced at send time: while your workspace has more than 1,000, newsletter sends are blocked — the composer says so on **Review & send** instead of surprising you with an error. Nothing is deleted: your contacts all stay, and the block lifts the moment you have 1,000 subscribers or fewer, or you upgrade. A person counts once if they are subscribed in at least one campaign that isn’t archived. Contacts who never subscribed, people who unsubscribed, do-not-contact records and suppressed addresses don’t count.',
       },
       { kind: 'h2', id: 'content-check', text: 'The content check before every send' },
       {
@@ -304,7 +304,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'plan-features', text: 'Plan-gated features' },
       {
         kind: 'p',
-        text: 'Some features are enforced by plan: the shared inbox (mailbox sync), forms, donations, automations, lists, volunteer management (teams and events) and API access (including Zapier) need **Grassroots** or higher; canvassing, deliveries and companion volunteer access need **Movement**. Moving to the Free plan turns these off — and synced inbox email is scheduled for deletion 30 days after the downgrade (see [Plans and billing](/help/settings)). See your options under [Workspace → Billing](/workspace/billing).',
+        text: 'Some features are enforced by plan: forms, donations, automations, lists, volunteer management (teams and events) and API access (including Zapier) need **Grassroots** or higher; the shared inbox (mailbox sync) needs **Movement**; canvassing, deliveries and the volunteer app need the **Campaign add-on**. Moving to a smaller plan turns off what it doesn’t include. When that closes the shared inbox, synced email is scheduled for deletion 30 days after the downgrade (see [Plans and billing](/help/settings)). See your options under [Workspace → Billing](/workspace/billing).',
       },
     ],
   },
@@ -416,8 +416,8 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
       {
         kind: 'callout',
         tone: 'info',
-        title: 'The shared inbox is a Grassroots feature',
-        text: 'Gmail and Microsoft mailbox connections require **Grassroots** or higher. The demo includes a sample inbox. Moving to Free locks the inbox and stops sync. Synced copies are scheduled for deletion **30 days** after the downgrade. Upgrade before deletion to keep them. See [Plans and billing](/help/settings).',
+        title: 'The shared inbox is a Movement feature',
+        text: 'Gmail and Microsoft mailbox connections require **Movement**. The demo includes a sample inbox. Moving to Grassroots or Free locks the inbox and stops sync. Synced copies are scheduled for deletion **30 days** after the downgrade. Upgrade before deletion to keep them. See [Plans and billing](/help/settings).',
       },
       {
         kind: 'callout',

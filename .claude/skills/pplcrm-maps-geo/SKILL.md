@@ -122,22 +122,26 @@ later day. The backend answers that with `isWaitingForGeocodeLimit` (`lib/gis/ge
 
 Canvassing readiness and delivery coverage read these same states.
 
-**`skipped` = plan-gated, not broken.** Real (paid) geocoding is Movement-only
+**`skipped` = plan-gated, not broken.** Real (paid) geocoding comes with Movement (500 lookups a month) and the Campaign add-on (10,000 more)
 (cost control): households on lower tiers are never sent to the Google Geocoding
 API — the enqueue helper marks them `skipped`. Mock/test/no-key geocoding is free
 and stays ungated (demo/dev/CI still get pins). The gate lives in the ONE enqueue
 helper `apps/backend/src/app/lib/gis/geocode-queue.ts` (`enqueueGeocodeJobs`) — both
 `HouseholdRepo.addMany` and the single-address update path call it. The plan check is
-`planAllowsGeocoding` (`@common`, min plan `GEOCODING_MIN_PLAN = 'movement'`).
+`workspaceAllowsGeocoding` (`@common`). After a billing change `queueSkippedHouseholds`
+also starts what waited for the next month.
 
-**Two daily limits on paid requests**, counted when a request is about to be made, not when a
-job is queued (`lib/gis/geocode-limits.ts`, `takeGeocodeRequest`): one per workspace
-(`GEOCODE_DAILY_BUDGET`, default 25,000) and one for all workspaces together
-(`GEOCODE_DAILY_BUDGET_ALL_WORKSPACES`, default 50,000). The counts are `rate_limits` rows per
-UTC day; a count that cannot be written means no request. When a limit is used up,
-`handleGeocodeHousehold` moves the waiting jobs to later days in turn order
-(`moveGeocodeJobsToLaterDays`), so they wait and never fail. A workspace that is suspended, paused
-or scheduled for deletion is `on_hold` (`geocodeStanding`) and its jobs are postponed.
+**Three limits on paid requests**, counted when a request is about to be made, not when a
+job is queued (`lib/gis/geocode-limits.ts`, `takeGeocodeRequest`). Two are per UTC day: one per
+workspace (`GEOCODE_DAILY_BUDGET`, default 25,000) and one for all workspaces together
+(`GEOCODE_DAILY_BUDGET_ALL_WORKSPACES`, default 50,000). One is per calendar month (UTC) and per
+workspace: `addressLookupsPerMonth` (`@common`), what the plan and the Campaign add-on include,
+read by `geocodeLimitsFor`. The daily counts are `rate_limits` rows; the monthly count is on the
+`tenants` row. A count that cannot be written means no request. When a limit is used up,
+`handleGeocodeHousehold` moves the waiting jobs to later days in turn order, or to the next month
+for the monthly limit (`moveGeocodeJobsToLaterDays`), so they wait and never fail. A workspace
+that is suspended, paused or scheduled for deletion is `on_hold` (`geocodeStanding`) and its jobs
+are postponed.
 
 ## Geocoding runs as a transactional-outbox job
 

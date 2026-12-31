@@ -398,7 +398,7 @@ describe('handleImportCsvJob', () => {
   it('enqueues the continuation when it knows its own job row id and finds no rival job', async () => {
     mockCsvBlob('First,Email\nAda,ada@example.com\nBob,bob@example.com\n');
     // Run-state read, tenant-plan read, then the rival-job lookup finds nothing.
-    const db: any = makeScriptedDb([undefined, undefined, undefined]);
+    const db: any = makeScriptedDb([undefined, { subscription_plan: 'grassroots' }, undefined]);
 
     await handleImportCsvJob(csvPayload(), db, { rowsPerRun: 1, jobId: 'job-row-1' });
 
@@ -411,7 +411,7 @@ describe('handleImportCsvJob', () => {
     // not be lengthened when an existing pending/processing job will resume it anyway.
     mockCsvBlob('First,Email\nAda,ada@example.com\nBob,bob@example.com\n');
     // Run-state read, tenant-plan read, then the rival-job lookup finds a sibling job row.
-    const db: any = makeScriptedDb([undefined, undefined, { id: 'rival-job-row' }]);
+    const db: any = makeScriptedDb([undefined, { subscription_plan: 'grassroots' }, { id: 'rival-job-row' }]);
 
     await handleImportCsvJob(csvPayload(), db, { rowsPerRun: 1, jobId: 'job-row-1' });
 
@@ -449,7 +449,7 @@ describe('handleImportCsvJob completion summary email', () => {
   const scripted = (): Kysely<Models> =>
     makeScriptedDb([
       undefined,
-      undefined,
+      { subscription_plan: 'grassroots' },
       { email: 'importer@example.com', first_name: 'Ivy', profile_preferences: null },
       { inserted_count: 3, error_count: 0, skipped_count: 1 },
     ]);

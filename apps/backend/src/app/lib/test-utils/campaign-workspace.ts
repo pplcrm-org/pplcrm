@@ -136,7 +136,12 @@ export async function addCampaign(
 
 export async function createCampaignWorkspace(): Promise<CampaignWorkspace> {
   const tenantId = uid();
-  await insert('tenants', { id: tenantId, name: 'Campaign workspace', subscription_plan: 'movement' });
+  await insert('tenants', {
+    id: tenantId,
+    name: 'Campaign workspace',
+    subscription_plan: 'movement',
+    campaign_addon_status: 'active',
+  });
   const admin = await addCaller(tenantId, 'owner', null);
   await db.updateTable('tenants').set({ admin_id: admin.id }).where('id', '=', tenantId).execute();
   await addCampaign({ admin, tenantId }, 'office');

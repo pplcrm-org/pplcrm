@@ -191,6 +191,8 @@ export class PersonsService extends AbstractAPIService<DATA_TYPE, UpdatePersonsT
       file_name?: string | null;
       duplicate_decision?: 'merge' | 'skip' | 'import_new';
       list_name?: string;
+      /** The user confirmed that everyone in the file agreed to get email: subscribe them. */
+      email_consent_confirmed?: boolean;
     },
     options?: { skipErrorHandler?: boolean },
   ): Promise<RouterOutputs['persons']['import']> {
@@ -205,6 +207,7 @@ export class PersonsService extends AbstractAPIService<DATA_TYPE, UpdatePersonsT
         file_name: input.file_name ?? undefined,
         duplicate_decision: input.duplicate_decision ?? 'skip',
         list_name: input.list_name,
+        email_consent_confirmed: input.email_consent_confirmed ?? false,
         campaign_id: campaignId,
       },
       options?.skipErrorHandler ? { context: { skipErrorHandler: true } } : undefined,
@@ -213,7 +216,25 @@ export class PersonsService extends AbstractAPIService<DATA_TYPE, UpdatePersonsT
 
   /** Email-identity duplicate check for the CSV import wizard's Review step (spec §17). */
   public checkDuplicateEmails(emails: string[]): Promise<RouterOutputs['persons']['checkDuplicateEmails']> {
-    return this.api.persons.checkDuplicateEmails.query({ emails });
+    return this.api.persons.checkDuplicateEmails.mutate({ emails }, { context: { skipErrorHandler: true } });
+  }
+
+  /** How many of these addresses an import would add to the subscriber count of the current campaign. */
+  public async countNewSubscribers(
+    emails: string[],
+    duplicate_decision: 'merge' | 'skip' | 'import_new',
+  ): Promise<number> {
+    const campaign_id = await selectedCampaignId(this.campaignContext, { silent: true });
+    const { added } = await this.api.persons.countNewSubscribers.mutate(
+      { emails, duplicate_decision, campaign_id },
+      { context: { skipErrorHandler: true } },
+    );
+    return added;
+  }
+
+  /** The subscriber count and the paid size, for the price shown before an import that subscribes people. */
+  public getSubscriberAllowance(): Promise<RouterOutputs['persons']['getSubscriberAllowance']> {
+    return this.api.persons.getSubscriberAllowance.query(undefined, { context: { skipErrorHandler: true } });
   }
 
   public async removeHousehold(id: string) {

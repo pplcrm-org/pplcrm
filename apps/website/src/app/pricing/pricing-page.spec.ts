@@ -2,7 +2,7 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { annualPriceForQuantity, priceForQuantity } from '@common';
+import { annualPriceForQuantity, CAMPAIGN_ADDON, priceForQuantity } from '@common';
 
 import { CurrencyService } from '../ui/currency.service';
 import { PricingPage } from './pricing-page';
@@ -60,6 +60,7 @@ describe('the prices on the pricing page', () => {
 
   it('are the yearly total and what it comes to per month, or the monthly price', async () => {
     await open();
+    press('Annual, 2 months free');
     expect(card('Grassroots')).toContain(`${usd(annualPriceForQuantity('grassroots', 1))} per year`);
     expect(card('Grassroots')).toContain(`${usd(Math.round(annualPriceForQuantity('grassroots', 1) / 12))} per month`);
 
@@ -73,9 +74,8 @@ describe('the prices on the pricing page', () => {
     await open();
     press('Monthly');
     slideTo('5,000');
-    expect(card('Grassroots')).toContain('40,000 emails per month');
+    expect(host().textContent).toContain('40,000 emails on Movement');
     expect(card('Grassroots')).not.toContain(`${usd(priceForQuantity('grassroots', 1))} per month`);
-    expect(card('Free')).toContain('Up to 1,000 subscribers');
 
     slideTo('200,000');
     expect(card('Grassroots')).toContain('Contact us');
@@ -114,5 +114,45 @@ describe('the prices on the pricing page', () => {
     const currency = TestBed.inject(CurrencyService);
     await vi.waitFor(() => expect(currency.rates()['CAD']).toBe(1.4));
     expect(currency.currency()).toBe('USD');
+  });
+
+  describe('the cost of each job', () => {
+    /** The two prices of a row, by the job in its first cell. */
+    const prices = (need: string): string[] => {
+      const row = [...host().querySelectorAll('tr')].find((tr) => tr.querySelector('th')?.textContent?.trim() === need);
+      return [...(row?.querySelectorAll('.big') ?? [])].map((price) => price.textContent?.trim() ?? '');
+    };
+    const chooseContacts = (contacts: string): void => {
+      const select = host().querySelector('#contact-count') as HTMLSelectElement;
+      select.value = contacts;
+      select.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+    };
+
+    it('adds the add-on to the price on the plan card, and follows the slider', async () => {
+      await open();
+      const withAddon = (index: number): string =>
+        usd(priceForQuantity('grassroots', index) + CAMPAIGN_ADDON.monthlyPrice);
+      expect(prices('Send newsletters and knock on doors')).toEqual([withAddon(1), '$334']);
+      slideTo('2,500');
+      expect(prices('Send newsletters and knock on doors')).toEqual([withAddon(2), '$334']);
+      expect(host().textContent).toContain('$60, $150, $259 and $349');
+    });
+
+    it('charges only the other tools for the contacts', async () => {
+      await open();
+      chooseContacts('40000');
+      expect(prices('Send newsletters and manage supporters')).toEqual(['$29', '$410']);
+      expect(prices('Do all of it')).toEqual(['$188', '$799']);
+    });
+
+    it('never has fewer contacts than subscribers, and stops where the other prices end', async () => {
+      await open();
+      slideTo('25,000');
+      expect((host().querySelector('#contact-count') as HTMLSelectElement).value).toBe('25000');
+      slideTo('75,000');
+      expect(host().querySelector('#contact-count')).toBeNull();
+      expect(host().textContent).toContain('Choose 50,000 subscribers or fewer above to compare.');
+    });
   });
 });

@@ -86,6 +86,7 @@ async function createSeed(): Promise<Seed> {
       slug: `test-${tenantId}`,
       // Movement so the yard-sign path is open by default; the plan-skip test downgrades.
       subscription_plan: 'movement',
+      campaign_addon_status: 'active',
     })
     .execute();
   await db

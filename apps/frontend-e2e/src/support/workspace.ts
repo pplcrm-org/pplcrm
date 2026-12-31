@@ -173,6 +173,9 @@ export async function addCanvassTurf(client: Client, ws: SeededWorkspace): Promi
   const session = randomBytes(32).toString('hex');
   const by = [ws.tenantId, ws.owner.id];
 
+  // Canvassing comes with the Campaign add-on, not with a plan.
+  await client.query("UPDATE tenants SET campaign_addon_status = 'active' WHERE id = $1", [ws.tenantId]);
+
   const householdId = await insertId(
     client,
     `INSERT INTO households (tenant_id, createdby_id, updatedby_id, campaign_id, street_num, street1, city, lat, lng)
@@ -218,6 +221,11 @@ export async function addCanvassTurf(client: Client, ws: SeededWorkspace): Promi
     [ws.tenantId, volunteerId, hashToken(session), new Date(Date.now() + SESSION_MS)],
   );
   return { id, linkToken, session, householdId, address: '12 Elm Street' };
+}
+
+/** What the workspace looks like once the paid month of its Campaign add-on is over. */
+export async function endCampaignAddon(client: Client, tenantId: string): Promise<void> {
+  await client.query('UPDATE tenants SET campaign_addon_status = NULL WHERE id = $1', [tenantId]);
 }
 
 /** What a phone holds after its volunteer entered the verification code (companion gate/companion-api.ts). */

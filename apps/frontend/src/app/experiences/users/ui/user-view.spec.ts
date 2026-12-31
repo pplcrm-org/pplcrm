@@ -54,6 +54,7 @@ describe('UserViewComponent (merged view + edit)', () => {
       delete: vi.fn(),
       deactivate: vi.fn().mockResolvedValue({ success: true }),
       reactivate: vi.fn().mockResolvedValue({ success: true }),
+      getSeatUsage: vi.fn().mockResolvedValue({ plan: 'movement', seatLimit: 5, seatsUsed: 2, nextSeatCost: null }),
       resendInvite: vi.fn().mockResolvedValue({ success: true }),
       adminTriggerPasswordReset: vi.fn().mockResolvedValue({ success: true }),
       triggerRefresh: vi.fn(),
@@ -273,7 +274,7 @@ describe('UserViewComponent (merged view + edit)', () => {
     expect(component['roleLock']()).toBe('Deactivated accounts keep their role');
     expect(component['lifecycleStrip']()?.action).toBe('reactivate');
     await component['reactivateUser']();
-    expect(mockUsersSvc.reactivate).toHaveBeenCalledWith('user-123');
+    expect(mockUsersSvc.reactivate).toHaveBeenCalledWith('user-123', false);
     expect(component['detail']()?.deactivated_at).toBeNull();
   });
 

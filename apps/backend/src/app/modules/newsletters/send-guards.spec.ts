@@ -78,11 +78,11 @@ describe('warmupDailyCap', () => {
 });
 
 describe('monthlyEmailCap', () => {
-  it('multiplies the billed bracket subscriber cap by the plan multiplier (2x/8x/12x)', () => {
+  it('multiplies the billed bracket subscriber cap by the plan multiplier (2x/6x/8x)', () => {
     expect(monthlyEmailCap('free', 1)).toBe(2_000); // 1,000 × 2
-    expect(monthlyEmailCap('grassroots', 1)).toBe(8_000); // 1,000 × 8
-    expect(monthlyEmailCap('grassroots', 2)).toBe(20_000); // 2,500 × 8
-    expect(monthlyEmailCap('movement', 6)).toBe(240_000); // 20,000 × 12
+    expect(monthlyEmailCap('grassroots', 1)).toBe(6_000); // 1,000 × 6
+    expect(monthlyEmailCap('grassroots', 2)).toBe(15_000); // 2,500 × 6
+    expect(monthlyEmailCap('movement', 6)).toBe(160_000); // 20,000 × 8
   });
 
   it('is uncapped for enterprise (no pricing ladder)', () => {
@@ -111,7 +111,7 @@ describe('exceededSubscriberCap', () => {
     const message = subscriberCapMessage(2_000, 1_000);
     expect(message).toContain('2,000');
     expect(message).toContain('1,000');
-    expect(message).toContain('Do Not Contact');
+    expect(message).toContain('unsubscribe people');
     expect(message).toContain('upgrade');
   });
 });

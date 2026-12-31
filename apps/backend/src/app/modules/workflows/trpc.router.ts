@@ -16,7 +16,7 @@ import { planFeatureGate } from '../../lib/plan-gate';
 
 const workflows = new WorkflowsController();
 
-// FEATURE_MATRIX plan gate: automations are Grassroots-and-up; mutations below are blocked on Free.
+// Plan gate: automations are Grassroots-and-up; mutations below are blocked on Free.
 const authProcedure = baseAuthProcedure.use(planFeatureGate('automations'));
 
 const crud = createCrudRouter(workflows, AddWorkflowObj, UpdateWorkflowObj, authProcedure);

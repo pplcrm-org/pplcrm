@@ -35,6 +35,29 @@ export function planForPriceId(
   return null;
 }
 
+const EXTRA_SEAT_PRICE_ID: Record<BillingInterval, string | undefined> = {
+  month: env.stripeExtraSeatPriceId,
+  year: env.stripeExtraSeatAnnualPriceId,
+};
+
+/** The Stripe price of one extra staff seat. Throws when it is not configured. */
+export function extraSeatPriceId(interval: BillingInterval): string {
+  const id = EXTRA_SEAT_PRICE_ID[interval];
+  if (!id) throw new Error(`Stripe Price ID is not configured for an extra staff seat (${interval})`);
+  return id;
+}
+
+/** The line of a plan's subscription that bills extra staff seats. Undefined when there is none. */
+export function extraSeatItem(items: readonly Stripe.SubscriptionItem[]): Stripe.SubscriptionItem | undefined {
+  return items.find((item) => Object.values(EXTRA_SEAT_PRICE_ID).includes(item.price.id));
+}
+
+/** The line of a plan's subscription that bills the plan: any line that is not the extra seats. */
+export function planItem(items: readonly Stripe.SubscriptionItem[]): Stripe.SubscriptionItem | undefined {
+  const seats = extraSeatItem(items);
+  return items.find((item) => planForPriceId(item.price.id) !== null) ?? items.find((item) => item !== seats);
+}
+
 /** Narrow a stored `tenants.subscription_interval` value (or any unknown) to a BillingInterval. */
 export function asBillingInterval(value: unknown): BillingInterval {
   return value === 'year' ? 'year' : 'month';
@@ -79,6 +102,7 @@ export const UNPAID_PLAN_COLUMNS = {
   subscription_ends_at: null,
   subscription_quantity: 1,
   subscription_interval: 'month',
+  extra_staff_seats: 0,
   ...NOTHING_PAID_BEYOND,
 } as const;
 
@@ -165,6 +189,47 @@ export async function cancelSupersededSubscription(tenantId: string, subscriptio
   }
 }
 
+/** The billing page in the app, where Stripe sends the customer back to. */
+export function billingPageUrl(): string {
+  return `${env.appUrl.replace(/\/+$/, '')}/workspace/billing`;
+}
+
+/**
+ * Create a Stripe Checkout page that starts a subscription. Returns its address.
+ *
+ * Stripe Tax: `customer_update.address: 'auto'` saves the checkout billing address onto the Customer (we
+ * always pass an existing `customer`, so Checkout needs explicit permission to write it back) — renewal
+ * invoices reuse it as the tax location. `name: 'auto'` is required by Stripe for tax_id_collection with
+ * an existing customer. Tax is only charged in jurisdictions with an active registration in the
+ * Dashboard; elsewhere it computes to zero.
+ */
+export async function createSubscriptionCheckout(input: {
+  tenantId: string;
+  customerId: string;
+  lineItems: { price: string; quantity: number }[];
+  /** Put on both the session and the subscription, which the webhook reads. */
+  metadata?: Record<string, string>;
+  /** What the billing page finds in its address after the payment. */
+  successQuery: string;
+}): Promise<string | null> {
+  const metadata = { ...input.metadata, tenantId: input.tenantId };
+  const session = await getStripe().checkout.sessions.create({
+    customer: input.customerId,
+    payment_method_types: ['card'],
+    line_items: input.lineItems,
+    mode: 'subscription',
+    automatic_tax: { enabled: true },
+    billing_address_collection: 'required',
+    customer_update: { address: 'auto', name: 'auto' },
+    tax_id_collection: { enabled: true },
+    success_url: `${billingPageUrl()}?${input.successQuery}`,
+    cancel_url: billingPageUrl(),
+    subscription_data: { metadata },
+    metadata,
+  });
+  return session.url;
+}
+
 export const tenantsRepo = new TenantsRepo();
 export const billingRepo = new BillingRepo();
 
@@ -176,6 +241,11 @@ export interface TenantBillingRow extends StoredSubscription {
   subscription_status: string | null;
   subscription_interval: BillingInterval;
   stripe_customer_id: string | null;
+  campaign_addon_subscription_id: string | null;
+  campaign_addon_status: string | null;
+  campaign_addon_ends_at: Date | null;
+  campaign_addon_cancelled: boolean;
+  extra_staff_seats: number;
 }
 
 export function asTenantBillingRow(row: unknown): TenantBillingRow | undefined {
@@ -193,5 +263,11 @@ export function asTenantBillingRow(row: unknown): TenantBillingRow | undefined {
     subscription_interval: asBillingInterval(r['subscription_interval']),
     stripe_customer_id: typeof r['stripe_customer_id'] === 'string' ? r['stripe_customer_id'] : null,
     stripe_subscription_id: typeof r['stripe_subscription_id'] === 'string' ? r['stripe_subscription_id'] : null,
+    campaign_addon_subscription_id:
+      typeof r['campaign_addon_subscription_id'] === 'string' ? r['campaign_addon_subscription_id'] : null,
+    campaign_addon_status: typeof r['campaign_addon_status'] === 'string' ? r['campaign_addon_status'] : null,
+    campaign_addon_ends_at: r['campaign_addon_ends_at'] instanceof Date ? r['campaign_addon_ends_at'] : null,
+    campaign_addon_cancelled: r['campaign_addon_cancelled'] === true,
+    extra_staff_seats: typeof r['extra_staff_seats'] === 'number' ? r['extra_staff_seats'] : 0,
   };
 }

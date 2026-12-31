@@ -11,7 +11,7 @@ export const PRIVACY_DOC: LegalDoc = {
   title: 'Privacy policy',
   intro:
     'What we collect, why, where it lives, and the things we will never do with it. Written to be read, not skimmed past.',
-  updated: 'December 24, 2026',
+  updated: 'December 30, 2026',
   blocks: [
     {
       kind: 'h2',
@@ -179,7 +179,7 @@ export const PRIVACY_DOC: LegalDoc = {
         "**Login deletion** (deleting an individual user account) permanently removes the person's email address, name, password and sign-in credentials after the same 30-day cancelable window. Work they contributed inside a workspace (records, notes, activity history) belongs to that organization and stays in its workspace, attributed to “Deleted user”.",
         '**Activity logs** are kept for 90 days, then pruned automatically.',
         '**Synced mail you archive or move** out of a synced folder in your own mail client is hidden from the CRM but kept, so any comments, assignment or triage status your team added to it survive. If nobody ever commented on it, assigned it, starred it or closed it, the copy is deleted 90 days later.',
-        '**Synced mail after a move to the Free plan.** The shared inbox is a paid feature. When a workspace moves to the Free plan, mailbox sync stops and its synced email is kept for 30 days, then permanently deleted along with the mailbox connection. Upgrading within those 30 days restores the inbox intact; the originals always remain in your own Gmail or Microsoft mailbox.',
+        '**Synced mail after a move to a plan without the shared inbox.** The shared inbox is part of the Movement plan. When a workspace moves to the Grassroots or Free plan, mailbox sync stops and its synced email is kept for 30 days, then permanently deleted along with the mailbox connection. Upgrading within those 30 days restores the inbox intact; the originals always remain in your own Gmail or Microsoft mailbox.',
         '**Export files** are downloadable for 30 days, then removed. **Import source files** are kept for 90 days so you can audit an import, then removed.',
         '**Newsletter images** that have been sent in any email, including a test email, are kept for as long as the workspace exists, because emails already delivered still show them. An uploaded image that was never sent and is not used in any newsletter, template or automation is deleted 30 days after it was uploaded. All of them are permanently deleted with the workspace.',
         '**Who received a newsletter.** The addresses a newsletter was sent to, and whether each one opened, clicked or bounced, are kept for as long as the newsletter is kept, even after the person’s own record is deleted. They are permanently deleted with the newsletter or the workspace.',
