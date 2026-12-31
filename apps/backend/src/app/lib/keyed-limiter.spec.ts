@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { TooManyRequestsError } from '../errors/app-errors';
 import { KeyedLimiter } from './keyed-limiter';
 
-const LIMITS = { running: 2, waiting: 3, waitMs: 1_000, message: 'Too much at once.' };
+const LIMITS = { running: 2, waiting: 3, waitMs: 1_000, refusal: () => new Error('Too much at once.') };
 
 /** Lets the promises that are ready run, without advancing the clock. */
 const settle = (): Promise<unknown> => vi.advanceTimersByTimeAsync(0);
@@ -75,8 +74,8 @@ describe('KeyedLimiter', () => {
     expect(refused).toEqual([]);
     ask('w4');
     await settle();
-    expect(refused).toEqual([new TooManyRequestsError(LIMITS.message)]);
-    expect(refused[0]).toBeInstanceOf(TooManyRequestsError);
+    expect(refused).toEqual([LIMITS.refusal()]);
+    expect(refused[0]).toEqual(LIMITS.refusal());
   });
 
   it('refuses one that waited too long, and then passes the place to the next in line', async () => {
@@ -89,7 +88,7 @@ describe('KeyedLimiter', () => {
     expect(refused).toEqual([]);
     await vi.advanceTimersByTimeAsync(1);
     expect(refused).toHaveLength(1);
-    expect(refused[0]).toBeInstanceOf(TooManyRequestsError);
+    expect(refused[0]).toEqual(LIMITS.refusal());
 
     first.giveBack?.();
     await settle();
