@@ -146,6 +146,8 @@ not been made (for example "should there be a maximum gift size"); record those 
   computes an expectation from "today" must pin the clock.
 - **Negative assertions** ("nothing was sent") come after a positive signal that the operation
   finished.
+- **A second record:** a test that updates or deletes one record always has a second record of the
+  same kind that must stay unchanged, and checks that it did.
 - **Assertions:** assert the value, the row written, or the exact arguments of the call that
   matters. `toBeDefined()`, `toBeTruthy()`, a bare `rejects.toThrow()` and "a mock was called" are
   not sufficient on their own; a rejection is asserted with its code or message.

@@ -3,6 +3,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { AuthController } from './controller';
 import { BaseRepository } from '../../lib/base.repo';
 import { BadRequestError, PreconditionFailedError } from '../../errors/app-errors';
+import { MFA_REQUIRED_SETTING_KEY } from '../../../../../../libs/common/src';
+import { hashPassword } from '../../lib/password-hash';
 import { hashToken } from '../../lib/token-hash';
 
 /**
@@ -42,6 +44,8 @@ async function seedUser(opts: {
   twoFactorExpiresAt?: Date | null;
   resetCode?: string | null;
   resetCodeCreatedAt?: Date | null;
+  password?: string;
+  twoFactorEnabled?: boolean;
 }): Promise<Seeded> {
   const tenantId = rand();
   const userId = rand();
@@ -57,12 +61,12 @@ async function seedUser(opts: {
       id: userId,
       tenant_id: tenantId,
       email,
-      password: 'old-password-hash',
+      password: opts.password ? await hashPassword(opts.password) : 'old-password-hash',
       first_name: 'Spec',
       last_name: 'User',
       verified: true,
       role: 'owner',
-      two_factor_enabled: true,
+      two_factor_enabled: opts.twoFactorEnabled ?? true,
       two_factor_code: opts.twoFactorCode ? hashToken(opts.twoFactorCode) : null,
       two_factor_expires_at: opts.twoFactorExpiresAt ?? null,
       two_factor_attempts: 0,
@@ -100,6 +104,7 @@ async function cleanTenant(tenantId: string): Promise<void> {
   await db.deleteFrom('background_jobs').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('sessions').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('user_activity').where('tenant_id', '=', tenantId).execute();
+  await db.deleteFrom('settings').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('authusers').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('tenants').where('id', '=', tenantId).execute();
 }
@@ -214,6 +219,76 @@ describe('two-factor sign-in code: expiry, replay, attempt limit', () => {
     expect((await userRow(b.userId)).two_factor_code).toBe(hashToken(OTP));
     const tokens = await controller.verify2FA(b.email, OTP);
     expect('auth_token' in tokens).toBe(true);
+  });
+});
+
+describe('a workspace that requires two-step sign-in for everybody', () => {
+  const PASSWORD = 'Correct-Horse-Battery-42!';
+  let controller: AuthController;
+  let sentCodes: { to: string; code: string | undefined }[];
+
+  beforeEach(() => {
+    controller = new AuthController();
+    sentCodes = [];
+    // The code leaves the server only in this email; the database keeps a hash of it.
+    vi.spyOn((controller as any).mailService, 'sendMail').mockImplementation((mail: any): void => {
+      sentCodes.push({ to: mail.to, code: /\b(\d{6})\b/.exec(String(mail.text))?.[1] });
+    });
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    for (const id of seededTenants.splice(0)) await cleanTenant(id);
+  });
+
+  /** A user who did not switch two-step sign-in on. `rule` is the setting of the workspace, null when never set. */
+  async function seedMember(rule: boolean | null): Promise<Seeded> {
+    const member = await seedUser({ password: PASSWORD, twoFactorEnabled: false });
+    if (rule !== null) {
+      await db
+        .insertInto('settings')
+        .values({
+          tenant_id: member.tenantId,
+          key: MFA_REQUIRED_SETTING_KEY,
+          value: JSON.stringify(rule),
+          createdby_id: member.userId,
+          updatedby_id: member.userId,
+        })
+        .execute();
+    }
+    return member;
+  }
+  const signIn = (email: string, device = 'Laptop') =>
+    controller.signIn({ email, password: PASSWORD }, '203.0.113.7', device);
+
+  it('asks a user who did not switch it on for a code on a new device, and gives no session before it', async () => {
+    const member = await seedMember(true);
+
+    expect(await signIn(member.email)).toEqual({ requires2FA: true, email: member.email });
+    expect(await sessionCount(member.userId)).toBe(0);
+    expect(sentCodes).toEqual([{ to: member.email, code: expect.stringMatching(/^\d{6}$/) }]);
+
+    const tokens = await controller.verify2FA(member.email, sentCodes[0]?.code ?? '', '203.0.113.7', 'Laptop');
+    expect(tokens.auth_token).toBeTypeOf('string');
+    expect(await sessionCount(member.userId)).toBe(1);
+
+    // The laptop is known now. A phone is not.
+    expect(await signIn(member.email)).toHaveProperty('auth_token');
+    expect(await sessionCount(member.userId)).toBe(2);
+    expect(await signIn(member.email, 'Phone')).toEqual({ requires2FA: true, email: member.email });
+    expect(await sessionCount(member.userId)).toBe(2);
+  });
+
+  it.each([
+    ['is off', false],
+    ['was never set', null],
+  ])('asks for no code when the rule %s, also while another workspace has it', async (_state, rule) => {
+    await seedMember(true);
+    const member = await seedMember(rule);
+
+    expect(await signIn(member.email)).toHaveProperty('auth_token');
+    expect(await sessionCount(member.userId)).toBe(1);
+    expect(sentCodes).toEqual([]);
   });
 });
 
