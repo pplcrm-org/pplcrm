@@ -79,10 +79,6 @@ export const BREEZE: ToolComparison = {
       plan: 'Church Management or All Access',
       source: 'https://get.tithe.ly/product/church-text-messaging-and-email',
     },
-    ab_testing: {
-      support: 'unlisted',
-      note: 'We found no mention of A/B testing on the messaging, pricing or product pages.',
-    },
     resend_nonopeners: {
       support: 'unlisted',
       note: 'Opens are tracked. We found no built-in resend to people who did not open.',
@@ -99,12 +95,6 @@ export const BREEZE: ToolComparison = {
       plan: 'Tithely Messaging',
       source: 'https://get.tithe.ly/messaging-launch',
     },
-    bulk_sms: {
-      support: 'yes',
-      note: 'Group and church-wide texting in the US and Canada. A monthly allowance is included, then a charge per message.',
-      plan: 'Church Management or All Access',
-      source: 'https://get.tithe.ly/product/church-text-messaging-and-email',
-    },
     tasks: {
       support: 'yes',
       note: 'Follow-ups can be assigned to staff or volunteers. We couldn’t confirm whether they have due dates.',
@@ -113,7 +103,7 @@ export const BREEZE: ToolComparison = {
     },
     casework: {
       support: 'partial',
-      note: 'Follow-up progressions chain tasks for a person, one after another. We didn’t find a separate case or ticket record.',
+      note: 'Follow-up progressions chain tasks for a person, one after another. We didn’t find a way to assign the person’s message or link it to those tasks.',
       plan: 'Church Management or All Access',
       source: 'https://get.tithe.ly/blog/church-follow-up-automations-tithely',
     },
@@ -159,23 +149,11 @@ export const BREEZE: ToolComparison = {
       plan: 'Church Management or All Access',
       source: 'https://get.tithe.ly/pricing',
     },
-    paid_tickets: {
-      support: 'yes',
-      note: 'Tithely Events supports several paid or free ticket types. Forms can also take payment.',
-      plan: 'Tithely Events (needs a free Giving account)',
-      source: 'https://get.tithe.ly/product/events',
-    },
     event_checkin: {
       support: 'yes',
       note: 'Staffed check-in, self check-in kiosks and a check-in app, with attendance recorded.',
       plan: 'Church Management or All Access',
       source: 'https://get.tithe.ly/product/events',
-    },
-    child_checkin: {
-      support: 'yes',
-      note: 'Prints parent and child name tags with unique security codes, and allergy alerts.',
-      plan: 'Church Management or All Access',
-      source: 'https://get.tithe.ly/product/church-management-software',
     },
     volunteer_shifts: {
       support: 'yes',
@@ -189,13 +167,11 @@ export const BREEZE: ToolComparison = {
       plan: 'Church Management or All Access',
       source: 'https://www.breezechms.com/lp/children-church-check-in',
     },
-    voter_data: { support: 'unlisted', note: 'We found no voter data. The product is made for churches.' },
     turf_cutting: { support: 'unlisted', note: 'We found no tool for dividing households into canvassing areas.' },
     electoral_districts: { support: 'unlisted', note: 'We found no matching of addresses to electoral districts.' },
     walk_sheets: { support: 'unlisted', note: 'We found no printable walk sheets. Printed directories are available.' },
     canvass_app: { support: 'unlisted', note: 'We found no door-to-door canvassing app.' },
     offline_canvassing: { support: 'unlisted', note: 'We found no canvassing app, online or offline.' },
-    phone_banking: { support: 'unlisted', note: 'We found no phone banking or call list with recorded results.' },
     sign_deliveries: { support: 'unlisted', note: 'We found no yard sign request or delivery feature.' },
     web_forms: {
       support: 'yes',
@@ -210,12 +186,6 @@ export const BREEZE: ToolComparison = {
       plan: 'All Access, or the separate Church Website product',
       source: 'https://get.tithe.ly/pricing',
     },
-    social_media: {
-      support: 'addon',
-      note: 'A 2024 article describes scheduling social posts with Tithely Media, a separate product missing from current pricing pages.',
-      plan: 'Tithely Media',
-      source: 'https://get.tithe.ly/blog/church-social-media-content-calendar',
-    },
     roles: {
       support: 'yes',
       note: 'Each user account can have its own permissions.',
@@ -227,22 +197,11 @@ export const BREEZE: ToolComparison = {
       note: 'Authenticator app or text code. Being turned on in stages since November 2026, so some churches may not have it yet.',
       source: 'https://get.tithe.ly/blog/tithely-multi-factor-authentication-church-security',
     },
-    sso: {
-      support: 'partial',
-      note: 'Staff can sign in with Google or Apple. We didn’t find SAML or an organization identity provider.',
-      source: 'https://get.tithe.ly/blog/tithely-multi-factor-authentication-church-security',
-    },
     audit_log: {
       support: 'yes',
       note: 'Account log records actions by user and date, such as people updated, merged or deleted.',
       plan: 'Church Management or All Access',
       source: 'https://app.breezechms.com/api',
-    },
-    staff_mobile_app: {
-      support: 'yes',
-      note: 'iOS and Android apps for looking up people, messaging, viewing groups, managing events and reviewing giving.',
-      plan: 'Church Management or All Access',
-      source: 'https://www.breezechms.com/lp/learn-more',
     },
     api: {
       support: 'yes',
@@ -251,20 +210,9 @@ export const BREEZE: ToolComparison = {
       source: 'https://app.breezechms.com/api',
     },
     zapier: { support: 'unlisted', note: 'We found no Zapier connection on the integrations page or in searches.' },
-    app_marketplace: {
-      support: 'partial',
-      note: 'An integrations page lists partner products, many of them for Tithely Giving. We didn’t find a directory for installing third-party apps.',
-      source: 'https://get.tithe.ly/integrations',
-    },
     data_location: {
       support: 'unlisted',
       note: 'Tithely says it has servers in the US, Europe and Australia. We found no Canadian option.',
-    },
-    phone_support: {
-      support: 'yes',
-      note: 'Live support by phone, chat and email is included for Church Management customers.',
-      plan: 'Church Management or All Access',
-      source: 'https://get.tithe.ly/pricing',
     },
   },
 };

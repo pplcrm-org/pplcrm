@@ -75,12 +75,6 @@ export const MAILCHIMP: ToolComparison = {
       plan: 'All plans; scheduling needs Essentials or higher',
       source: 'https://mailchimp.com/help/design-an-email-new-builder/',
     },
-    ab_testing: {
-      support: 'yes',
-      note: 'Tests subject line, from name, content or send time. Multivariate tests need Standard or Premium.',
-      plan: 'Essentials, Standard or Premium',
-      source: 'https://mailchimp.com/help/about-ab-tests/',
-    },
     resend_nonopeners: {
       support: 'yes',
       note: 'Scheduled resend to non-openers needs Standard or higher. Other plans can copy the email and send to a segment.',
@@ -99,12 +93,6 @@ export const MAILCHIMP: ToolComparison = {
       plan: 'All plans can reply; new conversations need a paid plan',
       source: 'https://mailchimp.com/help/set-up-your-mailchimp-inbox/',
     },
-    bulk_sms: {
-      support: 'addon',
-      note: 'SMS needs paid credits and an approved application; available in Canada and US. Mailchimp says carriers prohibit political campaign messages.',
-      plan: 'SMS Marketing add-on on Essentials, Standard or Premium',
-      source: 'https://mailchimp.com/help/about-sms-marketing/',
-    },
     tasks: {
       support: 'partial',
       note: 'Campaign Manager has marketing tasks with start date, end date and status. We found no assignee or link to a contact.',
@@ -113,7 +101,7 @@ export const MAILCHIMP: ToolComparison = {
     },
     casework: {
       support: 'partial',
-      note: 'Inbox conversations can be marked To Do or Done and labelled. We found no case, ticket or follow-up pipeline record.',
+      note: 'Inbox conversations can be marked To Do or Done and labelled. We found no way to assign one to a colleague or link a task to it.',
       source: 'https://mailchimp.com/help/view-and-manage-inbox-messages/',
     },
     response_targets: {
@@ -157,21 +145,11 @@ export const MAILCHIMP: ToolComparison = {
       plan: 'Needs an account with the event service',
       source: 'https://mailchimp.com/integrations/lil-regie/',
     },
-    paid_tickets: {
-      support: 'integration',
-      note: 'Tickets are sold in services such as Humanitix or Eventbrite; attendee and order data syncs to Mailchimp.',
-      plan: 'Needs an account with the ticketing service',
-      source: 'https://mailchimp.com/integrations/humanitix/',
-    },
     event_checkin: {
       support: 'integration',
       note: 'Check-in happens in Eventbrite; a Mailchimp automation flow can start when a contact checks in.',
       plan: 'Needs Eventbrite',
       source: 'https://mailchimp.com/help/all-the-starting-points/',
-    },
-    child_checkin: {
-      support: 'unlisted',
-      note: 'We found nothing in its help centre, feature, pricing or developer pages.',
     },
     volunteer_shifts: {
       support: 'unlisted',
@@ -180,10 +158,6 @@ export const MAILCHIMP: ToolComparison = {
     volunteer_teams: {
       support: 'unlisted',
       note: 'We found no volunteer team feature. Tags or audience groups can label contacts as volunteers.',
-    },
-    voter_data: {
-      support: 'unlisted',
-      note: 'We found nothing in its help centre, feature, pricing or developer pages.',
     },
     turf_cutting: {
       support: 'unlisted',
@@ -207,7 +181,6 @@ export const MAILCHIMP: ToolComparison = {
       support: 'unlisted',
       note: 'We found nothing in its help centre, feature, pricing or developer pages.',
     },
-    phone_banking: { support: 'unlisted', note: 'We found no call lists or recorded call results.' },
     sign_deliveries: {
       support: 'unlisted',
       note: 'We found nothing in its help centre, feature, pricing or developer pages.',
@@ -228,12 +201,6 @@ export const MAILCHIMP: ToolComparison = {
       plan: 'All plans; custom domain needs paid Websites plan',
       source: 'https://mailchimp.com/help/about-your-website/',
     },
-    social_media: {
-      support: 'yes',
-      note: 'Publishes posts to Facebook, Instagram and X. Scheduling posts needs Standard or higher. We found no monitoring of mentions.',
-      plan: 'All plans; scheduling needs Standard or Premium',
-      source: 'https://mailchimp.com/features/social-media/',
-    },
     roles: {
       support: 'yes',
       note: 'Owner, Admin, Manager, Author and Viewer levels. Which levels are available depends on the plan.',
@@ -245,20 +212,9 @@ export const MAILCHIMP: ToolComparison = {
       note: 'Authenticator app or text message code. When an Owner or Admin enables it, other users must set it up.',
       source: 'https://mailchimp.com/help/set-up-a-two-factor-authentication-app-at-login/',
     },
-    sso: {
-      support: 'yes',
-      note: 'Enterprise SSO through an identity provider using OpenID Connect. Mailchimp says no other protocol is supported.',
-      plan: 'Premium',
-      source: 'https://mailchimp.com/help/mailchimp-enterprise-sso-user-guide/',
-    },
     audit_log: {
       support: 'unlisted',
       note: 'We found no log of staff changes. Contact profiles record contact activity, and account owners get emails about some security changes.',
-    },
-    staff_mobile_app: {
-      support: 'yes',
-      note: 'Mailchimp app for iOS and Android covers contacts, campaigns, inbox and reports. Full access for Owner, Admin and Manager users.',
-      source: 'https://mailchimp.com/help/about-mailchimp-for-ios/',
     },
     api: {
       support: 'yes',
@@ -270,21 +226,10 @@ export const MAILCHIMP: ToolComparison = {
       note: 'Zapier connection listed in the Mailchimp integrations directory.',
       source: 'https://mailchimp.com/integrations/zapier/',
     },
-    app_marketplace: {
-      support: 'yes',
-      note: 'Searchable integrations directory with more than 300 listed integrations.',
-      source: 'https://mailchimp.com/pricing/marketing/compare-plans/',
-    },
     data_location: {
       support: 'no',
       note: 'Mailchimp says its servers are in the United States. We found no choice of location or Canadian storage option.',
       source: 'https://mailchimp.com/about/security/',
-    },
-    phone_support: {
-      support: 'yes',
-      note: 'Phone support is included with Premium, in English only. Essentials and Standard have email and chat.',
-      plan: 'Premium',
-      source: 'https://mailchimp.com/help/mailchimp-support-options/',
     },
   },
 };

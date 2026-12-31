@@ -10,6 +10,7 @@ import { COMPARISONS, ownPlanLabel } from './compare-content';
 import { COMPARE_GROUPS } from './compare-features';
 import { ComparePage } from './compare-page';
 import { CompareToolPage } from './compare-tool-page';
+import { TOOL_PRICES, priceRows } from './compare-prices';
 import { COMPARE_TOOLS } from './compare-tools';
 import type { CompareFeature } from './compare-types';
 
@@ -53,7 +54,7 @@ describe('what the comparison pages state', () => {
     expect(plan('web_forms')).toBe('Grassroots and above');
     expect(plan('shared_inbox')).toBe('Movement plan');
     expect(plan('turf_cutting')).toBe('Campaign add-on, with a paid plan');
-    expect(plan('sso')).toBe('');
+    expect(plan('custom_fields')).toBe('');
   });
 });
 
@@ -62,6 +63,28 @@ it('says “Sold separately” for exactly the features of the Campaign add-on',
   const inAddon = features.filter((feature) => feature.own.gate && isCampaignAddonFeature(feature.own.gate));
   expect(soldSeparately).toEqual(inAddon);
   expect(inAddon.length).toBeGreaterThan(0);
+});
+
+describe('the prices on the page for one product', () => {
+  it('charges pplCRM by subscribers and each other product by what it counts', () => {
+    const prices = COMPARE_TOOLS.map((tool) => [
+      tool.slug,
+      ...priceRows(tool.slug).map((row) => `${row.own} / ${row.other}`),
+    ]);
+    expect(prices).toEqual([
+      ['nationbuilder', '$29 / $55', '$49 / $165', '$89 / $575'],
+      ['mailchimp', '$29 / $45', '$49 / $135', '$89 / $135'],
+      ['hubspot', '$29 / $20', '$49 / $120', '$89 / $410'],
+      ['planning-center', '$29 / $32', '$49 / $32', '$89 / $32'],
+      ['breeze', '$29 / $72', '$49 / $72', '$89 / $72'],
+    ]);
+  });
+
+  it.each(COMPARE_TOOLS.map((tool) => tool.slug))('names a page of the maker for the prices of %s', (slug) => {
+    const hosts = TOOL_PRICES[slug].sources.map((source) => new URL(source.url).hostname);
+    expect(hosts.length).toBeGreaterThan(0);
+    expect(hosts.filter((host) => !MAKER_HOSTS[slug]?.test(host))).toEqual([]);
+  });
 });
 
 describe('the page for one product', () => {
@@ -75,7 +98,9 @@ describe('the page for one product', () => {
     return fixture;
   }
   const rows = (fixture: ComponentFixture<CompareToolPage>): string[] =>
-    [...(fixture.nativeElement as HTMLElement).querySelectorAll('th[scope=row]')].map((th) => th.textContent.trim());
+    [
+      ...(fixture.nativeElement as HTMLElement).querySelectorAll('section:not([aria-labelledby=prices]) th[scope=row]'),
+    ].map((th) => th.textContent.trim());
 
   it('shows every feature, and only the ones that differ when asked', () => {
     const answers = COMPARISONS.mailchimp.answers;
