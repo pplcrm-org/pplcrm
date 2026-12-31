@@ -1,0 +1,181 @@
+<h2 class="story-display story-display-sm">How much could you save?</h2>
+
+<div class="mt-7 grid gap-5 lg:grid-cols-[1.15fr_1fr]">
+  <div class="flex flex-col gap-5 rounded-[28px] bg-mist p-[clamp(22px,3vw,34px)]">
+    <fieldset>
+      <legend class="text-[17px] font-semibold">What do you need?</legend>
+      <div class="mt-2.5 flex flex-wrap gap-2.5">
+        @for (need of needChoices; track need.key) {
+        <label
+          class="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl bg-white px-4 font-semibold has-checked:ring-2 has-checked:ring-night"
+        >
+          <input
+            type="checkbox"
+            class="checkbox checkbox-primary checkbox-sm"
+            [checked]="choices.needs()[need.key]"
+            (change)="choices.setNeed(need.key, !choices.needs()[need.key])"
+          />
+          {{ need.label }}
+        </label>
+        }
+      </div>
+    </fieldset>
+    @if (choices.needs().newsletters) {
+    <fieldset>
+      <legend class="text-[17px] font-semibold">How many contacts do you keep in Mailchimp?</legend>
+      <div class="mt-2 flex flex-wrap gap-x-6 gap-y-1">
+        @for (choice of mailchimpChoices; track choice.value) {
+        <label class="flex min-h-9 cursor-pointer items-center gap-2.5">
+          <input
+            type="radio"
+            name="mailchimp-contacts"
+            class="radio radio-primary radio-sm"
+            [checked]="choices.mailchimpContacts() === choice.value"
+            (change)="choices.mailchimpContacts.set(choice.value)"
+          />
+          {{ choice.label }}
+        </label>
+        }
+      </div>
+    </fieldset>
+    } @if (choices.needs().inbox) {
+    <label class="flex flex-wrap items-center gap-x-4 gap-y-2 text-[17px] font-semibold">
+      Staff who answer email together
+      <input
+        type="number"
+        min="1"
+        class="input w-24 tabular-nums"
+        [max]="maxInboxUsers"
+        [value]="choices.inboxUsers()"
+        (input)="onUsers($event)"
+      />
+    </label>
+    }
+  </div>
+
+  <div class="flex flex-col justify-center rounded-[28px] bg-mint p-[clamp(22px,3vw,34px)]" aria-live="polite">
+    @if (chosenRow(); as row) { @switch (row.outcome.kind) { @case ('saves') {
+    <p class="text-[clamp(30px,3.6vw,44px)] font-extrabold leading-[1.05] tracking-[-0.035em]" data-summary>
+      You could save {{ row.outcome.amount }} a year
+    </p>
+    } @case ('costs-more') {
+    <p class="text-[clamp(26px,3vw,36px)] font-extrabold leading-[1.1] tracking-[-0.03em]" data-summary>
+      Separate tools cost {{ row.outcome.amount }} a year less for this
+    </p>
+    } @case ('same') {
+    <p class="text-[clamp(26px,3vw,36px)] font-extrabold leading-[1.1] tracking-[-0.03em]" data-summary>
+      The price is the same either way
+    </p>
+    } @case ('no-own-price') {
+    <p class="text-2xl font-extrabold leading-tight tracking-[-0.03em]" data-summary>
+      Your list is longer than our largest plan. Contact us for pricing.
+    </p>
+    } @case ('unknown') {
+    <p class="text-2xl font-extrabold leading-tight tracking-[-0.03em]" data-summary>
+      {{ row.outcome.vendors }} doesn’t publish a price for a list this long, so we can’t work out your savings.
+    </p>
+    } } @if (row.ownYear) {
+    <p class="mt-3 text-[17px] leading-normal">
+      pplCRM comes to {{ row.ownYear }} a year@if (row.toolsYear) {, and separate tools to {{ row.toolsYear }}}.
+      @if(choices.needs().campaign) { Campaign tools are counted {{ months() }}. }
+    </p>
+    } @if (freeIsEnough()) {
+    <p class="mt-2 text-[17px] leading-normal">
+      If you only need contacts and newsletters, our Free plan covers this list for $0.
+    </p>
+    } } @else {
+    <p class="text-2xl font-extrabold leading-tight tracking-[-0.03em]" data-summary>
+      Choose at least one thing you need.
+    </p>
+    }
+  </div>
+</div>
+
+@if (someUnknown()) {
+<p class="mt-5 text-[17px] leading-normal">
+  The other companies don’t publish all of their prices above {{ maxPublishedText }} contacts, so we leave those rows
+  open.
+  <button
+    type="button"
+    class="cursor-pointer font-semibold text-primary underline"
+    (click)="choices.setContacts(maxPublished)"
+  >
+    Compare with {{ maxPublishedText }} contacts
+  </button>
+</p>
+}
+
+<table class="savings mt-8" aria-label="Cost of pplCRM and of separate tools">
+  <thead>
+    <tr>
+      <th scope="col">What you need</th>
+      <th scope="col">pplCRM a month</th>
+      <th scope="col">Separate tools a month</th>
+      <th scope="col" class="save">Annual savings</th>
+    </tr>
+  </thead>
+  <tbody>
+    @for (row of rows(); track row.label) {
+    <tr [class.chosen]="row.chosen">
+      <th scope="row">
+        {{ row.label }} @if (row.chosen) {<span class="mt-1 block text-[15px] font-semibold text-secondary"
+          >Your choice</span
+        >}
+      </th>
+      <td data-label="pplCRM a month">
+        <span class="big">{{ row.own.monthly ?? 'Contact us' }}</span>
+        @for (part of row.own.parts; track part.name) {<span class="part"
+          >{{ part.name }}@if (row.own.parts.length > 1) { {{ part.price }}}</span
+        >}
+      </td>
+      <td data-label="Separate tools a month">
+        <span class="big" [class.words]="!row.tools.monthly">{{ row.tools.monthly ?? 'Contact for pricing' }}</span>
+        @for (part of row.tools.parts; track part.name) {<span class="part"
+          >{{ part.name }}@if (row.tools.parts.length > 1 || !row.tools.monthly) { {{ part.price }}}</span
+        >}
+      </td>
+      <td class="save" data-label="Annual savings">
+        @switch (row.outcome.kind) { @case ('saves') {<span class="big">{{ row.outcome.amount }}</span>} @case
+        ('costs-more') {<span class="more">None. pplCRM costs {{ row.outcome.amount }} more.</span>} @case ('same')
+        {<span class="more">None. The price is the same.</span>} @default {<span class="more">Not known</span>} }
+      </td>
+    </tr>
+    }
+  </tbody>
+</table>
+
+<p class="mt-5 max-w-[900px] text-[15px] leading-relaxed">
+  For {{ contactsText() }} contacts and {{ subscribersText() }} subscribers. The yearly amounts count canvassing {{
+  months() }}, so the monthly prices of those rows apply during the campaign only. @if (yearly()) {
+  <b
+    >pplCRM’s plans and Help Scout are priced with annual billing here, and so is Ecanvasser when that costs less than
+    paying by the month. Mailchimp doesn’t publish an annual price, so we use its monthly one.</b
+  >
+  } @else { All of these are month-to-month prices. }
+</p>
+<details class="mt-3 max-w-[900px] text-[15px] leading-relaxed">
+  <summary class="cursor-pointer font-semibold">What this comparison includes, and where the prices come from</summary>
+  <ul class="mt-2 flex list-disc flex-col gap-1.5 pl-5">
+    <li>
+      Mailchimp charges for each contact you store in it, Ecanvasser for contacts or houses, and Help Scout for each
+      user. We price Ecanvasser for all your contacts, because canvassers visit people who don’t subscribe too.
+    </li>
+    <li>
+      The tools aren’t the same. Included users, email limits and features differ, and each has things that pplCRM
+      doesn’t. Mailchimp has A/B tests, ads and online store connections, and
+      <a routerLink="/compare/mailchimp" class="font-semibold text-primary hover:underline">a cheaper plan</a>. It also
+      takes 15% off the first year for new customers with 10,000 contacts or more. Help Scout has a free plan for
+      replies to 25 people a month.
+    </li>
+    <li>
+      These are savings on subscriptions only. Donation fees aren’t included, because these three tools aren’t donation
+      platforms.
+    </li>
+    <li>
+      Regular US dollar prices before tax and discounts, checked on {{ checkedOn }}: @for (source of sources; track
+      source.url; let last = $last) {<a [href]="source.url" class="font-semibold text-primary hover:underline"
+        >{{ source.name }}</a
+      >{{ last ? '.' : ', ' }}} {{ note() }}
+    </li>
+  </ul>
+</details>

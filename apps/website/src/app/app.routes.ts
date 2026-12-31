@@ -94,7 +94,7 @@ export const appRoutes: Route[] = [
     title: 'Compare pplCRM with other tools',
     data: {
       description:
-        'Compare pplCRM with NationBuilder, Mailchimp, HubSpot, Planning Center and Tithely (was Breeze): monthly prices for the same lists, and the features of each.',
+        'Compare pplCRM with NationBuilder, Mailchimp, HubSpot, Planning Center, Tithely, Ecanvasser and Help Scout. Choose your organization to see the prices and features that matter to it.',
     },
     loadComponent: () => import('./compare/compare-page').then((m) => m.ComparePage),
   },
@@ -252,7 +252,7 @@ export const appRoutes: Route[] = [
     title: 'Plans and pricing | pplCRM',
     data: {
       description:
-        'Choose Grassroots or Movement and add campaign tools when you need them. See your monthly or annual price by number of email subscribers. Billing is in USD.',
+        'Keep everyone in your database and pay for newsletter subscribers only. 25,000 contacts with 2,500 subscribers cost $49 a month. See your price and what you could save.',
     },
     loadComponent: () => import('./pricing/pricing-page').then((m) => m.PricingPage),
   },

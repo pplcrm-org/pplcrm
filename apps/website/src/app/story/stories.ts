@@ -124,7 +124,7 @@ const AUDIENCE_SAMPLES: Record<OrgMode, Samples> = {
     ],
     question: 'Could I get a yard sign?',
     answer: 'Of course! We’ll drop it off on Thursday.',
-    campaign: 'Adds canvassing, yard sign deliveries and an app for your volunteers. Remove it after election day.',
+    campaign: 'Adds canvassing, lawn sign deliveries and an app for your volunteers. Remove it after election day.',
   },
   nonprofit: {
     ...GENERAL,
@@ -217,7 +217,6 @@ function storyWith(samples: Samples): PageStory {
     },
     field: { heading: samples.field.heading, answer: samples.field.answer },
     plans: {
-      grassroots: 'Adds lists, forms, donations, events, volunteer shifts and automated emails.',
       movement: samples.movement,
       campaign: samples.campaign,
     },

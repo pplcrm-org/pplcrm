@@ -1,11 +1,13 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { isCampaignAddonFeature } from '@common';
 import { HELP_ARTICLES } from '@common/help';
 
 import { appRoutes } from '../app.routes';
+import { PriceChoices } from '../pricing/price-choices';
+import { COMPARE_VIEWS, GENERAL_VIEW } from './compare-audiences';
 import { COMPARISONS, ownPlanLabel } from './compare-content';
 import { COMPARE_GROUPS } from './compare-features';
 import { ComparePage } from './compare-page';
@@ -21,6 +23,8 @@ const MAKER_HOSTS: Record<string, RegExp> = {
   hubspot: /(^|\.)hubspot\.com$/,
   'planning-center': /(^|\.)(planningcenter|planningcenteronline)\.com$|^pcogiving\.zendesk\.com$/,
   breeze: /(^|\.)(breezechms\.com|tithe\.ly|tithely\.com)$/,
+  ecanvasser: /(^|\.)ecanvasser\.com$/,
+  'help-scout': /(^|\.)helpscout\.com$/,
 };
 
 const features: readonly CompareFeature[] = COMPARE_GROUPS.flatMap(
@@ -78,6 +82,8 @@ describe('the prices on the page for one product', () => {
       ['hubspot', '$29 / $20', '$49 / $120', '$89 / $410'],
       ['planning-center', '$29 / $32', '$49 / $32', '$89 / $32'],
       ['breeze', '$29 / $72', '$49 / $72', '$89 / $72'],
+      ['ecanvasser', '$29 / $99', '$49 / $199', '$89 / $199'],
+      ['help-scout', '$29 / $90', '$49 / $90', '$89 / $90'],
     ]);
   });
 
@@ -125,28 +131,84 @@ describe('the page for one product', () => {
 });
 
 describe('the page with every product', () => {
-  it('has an answer in every cell and a link to each product’s own page', () => {
-    TestBed.configureTestingModule({ imports: [ComparePage], providers: [provideRouter([])] });
-    const fixture = TestBed.createComponent(ComparePage);
+  let fixture: ComponentFixture<ComparePage>;
+  const host = (): HTMLElement => fixture.nativeElement;
+  const press = (label: string): void => {
+    const button = [...host().querySelectorAll('main button')].find((b) => b.textContent.trim() === label);
+    if (!(button instanceof HTMLButtonElement)) throw new Error(`No button ${label}`);
+    button.click();
     fixture.detectChanges();
-    const host = fixture.nativeElement as HTMLElement;
-    expect(host.querySelectorAll('td pc-support-mark')).toHaveLength(features.length * (COMPARE_TOOLS.length + 1));
-    for (const tool of COMPARE_TOOLS) expect(host.querySelector(`main a[href="${tool.href}"]`)).not.toBeNull();
+  };
+  /** The products in the header of the first table. */
+  const products = (): string[] =>
+    [...(host().querySelector('table')?.querySelectorAll('thead th') ?? [])]
+      .slice(1)
+      .map((th) => th.textContent.trim());
+  const featureRows = (): number => host().querySelectorAll('table:not([aria-label="Monthly prices"]) tbody tr').length;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ imports: [ComparePage], providers: [provideRouter([])] });
+    fixture = TestBed.createComponent(ComparePage);
+    fixture.detectChanges();
+  });
+
+  it('has an answer in every cell and a link to each product’s own page when all is shown', () => {
+    press('Compare all products');
+    press('Compare all features');
+    expect(host().querySelectorAll('td pc-support-mark')).toHaveLength(features.length * (COMPARE_TOOLS.length + 1));
+    for (const tool of COMPARE_TOOLS) expect(host().querySelector(`main a[href="${tool.href}"]`)).not.toBeNull();
+    press('Show fewer products');
+    press('Show the main features only');
+    expect(featureRows()).toBe(GENERAL_VIEW.features.length);
   });
 
   it('shows the same prices as the page for one product, and links to them', () => {
-    TestBed.configureTestingModule({ imports: [ComparePage], providers: [provideRouter([])] });
-    const fixture = TestBed.createComponent(ComparePage);
-    fixture.detectChanges();
-    const table = (fixture.nativeElement as HTMLElement).querySelector('[aria-label="Monthly prices"] table');
+    press('Compare all products');
+    const table = host().querySelector('[aria-label="Monthly prices"]');
     const shown = [...(table?.querySelectorAll('tr[data-list]') ?? [])].map((row) =>
       [...row.querySelectorAll('[data-price]')].map((price) => price.textContent.trim()),
     );
     expect(shown).toEqual([
-      ['$29', '$55', '$45', '$20', '$32', '$72'],
-      ['$49', '$165', '$135', '$120', '$32', '$72'],
-      ['$89', '$575', '$135', '$410', '$32', '$72'],
+      ['$29', '$55', '$45', '$20', '$32', '$72', '$99', '$90'],
+      ['$49', '$165', '$135', '$120', '$32', '$72', '$199', '$90'],
+      ['$89', '$575', '$135', '$410', '$32', '$72', '$199', '$90'],
     ]);
     for (const tool of COMPARE_TOOLS) expect(table?.querySelector(`a[href="${tool.href}#prices"]`)).not.toBeNull();
+  });
+
+  it.each(Object.entries(COMPARE_VIEWS))('starts with the products and features for %s', (audience, view) => {
+    host().querySelector<HTMLButtonElement>(`.audience-bar [data-audience=${audience}]`)?.click();
+    fixture.detectChanges();
+    expect(TestBed.inject(PriceChoices).audience()).toBe(audience);
+    expect(products()).toEqual([
+      'pplCRM',
+      ...COMPARE_TOOLS.filter((tool) => view.tools.includes(tool.slug)).map((tool) => tool.name),
+    ]);
+    // Fewer than the list has would mean a feature with a wrong key.
+    expect(featureRows()).toBe(view.features.length);
+    expect(view.features.length).toBeGreaterThanOrEqual(8);
+    expect(view.features.length).toBeLessThanOrEqual(12);
+  });
+
+  it('hides the features that every chosen product has too', () => {
+    press('Compare all features');
+    host().querySelector<HTMLInputElement>('#only-differences')?.click();
+    fixture.detectChanges();
+    const different = features.filter((feature) =>
+      GENERAL_VIEW.tools.some(
+        (slug) =>
+          COMPARISONS[slug].answers[feature.key as keyof (typeof COMPARISONS)['mailchimp']['answers']].support !==
+          feature.own.support,
+      ),
+    );
+    expect(featureRows()).toBe(different.length);
+    expect(different.length).toBeLessThan(features.length);
+  });
+
+  it('asks for a product when none is chosen', () => {
+    for (const box of host().querySelectorAll<HTMLInputElement>('fieldset input:checked')) box.click();
+    fixture.detectChanges();
+    expect(host().querySelector('table')).toBeNull();
+    expect(host().textContent).toContain('Choose at least one product to compare.');
   });
 });

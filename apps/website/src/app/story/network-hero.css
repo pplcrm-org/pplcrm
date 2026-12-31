@@ -212,3 +212,30 @@
   margin-top: 1.5rem;
   min-block-size: 0;
 }
+
+/* The headline of this band is the visitor's own numbers, so its lines may change while they slide. */
+.network-hero.slim {
+  --night-top-space: 1.375rem;
+  padding-bottom: 1.375rem;
+}
+.network-hero.slim .hero-copy {
+  max-width: 1000px;
+}
+.network-hero.slim h1 {
+  max-width: 1000px;
+  font-size: clamp(1.625rem, 3.6vw, 2.375rem);
+}
+.network-hero.slim .hero-summary {
+  max-width: 46rem;
+  margin-top: 0.5rem;
+  font-size: 1.0625rem;
+  line-height: 1.45;
+}
+@media (max-width: 74rem) {
+  .network-hero.slim .hero-copy::before {
+    background-image: none;
+  }
+  .network-hero.slim .motion-toggle {
+    display: none;
+  }
+}

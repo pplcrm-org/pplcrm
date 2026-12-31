@@ -46,6 +46,8 @@ export interface ToolComparison {
   /** When the other product is the better choice, stated plainly. */
   readonly chooseThem: readonly string[];
   readonly chooseUs: readonly string[];
+  /** When these answers were read, if that isn’t `VERIFIED_ON`. */
+  readonly verifiedOn?: string;
   /** Something a reader must know to read the column, such as products that are sold separately. */
   readonly readingNote?: string;
   readonly answers: Readonly<Record<FeatureKey, ToolAnswer>>;

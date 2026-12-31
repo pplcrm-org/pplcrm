@@ -3,6 +3,8 @@ import { CAMPAIGN_ADDON, GATED_FEATURES, PLANS_BY_KEY, isCampaignAddonFeature, i
 import type { CompareSlug } from './compare-tools';
 import type { OwnAnswer, ToolComparison } from './compare-types';
 import { BREEZE } from './tools/breeze';
+import { ECANVASSER } from './tools/ecanvasser';
+import { HELP_SCOUT } from './tools/help-scout';
 import { HUBSPOT } from './tools/hubspot';
 import { MAILCHIMP } from './tools/mailchimp';
 import { NATIONBUILDER } from './tools/nationbuilder';
@@ -17,6 +19,8 @@ export const COMPARISONS: Readonly<Record<CompareSlug, ToolComparison>> = {
   hubspot: HUBSPOT,
   'planning-center': PLANNING_CENTER,
   breeze: BREEZE,
+  ecanvasser: ECANVASSER,
+  'help-scout': HELP_SCOUT,
 };
 
 /** The lowest pplCRM plan with this feature, or the add-on it needs, in words. */
