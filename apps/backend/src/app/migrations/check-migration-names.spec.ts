@@ -22,7 +22,7 @@ function workflowStep(): string {
 }
 
 /**
- * G1:R1 and G1:R3. The check that verify.yml runs on a pull request and on a push to main, against a
+ * G1:R1 and G1:R3. The check that verify.yml runs on a pull request and in a release, against a
  * small repository of its own. The tests that build the database cannot see these mistakes: they start
  * from an empty one, where neither the order nor a missing file matters.
  */
@@ -215,15 +215,18 @@ describe('tools/deploy/check-migration-names.mjs', () => {
   });
 
   describe('the step of verify.yml', () => {
-    const NOT_KNOWN = '0'.repeat(40);
     const head = (): string => execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, env, encoding: 'utf8' }).trim();
-    const runStep = (event: { target?: string; before?: string; ref?: string }): { ok: boolean; output: string } => {
+    const runStep = (event: {
+      target?: string;
+      lastRelease?: string;
+      ref?: string;
+    }): { ok: boolean; output: string } => {
       const { status, stdout, stderr } = spawnSync('bash', ['-c', workflowStep()], {
         cwd: repo,
         env: {
           ...env,
           PULL_REQUEST_TARGET: event.target ?? '',
-          PUSHED_AFTER: event.before ?? '',
+          LAST_RELEASE: event.lastRelease ?? '',
           GITHUB_REF: event.ref ?? 'refs/heads/main',
         },
         encoding: 'utf8',
@@ -231,32 +234,31 @@ describe('tools/deploy/check-migration-names.mjs', () => {
       return { ok: status === 0, output: `${stdout}${stderr}` };
     };
 
-    it('compares a push to main with the commit before the push, not only with the last commit', () => {
+    it('compares a release with the last release, not only with the last commit', () => {
       git('checkout', '-q', 'main');
-      const before = head();
+      const lastRelease = head();
       write('2026-12-22-z-drop-indexes.ts');
       commit('early name');
       writeFileSync(path.join(repo, 'code.ts'), 'code');
-      commit('second commit of the same push');
-      const { ok, output } = runStep({ before });
+      commit('merged later');
+      const { ok, output } = runStep({ lastRelease });
       expect(ok).toBe(false);
       expect(output).toContain('2026-12-22-z-drop-indexes');
-      git('checkout', '-q', '-B', 'main', before);
+      git('checkout', '-q', '-B', 'main', lastRelease);
       write('2026-12-24-drop-indexes.ts');
       commit('later name');
-      expect(runStep({ before })).toMatchObject({ ok: true });
+      expect(runStep({ lastRelease })).toMatchObject({ ok: true });
     });
 
     it.each([
       ['not given', ''],
-      ['all zeros', NOT_KNOWN],
       ['not in this copy', 'a'.repeat(40)],
-    ])('uses the previous commit when the commit before the push is %s', (_label, before) => {
+    ])('uses the previous commit when the last release is %s', (_label, lastRelease) => {
       git('checkout', '-q', 'main');
-      expect(runStep({ before })).toMatchObject({ ok: true, output: expect.stringContaining('Skipping') });
+      expect(runStep({ lastRelease })).toMatchObject({ ok: true, output: expect.stringContaining('Skipping') });
       write('2026-12-22-z-drop-indexes.ts');
       commit('early name');
-      expect(runStep({ before }).ok).toBe(false);
+      expect(runStep({ lastRelease }).ok).toBe(false);
     });
 
     it('compares a pull request with its target branch, and another branch with main', () => {

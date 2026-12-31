@@ -13,7 +13,7 @@ import {
 import { observable } from '@trpc/server/observable';
 import superjson from 'superjson';
 
-import { TRPCRouter } from '../../../../../backend/src/app/modules/trpc';
+import type { TRPCRouter } from '../../../../../backend/src/app/modules/trpc';
 import { environment } from '../../../environments/environment';
 import { TokenService } from './token-service';
 import { refreshLink } from './trpc-refreshlink';

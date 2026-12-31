@@ -4,10 +4,12 @@ name: Verify
 # a production rollout with no lint, no tests and no e2e — which is exactly how stale specs and
 # broken code reached main unnoticed (see the pplcrm-quality-gate skill).
 #
-# `deploy.yml` calls this workflow via `workflow_call` and will not deploy unless every job here
-# is green, so main is gated by the same checks a PR is.
+# A pull request runs the tests and builds that its files can break (`changes`). Anything the rules do
+# not know runs everything. A release runs everything: `deploy.yml` calls this workflow via
+# `workflow_call` and will not deploy unless every job here is green.
 #
 # Job split rationale:
+#   changes — which of the jobs below a pull request needs, from tools/deploy/changed-parts.mjs.
 #   lint    — prettier --check (the git hook is the only other enforcement, and --no-verify
 #             skips it), plus BOTH lint paths, because they enforce disjoint rule sets
 #             (CLAUDE.md §6):
@@ -28,8 +30,7 @@ name: Verify
 
 on:
   pull_request:
-  # NOT `push: branches: [main]` — deploy.yml calls this workflow on every main push, so a
-  # standalone push trigger would run the whole gate twice for the same commit.
+  # NOT `push: branches: [main]`: the pull request was tested, and the release tests everything again.
   workflow_call:
   workflow_dispatch:
 
@@ -44,7 +45,32 @@ env:
   NX_NO_CLOUD: 'true'
 
 jobs:
+  # When this job fails, the jobs that wait for it do not run and the workflow fails.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.parts.outputs.code }}
+      backend: ${{ steps.parts.outputs.backend }}
+      frontend: ${{ steps.parts.outputs.frontend }}
+      frontend_styles: ${{ steps.parts.outputs.frontend_styles }}
+      short: ${{ steps.parts.outputs.short }}
+      short_with_coverage: ${{ steps.parts.outputs.short_with_coverage }}
+      builds: ${{ steps.parts.outputs.builds }}
+      e2e: ${{ steps.parts.outputs.e2e }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # GITHUB_BASE_REF has a value only for a pull request.
+      - name: Find what the changed files can break
+        id: parts
+        run: |
+          set -euo pipefail
+          node tools/deploy/changed-parts.mjs ${GITHUB_BASE_REF:+"origin/$GITHUB_BASE_REF"} | tee -a "$GITHUB_OUTPUT"
+
   lint:
+    needs: changes
     runs-on: ubuntu-latest
     # A hung step otherwise runs to the 6-hour default and bills every minute of it. Limits are
     # at least four times the 2026-12-17 durations (lint 2 min, build 2, e2e 3).
@@ -58,25 +84,35 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+      # What production has. A release contains everything merged since then.
+      - name: Find the last release
+        id: last-release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          commit="$(gh run list --workflow deploy.yml --branch main --status success --limit 1 --json headSha -q '.[0].headSha // empty' || true)"
+          echo "Last release: ${commit:-not found}"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
       # The other jobs only ever migrate an empty database, where the order of the files does not
       # matter. In production a migration that sorts before one already applied, or an applied one that
       # is gone, stops the release at the migrate job of deploy.yml.
       #
-      # A pull request is compared with its target branch, a push to main with the commit that main had
-      # before it. That commit is not known after a manual start or a first push, and then the previous
-      # commit is used.
+      # A pull request is compared with its target branch, a release with the last release. When that is
+      # not known, the previous commit is used.
       - name: Migration names fit after those on the target branch
         env:
           PULL_REQUEST_TARGET: ${{ github.base_ref }}
-          PUSHED_AFTER: ${{ github.event.before }}
+          LAST_RELEASE: ${{ steps.last-release.outputs.commit }}
         run: |
           set -euo pipefail
           if [ -n "$PULL_REQUEST_TARGET" ]; then
             base="origin/$PULL_REQUEST_TARGET"
           elif [ "$GITHUB_REF" != "refs/heads/main" ]; then
             base="origin/main"
-          elif [ -n "$PUSHED_AFTER" ] && git cat-file -e "$PUSHED_AFTER^{commit}" 2>/dev/null; then
-            base="$PUSHED_AFTER"
+          elif [ -n "$LAST_RELEASE" ] && git cat-file -e "$LAST_RELEASE^{commit}" 2>/dev/null; then
+            base="$LAST_RELEASE"
           elif git rev-parse --verify --quiet 'HEAD^' >/dev/null; then
             base="$(git rev-parse 'HEAD^')"
           else
@@ -95,6 +131,7 @@ jobs:
       # Project-local configs — the ONLY path that enforces local/no-unscoped-db-query (the
       # multi-tenant leak guard) via apps/backend/eslint.config.cjs.
       - name: Lint (nx project configs)
+        if: needs.changes.outputs.code == 'true'
         run: npx nx run-many -t lint -p frontend backend common uxcommon companion website
       # Root config on CHANGED FILES ONLY — deliberately the same scope the pre-commit hook uses.
       #
@@ -115,7 +152,8 @@ jobs:
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             base="$(git merge-base "origin/${{ github.base_ref }}" HEAD)"
           else
-            base="$(git rev-parse HEAD~1 2>/dev/null || true)"
+            base="${{ steps.last-release.outputs.commit }}"
+            git cat-file -e "$base^{commit}" 2>/dev/null || base="$(git rev-parse HEAD~1 2>/dev/null || true)"
           fi
           if [ -z "${base:-}" ]; then
             echo "No base commit to diff against (initial commit) — skipping."
@@ -131,6 +169,8 @@ jobs:
           npx eslint -c eslint.config.cjs "${files[@]}" --report-unused-disable-directives-severity=off
 
   test-backend:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -202,6 +242,8 @@ jobs:
         run: npx nx test backend --args="--shard=${{ matrix.part }}/${{ strategy.job-total }}"
 
   test-frontend:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -252,6 +294,8 @@ jobs:
         run: npx vitest run --merge-reports=test-parts --coverage
 
   test-others:
+    needs: changes
+    if: needs.changes.outputs.short != '' || needs.changes.outputs.short_with_coverage != ''
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -262,7 +306,12 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Unit tests
-        run: npx nx run-many -t test -p website edge-workers
+        if: needs.changes.outputs.short != ''
+        run: npx nx run-many -t test -p ${{ needs.changes.outputs.short }}
+      # A test of the CRM that reads the templates of the volunteer app. `test-frontend` contains it too.
+      - name: Class names in the volunteer app
+        if: needs.changes.outputs.frontend_styles == 'true'
+        run: npx nx test frontend --args="src/styles.spec.ts"
       # These three also enforce their coverage ratchets (thresholds in each project's vite
       # config; common/uxcommon re-baselined to measured reality 2026-08-20, companion
       # added 2026-12-17). Backend stays outside the coverage gate FOR NOW: the original reason
@@ -271,9 +320,12 @@ jobs:
       # has not been tried on this runner. Trial it on a pull request before adding `backend`
       # here; its thresholds in apps/backend/vite.config.ts are already current. docs/TESTING.md.
       - name: Unit tests + coverage ratchet
-        run: npx nx run-many -t test -p common uxcommon companion --args="--coverage"
+        if: needs.changes.outputs.short_with_coverage != ''
+        run: npx nx run-many -t test -p ${{ needs.changes.outputs.short_with_coverage }} --args="--coverage"
 
   build:
+    needs: changes
+    if: needs.changes.outputs.builds != ''
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -283,12 +335,14 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
-      - name: Build all deployables
-        run: npx nx run-many -t build -p backend frontend companion website --configuration=production
+      - name: Build the deployables that the change can break
+        run: npx nx run-many -t build -p ${{ needs.changes.outputs.builds }} --configuration=production
       - name: Check that nobody downloads help articles they did not open
-        run: npx tsx --tsconfig tsconfig.base.json tools/deploy/check-no-help-text.ts
+        run: npx tsx --tsconfig tsconfig.base.json tools/deploy/check-no-help-text.ts ${{ needs.changes.outputs.builds }}
 
   e2e:
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # The authenticated-journey spec runs against the REAL backend (no route stubbing), so this

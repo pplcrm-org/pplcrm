@@ -4,14 +4,16 @@
  *
  * On the website, fails when a page downloads the articles as it opens. Only the search on /docs may, on demand.
  *
- * Run after a build: npx tsx --tsconfig tsconfig.base.json tools/deploy/check-no-help-text.ts
+ * Run after a build: npx tsx --tsconfig tsconfig.base.json tools/deploy/check-no-help-text.ts [app,app]
+ * It checks the named ones of frontend, companion and website, or all three.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { HELP_ARTICLES, articleToMarkdown } from '@common/help';
 
-const BUILDS = ['dist/apps/frontend/browser', 'dist/apps/companion/browser'];
+const asked = process.argv[2]?.split(',') ?? ['frontend', 'companion', 'website'];
+const BUILDS = ['frontend', 'companion'].filter((app) => asked.includes(app)).map((app) => `dist/apps/${app}/browser`);
 const WEBSITE = 'dist/apps/website/browser';
 /** Long enough that no other text in the app is the same. */
 const SAMPLE_LENGTH = 50;
@@ -61,10 +63,11 @@ function scriptsOnOpen(html: string): Set<string> {
   return scripts;
 }
 
-const pages = existsSync(WEBSITE)
-  ? readdirSync(WEBSITE, { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('index.html'))
-  : [];
-if (pages.length === 0) problems.push(`${WEBSITE} has no pages: build the website first`);
+const pages =
+  asked.includes('website') && existsSync(WEBSITE)
+    ? readdirSync(WEBSITE, { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('index.html'))
+    : [];
+if (pages.length === 0 && asked.includes('website')) problems.push(`${WEBSITE} has no pages: build the website first`);
 for (const page of pages) {
   const scripts = scriptsOnOpen(readFileSync(join(WEBSITE, page), 'utf8'));
   if (scripts.size === 0) problems.push(`${page}: no scripts found, so this check cannot see what it downloads`);
