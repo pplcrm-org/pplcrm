@@ -1,245 +1,138 @@
-<!-- nx configuration start-->
-<!-- Leave the start & end comments to automatically receive updates. -->
-
-# Claude Code Automation Rules
-
-- When executing Bash commands, always append silent flags (e.g., `git status -s`, `npm install --silent`).
-- Minimize printing verbose tool execution details in your text responses.
-- Combine necessary steps into concise compound scripts to reduce terminal output spam.
-
-## General Guidelines for working with Nx
-
-- For navigating/exploring the workspace, invoke the `nx-workspace` skill first - it has patterns for querying projects, targets, and dependencies
-- When running tasks (for example build, lint, test, e2e, etc.), always prefer running the task through `nx` (i.e. `nx run`, `nx run-many`, `nx affected`) instead of using the underlying tooling directly
-- Prefix nx commands with the workspace's package manager (e.g., `pnpm nx build`, `npm exec nx test`) - avoids using globally installed CLI
-- You have access to the Nx MCP server and its tools, use them to help the user
-- For Nx plugin best practices, check `node_modules/@nx/<plugin>/PLUGIN.md`. Not all plugins have this file - proceed without it if unavailable.
-- NEVER guess CLI flags - always check nx_docs or `--help` first when unsure
-
-## Scaffolding & Generators
-
-- For scaffolding tasks (creating apps, libs, project structure, setup), ALWAYS invoke the `nx-generate` skill FIRST before exploring or calling MCP tools
-
-## When to use nx_docs
-
-- USE for: advanced config options, unfamiliar flags, migration guides, plugin configuration, edge cases
-- DON'T USE for: basic generator syntax (`nx g @nx/react:app`), standard commands, things you already know
-- The `nx-generate` skill handles generator discovery internally - don't call nx_docs just to look up generator syntax
-
-<!-- nx configuration end-->
-
----
-
 # pplCRM Project Standards
 
-## 0a. Report verification commands as one line, not as a wall of output
+Other files refer to these sections by number. Keep the numbers when you edit.
 
-Builds, tests, linters, formatters and type checks are run to learn one bit of information: did it pass. Their stdout is noise that buries everything else in the transcript. Run them through `tools/quiet.sh`, which captures the output and prints a single labelled result line:
+## 0. Skills: read the matching one first
+
+Project how-tos live in `.claude/skills/<name>/SKILL.md`: verified paths, commands and examples. Read the matching skill before searching the code. If your change makes a skill wrong, update it in the same change. If you had to work out a recurring task that no skill covers, write one.
+
+## 0a. Run verification commands through `tools/quiet.sh`
+
+Use it for every build, test, lint, format and type check. It prints one result line, plus the last 40 log lines on failure.
 
 ```bash
 tools/quiet.sh npx nx build frontend
-tools/quiet.sh npx prettier --write file-a.ts file-b.ts
-tools/quiet.sh npx eslint -c eslint.config.cjs file-a.ts --report-unused-disable-directives-severity=off
 ```
 
-Passing prints one line (`nx build frontend: success`). Failing prints one line plus the last 40 lines of the captured log, which is where the actual error is, and exits with the wrapped command's own status. Never paste a successful build or test log into a response — say "frontend build: success" and move on.
+- Spell it exactly `tools/quiet.sh`: no `./`, no absolute path, no hand-written redirect suffix. `.claude/settings.json` matches that prefix for permissions and for the commands that must run outside the sandbox.
+- A command added to `sandbox.excludedCommands` needs a second entry with the `tools/quiet.sh ` prefix.
+- Never paste a passing log into a response. This applies to subagents too.
 
-Three rules about the form:
+## 0b. Git and shared-worktree safety
 
-- **Do not hand-write the redirect-and-echo suffix.** Appending `>"$TMPDIR/x.log" 2>&1 && echo ... || { ...; }` to a command **makes it prompt for permission every time**, which is why the helper exists. A permission rule such as `Bash(npx prettier*)` matches a literal prefix; that suffix adds a `"$TMPDIR"` expansion whose value is unknown before the shell runs, `&&`/`||` segments that are each matched separately, and a `{ ...; }` group. `Bash(tools/quiet.sh*)` matches all of it in one rule.
-- **Invoke it as exactly `tools/quiet.sh`** — relative to the repo root, no `./` and no absolute path. `.claude/settings.json` matches that literal prefix in two places: the permission allow rule, and the `sandbox.excludedCommands` entries that keep Angular builds and `nx test backend` running outside the sandbox. A different spelling silently drops them back in and reintroduces the failures documented in that file.
-- **When you add a command to `sandbox.excludedCommands`, add the `tools/quiet.sh `-prefixed form too.** The two lists have to stay in step.
-
-Applies to subagents too — a subagent that returns a build log has returned noise.
-
-## 0. Skill Library — check here before re-deriving anything
-
-Project-specific how-tos live in `.claude/skills/<name>/SKILL.md`, and every one of them is already listed — with its full trigger conditions — in your available-skills context. Read the matching skill **first**: it has the verified file paths, commands, and examples, so you don't re-grep the codebase from scratch. (This section deliberately does not repeat that list; a second copy only goes stale.)
-
-If none exists for a recurring task you had to figure out the hard way, write one — don't just solve it and move on.
-
-If a change you make invalidates an existing skill (a path it names, a flow it describes, a command it gives), update that skill in the same change — a stale skill is worse than none, because it's trusted.
-
-## 1. Repository Structure & Imports
-
-**Monorepo layout — keep logic in its layer:**
-
-| Path               | Purpose                                                                         |
-| ------------------ | ------------------------------------------------------------------------------- |
-| `apps/frontend/`   | Angular SPA (the desktop CRM)                                                   |
-| `apps/companion/`  | Mobile volunteer companions (`/t/:token`, `/r/:token`) — REST-only, no tRPC     |
-| `apps/backend/`    | Fastify 5 + tRPC backend                                                        |
-| `libs/common/src/` | Shared types, DB definitions, Zod schemas                                       |
-| `libs/uxcommon/`   | Generic shared UI controls + the shared DaisyUI theme (`src/styles/themes.css`) |
-
-**Path aliases** (defined in `tsconfig.base.json`) — never use relative paths across package boundaries:
-
-| Alias            | Resolves to                            |
-| ---------------- | -------------------------------------- |
-| `@common`        | `libs/common/src/index.ts`             |
-| `@uxcommon/*`    | `libs/uxcommon/src/*`                  |
-| `@icons/*`       | `libs/uxcommon/src/components/icons/*` |
-| `@experiences/*` | `apps/frontend/src/app/experiences/*`  |
-
-**Supplementary codebase maps** — generated **directory listings only** (no file contents). Useful for orientation: seeing what exists and where before you know what to grep for. To read code, open the real source — these are snapshots and only the source is current.
-
-- Backend: `apps/backend/STRUCTURE.md`
-- Frontend: `apps/frontend/STRUCTURE.md`
-- Libs: `apps/libs/STRUCTURE.md`
-
-They regenerate automatically as a `build` dependency for backend/frontend; the libs map is manual. Refresh all three with `npm run context:all`. Never hand-edit them.
+- **Other sessions may be editing this worktree.** Never `git stash`. Leave changes you did not make alone. Commit with explicit paths: `git commit -- <paths>`.
+- **Commit or push only when asked.** Work on a branch and merge to `main` by pull request.
+- **A push to `main` deploys to production**, including database migrations, unless it changes only `.md` files.
+- **The repository is public.** Never commit secrets, personal details or descriptions of unfixed security holes.
 
 ---
 
-## 2. TypeScript Standards (Applies to All Code)
+## 1. Repository
 
-These rules are strict and enforced by ESLint. Violations must be fixed, not suppressed.
+| Path                 | Purpose                                                                      |
+| -------------------- | ---------------------------------------------------------------------------- |
+| `apps/frontend/`     | Angular SPA (the desktop CRM)                                                |
+| `apps/companion/`    | Mobile volunteer app; REST only, no tRPC                                     |
+| `apps/backend/`      | Fastify + tRPC + Kysely on Postgres                                          |
+| `apps/website/`      | Marketing site and public help (`pplcrm.com`)                                |
+| `apps/frontend-e2e/` | Playwright tests                                                             |
+| `libs/common/`       | Shared types, DB definitions, Zod schemas, help articles                     |
+| `libs/uxcommon/`     | Shared UI controls and the DaisyUI theme (`src/styles/themes.css`)           |
+| `infra/`             | Azure Bicep files and three Cloudflare Workers (Nx project `edge-workers`)   |
+| `tools/`             | Lint rules, Claude Code hooks, deploy checks, operations scripts, Zapier app |
 
-### Type Safety
-
-- **No `as any`** — never cast to `any`. Use `unknown` for external/untyped data and narrow it explicitly with type guards or Zod parsing. The backend's remaining, deliberately-retained `any` are catalogued in the `pplcrm-any-exceptions` skill — read it before adding a new one; if your case isn't one of those categories, it's avoidable.
-- **No `as T` type assertions** unless provably safe and unavoidable. Prefer a type guard function that returns `value is T` instead.
-- **No `// @ts-ignore` or `// @ts-expect-error`** — fix the underlying issue. If a third-party type is wrong, patch it with a `.d.ts` declaration file.
-- **No non-null assertions (`!`)** unless the value is provably non-null at that callsite (e.g., after an explicit `if` check). If you must use `!`, add a comment explaining why.
-- **No boxed primitives** — never use `Object`, `Function`, `Boolean`, `Number`, `String` as types. Use `object`, `() => void`, `boolean`, `number`, `string`.
-- **No implicit `any`** — every function parameter must have an explicit type. Return types must be explicit on all exported and public functions.
-- **Use `unknown` over `any`** for data arriving from outside the module boundary (API responses before Zod parsing, `catch` clause bindings, `JSON.parse` results).
-- **Use `as const`** for literal values that must not widen (e.g., `const STATUS = ['active', 'inactive'] as const`).
-
-### `null` vs `undefined` (applies to new code and code you're editing — no retroactive sweeps)
-
-- **`null` = intentional absence in data** — DB columns, API payloads, Zod schemas. (Kysely/Postgres already give you this.)
-- **`undefined` = absence in code** — optional function params, optional object properties, uninitialized signals. Don't write `foo: string | null` on a type that never touches the DB or the wire.
-- **Checking:** `value == null` (loose equality — the one legitimate use of `==`) catches both and is the idiomatic guard at seams where either could appear.
-
-### Async & Promises
-
-- **No floating promises.** Every `Promise` must be one of:
-  - `await`-ed inside an `async` function, or
-  - ended with `.catch(handler)`, or
-  - ended with `.then(onFulfilled, onRejected)`, or
-  - explicitly suppressed with the `void` operator when fire-and-forget is intentional.
-- **No `async` functions that never `await`** — remove `async` if nothing is awaited.
-- **Prefer `async/await` over raw `.then()` chains** for readability.
-
-### Control Flow & Exhaustiveness
-
-- **Exhaustive `switch` on discriminated unions** — add a `default` branch that assigns to `never` to catch unhandled cases at compile time:
-  ```ts
-  const _exhaustive: never = someUnion; // compile error if a case is missed
-  ```
-- **Model state with discriminated unions**, not bags of optional properties. Prefer `{ status: 'loading' } | { status: 'success'; data: T } | { status: 'error'; error: string }` over `{ loading?: boolean; data?: T; error?: string }`.
-
-### Naming & Structure
-
-- **Prefer `const` over `let`** — only use `let` when reassignment is necessary.
-- **No magic numbers or strings** — extract to named constants.
-- **No unused variables or imports** — ESLint enforces this; fix, don't suppress.
+- **Use npm, and run tasks through Nx:** `npx nx <target> <project>`. Check `--help` instead of guessing flags. To scaffold, use an Nx generator and preview it with `--dry-run`.
+- **Import across packages by alias, never by relative path:** `@common`, `@uxcommon/*`, `@icons/*`, `@experiences/*`, `@frontend/*`. The full list is in `tsconfig.base.json`.
+- **Directory listings:** `apps/{backend,frontend,libs}/STRUCTURE.md`. They are generated, so never edit them by hand. Refresh with `npm run context:all`.
 
 ---
 
-## 3. Backend Standards (Fastify 5 + tRPC + Kysely)
+## 2. TypeScript
 
-### API Endpoints
+**ESLint reports these.** Fix them; do not suppress them. If a disable comment is unavoidable, explain why inline.
 
-- **tRPC First:** Expose all internal client-server endpoints via tRPC routers to maintain end-to-end type safety.
-- **Fastify REST:** Only use standard Fastify REST routes for external webhooks, file binary downloads/uploads, or when REST is explicitly required.
-- **Error Handling:** Throw standard `TRPCError` instances (e.g., `BAD_REQUEST`, `NOT_FOUND`). Never leak DB errors or stack traces to the client.
-- **`UNAUTHORIZED` means "not signed in", never "not allowed":** The client force-signs-the-user-out on any `UNAUTHORIZED` (401), even on `skipErrorHandler` calls. Use it **only** for authentication/session failures (missing/invalid/expired token or session, bad credentials). Every role/permission/ownership denial is `FORBIDDEN` (403) — throwing `UNAUTHORIZED` there logs the user out instead of saying "you don't have permission". See `pplcrm-trpc-backend`.
+- No `any`. Use `unknown` and narrow it with a type guard or Zod. The accepted exceptions are in `pplcrm-any-exceptions`.
+- No `@ts-ignore` or `@ts-expect-error`. Correct a wrong third-party type in a `.d.ts` file.
+- No floating promises: `await`, `.catch()`, or `void` when fire-and-forget is intended.
+- No boxed types (`Object`, `Function`, `String`), unused variables or imports. Use `const` unless you reassign.
+- No non-null `!` (a warning only), unless a check at that point proves the value exists; say so in a comment.
 
-### Type-Safe Database Access (Kysely)
+**ESLint does not check these.** Follow them yourself.
 
-- **Native Typing:** Use Kysely's `Insertable<T>` and `Updateable<T>` utility types for insert/update payloads — do not hand-roll equivalent interfaces.
-- **Intentional Retrieval:** Use `.returning('id')` or `.returningAll()` only when subsequent logic requires the returned data. Avoid over-fetching.
-- **Transactions:** Wrap all multi-table writes in a Kysely transaction for ACID compliance.
-- **Tenant Scoping:** Every `selectFrom`/`updateTable`/`deleteFrom` chain must include a `.where('tenant_id', ...)` filter before executing — this is a cross-tenant data leak otherwise, and it's enforced by the custom `local/no-unscoped-db-query` ESLint rule (`tools/eslint-rules/rules/no-unscoped-db-query.cjs`). See `pplcrm-tenant-safety` for the intentional-exceptions list.
-
-### Background Jobs
-
-- **Transactional Outbox:** Queue heavy tasks (SMTP, syncs, file cleanup) by inserting into `background_jobs` _inside_ the same DB transaction as the triggering business logic. This guarantees atomicity — no ghost jobs on rollback.
-
-### Security, Hardening & Observability
-
-- **Input Validation:** All tRPC procedure inputs are validated with Zod at the boundary.
-- **Error Sanitization:** tRPC errors are mapped through `toTRPCError`/`errorFormatter` and only a generic safe message reaches the client in production — never the raw error or stack trace. Every HTTP request has one id (`lib/request-id.ts`): Fastify's `req.id`, logged as `reqId` on the request lines and on the `'tRPC Error'` lines, returned in the `x-request-id` response header (tRPC and REST), and added to a tRPC error's `data.requestId`. The frontend appends "Reference: <id>" to the toast of an unexpected (`INTERNAL_SERVER_ERROR`) error only. Besides the id, only the hand-written message of a refused input is added (`data.validationMessage`, `lib/validation-message.ts`) — never put anything else from the failure there. Frontend pages show errors through `getUserErrorMessage(err, '<what failed>')`, never `err.message` (lint rule `local/no-raw-error-text`). The background-job worker (`lib/jobs/worker.ts`) has its own `correlationId` for jobs, which have no request. See `pplcrm-debugging` for tracing either one.
+- No `as T` when a type guard would do.
+- Explicit return types on exported and public functions.
+- Model state as a discriminated union, not a set of optional properties. End a `switch` over one with a `default` that assigns to `never`.
+- `null` means intentional absence in data (DB, API, Zod). `undefined` means absence in code. Check for both with `value == null`. Apply this to code you touch; do not sweep old code.
+- No `async` without `await`. Prefer `await` to `.then()` chains.
+- Name constants instead of repeating magic numbers or strings.
 
 ---
 
-## 4. Frontend Standards (Angular 22 + TailwindCSS v4 + DaisyUI v5)
+## 3. Backend
 
-### Angular Patterns
+Read `pplcrm-trpc-backend` before adding or changing an endpoint.
 
-- **Signals Everywhere:** Use `signal()`, `computed()`, `effect()`, `input.required()`, `output()`, `viewChild()` for all state, inputs, outputs, derivations, effects, and DOM queries.
-- **Prefer Signals over RxJS for state.** Do not use `Subject`, `BehaviorSubject`, or manual subscriptions for state. RxJS is acceptable only where Angular requires it (`HttpClient`, `ActivatedRoute`) or for true push-based event streams.
-- **Dependency Injection:** Use `inject()` at the class field level. Do not inject via the constructor.
-- **Modern Control Flow:** Use `@if`, `@for`, `@switch`, `@empty`. Do not use `*ngIf`, `*ngFor`, or `*ngSwitch`.
-
-### Forms
-
-This project uses Angular's experimental signal-forms API (`form`, `required`, `email`, `disabled`, etc. imported from `@angular/forms/signals`) — not `ReactiveFormsModule` or `ngModel`:
-
-- Wrap payloads: `form(payload, (p) => { ... })`.
-- Bind fields via `[formField]`.
-- Check validity with `.invalid()`.
-- Use built-in signal validators (`required`, `pattern`).
-
-### Icons
-
-- Component: `<pc-icon name="...">` — `name` must be a valid `PcIconNameType` value.
-- Size: use the `[size]` input with a **whole integer only** (e.g., `[size]="4"`). Do not use width/height CSS utilities on `<pc-icon>`. Do not use decimals (e.g., `[size]="3.5"` is invalid).
-
-### Loading States
-
-- Wrap all async tRPC calls in `createLoadingGate()` to suppress spinner flicker on sub-300ms responses.
-- Pattern:
-  ```ts
-  using _ = this._loading.begin(); // ends when the block is left, by any route
-  await ...
-  ```
-  Keep `const end = this._loading.begin(); try { ... } finally { end(); }` only where the loading must end before the block does.
-- Use `@if (!detail())` for initial skeleton guards (prevents FOUC). Use `loading()` signal to disable buttons during in-progress actions.
-
-### UX Requirements
-
-- **Activity Log:** Every component that modifies data must include `<pc-record-activities [entity]="..." [entityId]="...">` at the bottom.
-- **Toasts:** Use `AlertService.showSuccess()` / `AlertService.showError()` for all user feedback. Do not use `window.alert` or custom inline banners.
-- **Dialogs:** Use the project dialog component for confirmation prompts — not the browser dialog and not the alert toast.
-- **Public website content:** Follow [the website editorial guidelines](apps/website/AGENTS.md) for marketing pages, metadata and shared public help.
-- **Website claims (keep in sync):** The marketing site (apps/website) states exact numbers and mechanisms (prices, send-guard thresholds, retention windows, cookie list, subprocessors, security mechanics). If your change alters a fact the site states, update the site copy in the same change and bump the affected legal document's `updated:` date. The claim→source registry lives in the `pplcrm-website-claims` skill — read it before touching plans.ts, send-guards, retention/backups, auth cookies, or third-party integrations.
-- **Help Center (keep in sync):** Whenever you add a new user-facing feature or materially change an existing one (new flow, renamed/moved UI, changed shortcut or behavior), update the Help Center in the same change — do not leave it for later. Articles are typed TypeScript data in `libs/common/src/lib/help/articles/*.ts` (one file per category, aggregated in `libs/common/src/lib/help/help-content.ts`) — published only as web pages at `pplcrm.com/docs` (the CRM links there with `pcHelpLink` / `helpUrl()` and must never import `@common/help`; `tools/deploy/check-no-help-text.ts` checks the build); add or edit the relevant article and its `related`/link references. The integrity spec (`libs/common/src/lib/help/help-content.spec.ts`) catches broken slugs/links but **not** stale prose, so re-read the affected articles yourself. Run `npx nx run common:generate-help-index` (the CRM searches that list of titles and summaries), then `npx nx test common`. This applies to backend-driven features too if they change what the user sees or does. See the `pplcrm-add-entity` checklist for the per-entity step.
-
-### Styling & Theming (Tailwind v4 + DaisyUI v5)
-
-- **No `tailwind.config.js`:** Tailwind v4 is configured entirely via CSS `@theme` directive blocks. Do not create or look for a JS config file.
-- **DaisyUI v5 semantic classes only:** Use `bg-primary`, `text-base-content`, `btn-secondary`, etc. Do not invent custom color utilities outside the theme.
+- **tRPC for internal endpoints.** Use Fastify REST only for webhooks, file transfer, public or companion endpoints, or where REST is required. Validate every input with Zod.
+- **Errors:** in `modules/` and `jobs/`, throw the `AppError` subclasses from `errors/app-errors.ts` (`NotFoundError`, `ForbiddenError`, …). Lint rejects new raw `TRPCError`s there. Never send a database error or stack trace to the client.
+- **`UnauthorizedError` (401) means "not signed in" only**, because the client signs the user out when it receives one. Every role, permission or ownership refusal is `ForbiddenError` (403).
+- **Tenant scoping:** every `selectFrom`, `updateTable` and `deleteFrom` needs `.where('tenant_id', ...)`. Without it, one tenant can see another's data. The lint rule misses some query shapes; see `pplcrm-tenant-safety`.
+- **Kysely:** type payloads with `Insertable<T>` and `Updateable<T>`. Use `.returning()` only for data you need. Put multi-table writes in one transaction.
+- **Background jobs:** queue slow work (email, syncs, file cleanup) by inserting into `background_jobs` inside the transaction that causes it.
 
 ---
 
-## 5. Database Migrations
+## 4. Frontend
 
-Read `pplcrm-migrations` before touching migrations — it owns the details. In short:
+Read `pplcrm-angular-components` for component code and `pplcrm-design-principles` for any UI.
 
-- **`apps/backend/src/app/_migrations/schema.sql` is the baseline** — a `pg_dump --schema-only` that `0001_baseline.ts` executes to initialize a fresh database, plus a small `seedRows()` step for rows a schema-only dump can't carry. It holds the schema as of the 2026-08-20 pre-ship re-squash, **not** the current schema: every change since then is a dated migration in the same folder, so read those too when checking a table or column. The first dated file is the permanent `2026-08-20-zzz-squash-bookkeeping.ts` ledger reset, which must never be deleted or renamed. (Older `schema_dump.sql` references in the repo are stale — this is the real filename.)
-- **New changes = new file.** For an ordinary schema change, add a new timestamped `apps/backend/src/app/_migrations/YYYY-MM-DD-description.ts` — do **not** regenerate `schema.sql`. Never modify a migration that has already been applied.
-- **Deleting applied migrations / regenerating the baseline is allowed only as a deliberate pre-ship re-squash** (regenerate the dump, delete the dated files, reset `kysely_migration`, verify a from-scratch build all in one operation). It is safe only because nothing is shipped yet; once there's a production database, migrations become forward-only history again. See `pplcrm-migrations` → "Re-squashing".
-- **Fresh databases need provisioning first** (`apps/backend/scripts/setup-db-roles.sql` as a superuser): the DB and `public` schema must be owned by `pplcrm_owner` or the baseline fails on extension creation / schema ownership.
+**Code**
+
+- Use signals for state, inputs, outputs and queries. Use RxJS only where Angular requires it or for real event streams.
+- Use `inject()` in fields, not constructor injection. Use `@if`, `@for` and `@switch`, not the `*ng` directives.
+- Forms use `form()` from `@angular/forms/signals` with `[formField]`, not `ReactiveFormsModule` or `ngModel`.
+- Wrap async tRPC calls in `createLoadingGate()`: `using _ = this._loading.begin();`. Guard the first load with `@if (!detail())`, and disable buttons with `loading()`.
+- Icons: `<pc-icon name="..." [size]="4">`. Sizes are whole numbers; do not size icons with CSS.
+- Tailwind v4 is configured in CSS (`@theme`); there is no `tailwind.config.js`. Use DaisyUI v5 semantic classes (`bg-primary`), not custom colours.
+
+**Behaviour**
+
+- Every view that modifies a record includes `<pc-record-activities [entity]="..." [entityId]="...">`. `entity` is the table name, not the route.
+- Use `AlertService` toasts for feedback and `ConfirmDialogService` for confirmation. Never use browser dialogs or custom banners.
+- Show errors with `getUserErrorMessage(err, '<what failed>')`, never `err.message`.
+
+**Keep in sync, in the same change**
+
+- **Help Center:** when you add or materially change something the user sees or does, update the article in `libs/common/src/lib/help/articles/`. Then run `npx nx run common:generate-help-index` and `npx nx test common`. Re-read the text yourself; the tests check links, not accuracy. CRM code links with `pcHelpLink` or `helpUrl()` and must not import `@common/help`.
+- **Website claims:** the site states exact prices, limits, retention periods, cookies, subprocessors and security details. If you change one, update the site and the affected legal document's `updated:` date. `pplcrm-website-claims` maps each claim to its code.
+- **Public copy:** follow [apps/website/AGENTS.md](apps/website/AGENTS.md).
 
 ---
 
-## 6. Quality & Verification Pipeline
+## 5. Database migrations
 
-Before committing, run both of these on the files you changed — **neither one alone is sufficient**:
+Read `pplcrm-migrations` first.
+
+- Put every schema change in a new `apps/backend/src/app/_migrations/YYYY-MM-DD-description.ts`. Its name must sort after every migration on `main`.
+- Never edit, rename or delete an applied migration. Production has run the ones on `main`.
+- `schema.sql` is the 2026-08-20 baseline, **not** the current schema. Read the later migrations too. Regenerate it only when the owner asks for a re-squash.
+
+---
+
+## 6. Tests and checks
+
+**Tests:** follow [docs/TESTING.md](docs/TESTING.md). A bug fix needs a regression test that fails on the old code. A new or changed business rule needs tests on both sides of its limit. New procedures, REST routes, tables and jobs have their own required tests, listed there. Backend specs share one Postgres database, so never run two backend test runs at once.
+
+**Before committing**, run these on what you changed, each through `tools/quiet.sh`:
 
 ```bash
-npx prettier --write .
-npx eslint -c eslint.config.cjs <changed-files> --report-unused-disable-directives-severity=off   # what the pre-commit hook runs
-npx nx lint <project>                                                       # project-specific rules
-npx nx build frontend && npx nx build backend
-npx nx test frontend && npx nx test backend
+npx prettier --write <changed-files>
+npx eslint -c eslint.config.cjs <changed-ts-and-html-files> --report-unused-disable-directives-severity=off
+npx nx lint <project>
+npx nx test <project>
+npx nx build <project>    # backend, frontend, companion, website
 ```
 
-Run each of these through `tools/quiet.sh` as §0a requires (`tools/quiet.sh npx nx build frontend`) — these five commands are the main source of transcript noise, and the only thing worth reporting is which of them passed.
-
-**Why both are required:** the pre-commit hook (plain `eslint`, root config) and `nx lint <project>` (project-local config) enforce **disjoint rule sets** — the hook catches `no-floating-promises`/`no-misused-promises`, only `nx lint backend` catches the multi-tenant `local/no-unscoped-db-query` rule. A green run of one says nothing about the other. The full mechanism, the known pre-existing failures, and worked before/after fixes for the promise rules live in **`pplcrm-quality-gate`** — read it before your first commit in a session.
-
-Never suppress a violation with a disable comment unless truly unavoidable — explain why inline when you do.
+- Run both lint commands. For `frontend`, `companion` and `uxcommon`, `nx lint` does not check promises, `any` or raw error text; only the root-config `eslint` command does. The tenant-scoping rule runs only in `nx lint backend`. Details: `pplcrm-quality-gate`.
+- After changing `libs/`, also test and build the apps that use it.
+- Before pushing, run `npx prettier --check .`, as CI does. Do not run `prettier --write .`: it can rewrite another session's files.
+- CI also runs every project's tests, the production builds and the Playwright suite.
