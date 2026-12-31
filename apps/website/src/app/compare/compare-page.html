@@ -3,7 +3,7 @@
   <pc-network-hero
     [short]="true"
     heading="Compare pplCRM with the tool you use now"
-    summary="Choose a product to see both side by side, feature by feature."
+    summary="See what each product costs for the same list, and which features it has."
   />
 
   <section class="story story-wrap px-6 pt-12 md:pt-[72px]">
@@ -17,15 +17,96 @@
         >
           <span class="text-[23px] font-bold leading-[1.15] tracking-[-0.025em]">{{ tool.name }}</span>
           <span class="text-[15px]">{{ tool.kind }}</span>
-          <span class="mt-auto pt-1 font-bold">Compare →</span>
+          <span class="mt-auto pt-1 font-bold">Compare prices →</span>
         </a>
       </li>
       }
     </ul>
   </section>
 
+  <section class="story story-wrap px-6 pt-16 md:pt-20">
+    <h2 id="prices" class="scroll-mt-20 text-[34px] font-extrabold leading-tight tracking-[-0.03em]">Monthly prices</h2>
+    <p class="mt-4 max-w-[760px] text-lg leading-normal">
+      The regular price of each product for the same three lists. They don’t include the same features, so open a
+      product’s details to see what its price covers.
+    </p>
+    <div class="relative mt-5 overflow-x-auto" role="region" aria-label="Monthly prices" tabindex="0">
+      <table
+        class="w-full min-w-[860px] table-fixed border-separate border-spacing-0 text-left text-[15px] leading-snug"
+      >
+        <thead>
+          <tr class="align-top">
+            <th
+              scope="col"
+              class="sticky left-0 z-10 w-[20%] border-b-2 border-night bg-base-100 py-3 pr-3 font-semibold max-md:w-[150px]"
+            >
+              Your list
+            </th>
+            <th scope="col" class="border-b-2 border-night bg-mint px-3 py-3 font-bold">pplCRM</th>
+            @for (tool of tools; track tool.slug) {
+            <th scope="col" class="border-b-2 border-night px-3 py-3 font-semibold">{{ tool.name }}</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="align-top">
+            <th scope="row" class="sticky left-0 z-10 border-b border-[#b9d3e6] bg-base-100 py-3 pr-3 font-semibold">
+              Free plan
+            </th>
+            <td class="border-b border-[#b9d3e6] bg-mint/15 px-3 py-3 font-semibold">{{ ownFree }}</td>
+            @for (tool of toolsFree; track tool.slug) {
+            <td class="border-b border-[#b9d3e6] px-3 py-3">{{ tool.free }}</td>
+            }
+          </tr>
+          @for (row of priceRows; track row.list) {
+          <tr class="align-top" data-list>
+            <th scope="row" class="sticky left-0 z-10 border-b border-[#b9d3e6] bg-base-100 py-3 pr-3 font-semibold">
+              {{ row.list }}
+            </th>
+            <td class="border-b border-[#b9d3e6] bg-mint/15 px-3 py-3">
+              <span class="block text-2xl font-bold tabular-nums tracking-[-0.02em]" data-price>{{ row.own }}</span>
+              {{ row.ownPlan }}
+            </td>
+            @for (other of row.others; track other.slug) {
+            <td class="border-b border-[#b9d3e6] px-3 py-3">
+              <span class="block text-2xl font-bold tabular-nums tracking-[-0.02em]" data-price>{{ other.price }}</span>
+              {{ other.plan }}
+            </td>
+            }
+          </tr>
+          }
+          <tr class="align-top">
+            <th scope="row" class="sticky left-0 z-10 border-b border-[#b9d3e6] bg-base-100 py-3 pr-3 font-semibold">
+              What the price covers
+            </th>
+            <td class="border-b border-[#b9d3e6] bg-mint/15 px-3 py-3">
+              <a routerLink="/pricing" class="font-semibold text-primary hover:underline">All pplCRM prices</a>
+            </td>
+            @for (tool of tools; track tool.slug) {
+            <td class="border-b border-[#b9d3e6] px-3 py-3">
+              <a [routerLink]="tool.href" fragment="prices" class="font-semibold text-primary hover:underline"
+                >{{ tool.shortName }} details</a
+              >
+            </td>
+            }
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <ul class="mt-5 flex max-w-[820px] list-disc flex-col gap-2 pl-5 text-[15px] leading-relaxed">
+      @for (note of priceNotes; track note) {
+      <li>{{ note }}</li>
+      }
+      <li>Each company counts people in its own way. Some charge for every contact, and some charge one price.</li>
+    </ul>
+    <p class="mt-4 max-w-[820px] text-[15px] leading-relaxed text-base-content/75">
+      Regular prices in US dollars, billed monthly, before tax and discounts. We checked them on {{ pricesCheckedOn }}.
+      Each product’s page links to the sources.
+    </p>
+  </section>
+
   <section class="story story-wrap px-6 pb-16 pt-16 md:pb-[88px] md:pt-20">
-    <h2 class="text-[34px] font-extrabold leading-tight tracking-[-0.03em]">All products at a glance</h2>
+    <h2 class="text-[34px] font-extrabold leading-tight tracking-[-0.03em]">Features at a glance</h2>
     <ul class="mt-5 flex flex-wrap gap-x-6.5 gap-y-2.5 text-[15px]" aria-label="What the signs mean">
       @for (support of legend; track support) {
       <li><pc-support-mark [support]="support" /></li>
@@ -74,7 +155,7 @@
     }
     <p class="mt-7 max-w-[720px] text-[15px] leading-relaxed text-base-content/75">
       We checked each company’s own website on {{ verifiedOn }}. “Not found” means we couldn’t find the feature there.
-      Each product’s page has the prices, the plans and the sources. The product names are trademarks of their owners,
+      Each product’s page has the details, the plans and the sources. The product names are trademarks of their owners,
       and pplCRM isn’t affiliated with them.
     </p>
     <p class="mt-6 text-lg leading-normal">

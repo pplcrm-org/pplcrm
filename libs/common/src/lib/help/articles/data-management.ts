@@ -36,6 +36,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
           'In a households file every row needs an address. A row with only a phone number or notes is skipped.',
           'A households file that already names each row’s district, ward or precinct can bring those in too, with no lookup and no cost. See [Import district, ward and precinct columns](/help/importing-districts).',
           'A CSV saved from Excel works as it is, both as “CSV UTF-8” and as plain “CSV”.',
+          'Your own [custom fields](/help/custom-fields) are offered as fields for people. A column with the same name as a field is matched to it. Write dates year first, such as 2026-05-31, and a dropdown value exactly as one of its choices. A value that does not fit is left out, and the rest of the row is imported.',
           'When two columns have the same heading, or are matched to the same field, the first one with a value in the row is used.',
         ],
       },
@@ -220,7 +221,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Contact details, notes, volunteer and staff status, the deceased date, social profiles and the assigned teammate work the same way. A value on the kept record stays, and a blank one is filled from the removed record. If two people have different email addresses or mobile numbers, the removed record’s becomes the secondary email or the home phone when that field is free. A household has one phone number and a company has one email and one phone number, so a second one is deleted. The page names every value that will be deleted.',
+        text: 'Contact details, notes, volunteer and staff status, the deceased date, social profiles, [custom fields](/help/custom-fields) and the assigned teammate work the same way. A value on the kept record stays, and a blank one is filled from the removed record. If two people have different email addresses or mobile numbers, the removed record’s becomes the secondary email or the home phone when that field is free. A household has one phone number and a company has one email and one phone number, so a second one is deleted. The page names every value that will be deleted.',
       },
       {
         kind: 'p',

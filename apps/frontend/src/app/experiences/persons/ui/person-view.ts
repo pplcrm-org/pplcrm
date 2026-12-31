@@ -13,7 +13,10 @@ import {
   viewChild,
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
-import type { InteractionType } from '@common';
+import { type InteractionType, readCustomFieldValues } from '@common';
+import { CustomFieldsService } from '../../../services/custom-fields.service';
+import { DateFormatService } from '../../../shared/services/date-format.service';
+import { customFieldDisplay } from '../services/custom-field-display';
 import type { AddressType, Households } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@uxcommon/components/icons/icon';
@@ -187,6 +190,36 @@ export class PersonView {
   protected readonly retryingSections = signal<ReadonlySet<PersonSection>>(new Set());
 
   protected readonly person = signal<PersonDetail | null>(null);
+
+  private readonly dates = inject(DateFormatService);
+  private readonly customFieldsSvc = inject(CustomFieldsService);
+  protected readonly customFieldsFailed = signal(false);
+  protected readonly customFieldsReading = signal(false);
+  /** The custom fields this person has a value for. The edit form shows the empty ones too. */
+  protected readonly customValues = computed(() => {
+    const values = readCustomFieldValues(this.person()?.custom_fields);
+    return this.customFieldsSvc
+      .fields()
+      .map((field) => ({
+        id: field.id,
+        name: field.name,
+        text: customFieldDisplay(field, values[field.id], this.dates),
+      }))
+      .filter(({ text }) => text !== '');
+  });
+
+  protected async loadCustomFields(): Promise<void> {
+    this.customFieldsReading.set(true);
+    try {
+      await this.customFieldsSvc.load();
+      this.customFieldsFailed.set(false);
+    } catch (err) {
+      console.error('Failed to load the custom fields', err);
+      this.customFieldsFailed.set(true);
+    } finally {
+      this.customFieldsReading.set(false);
+    }
+  }
 
   /** The person on screen. While the next one loads, `id()` already names that next one. */
   protected readonly recordId = computed<string | null>(() => {
@@ -570,6 +603,7 @@ export class PersonView {
   }
 
   constructor() {
+    void this.loadCustomFields();
     effect(() => {
       const currentId = this.id();
       void untracked(() => this.loadAllData(currentId));

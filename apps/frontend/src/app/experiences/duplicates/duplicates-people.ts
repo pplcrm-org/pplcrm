@@ -1,11 +1,21 @@
 import type { RouterOutputs } from '../../services/api/trpc-types';
 import { Component, inject, OnInit } from '@angular/core';
 
-import { type MergedContactField, planContactMerge } from '@common';
+import {
+  type CustomField,
+  customFieldKey,
+  type MergedContactField,
+  planContactMerge,
+  readCustomFieldValues,
+} from '@common';
 import { CanWriteDirective } from '@uxcommon/write-access';
+import { CustomFieldsService } from '../../services/custom-fields.service';
+import { DateFormatService } from '../../shared/services/date-format.service';
+import { customFieldDisplay } from '@experiences/persons/services/custom-field-display';
 import { PersonsService } from '@experiences/persons/services/persons-service';
 import { DuplicateGroupComponent, type ComparedRow } from './duplicate-group';
 import { DuplicateBulkBarComponent, DuplicatePageShellComponent } from './duplicate-page-parts';
+import { getUserErrorMessage } from '../../services/api/user-message';
 import {
   BaseDuplicateManager,
   filledFields,
@@ -60,9 +70,34 @@ export class PeopleDuplicatesComponent extends BaseDuplicateManager<PersonDuplic
   protected readonly title = 'People';
   protected readonly description = 'Review and merge duplicate people records to keep your database clean.';
   private personsSvc = inject(PersonsService);
+  private readonly customFields = inject(CustomFieldsService);
+  private readonly dayFormat = inject(DateFormatService);
 
   ngOnInit() {
+    void this.loadCustomFields();
     void this.loadDuplicates();
+  }
+
+  /** The comparison and the warning about lost values take the fields in as soon as they are known. */
+  private async loadCustomFields(): Promise<void> {
+    try {
+      await this.customFields.load();
+    } catch (err) {
+      this.alertSvc.showError(
+        getUserErrorMessage(err, 'We couldn’t load your custom fields, so this page does not compare them.'),
+      );
+    }
+  }
+
+  private customText(field: CustomField, person: PersonDuplicateItem): string {
+    return customFieldDisplay(field, readCustomFieldValues(person.custom_fields)[field.id], this.dayFormat);
+  }
+
+  /** The custom field values of a person, under the names the comparison uses. */
+  private customTexts(person: PersonDuplicateItem): Record<string, string> {
+    return Object.fromEntries(
+      this.customFields.fields().map((field) => [customFieldKey(field.id), this.customText(field, person)]),
+    );
   }
 
   protected getEntityName() {
@@ -99,6 +134,10 @@ export class PeopleDuplicatesComponent extends BaseDuplicateManager<PersonDuplic
       // different ridings are not obviously the same person, so showing all of them is what helps decide.
       row('Electoral boundaries', (p) => p.any_electoral_area),
       row('Tags', (p) => p.tags.join(', ')),
+      ...this.customFields
+        .fields()
+        .map((field) => row(field.name, (p) => this.customText(field, p)))
+        .filter(({ values }) => values.some((value) => value !== '')),
     ];
   }
 
@@ -109,6 +148,10 @@ export class PeopleDuplicatesComponent extends BaseDuplicateManager<PersonDuplic
    */
   protected mergeOutcome(kept: PersonDuplicateItem, removed: PersonDuplicateItem): MergeOutcome {
     const contact = planContactMerge(kept, removed);
+    const customFields = this.customFields
+      .fields()
+      .map((field) => ({ key: customFieldKey(field.id), label: field.name }));
+    const custom = [this.customTexts(kept), this.customTexts(removed), customFields] as const;
     const tags = [...new Set([...(kept.tags ?? []), ...(removed.tags ?? [])])];
     // Only the server knows which household stands for "no address", so this covers both cases.
     const addressesDiffer = valueOf(kept, 'household_id') !== valueOf(removed, 'household_id');
@@ -116,6 +159,7 @@ export class PeopleDuplicatesComponent extends BaseDuplicateManager<PersonDuplic
       filled: [
         ...contact.moved.filter(({ from, to }) => from === to).map(({ to }) => CONTACT_LABELS[to]),
         ...filledFields(kept, removed, MERGED_FIELDS),
+        ...filledFields(...custom),
       ],
       moved: contact.moved
         .filter(({ from, to }) => from !== to)
@@ -128,6 +172,7 @@ export class PeopleDuplicatesComponent extends BaseDuplicateManager<PersonDuplic
       lost: [
         ...contact.lost.map(({ from, value }) => `${CONTACT_LABELS[from]} ${value}`),
         ...lostTextValues(kept, removed, MERGED_FIELDS),
+        ...lostTextValues(...custom),
       ],
     };
   }

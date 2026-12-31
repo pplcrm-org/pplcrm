@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { CUSTOM_FIELD_KEY_PATTERN } from '../custom-fields';
 import { CompanyInputObj } from './companies.schema';
 import { ADDRESS_MAX_LENGTH, PHONE_MAX_LENGTH } from './core.schema';
 
@@ -90,6 +91,21 @@ export const PersonsImportRowObj = z.object({
 });
 export type PersonsImportRowType = z.infer<typeof PersonsImportRowObj>;
 
+/**
+ * A People row as the import job reads it: the columns above, and `custom_field_<id>` for the
+ * organization's own fields. Any other key is dropped. A custom value is not checked here, so that a
+ * wrong one costs the row that value only (see `classifyChunkRows` in persons-import.stages.ts).
+ */
+export const PersonsImportFileRowObj = z
+  .looseObject(PersonsImportRowObj.shape)
+  .transform((row) =>
+    Object.fromEntries(
+      Object.entries(row).filter(
+        ([key]) => Object.hasOwn(PersonsImportRowObj.shape, key) || CUSTOM_FIELD_KEY_PATTERN.test(key),
+      ),
+    ),
+  );
+
 /** One mapped CSV row of a Households import (`households.import`). */
 export const HouseholdsImportRowObj = z.object({
   street_num: z.string().trim().max(ADDRESS_MAX_LENGTH.street_num).optional().nullable(),
@@ -149,7 +165,10 @@ const importColumnIndexSchema = z.string().regex(/^(0|[1-9]\d{0,3})$/, 'Column i
  * wizard's saved mapping against these, and the `import_csv` background job applies it to the
  * file's records column by column.
  */
-export const PersonsImportMappingObj = z.record(importColumnIndexSchema, PersonsImportRowObj.keyof());
+export const PersonsImportMappingObj = z.record(
+  importColumnIndexSchema,
+  z.union([PersonsImportRowObj.keyof(), z.string().regex(CUSTOM_FIELD_KEY_PATTERN)]),
+);
 export type PersonsImportMappingType = z.infer<typeof PersonsImportMappingObj>;
 
 export const HouseholdsImportMappingObj = z.record(importColumnIndexSchema, HouseholdsImportRowObj.keyof());

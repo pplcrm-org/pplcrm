@@ -1,3 +1,4 @@
+import { MEMBER_NUMBER, PAID, provideCustomFields, RENEWAL, setCustomFields } from '@frontend/testing/custom-fields';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { PartialBulkError } from '../../../services/api/api-error';
@@ -11,6 +12,7 @@ import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { DATA_GRID_CONFIG } from '@frontend/shared/components/datagrid/datagrid.tokens';
 import { TagOptionsService } from '@frontend/shared/components/datagrid/services/tag-options.service';
 import { CampaignContextService } from '../../../services/campaign-context.service';
+import { CustomFieldsService } from '../../../services/custom-fields.service';
 import { AreaColumnsService } from '../../../services/area-columns.service';
 import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
@@ -54,13 +56,12 @@ const mockAreaColumns = {
 };
 
 /**
- * Settle the two-step column build: the campaign context answers, then the boundary-map read does.
- * `whenStable` drains one continuation, so a second pass is what makes the per-map columns visible.
+ * Settle the column build: the campaign context answers, then the boundary-map read, then the custom fields.
+ * `whenStable` drains one continuation, so each answer needs a pass of its own.
  */
 async function settleColumns(fixture: ComponentFixture<PersonsGrid>): Promise<void> {
   fixture.detectChanges();
-  await fixture.whenStable();
-  await fixture.whenStable();
+  for (let answer = 0; answer < 3; answer++) await fixture.whenStable();
   fixture.detectChanges();
 }
 
@@ -95,6 +96,7 @@ describe('PersonsGrid', () => {
     await TestBed.configureTestingModule({
       imports: [PersonsGrid],
       providers: [
+        provideCustomFields(),
         provideRouter([]),
         { provide: CAN_WRITE, useValue: canWrite },
         { provide: PersonsService, useValue: mockPersonsSvc },
@@ -279,6 +281,40 @@ describe('PersonsGrid', () => {
         .map((f) => f.name)
         .sort(),
     ).toEqual(rules);
+  });
+
+  it('offers each custom field as a hidden column that can be filtered, with its value as people read it', async () => {
+    setCustomFields([MEMBER_NUMBER, RENEWAL, PAID]);
+    await settleColumns(fixture);
+    const cell = (field: string, value: unknown) => {
+      const column = component['col'].find((c) => c.field === field);
+      return [column?.headerName, column?.hide, column?.valueFormatter?.({ value } as never)];
+    };
+    expect(cell('custom_field_7', 1200.5)).toEqual(['Member number', true, '1200.5']);
+    expect(cell('custom_field_8', '2027-05-31')).toEqual(['Renewal', true, 'May 31, 2027']);
+    expect(cell('custom_field_10', false)).toEqual(['Paid', true, 'No']);
+    expect(cell('custom_field_10', null)).toEqual(['Paid', true, '']);
+
+    await vi.waitFor(() => expect(component['grid']()?.['panelFields']()).not.toEqual([]));
+    const grid = component['grid']();
+    expect(grid?.['panelFields']()).toEqual(expect.arrayContaining(['custom_field_7', 'custom_field_8']));
+    expect(grid?.filterInputTypeFor('custom_field_7')).toBe('number');
+    expect(grid?.filterInputTypeFor('custom_field_8')).toBe('date');
+    // Unlike a count, a custom number can be negative or have decimals.
+    expect(grid?.filterIsCount('custom_field_7')).toBe(false);
+    grid?.onHeaderFilterInput('custom_field_7', '-2.5');
+    grid?.onHeaderFilterInput('custom_field_8', '2027-05-31');
+    expect(grid?.filterValues()).toEqual({
+      custom_field_7: { op: 'equals', value: '-2.5' },
+      custom_field_8: { op: 'equals', value: '2027-05-31' },
+    });
+  });
+
+  it('still shows the people when the custom fields cannot be read', async () => {
+    vi.spyOn(TestBed.inject(CustomFieldsService), 'load').mockRejectedValue(new Error('offline'));
+    await settleColumns(fixture);
+    expect(component['grid']()).toBeDefined();
+    expect(component['col'].some((c) => c.field?.startsWith('custom_field_'))).toBe(false);
   });
 
   it('should stop deletion when first delete confirmation is rejected', async () => {

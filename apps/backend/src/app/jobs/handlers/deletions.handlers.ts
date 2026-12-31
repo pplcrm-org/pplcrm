@@ -54,6 +54,7 @@ export const TENANT_SCOPED_TABLES = [
   'companion_ops',
   'companion_sessions',
   'companion_volunteers',
+  'custom_fields',
   'dashboard_stats_snapshots',
   'data_exports',
   'data_imports',

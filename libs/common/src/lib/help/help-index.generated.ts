@@ -13,6 +13,7 @@ export type HelpArticleId =
   | 'report-a-bug'
   | 'add-people'
   | 'person-profile'
+  | 'custom-fields'
   | 'households'
   | 'companies'
   | 'teams'
@@ -162,6 +163,22 @@ export const HELP_INDEX: readonly (HelpIndexEntry & { id: HelpArticleId })[] = [
     title: 'Inside a person profile',
     summary: 'Find someone’s emails, donations, event registrations and volunteer history.',
     keywords: ['profile', 'person view', 'detail page', 'tabs', 'history', 'activity', 'donations tab', 'emails tab'],
+    category: 'People & relationships',
+  },
+  {
+    id: 'custom-fields',
+    title: 'Custom fields',
+    summary: 'Add up to 20 fields of your own to people, such as a membership number or a renewal date.',
+    keywords: [
+      'custom field',
+      'own field',
+      'extra field',
+      'additional information',
+      'membership number',
+      'dropdown',
+      'attribute',
+      'property',
+    ],
     category: 'People & relationships',
   },
   {

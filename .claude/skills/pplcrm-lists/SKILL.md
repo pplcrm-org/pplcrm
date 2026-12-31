@@ -73,6 +73,12 @@ picker, the in-builder Summary line (`query-builder.ts`), and the Lists table's 
 sentence (`list-definition.ts`). Do not add a label anywhere else — those three used to
 drift.
 
+**Custom fields (2026-12-31) need none of these steps.** The fields an organization adds to its
+people are read from `custom_fields` for each tenant: `persons-grid-query.repo.ts` maps
+`custom_field_<id>` on the server, and the list form adds the same keys, with the field's name as
+label, on the client. A rule on a deleted field is refused, not dropped, so a field cannot be
+deleted while a list uses it.
+
 Status/enum fields use `inputType: 'select'` with `choices`, and the operator set
 `is / is not / is set / is not set` — "is empty" is wrong for a NULL status, which means
 "not a volunteer", not "an empty string".

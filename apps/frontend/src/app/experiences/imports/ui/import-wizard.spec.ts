@@ -1,3 +1,4 @@
+import { provideCustomFields } from '@frontend/testing/custom-fields';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, DefaultUrlSerializer, Router, convertToParamMap } from '@angular/router';
@@ -106,6 +107,7 @@ describe('ImportWizard', () => {
     await TestBed.configureTestingModule({
       imports: [ImportWizard],
       providers: [
+        provideCustomFields(),
         { provide: PersonsService, useValue: mockPersonsSvc },
         { provide: CompaniesService, useValue: mockCompaniesSvc },
         { provide: HouseholdsService, useValue: mockHouseholdsSvc },

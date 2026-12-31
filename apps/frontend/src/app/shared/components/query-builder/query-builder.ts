@@ -16,7 +16,7 @@ export interface QueryBuilderField {
    * it, selected, so that opening the condition does not change it. A new condition cannot choose one.
    */
   retiredOperators?: { value: string; label: string }[];
-  inputType: 'text' | 'autocomplete' | 'select' | 'number' | 'none';
+  inputType: 'text' | 'autocomplete' | 'select' | 'number' | 'date' | 'none';
   choices?: { value: string; label: string }[];
 }
 

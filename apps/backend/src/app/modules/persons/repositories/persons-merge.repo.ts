@@ -1,7 +1,7 @@
 import type { Selectable, Transaction } from 'kysely';
 import { sql } from 'kysely';
 
-import { isMergedContactField, planContactMerge, slugAfterRename } from '@common';
+import { isMergedContactField, planContactMerge, readCustomFieldValues, slugAfterRename } from '@common';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { isBlankAddress } from '../../../lib/address-normalize';
 import { BaseRepository } from '../../../lib/base.repo';
@@ -146,6 +146,12 @@ export class PersonsMergeRepo extends BaseRepository<'persons'> {
       ) {
         targetUpdate[field] = sourceVal;
       }
+    }
+
+    const ownValues = readCustomFieldValues(target.custom_fields);
+    const otherValues = readCustomFieldValues(source.custom_fields);
+    if (Object.keys(otherValues).some((id) => ownValues[id] === undefined)) {
+      targetUpdate['custom_fields'] = JSON.stringify({ ...otherValues, ...ownValues });
     }
 
     for (const { to, value } of planContactMerge(target, source).moved) {

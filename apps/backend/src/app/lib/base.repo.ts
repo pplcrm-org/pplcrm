@@ -35,7 +35,7 @@ import type {
   TypeTenantId,
 } from '../../../../../libs/common/src/lib/kysely.models';
 import type { GridColumnFilter } from '../../../../../libs/common/src';
-import { MAX_PAGE_SIZE } from '../../../../../libs/common/src';
+import { MAX_PAGE_SIZE, customFieldIdOf, parseCustomDate } from '../../../../../libs/common/src';
 import { clampPageLimit, clampRowOffset } from './paging';
 import { DB_KEEPALIVE_INITIAL_DELAY_MS, logPoolConnectionErrors } from './db-pool-errors';
 import { escapeLike, typedPattern } from './like-escape';
@@ -56,11 +56,19 @@ const MAX_FILTER_DEPTH = 10;
  */
 const INSERT_CHUNK_SIZE = 1000;
 
-/** Shown to a user limited to one campaign who names a record they cannot reach (§15). */
 /** The answer to a rule on a number field whose value is not a number. */
 const NOT_A_NUMBER_MESSAGE =
   'A rule that compares with a number has a value that is not a number. Open the rules and enter a number.';
 
+/** The answer to a rule on a date field whose value is not a date. */
+const NOT_A_DATE_MESSAGE =
+  'A rule that compares with a date has a value that is not a date. Open the rules and choose a date.';
+
+/** The answer to a rule or a filter on a custom field that was deleted. */
+const CUSTOM_FIELD_GONE_MESSAGE =
+  'A rule or filter uses a custom field that was deleted. Remove that rule or filter and try again.';
+
+/** Shown to a user limited to one campaign who names a record they cannot reach (§15). */
 export const OUTSIDE_CAMPAIGN_MESSAGE = 'We couldn’t find that record in your campaign.';
 
 /** Shown when an update matches no row, so nothing was saved. */
@@ -795,6 +803,26 @@ export class BaseRepository<T extends keyof Models> {
     );
   }
 
+  /**
+   * The column filters on custom fields. Text keeps blank rows for "does not contain", as the other text
+   * columns do. The other types compare as they do in a list's rules.
+   */
+  protected applyCustomFieldFilters(
+    query: AnyQB,
+    columns: Readonly<Record<string, ColumnMapping & { isText: boolean }>>,
+    filterModel: Readonly<Record<string, GridColumnFilter | undefined>>,
+  ) {
+    return Object.entries(filterModel).reduce((q, [field, filter]) => {
+      if (!filter || !customFieldIdOf(field)) return q;
+      const column = columns[field];
+      if (!column) throw new BadRequestError(CUSTOM_FIELD_GONE_MESSAGE);
+      if (column.isText) return this.applyCastColumnFilter(q, sql.raw(column.col), filter, { keepBlanks: true });
+      const op = filter.op || 'equals';
+      if (op !== 'isEmpty' && op !== 'isNotEmpty' && String(filter.value ?? '').trim() === '') return q;
+      return q.where((eb: AnyEB) => this.buildRuleExpression(eb, column, op, filter.value) ?? sql<SqlBool>`true`);
+    }, query);
+  }
+
   protected applyCastColumnFilter(
     query: AnyQB,
     sqlExpression: ReturnType<typeof sql>,
@@ -886,7 +914,7 @@ export class BaseRepository<T extends keyof Models> {
   // invariant when adding call sites.
   protected buildRuleExpression(
     eb: AnyEB,
-    mapping: { col: string; isCast?: boolean; numeric?: boolean },
+    mapping: ColumnMapping,
     op: string,
     val: unknown,
   ): Expression<SqlBool> | null {
@@ -897,12 +925,19 @@ export class BaseRepository<T extends keyof Models> {
     // numeric expression. A value that is not a number is refused: left out, the rule would
     // match everybody, and a list or a mailing would then hold people the rule was meant to
     // keep out. A text operator still drops the rule, as an unmapped field does.
-    if (mapping.numeric) {
+    if (mapping.numeric || mapping.date) {
       const pattern = op || 'equals';
       if (pattern === 'isEmpty' || pattern === 'empty') return sql<SqlBool>`${sql.raw(column)} IS NULL`;
       if (pattern === 'isNotEmpty' || pattern === 'notempty') return sql<SqlBool>`${sql.raw(column)} IS NOT NULL`;
-      const n = Number(String(val ?? '').trim());
-      if (!Number.isFinite(n)) throw new BadRequestError(NOT_A_NUMBER_MESSAGE);
+      const n = mapping.date
+        ? parseCustomDate(val)
+        : Number(
+            String(val ?? '')
+              .trim()
+              .replaceAll(',', ''),
+          );
+      if (n === null) throw new BadRequestError(NOT_A_DATE_MESSAGE);
+      if (typeof n === 'number' && !Number.isFinite(n)) throw new BadRequestError(NOT_A_NUMBER_MESSAGE);
       switch (pattern) {
         case 'gt':
           return sql<SqlBool>`${sql.raw(column)} > ${n}`;
@@ -1052,7 +1087,11 @@ export class BaseRepository<T extends keyof Models> {
       .map((node) => {
         if (node.kind === 'rule') {
           const mapping = columnMapping[node.field];
-          if (!mapping) return null;
+          if (!mapping) {
+            // Left out, the rule would match everybody.
+            if (customFieldIdOf(node.field)) throw new BadRequestError(CUSTOM_FIELD_GONE_MESSAGE);
+            return null;
+          }
 
           if (node.op !== 'isEmpty' && node.op !== 'isNotEmpty' && node.op !== 'empty' && node.op !== 'notempty') {
             if (node.value === undefined || node.value === null || String(node.value).trim() === '') {
@@ -1090,7 +1129,12 @@ export interface TagRuleLookup {
 }
 
 /** What a rule's field name stands for: a column, or a lookup of the record's tags. */
-type RuleMapping = { col: string; isCast?: boolean; numeric?: boolean } | { tagLookup: TagRuleLookup };
+/**
+ * How a rule reads a column. `isCast`: `col` is an SQL expression of type text, not a plain column.
+ * `numeric`: it compares as a number. `date`: it is text in the form YYYY-MM-DD and compares as a date.
+ */
+export type ColumnMapping = { col: string; isCast?: boolean; numeric?: boolean; date?: boolean };
+type RuleMapping = ColumnMapping | { tagLookup: TagRuleLookup };
 
 export type JoinedQueryParams = {
   searchStr?: string;

@@ -14,6 +14,7 @@ import type {
   Selectable,
   Updateable,
 } from 'kysely';
+import type { CustomFieldType, CustomFieldValues } from './custom-fields';
 import type { EmailStatus } from './emails';
 import type { WorkflowTriggerType } from './schemas/workflows.schema';
 import type { SystemListKey } from './system-lists';
@@ -46,6 +47,7 @@ export interface Models {
   campaign_person_facts: CampaignPersonFacts;
   campaign_subscriptions: CampaignSubscriptions;
   campaigns: Campaigns;
+  custom_fields: CustomFieldRows;
   email_opt_outs: EmailOptOuts;
   email_suppressions: EmailSuppressions;
   households: Households;
@@ -279,6 +281,17 @@ interface AuthUsers extends Omit<RecordType, 'tenant_id' | 'createdby_id' | 'upd
    * permanent office context. Ignored for admins/owners (they see every campaign).
    */
   campaign_id: string | null;
+}
+
+/** The fields an organization adds to its people. The values are in Persons.custom_fields. */
+interface CustomFieldRows extends Omit<RecordType, 'createdby_id' | 'updatedby_id'> {
+  name: string;
+  field_type: CustomFieldType;
+  /** Empty unless `field_type` is 'choice'. */
+  choices: Generated<string[]>;
+  position: number;
+  createdby_id: string | null;
+  updatedby_id: string | null;
 }
 
 /**
@@ -1016,6 +1029,8 @@ export interface Persons extends Omit<RecordType, 'createdby_id' | 'updatedby_id
   do_not_contact_channels: string[] | null;
   /** Global volunteer standing (§15); null = not a volunteer. Retired the volunteer system tag (2026-07-12). */
   volunteer_status: string | null;
+  /** Values of the organization's own fields, by CustomFieldRows id. Written as JSON text. */
+  custom_fields: Generated<ColumnType<CustomFieldValues, string, string>>;
   /** Global staff standing (§15); null = not staff. Retired the staff system tag (2026-07-12). */
   staff_status: string | null;
   /**

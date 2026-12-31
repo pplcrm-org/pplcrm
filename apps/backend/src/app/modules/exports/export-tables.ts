@@ -1,3 +1,4 @@
+import { customFieldIdOf } from '../../../../../../libs/common/src';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 
 /**
@@ -383,6 +384,8 @@ export interface ResolvedExportColumns {
   readonly columns: string[];
   /** Requested columns that are not exportable for this table, in request order. */
   readonly dropped: string[];
+  /** True when no column was chosen, so that the file holds all there are. */
+  readonly everything: boolean;
 }
 
 /**
@@ -415,25 +418,29 @@ export function isComputedPersonColumn(table: string, column: string): column is
  * red "Failed" badge with no reason text, so a rejection would reach the user as an unexplained
  * dead end. Dropped names are logged by the job.
  *
+ * A custom field of a person is kept under its key, `custom_field_<id>`. The job replaces the key by the
+ * name of the field, or leaves the column out when the field was deleted.
+ *
  * Requesting nothing (or nothing exportable) yields the table's whole allow-list, which is what
  * the old `selectAll()` meant, minus the columns that must never leave Postgres.
  */
 export function resolveExportColumns(table: string, requested: readonly string[] = []): ResolvedExportColumns {
   const allowed = EXPORT_TABLE_COLUMNS[table];
-  if (!allowed) return { columns: [], dropped: [...requested] };
+  if (!allowed) return { columns: [], dropped: [...requested], everything: false };
 
   const allowedSet = new Set(allowed);
   const kept: string[] = [];
   const dropped: string[] = [];
   for (const column of requested) {
-    if (allowedSet.has(column) || isComputedPersonColumn(table, column)) {
+    const isCustomField = table === 'persons' && customFieldIdOf(column) !== null;
+    if (allowedSet.has(column) || isCustomField || isComputedPersonColumn(table, column)) {
       if (!kept.includes(column)) kept.push(column);
     } else {
       dropped.push(column);
     }
   }
 
-  return { columns: kept.length ? kept : [...allowed], dropped };
+  return { columns: kept.length ? kept : [...allowed], dropped, everything: kept.length === 0 };
 }
 
 /**

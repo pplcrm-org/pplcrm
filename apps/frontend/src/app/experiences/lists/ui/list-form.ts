@@ -37,6 +37,7 @@ import {
 import { listRuleFields } from '@experiences/lists/services/list-rule-builder-fields';
 import { smartListDraft } from '@experiences/lists/services/smart-list-from-filters';
 import { CampaignContextService } from '@frontend/services/campaign-context.service';
+import { CustomFieldsService } from '@frontend/services/custom-fields.service';
 import { getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
 import { focusFirstInvalidField } from '@frontend/services/focus-first-invalid-field';
 import { injectUnsavedChanges } from '@frontend/services/unsaved-changes-guard';
@@ -207,6 +208,7 @@ export class ListForm implements OnInit {
   private readonly router = inject(Router);
   private readonly dialogs = inject(ConfirmDialogService);
   private readonly campaignCtx = inject(CampaignContextService);
+  private readonly customFields = inject(CustomFieldsService);
 
   private _loading = createLoadingGate();
   private readonly householdGrid = viewChild(HouseholdFilterGrid);
@@ -347,12 +349,23 @@ export class ListForm implements OnInit {
     // The edit form has no rule picker, so it does not wait for the campaigns.
     if (id) return this.loadList();
     this.startFromFilters();
+    void this.loadCustomFields();
     // The electoral rule field of a new list is labelled with the campaign's own word. A failure costs
     // that word only, and the app-wide message reports it.
     try {
       await this.campaignCtx.ensureLoaded();
     } catch (err) {
       console.error('Failed to load the campaigns for the rule labels', err);
+    }
+  }
+
+  private async loadCustomFields(): Promise<void> {
+    try {
+      await this.customFields.load();
+    } catch (err) {
+      this.alertSvc.showError(
+        getUserErrorMessage(err, 'We couldn’t load your custom fields. Refresh the page to try again.'),
+      );
     }
   }
 
@@ -450,7 +463,9 @@ export class ListForm implements OnInit {
     rules: [],
   });
 
-  protected readonly listFields = computed(() => listRuleFields(this.listType(), this.seatLabel()));
+  protected readonly listFields = computed(() =>
+    listRuleFields(this.listType(), this.seatLabel(), this.customFields.fields()),
+  );
 
   protected isLoading = this._loading.visible;
 

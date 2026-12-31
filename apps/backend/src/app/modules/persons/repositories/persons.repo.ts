@@ -435,6 +435,7 @@ export class PersonsRepo extends BaseRepository<'persons'> {
         'companies.name as company_name',
         'persons.household_id',
         'persons.created_at',
+        'persons.custom_fields',
         // Replaces `households.ward`. The field-grid comparison shows where each candidate lives,
         // and a household is now in several boundaries at once, so this is every area it falls in
         // rather than one column that only ever held the last geocoding pass's answer. Named

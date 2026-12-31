@@ -448,6 +448,7 @@ export async function insertPersons(
       company_id: companyIdFor(entry),
       file_id: import_id,
       notes: sanitized.notes ?? null,
+      custom_fields: JSON.stringify(entry.customFields),
     };
   });
   const insertedPersons = personRows.length
@@ -507,6 +508,8 @@ export async function fillBlankFieldsOfMatchedPersons(
         home_phone: fillIfBlank('home_phone', entry.sanitized.home_phone),
         company_id: sql`COALESCE(persons.company_id, ${companyIdFor(entry)})`,
         notes: fillIfBlank('notes', entry.sanitized.notes),
+        // Of a field in both, the value on the right is kept: the stored one.
+        custom_fields: sql`${JSON.stringify(entry.customFields)}::jsonb || persons.custom_fields`,
         updated_at: sql`now()`,
         updatedby_id: user_id,
       })

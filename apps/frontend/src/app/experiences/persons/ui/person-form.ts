@@ -18,7 +18,9 @@ import {
 } from '@angular/core';
 import { Disclosure } from '@uxcommon/components/disclosure/disclosure';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
-import { form, validateStandardSchema } from '@angular/forms/signals';
+import { type FieldTree, form, validateStandardSchema, validateTree } from '@angular/forms/signals';
+import { type CustomField, customFieldKey, parseCustomFieldValue, readCustomFieldValues } from '@common';
+import { CustomFieldsService } from '../../../services/custom-fields.service';
 import { Router, RouterModule } from '@angular/router';
 import { type IAuthUser, UpdatePersonsType, UpdatePersonsObj } from '../../../../../../../libs/common/src';
 import type { SupportLevel, VotingStatus, VolunteerStatus, StaffStatus } from '../../../../../../../libs/common/src';
@@ -81,6 +83,8 @@ const EMPTY_FORM = {
   facebook: '',
   instagram: '',
   assigned_to: '',
+  /** Text of each custom field by its id. Every field of the organization has a key here. */
+  custom_fields: {} as Readonly<Record<string, string>>,
 };
 
 @Component({
@@ -238,10 +242,22 @@ export class PersonForm implements OnInit {
   protected readonly volunteerStats = signal<{ shifts_count: number; total_hours: number } | null>(null);
   protected readonly volunteerHistory = signal<RouterOutputs['volunteer']['getHistoryForPerson']>([]);
 
+  private readonly customFieldsSvc = inject(CustomFieldsService);
+  /** The fields the organization added, in display order. */
+  protected readonly customFields = this.customFieldsSvc.fields;
+  protected readonly customFieldsFailed = signal(false);
+  protected readonly customFieldsReading = signal(false);
+
   protected readonly payload = signal({ ...EMPTY_FORM });
 
   protected readonly form = form(this.payload, (p) => {
     validateStandardSchema(p, UpdatePersonsObj);
+    validateTree(p.custom_fields, ({ value, fieldTree }) =>
+      this.customFields().flatMap((field) => {
+        const parsed = parseCustomFieldValue(field, value()[field.id]);
+        return parsed.ok ? [] : [{ kind: 'custom_field', message: parsed.reason, fieldTree: fieldTree[field.id] }];
+      }),
+    );
   });
 
   private readonly unsavedAddress = computed(() => {
@@ -361,6 +377,7 @@ export class PersonForm implements OnInit {
   }
 
   public ngOnInit(): void {
+    void this.loadCustomFields();
     void this.loadCompanies();
     void this.loadSuggestionNames();
   }
@@ -397,6 +414,7 @@ export class PersonForm implements OnInit {
           facebook: data.facebook ?? '',
           instagram: data.instagram ?? '',
           assigned_to: data.assigned_to ? String(data.assigned_to) : '',
+          custom_fields: this.customFieldTexts(this.clonedCustomFields(data)),
         });
         if (data.household_id) {
           this.pendingHouseholdId.set(data.household_id);
@@ -407,7 +425,7 @@ export class PersonForm implements OnInit {
 
   /** An empty form with nothing left to save, for a person who still has to load or for the next new one. */
   private emptyForm(): void {
-    this.payload.set({ ...EMPTY_FORM });
+    this.payload.set({ ...EMPTY_FORM, custom_fields: this.customFieldTexts({}) });
     this.pendingHouseholdId.set(null);
     this.pendingAddress.set(null);
     this.closeAddressEntry();
@@ -422,6 +440,47 @@ export class PersonForm implements OnInit {
     this.identityRequested.set(false);
     this.emailError.set(null);
     this.form().reset();
+  }
+
+  /** The fields can answer after the person did. What was typed in the meantime stays. */
+  protected async loadCustomFields(): Promise<void> {
+    this.customFieldsReading.set(true);
+    try {
+      await this.customFieldsSvc.load();
+      this.customFieldsFailed.set(false);
+      const stored = this.customFieldTexts(
+        this.person()?.custom_fields ?? this.clonedCustomFields(window.history.state?.cloneData),
+      );
+      this.payload.update((p) => ({ ...p, custom_fields: { ...stored, ...p.custom_fields } }));
+      if (this.stored) this.stored = { ...this.stored, custom_fields: { ...stored, ...this.stored.custom_fields } };
+    } catch (err) {
+      console.error('Failed to load the custom fields', err);
+      this.customFieldsFailed.set(true);
+    } finally {
+      this.customFieldsReading.set(false);
+    }
+  }
+
+  /** The values of the person being copied. A row of the table names each one by its column. */
+  private clonedCustomFields(copied: unknown): Record<string, unknown> {
+    if (!this.isNewMode() || !isRecord(copied)) return {};
+    const stored = readCustomFieldValues(copied['custom_fields']);
+    return Object.fromEntries(this.customFields().map(({ id }) => [id, stored[id] ?? copied[customFieldKey(id)]]));
+  }
+
+  /** The text of every custom field, as its input takes it, from the values of a stored person. */
+  private customFieldTexts(stored: unknown): Record<string, string> {
+    const values = readCustomFieldValues(stored);
+    return Object.fromEntries(this.customFields().map(({ id }) => [id, String(values[id] ?? '')]));
+  }
+
+  /** The control of a custom field, or null until the form knows the field. */
+  protected customControl(id: string): FieldTree<string> | null {
+    return id in this.payload().custom_fields ? (this.form.custom_fields[id] ?? null) : null;
+  }
+
+  protected customInputType(field: CustomField): 'text' | 'number' | 'date' {
+    return field.field_type === 'number' || field.field_type === 'date' ? field.field_type : 'text';
   }
 
   private async loadSuggestionNames() {
@@ -494,7 +553,7 @@ export class PersonForm implements OnInit {
     if (!this.addressSettled()) return false;
     const data = this.values();
     if (!this.id()) return this.add(data, done, stayPut);
-    const changes = changedValues(this.stored, data);
+    const changes = this.changesIn(data);
     if (Object.keys(changes).length === 0) {
       // Nothing to store: Save only closes the page.
       this.form().reset();
@@ -504,11 +563,21 @@ export class PersonForm implements OnInit {
     return this.update(changes, done);
   }
 
+  /** What a save sends. Of the custom fields too only those that differ, so another person's edit stays. */
+  private changesIn(data: UpdatePersonsType): Partial<UpdatePersonsType> {
+    const changes = changedValues(this.stored, data);
+    if (!changes.custom_fields) return changes;
+    const stored = this.stored?.custom_fields ?? {};
+    const custom = Object.entries(changes.custom_fields).filter(([id, value]) => value !== stored[id]);
+    return { ...changes, custom_fields: Object.fromEntries(custom) };
+  }
+
   /** The fields of the form as the server takes them. */
   private values(): UpdatePersonsType {
-    const raw = this.payload();
+    const { custom_fields, ...raw } = this.payload();
     return {
       ...raw,
+      ...(Object.keys(custom_fields).length > 0 ? { custom_fields } : {}),
       company_id: raw.company_id || null,
       assigned_to: raw.assigned_to || null,
       preferred_contact: raw.preferred_contact || null,
@@ -718,6 +787,11 @@ export class PersonForm implements OnInit {
   }
 
   private async add(data: UpdatePersonsType, done?: () => unknown, stayPut = false): Promise<boolean> {
+    if (data.custom_fields) {
+      const filled = Object.entries(data.custom_fields).filter(([, value]) => value !== '');
+      data = { ...data, custom_fields: Object.fromEntries(filled) };
+    }
+
     // do_not_contact is a plain person field — save it with the person.
     if (this.draftDnc()) {
       data = { ...data, do_not_contact: true } as UpdatePersonsType;
@@ -929,6 +1003,7 @@ export class PersonForm implements OnInit {
       facebook: person.facebook ?? '',
       instagram: person.instagram ?? '',
       assigned_to: person.assigned_to ? String(person.assigned_to) : '',
+      custom_fields: this.customFieldTexts(person.custom_fields),
     });
     this.stored = this.values();
   }
@@ -953,6 +1028,16 @@ export class PersonForm implements OnInit {
   };
 
   private changedFieldLabels(): string[] {
+    return [...this.changedStandardLabels(), ...this.changedCustomLabels()];
+  }
+
+  private changedCustomLabels(): string[] {
+    return this.customFields()
+      .filter(({ id }) => this.customControl(id)?.().dirty())
+      .map(({ name }) => name);
+  }
+
+  private changedStandardLabels(): string[] {
     const f = this.form as unknown as Record<string, () => { dirty?: () => boolean }>;
     return Object.keys(this.fieldLabels)
       .filter((k) => {
@@ -989,7 +1074,8 @@ export class PersonForm implements OnInit {
       this.recordLists.reload('persons');
       // The form can show another person by now: it stays open, with what was typed for them.
       if (this.recordId() !== id) return true;
-      this.stored = { ...this.stored, ...data };
+      const custom_fields = { ...this.stored?.custom_fields, ...data.custom_fields };
+      this.stored = { ...this.stored, ...data, custom_fields };
       this.form().reset();
       done?.();
       return true;

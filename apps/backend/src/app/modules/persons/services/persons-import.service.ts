@@ -12,6 +12,7 @@ import { importRowsFailureText } from '../../../lib/failure-text';
 import { LOCK_TIMEOUT, MISSING_REFERENCE, runAgainAfterCollision } from '../../../lib/run-again';
 import { logger } from '../../../logger';
 import { countNewSubscribers } from '../../billing/import-subscribers';
+import { CustomFieldsRepo } from '../../../lib/custom-fields.repo';
 import { HouseholdRepo } from '../../households/repositories/households.repo';
 import { createUploadImport } from '../../imports/upload-intake';
 import { PersonsServiceBase } from './persons-service.base';
@@ -219,7 +220,7 @@ export class PersonsImportService extends PersonsServiceBase {
       run.rowsSeen += chunk.length;
 
       // 1. Sanitize and classify all valid rows in the chunk upfront
-      const validEntries = classifyChunkRows(chunk, chunkStartRow, run);
+      const validEntries = classifyChunkRows(chunk, chunkStartRow, run, ctx.customFields);
 
       // Whether this chunk's transaction committed — committed chunks persist their counters and
       // resume offset inside the transaction; rolled-back and all-skipped chunks are recorded
@@ -373,6 +374,7 @@ export class PersonsImportService extends PersonsServiceBase {
         autoTag,
         importJurisdiction,
         households,
+        customFields: await new CustomFieldsRepo().list(tenant_id),
       },
       run: {
         results,

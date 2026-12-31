@@ -1,4 +1,13 @@
-import type { QueryBuilderGroupNode, QueryBuilderNode } from '../../../../../../../libs/common/src';
+import type { QueryBuilderField } from '@frontend/shared/components/query-builder/query-builder';
+
+import {
+  type CustomField,
+  type QueryBuilderGroupNode,
+  type QueryBuilderNode,
+  type QueryBuilderRuleNode,
+  customFieldIdOf,
+} from '../../../../../../../libs/common/src';
+import { customRuleField } from './list-rule-builder-fields';
 import { ruleFieldLabel, ruleNegativeOpLabel, ruleOpUsesSetWording, ruleValueLabel } from './list-rule-fields';
 
 /**
@@ -53,9 +62,25 @@ function opLabel(field: string, op: string): string {
   return ruleNegativeOpLabel(field, op) ?? OP_LABELS[op] ?? op;
 }
 
-function describeNode(node: QueryBuilderNode, seatLabel: string | null): string {
+/** What the words of a sentence depend on besides the rules. */
+interface Vocabulary {
+  readonly seatLabel: string | null;
+  readonly customFields: ReadonlyMap<string, QueryBuilderField>;
+}
+
+function describeCustomRule(node: QueryBuilderRuleNode, { customFields }: Vocabulary): string {
+  const field = customFields.get(node.field);
+  const words = field?.operators.find((op) => op.value === node.op)?.label ?? OP_LABELS[node.op] ?? node.op;
+  const text = `${field?.label ?? 'Custom field'} ${words}`;
+  if (VALUELESS_OPS.has(node.op)) return text;
+  const value = String(node.value ?? '').trim();
+  return `${text} '${field?.choices?.find((choice) => choice.value === value)?.label ?? (value || '…')}'`;
+}
+
+function describeNode(node: QueryBuilderNode, vocabulary: Vocabulary): string {
   if (node.kind === 'rule') {
-    const label = ruleFieldLabel(node.field, seatLabel);
+    if (customFieldIdOf(node.field) !== null) return describeCustomRule(node, vocabulary);
+    const label = ruleFieldLabel(node.field, vocabulary.seatLabel);
     const op = opLabel(node.field, node.op);
     if (VALUELESS_OPS.has(node.op)) return `${label} ${op}`;
     // Enum values are shown the way the picker showed them, not raw
@@ -63,7 +88,7 @@ function describeNode(node: QueryBuilderNode, seatLabel: string | null): string 
     const value = node.value == null || String(node.value).trim() === '' ? '…' : ruleValueLabel(node.field, node.value);
     return `${label} ${op} '${value}'`;
   }
-  return describeGroup(node, seatLabel);
+  return describeGroup(node, vocabulary);
 }
 
 /** A group with one rule says the same as that rule. */
@@ -73,11 +98,11 @@ function withoutLoneGroups(node: QueryBuilderNode): QueryBuilderNode {
   return only ? withoutLoneGroups(only) : node;
 }
 
-function describeGroup(group: QueryBuilderGroupNode, seatLabel: string | null): string {
+function describeGroup(group: QueryBuilderGroupNode, vocabulary: Vocabulary): string {
   if (!group.rules?.length) return 'Everyone';
   const joiner = group.conjunction === 'OR' ? ' or ' : ' and ';
   const parts = group.rules.map(withoutLoneGroups).map((rule) => {
-    const text = describeNode(rule, seatLabel);
+    const text = describeNode(rule, vocabulary);
     // Without the brackets, "(a or b) and c" and "a or (b and c)" would read the same.
     const isOneOfSeveral = rule.kind === 'group' && rule.rules?.length > 1 && group.rules.length > 1;
     return isOneOfSeveral ? `(${text})` : text;
@@ -97,12 +122,20 @@ function asGroup(value: unknown): QueryBuilderGroupNode | null {
  *
  * `seatLabel` is the active campaign's word for the seat it contests (Ward, Riding, Congressional
  * district). Pass it so a rule on the single-valued electoral field reads in the same words the
- * rule builder offered. Omitting it falls back to the neutral "Electoral area".
+ * rule builder offered. Omitting it falls back to the neutral "Electoral area". `customFields` gives
+ * the rules on custom fields their names.
  */
-export function describeListDefinition(definition: unknown, seatLabel: string | null = null): string {
+export function describeListDefinition(
+  definition: unknown,
+  seatLabel: string | null = null,
+  customFields: readonly CustomField[] = [],
+): string {
   if (!isRecord(definition)) return 'Hand-picked members';
   const group = asGroup(definition['advancedFilterModel']);
   if (!group) return 'Hand-picked members';
   if (!group.rules.length) return 'Everyone';
-  return describeGroup(group, seatLabel);
+  return describeGroup(group, {
+    seatLabel,
+    customFields: new Map(customFields.map(customRuleField).map((field) => [field.name, field])),
+  });
 }

@@ -1,3 +1,4 @@
+import { type CustomField, customFieldKey } from '@common';
 import type { PcIconNameType } from '@icons/icons.index';
 
 import {
@@ -183,6 +184,31 @@ export function autoMapHeaders(config: ImportEntityConfig, headers: readonly str
     const partKey = headerKey(field);
     return partKey !== keys[idx] && keys.includes(partKey) ? '' : field;
   });
+}
+
+/** The People import together with the organization's own fields. A column named like a field maps to it. */
+export function withCustomFieldColumns(config: ImportEntityConfig, fields: readonly CustomField[]): ImportEntityConfig {
+  if (config.id !== 'people' || fields.length === 0) return config;
+  const plain = (text: string): string => text.trim().toLowerCase();
+  const builtIn = new Set(Object.values(config.fieldLabels).map(plain));
+  const byName = new Map(fields.map((field) => [plain(field.name), customFieldKey(field.id)]));
+  return {
+    ...config,
+    mappableFields: [...config.mappableFields, ...fields.map((field) => customFieldKey(field.id))],
+    fieldLabels: {
+      ...config.fieldLabels,
+      ...Object.fromEntries(
+        fields.map((field) => [
+          customFieldKey(field.id),
+          field.field_type === 'date' ? `${field.name} (YYYY-MM-DD)` : field.name,
+        ]),
+      ),
+    },
+    autoMapHeader: (header) => {
+      const own = builtIn.has(plain(header)) ? undefined : byName.get(plain(header));
+      return own ?? config.autoMapHeader(header);
+    },
+  };
 }
 
 export const IMPORT_ENTITY_CONFIGS: Record<ImportEntityType, ImportEntityConfig> = {

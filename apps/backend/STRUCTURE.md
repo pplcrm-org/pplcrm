@@ -68,6 +68,7 @@ apps/
           2026-12-30-a-active-jobs-index.ts
           2026-12-30-b-workspace-scoped-file-keys.ts
           2026-12-30-campaign-addon-and-extra-seats.ts
+          2026-12-31-custom-fields.ts
           schema.sql
         config/
           email-folders.config.ts
@@ -221,6 +222,7 @@ apps/
           crud-router.ts
           csv-stream.ts
           csv.ts
+          custom-fields.repo.ts
           db-pool-errors.ts
           domain-events.ts
           door-survey.ts
@@ -439,6 +441,9 @@ apps/
             join-destination-limit.ts
             trpc.router.ts
             verification-code-hash.ts
+          custom-fields/
+            controller.ts
+            trpc.router.ts
           dashboard/
             repositories/
               dashboard.repo.ts
