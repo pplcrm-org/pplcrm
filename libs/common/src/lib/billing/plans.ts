@@ -566,7 +566,7 @@ export const GATED_FEATURES = {
   donations: { minPlan: 'grassroots', label: 'Donations' },
   automations: { minPlan: 'grassroots', label: 'Automations' },
   lists: { minPlan: 'grassroots', label: 'Lists (segments)' },
-  volunteers: { minPlan: 'grassroots', label: 'Volunteer management' },
+  volunteers: { minPlan: 'grassroots', label: 'Volunteer management (teams, shifts and events)' },
   // Sold as the Campaign add-on, on any paid plan.
   canvassing: { minPlan: 'grassroots', label: 'Canvassing', campaignAddon: true },
   deliveries: { minPlan: 'grassroots', label: 'Deliveries', campaignAddon: true },

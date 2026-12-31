@@ -445,6 +445,7 @@ const FEATURE_OF_ROUTER: Readonly<Record<string, GatedFeature>> = {
   donations: 'donations',
   donorPortal: 'donations',
   emails: 'inbox',
+  events: 'volunteers',
   joinCodes: 'companions',
   lists: 'lists',
   stallLinks: 'companions',
