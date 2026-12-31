@@ -251,6 +251,35 @@ describe('PersonsController', () => {
     }
   });
 
+  it('moves only the people of the chosen household, and leaves those of every other household', async () => {
+    const source = await createHousehold(db, tenantId, campaignId, userId);
+    const target = await createHousehold(db, tenantId, campaignId, userId);
+    const neighbours = await createHousehold(db, tenantId, campaignId, userId);
+    const moving = [
+      String(await createPerson(db, tenantId, campaignId, source, userId)),
+      String(await createPerson(db, tenantId, campaignId, source, userId)),
+    ].sort();
+    const neighbour = await createPerson(db, tenantId, campaignId, neighbours, userId);
+    const withoutAddress = await createPerson(db, tenantId, campaignId, householdId, userId);
+
+    const moved = await controller.moveEntireHousehold(source, target, tenantId);
+
+    expect(moved.map((person) => String(person.id)).sort()).toEqual(moving);
+    const membersOf = async (household: unknown): Promise<string[]> => {
+      const rows = await db
+        .selectFrom('persons')
+        .select('id')
+        .where('tenant_id', '=', tenantId)
+        .where('household_id', '=', household)
+        .execute();
+      return rows.map((row: { id: unknown }) => String(row.id)).sort();
+    };
+    expect(await membersOf(source)).toEqual([]);
+    expect(await membersOf(target)).toEqual(moving);
+    expect(await membersOf(neighbours)).toEqual([String(neighbour)]);
+    expect(await membersOf(householdId)).toEqual([String(withoutAddress)]);
+  });
+
   it('should refuse to delete a team captain without force', async () => {
     const captainId = await createPerson(db, tenantId, campaignId, householdId, userId);
     await db

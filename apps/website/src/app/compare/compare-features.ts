@@ -450,8 +450,8 @@ export const COMPARE_GROUPS = [
         key: 'zapier',
         label: 'Zapier',
         own: {
-          support: 'partial',
-          note: 'You can connect it with an API key and webhooks. There is no app in Zapier’s directory yet.',
+          support: 'yes',
+          note: 'The pplCRM app in Zapier can start a Zap when a person or their tags change. It can also find, add, update and tag people.',
           gate: 'api',
           link: '/docs/forms',
         },

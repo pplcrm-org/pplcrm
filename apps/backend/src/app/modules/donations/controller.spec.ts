@@ -463,6 +463,23 @@ describe('DonationsController Unit & Integration', () => {
       expect(check.reason).toContain('allowed provinces/states: ON');
     });
 
+    // No region list here: the country rule alone has to refuse.
+    it.each([
+      ['another country', { country: 'US', state: 'NY' }],
+      ['another country written as a name', { country: 'United States' }],
+      ['an empty country', { country: '', state: 'ON' }],
+      ['no country', {}],
+    ])('refuses a donor with %s when only the country is restricted', async (_donor, address) => {
+      await setResidency('CA', '');
+
+      const check = await controller.checkEligibility(tenantId, personId, 10000, address);
+      expect(check).toMatchObject({
+        eligible: false,
+        reason: 'Donor must reside in one of the allowed countries: CA.',
+      });
+      expect((await controller.checkEligibility(tenantId, personId, 10000, { country: 'CA' })).eligible).toBe(true);
+    });
+
     // The Record-donation dialog and older household records spell the country out; the settings
     // page writes ISO codes. The check folds the name to its code before comparing.
     it('accepts a country written as a name against a country list written in codes', async () => {

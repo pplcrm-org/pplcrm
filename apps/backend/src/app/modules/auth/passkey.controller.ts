@@ -13,6 +13,7 @@ import { randomBytes } from 'crypto';
 
 import type { IAuthKeyPayload, ReauthProofType } from '../../../../../../libs/common/src';
 import { BadRequestError, ForbiddenError, NotFoundError, UnauthorizedError } from '../../errors/app-errors';
+import { logger } from '../../logger';
 import { consumeChallenge, storeChallenge } from '../../lib/webauthn-challenges';
 import { hashToken } from '../../lib/token-hash';
 import { createTokens } from './auth-tokens';
@@ -143,7 +144,14 @@ export class PasskeyController {
 
     if (!passkey) throw new UnauthorizedError('We don’t recognize that passkey. Sign in with your password instead.');
 
-    if (!(await checkPasskeyResponse(passkey, response, challenge, false))) {
+    let confirmed = false;
+    try {
+      confirmed = await checkPasskeyResponse(passkey, response, challenge, false);
+    } catch (err) {
+      // Thrown for an answer to another challenge or site, or with an old use counter: a refusal too.
+      logger.warn({ err }, 'Passkey check at sign-in failed');
+    }
+    if (!confirmed) {
       throw new UnauthorizedError('We couldn’t confirm that passkey. Try again, or sign in with your password.');
     }
 

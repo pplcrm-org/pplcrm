@@ -44,6 +44,7 @@ import { resolveAutomationSendConsent } from '../../modules/workflows/automation
 import { CRON_JOBS } from '../../lib/jobs/cron-registry';
 import { DAY_MS, HOUR_MS, scheduleNextRun } from '../../lib/jobs/reschedule';
 
+/** How many people one run of the automation job takes, over all workspaces together. */
 const ENROLLMENT_BATCH_SIZE = 500;
 
 /** How long a person whose steps could not be run waits for the next attempt. */
@@ -224,7 +225,7 @@ export async function handleProcessDripWorkflows(db: Kysely<Models>): Promise<vo
   // eslint-disable-next-line local/no-unscoped-db-query
   const pendingEnrollments = await db
     .selectFrom('workflow_enrollments')
-    .selectAll()
+    .select(['id', 'tenant_id', 'workflow_id'])
     .where('status', '=', 'active')
     .where('next_run_at', '<=', now)
     // The people in a paused automation stay due and use up no run. They go on in the first run after
@@ -240,8 +241,14 @@ export async function handleProcessDripWorkflows(db: Kysely<Models>): Promise<vo
         ),
       ),
     )
-    // Oldest-due first, so a full batch can never be the same rows every tick while newer due
-    // enrollments (possibly other tenants') wait behind them.
+    // The workspaces take turns: first the person of each workspace who has been due longest, then the
+    // second of each, and so on until the run is full. A workspace with few people due is served
+    // completely, and the others share the places it leaves. Within a workspace: longest due first.
+    .orderBy((eb) =>
+      eb.fn
+        .agg<string>('row_number')
+        .over((window) => window.partitionBy('tenant_id').orderBy('next_run_at', 'asc').orderBy('id', 'asc')),
+    )
     .orderBy('next_run_at', 'asc')
     .orderBy('id', 'asc')
     .limit(ENROLLMENT_BATCH_SIZE)
@@ -541,8 +548,8 @@ export async function handleProcessDripWorkflows(db: Kysely<Models>): Promise<vo
       }
     } catch (err) {
       logger.error({ err }, `Failed to process workflow enrollment ${enrollment.id}`);
-      // Left due, the people who fail would be the oldest in every run. A full run of them would keep
-      // everybody else's steps, in every workspace, from ever being reached.
+      // Left due, the people who fail would be the first of their workspace in every run, and would keep
+      // the others of that workspace from ever being reached.
       try {
         await db
           .updateTable('workflow_enrollments')
