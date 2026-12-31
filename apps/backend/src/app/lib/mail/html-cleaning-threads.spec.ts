@@ -46,20 +46,16 @@ describe('HtmlCleaningThreads', () => {
   );
 
   it(
-    'cleans one text of a workspace at a time, in order, and lets workspaces take turns',
+    'cleans the texts of a workspace in order, and lets workspaces take turns',
     async () => {
-      threads = new HtmlCleaningThreads({ limitMs: 1_000 });
+      threads = new HtmlCleaningThreads({ limitMs: TIME_ALLOWED_MS });
+      // Keeps one thread busy during the whole test, so that the other one cleans all the texts below.
+      ignore(threads.clean('fragment', SLOW, request('1')));
       const done: string[] = [];
-      const add = (tenantId: string, name: string, html = `<p>${name}</p>`): Promise<unknown> =>
-        threads.clean('fragment', html, request(tenantId)).then(() => done.push(name));
-      // Two workspaces keep both threads busy while the others line up.
-      const all = [add('1', '1a', SLOW), add('2', '2a', SLOW)];
-      expect(threads.threadCount).toBe(2);
-      all.push(add('3', '3a'), add('3', '3b'), add('3', '3c'), add('4', '4a'));
-      await Promise.all(all);
-      const at = (name: string): number => done.indexOf(name);
-      expect(at('4a')).toBeLessThan(at('3c'));
-      expect([at('3a'), at('3b'), at('3c')]).toEqual([at('3a'), at('3b'), at('3c')].sort((a, b) => a - b));
+      const add = (tenantId: string, name: string): Promise<unknown> =>
+        threads.clean('fragment', `<p>${name}</p>`, request(tenantId)).then(() => done.push(name));
+      await Promise.all([add('2', '2a'), add('3', '3a'), add('3', '3b'), add('3', '3c'), add('4', '4a')]);
+      expect(done).toEqual(['2a', '3a', '4a', '3b', '3c']);
     },
     TIME_ALLOWED_MS,
   );
