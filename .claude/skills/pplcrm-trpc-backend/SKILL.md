@@ -38,7 +38,9 @@ function update() {
 export const TeamsRouter = router({ add: add(), update: update() /* getAll, getById, delete ... */ });
 ```
 
-- **Pick the right procedure builder** (all from `apps/backend/src/trpc.ts`): `publicProcedure` (no auth), `authProcedure` (requires `ctx.auth`; also blocks `viewer` role from mutations), `adminOrOwnerProcedure` (admin/owner only). Almost everything uses `authProcedure`.
+- **Pick the right procedure builder** (all from `apps/backend/src/trpc.ts`): `publicProcedure` (no auth), `authProcedure` (requires `ctx.auth`; also blocks `viewer` role from mutations), `adminOrOwnerProcedure` (admin/owner only), `ownerProcedure('<what everyone else is told>')` (owner only). Almost everything uses `authProcedure`.
+- **A plan-gated module wraps the builder once** at the top of its router, as the real `teams/trpc.router.ts` does: `const authProcedure = baseAuthProcedure.use(planFeatureGate('volunteers'));` (`lib/plan-gate.ts`). The gate blocks mutations and lets queries through. See `pplcrm-sending-guards`.
+- Every procedure refuses a **query sent as POST** whose body is over 16 KiB (`PAYLOAD_TOO_LARGE`, `limitPostedQueryInput` in `trpc.ts`), the same size a query sent as GET may have.
 - `ctx.auth` (`IAuthKeyPayload`) carries `tenant_id`, `user_id`, `role`. Pass it into the controller; every query must be scoped by `tenant_id` — that is `pplcrm-tenant-safety`'s territory, not repeated here.
 - `.query()` for reads, `.mutation()` for writes. `.input(...)` takes a Zod schema — schema conventions (the `AddXObj`/`UpdateXObj` triad from `@common`) belong to `pplcrm-schemas-validation`; here just know the parsed, typed value arrives as `input`.
 
@@ -92,14 +94,15 @@ Raw `new TRPCError({ code, message })` belongs to the tRPC layer: the auth/permi
 
 `requestId` is absent only when the context has no request (specs that call a procedure through `createCaller`). It is the **only** field the formatter adds for tracing — do not add the cause, the stack or a query to `data`. The frontend shows it as "Reference: <id>" on `INTERNAL_SERVER_ERROR` toasts only (`withSupportReference` in `apps/frontend/src/app/services/api/user-message.ts`).
 
-**Background jobs have no request**, so the worker makes its own `correlationId`. Real example, `lib/jobs/worker.ts`:
+**Background jobs have no request**, so a job that is given up gets its own `correlationId` (8 characters). Real example, `msSyncFailureHook` in `jobs/handlers/sync.handlers.ts`:
 
 ```ts
-const correlationId = Math.random().toString(36).slice(2, 10).toUpperCase();
-logger.error({ err, correlationId, userId: payload.userId }, 'MS sync permanently failed');
-...
-await oauthSvc.recordSyncError(payload.userId, `Sync failed — support code: ${correlationId}`);
+const correlationId = newSupportCode(); // Math.random().toString(36).slice(2, 10).toUpperCase()
+logger.error({ err, cause, correlationId, tenantId, campaignId }, 'MS sync permanently failed');
+await msOAuthService(db).recordSyncError(tenantId, campaignId, `The sync failed. Support code: ${correlationId}`);
 ```
+
+For any other job type, `lib/jobs/worker.ts` makes the code itself and stores it as a `[ref:…]` prefix of `background_jobs.error`.
 
 That is the pattern to copy if a job needs a user-facing support code: log the full error + code with Pino, surface only the code. Inside a request, use the request id above instead of making a second code.
 
@@ -128,7 +131,7 @@ Real multi-table write, `addTeam` in `teams/controller.ts` (inserts the team, it
 
 ```ts
 return repo.transaction().execute(async (trx) => {
-  await this.ensureVolunteerTag(auth.tenant_id, volunteerIds, auth.user_id, trx);
+  await this.ensureVolunteerStatus(auth.tenant_id, volunteerIds, auth.user_id, trx);
   const created = await repo.add({ row }, trx);
   await this.mapRepo.replaceVolunteers({/* ... */}, trx);
   await this.mapListsRepo.replaceLists({/* ... */}, trx);
@@ -142,21 +145,26 @@ Throwing an `AppError` inside the callback rolls the whole transaction back. `up
 
 Heavy/async work (email, syncs) is not done inline — it's queued into the `background_jobs` table **inside the business transaction**, so a rollback also discards the job (no ghost jobs). `TransactionalMailService.enqueueMail(options, trx)` does the insert (`lib/mail/transactional-mail.service.ts`); pass it the same `trx`.
 
-Real call site, `cancelAccountDeletion` in `modules/auth/services/lifecycle.service.ts` (clears a column on `authusers` AND queues the confirmation email in one transaction):
+Real call site, `cancelAccountDeletion` in `modules/auth/services/lifecycle.service.ts` (clears the scheduled deletion on `authusers` AND queues the confirmation email in one transaction):
 
 ```ts
 await this.getRepo()
   .transaction()
   .execute(async (trx) => {
-    await trx.updateTable('authusers').set({ deletion_scheduled_at: null }).where('id', '=', authUser.id).execute();
+    const restored = await this.getRepo().cancelScheduledDeletion(
+      { user_id: auth.user_id, tenant_id: auth.tenant_id },
+      trx,
+    );
+    if (!restored) throw new NotFoundError('This account has already been deleted.');
+
     await this.mailService.enqueueMail(
-      { to: authUser.email, tenant_id: auth.tenant_id, subject: '...', text: '...', html: '...' },
+      { to: authUser.email, tenant_id: auth.tenant_id, ...accountKeptEmail({/* ... */}) },
       trx,
     );
   });
 ```
 
-A separate worker (`lib/jobs/worker.ts`) polls `background_jobs` (and LISTENs on `background_jobs_channel`) and runs the handlers in `jobs/handlers/`. You only insert; you don't run the work in the request. Other outbox producers: `modules/auth/controller.ts`, `modules/settings/controller.ts`, `jobs/handlers/**`.
+A separate worker (`lib/jobs/worker.ts`) polls `background_jobs` (and LISTENs on `background_jobs_channel`) and runs the handlers in `jobs/handlers/`. You only insert; you don't run the work in the request. Other outbox producers: the other services under `modules/auth/services/`, `modules/settings/services/sender-verification.service.ts`, `jobs/handlers/**`.
 
 ### When a job is given up: failure hooks
 
@@ -171,6 +179,11 @@ cannot be handled in one and forgotten in the other (receipts and mailbox sync w
 2026-12-19). `cause` is `'attempts-exhausted'` or `'worker-died'`; set
 `requiresRowMarkedFailed: true` when the hook would stop work another worker may be finishing.
 Never add a per-job-type `if` to `worker.ts`. Spec: `lib/jobs/worker.failure-hooks.spec.ts`.
+
+A recurring job that visits every workspace logs a failing workspace and goes on with the others.
+After the last one it calls `throwIfWorkspacesFailed(what, failedTenantIds)`
+(`lib/jobs/failed-workspaces.ts`), so the job is tried again and ends as failed, not as completed.
+Use it only for work that is safe to do twice.
 
 ### Where job code lives
 

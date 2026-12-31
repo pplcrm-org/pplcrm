@@ -19,28 +19,36 @@ verification) is created normally while it waits.
 
 ## The pieces
 
-| Thing                                     | Where                                                                                                       |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Helpers, the assert, the token mint       | `apps/backend/src/app/modules/auth/tenant-approval.ts`                                                      |
-| Shared user-facing copy + `reason` marker | `libs/common/src/lib/auth.ts` (`TENANT_PENDING_APPROVAL_*`)                                                 |
-| Held at signup + ops mail                 | `modules/auth/services/sign-up.service.ts` → `signUp`, `createTenant`, `enqueueTenantApprovalRequest`       |
-| The three refusals                        | `services/session.service.ts` → `signIn`, `verify2FA`; `passkey.controller.ts` → `verifyAuthentication`     |
-| Ops approve/decline page                  | `modules/auth/routes/tenant-approval.route.ts`, mounted at `/api/tenant-approval`                           |
-| Columns                                   | `tenants.approval_status` / `approval_requested_at` / `approved_at` / `declined_at` / `approval_token_hash` |
-| Waitlist UI                               | `apps/frontend/src/app/auth/signin-page/*` (the `approvalPending` panel)                                    |
-| Dev/test opt-out                          | `AUTO_APPROVE_TENANTS=true` (set for the test run in `apps/backend/vite.config.ts`)                         |
+| Thing                                     | Where                                                                                                                     |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Helpers, the assert, the token mint       | `apps/backend/src/app/modules/auth/tenant-approval.ts`                                                                    |
+| Shared user-facing copy + `reason` marker | `libs/common/src/lib/auth.ts` (`TENANT_PENDING_APPROVAL_*`)                                                               |
+| Held at signup + ops mail                 | `modules/auth/services/sign-up.service.ts` → `signUp`, `createTenant`, `enqueueTenantApprovalRequest`                     |
+| The three refusals (+ renewal)            | `services/session.service.ts` → `signIn`, `verify2FA`, `renewAuthToken`; `passkey.controller.ts` → `verifyAuthentication` |
+| Ops approve/decline page                  | `modules/auth/routes/tenant-approval.route.ts`, mounted at `/api/tenant-approval`                                         |
+| Columns                                   | `tenants.approval_status` / `approval_requested_at` / `approved_at` / `declined_at` / `approval_token_hash`               |
+| Waitlist UI                               | `apps/frontend/src/app/auth/signin-page/*` (the `approvalPending` panel)                                                  |
+| Dev/test opt-out                          | `AUTO_APPROVE_TENANTS=true` (set for the test run in `apps/backend/vite.config.ts`)                                       |
 
 ## Adding a new way to sign in
 
 **Call `assertTenantApprovedForSignIn(tenantId)` immediately before you mint tokens.** There
-are three call sites today because there are three paths; a fourth that forgets is a silent
-hole, and nothing else in the stack will catch it. Grep for `createTokens` and make sure every
-caller that starts a new session is covered (session _rotation_ in `renewAuthToken` is not: an
-unapproved tenant can never have obtained the session being rotated).
+are three sign-in call sites today because there are three paths; a fourth that forgets is a
+silent hole, and nothing else in the stack will catch it. Grep for `createTokens` and make sure
+every caller that starts a new session is covered. The one caller that deliberately skips it is
+`signUp`, which mints tokens only when the new tenant starts out approved.
+
+The same assert also refuses a **suspended** workspace (`tenants.suspended_at`), checked first
+and with its own message that carries no `reason` marker. That is why session _rotation_ in
+`renewAuthToken` calls it too: an unapproved tenant can never have obtained the session being
+rotated, but a suspended one did, and a renewal that read its session row just before
+`suspendTenant` deleted the sessions would otherwise write a new one just after.
 
 A new path also needs `assertNotHeldForOwners(tenantId, userId, db)` (`modules/billing/staff-seats.ts`),
 before it changes the account. When a paid plan has ended (`unpaid` or cancelled in Stripe) and the
-workspace has more users than Free includes, only owners may sign in. `renewAuthToken` checks it too.
+workspace has more users than Free includes, only owners may sign in. `renewAuthToken` checks it too
+(`isHeldForOwners`), but answers `UNAUTHORIZED`, not `FORBIDDEN`: that session is over, and the
+sign-in page then gives the reason.
 
 ## Letting someone in
 

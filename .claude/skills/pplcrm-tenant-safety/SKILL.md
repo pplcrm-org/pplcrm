@@ -81,6 +81,14 @@ Two gotchas worth internalizing:
    `current_setting(...)::bigint` throws `invalid input syntax for type bigint: ""`. `NULLIF(…, '')`
    turns empty into NULL and `NULL::bigint` is a safe no-op.
 
+**Foreign keys bypass RLS.** A key on the id alone lets a row of one workspace point at a row of
+another, and the policy does not stop it. So a foreign key between two workspace tables is on
+`(id, tenant_id)` (`2026-12-19-g-workspace-scoped-foreign-keys.ts`, and
+`2026-12-30-b-workspace-scoped-file-keys.ts` for `newsletter_images` and `profiles`). Write a new
+one the same way; the parent needs a unique `(id, tenant_id)`. Left on the id alone: keys to
+`tenants` and to `authusers`, and a key whose own row may have a NULL `tenant_id`
+(`authusers.campaign_id`).
+
 The lint rule still matters: RLS is a backstop, not a license to drop `.where('tenant_id')`. Keep
 scoping in app code (clearer intent, better plans, and it's the _only_ protection in recurring jobs,
 the Stripe webhook worker and everything else that runs across workspaces). The rest of this doc is about that lint rule.
@@ -116,10 +124,11 @@ it was mutation-tested (simulating a leak makes it fail), so a green run here is
 
 - Rule source: `tools/eslint-rules/rules/no-unscoped-db-query.cjs`
 - Registered as `local/no-unscoped-db-query` in `tools/eslint-rules/index.cjs`
-- **Enabled for backend module AND lib files:** `apps/backend/eslint.config.cjs` scopes it to
-  `files: ['**/src/app/modules/**/*.ts', '**/src/app/lib/**/*.ts']`,
+- **Enabled for backend module, lib AND job files:** `apps/backend/eslint.config.cjs` scopes it to
+  `files: ['**/src/app/modules/**/*.ts', '**/src/app/lib/**/*.ts', '**/src/app/jobs/**/*.ts']`,
   `ignores: ['**/*.spec.ts', '**/src/app/lib/base.repo.ts']`, severity `error`. (lib/\*\* was added
-  2026-07-31: the background workers, job handlers, and mail services live there, write donations
+  2026-07-31: the background workers and mail services live there; jobs/\*\* was added 2026-12-19,
+  when the job handlers moved there from `lib/jobs/handlers`. They write donations
   and send newsletters, and RLS does not limit recurring jobs or the Stripe webhook worker, which run
   across workspaces, see `lib/tenant-context.ts`.)
 
@@ -159,20 +168,21 @@ The rule fires when a **single contiguous** method chain:
 Minimal repro that fails `npx nx lint backend`:
 
 ```ts
-// ❌ inside apps/backend/src/app/modules/** or lib/**  → "Kysely query on 'persons' has no
+// ❌ inside apps/backend/src/app/modules/**, lib/** or jobs/**  → "Kysely query on 'persons' has no
 //    .where('tenant_id', …) filter"
 db.selectFrom('persons').selectAll().execute();
 ```
 
-Fix — add the scope. Real correctly-scoped example from
-`apps/backend/src/app/modules/teams/controller.ts`:
+Fix — add the scope. Real correctly-scoped example, `findListsByIds` in
+`apps/backend/src/app/modules/teams/repositories/teams.repo.ts`:
 
 ```ts
-const rawLists = await trx
+return (trx ?? this.db)
   .selectFrom('lists')
-  .select(['id', 'name', 'description', 'object', 'is_dynamic'])
-  .where('tenant_id', '=', auth.tenant_id)
-  .where('id', 'in', finalListIds)
+  .select(['id', 'name', 'description', 'object', 'is_dynamic', 'campaign_id'])
+  .where('tenant_id', '=', input.tenant_id)
+  .where('id', 'in', input.ids)
+  .orderBy('id')
   .execute();
 ```
 
@@ -217,7 +227,7 @@ chain is anything other than a `CallExpression` on a `MemberExpression`. Consequ
            // ...
            .as('sub'),
        )
-       .select([sql<number>`count(group_key)`.as('total')])
+       .select([sql<string>`count(group_key)`.as('total')])
        .executeTakeFirst();
    }
    ```
@@ -235,15 +245,15 @@ The rule has a built-in default list, but **the enforced list is set by the `ign
 config override in `apps/backend/eslint.config.cjs`**, not the default. The live list is 7
 tables:
 
-| Table             | Why cross-tenant access is intentional                                                                                                                                                                                                |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `authusers`       | Login is by email before any tenant is known. See `passkey.controller.ts` — `.selectFrom('authusers').where('email', '=', …)`. It _selects_ `tenant_id` to establish scope for everything after.                                      |
-| `sessions`        | Sign-out / session lookup is by `session_id` hash; the token carries no tenant.                                                                                                                                                       |
-| `tenants`         | The tenant table itself is looked up by `id`; scoping it by `tenant_id` is circular.                                                                                                                                                  |
-| `rate_limits`     | Abuse counters keyed by opaque caller-namespaced strings (an IP, an email, a tenant); no `tenant_id` column, and the limiter deliberately runs outside any tenant context. Added 2026-07-27.                                          |
-| `background_jobs` | The shared job queue. The worker claims/settles/recovers rows across ALL tenants by design, keyed by globally-unique row id; `tenant_id` is nullable (cron singletons have none). Added 2026-07-31 with the lib/\*\* scope expansion. |
-| `webhook_events`  | The Stripe event queue. Rows are ingested before tenant resolution (`tenant_id` nullable, filled from the connected account when resolvable) and the drain worker claims/settles by globally-unique row id. Added 2026-07-31.         |
-| `ops_heartbeats`  | Platform dead-man's-switch state for `/healthz/worker`; the table has no `tenant_id` column at all. Added 2026-07-31.                                                                                                                 |
+| Table             | Why cross-tenant access is intentional                                                                                                                                                                                                     |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `authusers`       | Login is by email before any tenant is known. See `findUserByEmail` in `modules/auth/repositories/passkeys.repo.ts` — `.selectFrom('authusers').where('email', '=', …)`. It _selects_ `tenant_id` to establish scope for everything after. |
+| `sessions`        | Sign-out / session lookup is by `session_id` hash; the token carries no tenant.                                                                                                                                                            |
+| `tenants`         | The tenant table itself is looked up by `id`; scoping it by `tenant_id` is circular.                                                                                                                                                       |
+| `rate_limits`     | Abuse counters keyed by opaque caller-namespaced strings (an IP, an email, a tenant); no `tenant_id` column, and the limiter deliberately runs outside any tenant context. Added 2026-07-27.                                               |
+| `background_jobs` | The shared job queue. The worker claims/settles/recovers rows across ALL tenants by design, keyed by globally-unique row id; `tenant_id` is nullable (cron singletons have none). Added 2026-07-31 with the lib/\*\* scope expansion.      |
+| `webhook_events`  | The Stripe event queue. Rows are ingested before tenant resolution (`tenant_id` nullable, filled from the connected account when resolvable) and the drain worker claims/settles by globally-unique row id. Added 2026-07-31.              |
+| `ops_heartbeats`  | Platform dead-man's-switch state for `/healthz/worker`; the table has no `tenant_id` column at all. Added 2026-07-31.                                                                                                                      |
 
 The pattern: a table is safe to allow-list only if its natural key is **globally unique and not
 tenant-derived** (email, session hash, the tenant id itself, a queue row id) — or it is pure
@@ -293,7 +303,7 @@ every downstream read/write is scoped by the `tenant_id` it returns. The full se
 | Method                                    | Credential                                                                                                                                                                    |
 | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `CompanionSessionsRepo.findByTokenHash`   | sha256 of the device session token                                                                                                                                            |
-| `DeliveryRoutesRepo.findByTokenHash`      | sha256 of the `/r/:token` share link                                                                                                                                          |
+| `PortalLinksRepo.resolveByToken`          | hash of the `/g/:token` giving-portal link (`donor_portal_links.token_hash`)                                                                                                  |
 | `TurfAssignmentsRepo.resolveByToken`      | sha256 of the `/t/:token` capability link                                                                                                                                     |
 | `JoinCodesRepo.resolveByCode`             | the 8-char QR join code (`campaign_join_codes.code`, UNIQUE globally)                                                                                                         |
 | `ApprovalTokensRepo.resolveByToken`       | sha256 of an approve-by-text link                                                                                                                                             |
@@ -334,7 +344,7 @@ schema of an allow-listed table, re-justify or remove its entry in the same PR.
 ## Adding a table to the ignore-list — a security review, not a lint fix
 
 Adding a table silences the rule for **every** query against it, forever, everywhere in
-`modules/**` and `lib/**`. Before editing `ignoreTables` in `apps/backend/eslint.config.cjs`:
+`modules/**`, `lib/**` and `jobs/**`. Before editing `ignoreTables` in `apps/backend/eslint.config.cjs`:
 
 1. Prove the table has no `tenant_id` column, OR that every legitimate query genuinely must span
    tenants (auth/session/tenant-lookup shaped). If the table has a `tenant_id`, the answer is
