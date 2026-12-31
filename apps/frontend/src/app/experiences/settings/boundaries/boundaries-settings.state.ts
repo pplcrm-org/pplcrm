@@ -30,6 +30,7 @@ import { formatNumber } from '@uxcommon/number-text';
 import { createRequestGuard } from '@uxcommon/request-guard';
 
 import { AuthService } from '../../../auth/auth-service';
+import { workspaceHasFeature } from '../../../auth/workspace-access';
 import { getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { emptySetForm, isBoundaryRole } from './boundaries-settings.helpers';
@@ -232,6 +233,12 @@ export class BoundariesPageState {
     const role = this.auth.getUserSignal()()?.role;
     return role === 'admin' || role === 'owner';
   });
+
+  /**
+   * Whether the plan or the Campaign add-on includes boundary maps. Without them the page shows no way to
+   * add, change or match a map. Looking at the maps there are, checking and deleting them stays.
+   */
+  public readonly mapsIncluded = computed(() => workspaceHasFeature(this.auth.getUserSignal()(), 'boundaryMaps'));
 
   public readonly atSetLimit = computed(() => this.sets().length >= BOUNDARY_MAX_SETS_PER_TENANT);
 
@@ -535,7 +542,9 @@ export class BoundariesPageState {
     this.rematching.set(true);
     try {
       await this.boundaries.rematch(setId);
-      this.alerts.showSuccess('Re-matching queued. It reads coordinates already on file, so it costs nothing.');
+      this.alerts.showSuccess(
+        'Re-matching queued. It reads coordinates already on file, so it uses none of your address lookups.',
+      );
     } catch (err) {
       this.alerts.showError(getUserErrorMessage(err, 'We couldn’t start matching your households again. Try again.'));
     } finally {

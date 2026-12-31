@@ -131,7 +131,7 @@ export class BoundariesCatalogViewComponent {
    *
    * The confirm step is not ceremony: adding a map re-matches every located household in the
    * workspace, which changes the area shown on every household card and the lines canvassing turfs
-   * are cut along. It costs nothing and calls no paid service, and the dialog says both.
+   * are cut along. It uses none of the address lookups, and the dialog says so.
    */
   protected async addPublishedMap(row: CatalogRow): Promise<void> {
     if (row.added || this.atSetLimit() || this.saving()) return;
@@ -140,7 +140,7 @@ export class BoundariesCatalogViewComponent {
       title: `Add ${row.entry.label}?`,
       message:
         `${row.entry.publisher}, ${row.entry.vintage}. ${formatNumber(row.entry.featureCount)} areas. ` +
-        'Every household that already has coordinates will be matched into one of them. This is free and calls no paid service.',
+        'Every household that already has coordinates will be matched into one of them. This uses none of your address lookups.',
       confirmText: 'Add map',
     });
     if (!confirmed) return;

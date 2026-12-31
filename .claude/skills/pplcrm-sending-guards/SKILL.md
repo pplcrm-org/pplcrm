@@ -424,7 +424,7 @@ Apple users look like openers, so the resend under-reaches rather than over-reac
 
 `GATED_FEATURES` in `libs/common/src/lib/billing/plans.ts` says what each feature needs: forms/donations/automations/lists/volunteers (staff-side management: teams,
 volunteer-events)/**api** → `grassroots`+; **inbox** (shared inbox / mailbox sync, Movement since
-2026-12-30) → `movement`+; canvassing/deliveries/companions (companion-access) → the Campaign add-on. `planFeatureGate(feature)` is a tRPC
+2026-12-30) → `movement`+; canvassing/deliveries/companions (companion-access) → the Campaign add-on; `boundaryMaps` → `movement`+ OR the Campaign add-on (`orCampaignAddon`, `isPlanOrAddonFeature`). `planFeatureGate(feature)` is a tRPC
 middleware that blocks **mutations only** (reads stay open — disclosure over suppression);
 gated routers rebind locally:
 

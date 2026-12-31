@@ -166,6 +166,8 @@ export function campaignAddonEndedEmail(input: {
   seatCharge: string | null;
   /** Staff seats of the plan without the add-on. */
   seats: number | null;
+  /** The plan has no boundary maps of its own, so they stop with the add-on. */
+  boundaryMapsEnd: boolean;
 }): EmailContent {
   return composeEmail({
     subject: 'Your Campaign add-on has ended',
@@ -176,6 +178,8 @@ export function campaignAddonEndedEmail(input: {
         ? "We couldn't collect the payment for your Campaign add-on, so it has ended. Your plan hasn't changed."
         : "Your last month of the Campaign add-on is over, and we won't charge you for it again. Your plan hasn't changed.",
       'Canvassing, deliveries and the volunteer app are off. Everything your team collected is still there, and you can view and export it.',
+      input.boundaryMapsEnd &&
+        'New addresses are no longer matched to ridings, wards and districts. Your boundary maps, and the areas already found, stay.',
       input.seats !== null &&
         input.seatCharge !== null &&
         `Your plan includes ${plural(input.seats, 'user')}. You have more than that, so we now charge for ${input.seatCharge}. To pay less, deactivate users who no longer need access.`,
@@ -214,6 +218,8 @@ export interface MovedToFreeInput {
   openShifts: number;
   apiKeys: number;
   activeAutomations: number;
+  /** Maps of ridings, wards and districts that the workspace has. */
+  boundaryMaps: number;
   /** The workspace had the Campaign add-on, which ended with its plan. */
   campaignAddonEnded: boolean;
   prefix: string;
@@ -239,6 +245,8 @@ export function movedToFreeEmail(input: MovedToFreeInput): EmailContent {
     input.activeAutomations > 0 && `${plural(input.activeAutomations, 'automation')} stopped running.`,
     input.apiKeys > 0 &&
       `${plural(input.apiKeys, 'API key')} stopped working, along with anything connected through ${input.apiKeys === 1 ? 'it' : 'them'}.`,
+    input.boundaryMaps > 0 &&
+      `New addresses are not matched to your ${plural(input.boundaryMaps, 'boundary map')}. The areas already found stay.`,
   ].filter((change): change is string => typeof change === 'string');
 
   return composeEmail({

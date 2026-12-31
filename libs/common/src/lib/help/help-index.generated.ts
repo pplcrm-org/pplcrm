@@ -654,7 +654,7 @@ export const HELP_INDEX: readonly (HelpIndexEntry & { id: HelpArticleId })[] = [
     id: 'geocoding-and-costs',
     title: 'Geocoding, boundary matching, and what each costs',
     summary:
-      'Looking up coordinates for an address counts toward your usage. Matching those coordinates to a boundary is free.',
+      'Looking up coordinates for an address counts toward your usage. Matching those coordinates to a boundary doesn’t.',
     keywords: [
       'geocode',
       'geocoding',

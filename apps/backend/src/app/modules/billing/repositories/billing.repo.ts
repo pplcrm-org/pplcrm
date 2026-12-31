@@ -67,6 +67,16 @@ export class BillingRepo extends BaseRepository<'tenants'> {
       .executeTakeFirst();
   }
 
+  /** How many maps with outlines the workspace has. Area names from a CSV file have none. */
+  public countBoundaryMaps(tenantId: string): Promise<CountRow | undefined> {
+    return this.db
+      .selectFrom('boundary_sets')
+      .select((eb) => eb.fn.countAll<string>().as('n'))
+      .where('tenant_id', '=', tenantId)
+      .where('source', '<>', 'import')
+      .executeTakeFirst();
+  }
+
   /** The person of the workspace whose main email equals `lowerCaseEmail`. */
   public findPersonIdByEmail(
     tenantId: string,

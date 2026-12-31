@@ -52,13 +52,15 @@ export interface BoundaryHouseholdPins {
 }
 
 /**
- * Boundary maps: the sets a workspace holds, the areas inside one, and the free re-match.
+ * Boundary maps: the sets a workspace holds, the areas inside one, and the re-match.
  *
- * Nothing this service calls costs money. Drawing, uploading, reshaping and re-matching re-read
+ * Nothing this service calls uses an address lookup. Drawing, uploading, reshaping and re-matching re-read
  * coordinates already stored on the household and run a point-in-polygon test on the server; the
- * paid step is geocoding, which turns an address into coordinates and happens elsewhere. The page
- * says so out loud, and this comment is here so the next person does not add a plan gate to a free
- * operation.
+ * metered step is geocoding, which turns an address into coordinates and happens elsewhere.
+ *
+ * Adding or changing a map and re-matching need Movement or the Campaign add-on
+ * (`GATED_FEATURES.boundaryMaps`), and the server refuses them without it. Reading, checking and
+ * deleting work on every plan.
  */
 @Service()
 export class BoundariesService extends TRPCService {
@@ -119,7 +121,7 @@ export class BoundariesService extends TRPCService {
     return this.api.boundaries.deleteFeature.mutate({ id });
   }
 
-  /** Queue a re-match. Free to press: duplicate pending jobs are coalesced server-side. */
+  /** Queue a re-match. Pressing it twice is harmless: duplicate pending jobs are coalesced server-side. */
   public rematch(setId: string | null): Promise<{ queued: true }> {
     return this.api.boundaries.rematch.mutate({ setId });
   }

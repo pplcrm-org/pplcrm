@@ -6,16 +6,17 @@ import {
   getPlanDef,
   PLANS_BY_KEY,
   staffSeatLimit,
+  workspaceAllowsFeature,
 } from '@common';
 
 import { env } from '../../../env';
 import { BadRequestError, NotFoundError, PreconditionFailedError } from '../../errors/app-errors';
-import { queueSkippedHouseholds } from '../../lib/gis/geocode-queue';
 import { campaignAddonEndedEmail } from '../../lib/mail/messages/workspace';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { assertMockModeAllowed, getStripe, isMockMode } from '../../lib/stripe-platform-client';
 import { findStaffAlertRecipient } from '../../lib/tenant-members';
 import { logger } from '../../logger';
+import { catchUpAddresses } from './address-catch-up';
 import { extraSeatsNeeded, setExtraSeats } from './extra-seats';
 import {
   asTenantBillingRow,
@@ -99,7 +100,7 @@ export async function startCampaignAddon(tenantId: string): Promise<{ url: strin
         campaign_addon_cancelled: false,
       },
     });
-    await queueLookups(tenantId);
+    await catchUpAddresses(tenantsRepo.db, tenantId);
     return { url: `${billingPageUrl()}?addon_success=true` };
   }
 
@@ -216,7 +217,7 @@ export async function applyCampaignAddon(tenantId: string, subscription: Stripe.
       campaign_addon_cancelled: plannedCancellation(subscription).planned,
     },
   });
-  if (!storedId) await queueLookups(tenantId);
+  if (!storedId) await catchUpAddresses(tenantsRepo.db, tenantId);
 }
 
 /**
@@ -278,18 +279,13 @@ async function endCampaignAddon(tenant: TenantBillingRow, reason: AddonEndReason
         unpaid: reason === 'unpaid',
         seatCharge,
         seats: staffSeatLimit(plan.key, { campaignAddon: false, extraSeats: 0 }),
+        boundaryMapsEnd: !workspaceAllowsFeature(
+          { plan: plan.key, demoModeAt: null, campaignAddon: false },
+          'boundaryMaps',
+        ),
       }),
     });
   } catch (err) {
     logger.error({ err }, `Failed to send the email about the end of the add-on to tenant ${tenant.id}`);
-  }
-}
-
-/** Look up the addresses that waited for more lookups. Never throws. */
-async function queueLookups(tenantId: string): Promise<void> {
-  try {
-    await queueSkippedHouseholds(tenantsRepo.db, tenantId);
-  } catch (err) {
-    logger.error({ err }, `Failed to queue address lookups after the add-on started for tenant ${tenantId}`);
   }
 }

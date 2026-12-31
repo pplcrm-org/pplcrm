@@ -174,12 +174,24 @@ they were derived from coordinates now known to be wrong or unobtainable.
 
 ### The cost split — memorise this before touching either half
 
-**Geocoding costs money; boundary matching is free.** Geocoding is billed per
+**Geocoding costs money per address; boundary matching does not.** Geocoding is billed per
 Google request, so it is plan-gated, metered per tenant per day, and memoised by
-address. Matching a coordinate to polygons is pure CPU in this process, so it
-may be re-run as often as anyone likes — every time a map is drawn, redrawn,
-uploaded or deleted. Do not add a gate or a budget to matching, and do not
-bypass the cache/queue on the geocoding side.
+address. Matching a coordinate to polygons is CPU and memory in this process, so it
+has no meter: it runs again every time a map is drawn, redrawn, uploaded or deleted.
+Do not bypass the cache/queue on the geocoding side.
+
+**Both need the same thing: Movement or the Campaign add-on** (`GATED_FEATURES.boundaryMaps`,
+owner decision 2026-12-31).
+
+- Router: `mapProcedure` in `modules/boundaries/trpc.router.ts` gates add, upload, draw, every change to an
+  area, and rematch. Viewing, validating and deleting stay open on every plan.
+- Matching: the one check is in `requiredSetIdsForTenant`, which returns no maps without the plan. So a save
+  or a job does nothing and does not fail. Do not add a second check in a caller.
+- Existing `household_districts` rows stay after a downgrade, with two exceptions that would otherwise be
+  wrong for ever: a home that moves loses its matched areas, and deleting an area removes it from its homes.
+- A purchase or an upgrade calls `catchUpAddresses` (`modules/billing/address-catch-up.ts`), which queues the
+  skipped lookups and an `unmatched` pass.
+- `source = 'import'` sets, filters and columns are never gated.
 
 `geocode_cache` (per tenant, keyed on `fingerprintGeocodeRequest` in
 `lib/address-normalize.ts` — not on `households.address_fp_full`, whose spelling
@@ -231,7 +243,7 @@ the outgoing and incoming maps on the same household on the same day. Never
 infer meaning from a layer's **name** — an Ontario "ward" is a seat area, a
 Massachusetts "ward" is not. Read `boundary_sets.role`.
 
-**Four ways a workspace gets a map, and all four work.** A CSV import that
+**Four ways a workspace gets a map. Three need Movement or the Campaign add-on; the import works on every plan.** A CSV import that
 already carries district columns (`source = 'import'` — those sets hold no
 polygons and are skipped by the matcher), an uploaded GeoJSON (`'upload'`),
 polygons drawn on the map (`'drawn'`), or a map picked from the published
@@ -271,7 +283,7 @@ Four rules that are load-bearing rather than stylistic:
 - **Published features are cached by CATALOG SLUG, not by set id.** Every
   workspace holding the same map shares one parsed, frozen copy. Keyed by set id
   a dozen workspaces would exhaust the whole cache budget with one national map.
-- **A layer whose file cannot be read is OMITTED from `loadBoundarySets`, not
+- **A layer whose file cannot be read is OMITTED from the answer of `findAreasAt`, not
   returned empty**, and callers scope `applyHouseholdMatchesBatch` to the layers
   they actually got back. "We could not open that map" must never be stored as
   "that map places this household nowhere" — that would erase every household's
@@ -288,17 +300,30 @@ It refuses any source whose `licenceVerified` is false.
 
 ### The functions in `apps/backend/src/app/lib/gis/`
 
-| File                  | What to call                                                                                                                                                                                                      |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `boundary-match.ts`   | `requiredSetIdsForTenant`, `matchHouseholdBoundaries` (one household, already geocoded), `matchPointToSets` / `matchPointToLoadedSets`, `applyHouseholdMatches(Batch)`, `countContainingFeatures`, `asCoordinate` |
-| `boundary-store.ts`   | `loadBoundarySets` (batched, process-cached, version-checked), `featureContainsPoint` (bbox reject, then ray cast), `invalidateBoundarySetCache`                                                                  |
-| `point-in-polygon.ts` | `isPointInPolygon`, `isPointInMultiPolygon` — pure ray casting, holes honoured                                                                                                                                    |
-| `boundary-jobs.ts`    | `enqueueBoundaryMatch`, `enqueueBoundaryMatchContinuation`, `runningBoundaryMatchCount`, `BOUNDARY_MATCH_BATCH_SIZE`                                                                                              |
-| `geocode-cache.ts`    | `geocodeAddressCached`, `lookupGeocodeCache`, `rememberGeocode`                                                                                                                                                   |
+| File                  | What to call                                                                                                                                                                          |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `boundary-areas.ts`   | `findAreasAt` (points against maps, `'first'` area or `'all'` with a count), `findBoundarySets`, `listAreaNames` and `listStoredAreas` (no outlines), `readOutlines`, `mapReadSlots`  |
+| `boundary-match.ts`   | `requiredSetIdsForTenant`, `matchHouseholdBoundaries` (one household, already geocoded), `matchPointsToSets`, `applyHouseholdMatches(Batch)`, `asCoordinate`                          |
+| `boundary-store.ts`   | `loadPublishedFeatures` (one file at a time, cached by catalog slug), the cache of single outlines, `featureContainsPoint` (bbox reject, then ray cast), `invalidateBoundarySetCache` |
+| `geojson-size.ts`     | `measureGeoJson`: counts the points and values of an uploaded file before `JSON.parse` sees it                                                                                        |
+| `point-in-polygon.ts` | `isPointInPolygon`, `isPointInMultiPolygon` — pure ray casting, holes honoured                                                                                                        |
+| `boundary-jobs.ts`    | `enqueueBoundaryMatch`, `enqueueBoundaryMatchContinuation`, `runningBoundaryMatchCount`, `BOUNDARY_MATCH_BATCH_SIZE`                                                                  |
+| `geocode-cache.ts`    | `geocodeAddressCached`, `lookupGeocodeCache`, `rememberGeocode`                                                                                                                       |
 
-Batch vs single matters: `matchPointToSets` reloads the layers on every call
-(right for one household saved in the UI, wrong for thousands). A sweep calls
-`loadBoundarySets` once and `matchPointToLoadedSets` per point.
+**Never read a whole map into memory.** The API has a heap of 768 MB, which every workspace shares, and a
+workspace may hold 100 MB of outlines. `findAreasAt` asks the database which areas have a box (`bbox`)
+around a point and reads only those outlines, in groups of at most 2 MB (`boundary_features.geometry_bytes`,
+a generated column). Outlines it used are kept in a cache of 48 MB, by area id and version. Work over
+many homes runs inside `mapReadSlots.run(...)` (two at once in one process) and handles one map after
+another. Do not wait for that slot while you hold a database connection.
+
+**A map that cannot be read is left out of the answer.** `matchPointsToSets` returns the ids of the maps it
+consulted. Pass exactly those to `applyHouseholdMatchesBatch`, so stored answers of the other maps stay.
+
+**Limits of uploads and drawings** (`libs/common/src/lib/schemas/boundaries.schema.ts`): 20 MB and 1,000,000
+points per file, 5,000 areas per map, 50,000 points per area, 50 maps, and 100 MB of outlines per workspace
+together (`assertTotalSize`, under an advisory lock, published maps not counted). One upload is read at a
+time; the next one waits up to 30 seconds. An edit that makes an outline smaller is always allowed.
 
 `requiredSetIdsForTenant` derives the layers to match from the workspace's
 **active campaigns** (jurisdiction + region + chamber must agree), **plus** every

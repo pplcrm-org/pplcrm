@@ -328,8 +328,8 @@ export const COMPARE_GROUPS = [
         label: 'Matching addresses to districts',
         own: {
           support: 'yes',
-          note: `Six federal, provincial and state maps are included. Import or draw others. Movement has ${count(movement.addressLookups)} address lookups a month, and the add-on adds ${count(CAMPAIGN_ADDON.addressLookups)}.`,
-          plan: 'Movement or the Campaign add-on',
+          note: `Six federal, provincial and state maps are included. Upload or draw others. Movement has ${count(movement.addressLookups)} address lookups a month, and the add-on adds ${count(CAMPAIGN_ADDON.addressLookups)}.`,
+          gate: 'boundaryMaps',
           link: '/districts',
         },
       },

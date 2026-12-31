@@ -277,7 +277,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'If your voter file already lists districts or precincts, map those columns when importing households. You can use the names to filter records without a boundary file or paid address lookups.',
+        text: 'If your voter file already lists districts or precincts, map those columns when importing households. You can use the names to filter records without a boundary file or address lookups. This works on every plan.',
       },
       { kind: 'h2', id: 'columns', text: 'Column names that are recognised' },
       {
@@ -313,7 +313,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Imported names don’t include boundary lines. If you add a household by hand or through a form, its district stays blank until you import a value for it. To assign new households by location, upload or draw a boundary map.',
+        text: 'Imported names don’t include boundary lines. If you add a household by hand or through a form, its district stays blank until you import a value for it. To assign new households by location, add, upload or draw a boundary map, which needs the **Movement** plan or the **Campaign add-on**.',
       },
       {
         kind: 'callout',
@@ -338,7 +338,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
     category: 'data',
     title: 'Geocoding, boundary matching, and what each costs',
     summary:
-      'Looking up coordinates for an address counts toward your usage. Matching those coordinates to a boundary is free.',
+      'Looking up coordinates for an address counts toward your usage. Matching those coordinates to a boundary doesn’t.',
     keywords: [
       'geocode',
       'geocoding',
@@ -361,9 +361,9 @@ export const DATA_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: '**Geocoding** converts a street address into coordinates. The provider charges per address, so pplCRM tracks each lookup. **Boundary matching** uses coordinates already in your workspace to identify the areas that contain the address. It’s free and doesn’t count toward your usage.',
+        text: '**Geocoding** converts a street address into coordinates. The provider charges per address, so pplCRM tracks each lookup. **Boundary matching** uses coordinates already in your workspace to identify the areas that contain the address. It doesn’t count toward your usage. Both come with the **Movement** plan or the **Campaign add-on**.',
       },
-      { kind: 'h2', id: 'free', text: 'Boundary changes and imports that are free' },
+      { kind: 'h2', id: 'free', text: 'Boundary changes and imports that use no lookups' },
       {
         kind: 'list',
         items: [

@@ -100,7 +100,7 @@ export const USE_CASES: readonly UseCase[] = [
       },
       {
         title: 'Field access',
-        body: 'Canvassing and deliveries need the Campaign add-on, which works with Grassroots or Movement. It includes 10,000 address lookups a month.',
+        body: 'Canvassing and deliveries need the Campaign add-on, which works with Grassroots or Movement. It includes boundary maps and 10,000 address lookups a month.',
       },
       {
         title: 'Financial reporting',
@@ -116,7 +116,7 @@ export const USE_CASES: readonly UseCase[] = [
     hubLine: 'Check map coverage and plan volunteer assignments by provincial district.',
     h1: 'Organize a provincial canvass',
     heroSub:
-      'pplCRM includes provincial riding maps for Ontario and Alberta. In other provinces you can supply district names or add your own boundaries.',
+      'pplCRM has provincial riding maps for Ontario and Alberta. In other provinces you can supply district names or add your own boundaries.',
     stages: [
       {
         n: '1',
@@ -154,7 +154,7 @@ export const USE_CASES: readonly UseCase[] = [
       },
       {
         title: 'Plan requirements',
-        body: 'Donations start on Grassroots. Field reports and canvassing need the Campaign add-on. Only mapped households can be placed in turfs.',
+        body: 'Donations start on Grassroots. Field reports and canvassing need the Campaign add-on. Boundary maps need Movement or the add-on. Only mapped households can be placed in turfs.',
       },
     ],
   },
@@ -200,7 +200,7 @@ export const USE_CASES: readonly UseCase[] = [
       },
       {
         title: 'Field access',
-        body: 'The Campaign add-on includes canvassing, deliveries and 10,000 address lookups a month. Add it for the election and remove it afterwards.',
+        body: 'The Campaign add-on includes boundary maps, canvassing, deliveries and 10,000 address lookups a month. Add it for the election and remove it afterwards.',
       },
       {
         title: 'Municipal receipts',

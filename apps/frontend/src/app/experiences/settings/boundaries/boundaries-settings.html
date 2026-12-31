@@ -13,7 +13,15 @@
     <div class="skeleton h-24 w-full"></div>
     <div class="skeleton h-24 w-full"></div>
   </div>
-  } @else { @let currentMode = mode(); @switch (currentMode) {
+  } @else { @if (!mapsIncluded()) {
+  <pc-plan-notice [heading]="planHeading">
+    <p>
+      With either one you can add published maps, upload or draw your own, and see the riding, ward or district of every
+      address. Maps you already have stay here to view, check and delete, and so do the areas already found. New
+      addresses are not matched to them.
+    </p>
+  </pc-plan-notice>
+  } @let currentMode = mode(); @switch (currentMode) {
 
   <!-- ────────────────────────────── The list of maps ────────────────────────────── -->
   @case ('list') {

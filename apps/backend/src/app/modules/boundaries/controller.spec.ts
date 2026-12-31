@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { sql } from 'kysely';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { IAuthKeyPayload } from '@common';
 import type { BoundaryGeometryType } from '../../../../../../libs/common/src/lib/schemas/boundaries.schema';
@@ -15,6 +16,7 @@ import { PUBLISHED_BOUNDARY_ENTRIES } from '../../../../../../libs/common/src/li
 import { BaseRepository } from '../../lib/base.repo';
 import { invalidateBoundarySetCache } from '../../lib/gis/boundary-store';
 import { BoundariesController } from './controller';
+import { BoundaryHouseholdsRepo } from './repositories/boundary-households.repo';
 
 const db = BaseRepository.dbInstance;
 
@@ -73,7 +75,6 @@ describe('BoundariesController', () => {
         updatedby_id: userId,
       })
       .execute();
-    invalidateBoundarySetCache(setId);
   }
 
   async function makeGeocodedHousehold(lat: number, lng: number): Promise<string> {
@@ -118,6 +119,7 @@ describe('BoundariesController', () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     invalidateBoundarySetCache();
     await db.deleteFrom('background_jobs').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('household_districts').where('tenant_id', '=', tenantId).execute();
@@ -174,6 +176,62 @@ describe('BoundariesController', () => {
 
       expect(result.examined).toBe(0);
       expect(result.capped).toBe(false);
+    });
+  });
+
+  describe('validateSet over many homes', () => {
+    /** Adds `count` located homes at one place. */
+    const addHomes = (count: number, lat: number, lng: number) =>
+      sql`
+        INSERT INTO households (tenant_id, street_num, street1, city, lat, lng, geocoding_status, createdby_id, updatedby_id)
+        SELECT ${tenantId}, n::text, 'Test St', 'Testville', ${lat}, ${lng}, 'success', ${userId}, ${userId}
+        FROM generate_series(1, ${count}::int) n
+      `.execute(db);
+
+    it('counts the homes in no area and in several areas, on every page', async () => {
+      const setId = await makeSet('wards', 'drawn');
+      await addFeature(setId, 'Ward 1', box(-76, 45, -75, 46));
+      await addFeature(setId, 'Ward 2', box(-75.5, 45, -74, 46));
+      await addHomes(2, 45.5, -75.2);
+      await addHomes(1_000, 45.5, -75.8);
+      await addHomes(3, 10, 10);
+      await addHomes(1, 45.5, -75.2);
+
+      expect(await controller.validateSet(auth, setId)).toEqual({
+        set_id: setId,
+        examined: 1_006,
+        total_geocoded: 1_006,
+        unmatched: 3,
+        multiply_matched: 3,
+        capped: false,
+      });
+    });
+
+    it('stops at 50,000 homes and says so', async () => {
+      const setId = await makeSet('wards', 'drawn');
+      await addFeature(setId, 'Ward 1', box(-76, 45, -75, 46));
+      // The pages are made up: 50,000 rows are slow to write and to delete. The last home is outside.
+      let total = 50_000;
+      vi.spyOn(BoundaryHouseholdsRepo.prototype, 'countLocated').mockImplementation(async () => ({ cnt: total }));
+      vi.spyOn(BoundaryHouseholdsRepo.prototype, 'locatedPage').mockImplementation(async (_tenant, cursor, limit) => {
+        const after = Number(cursor ?? 0);
+        return Array.from({ length: Math.min(limit, total - after) }, (_, i) => {
+          const n = after + i + 1;
+          return n > 50_000 ? { id: String(n), lat: 10, lng: 10 } : { id: String(n), lat: 45.5, lng: -75.5 };
+        });
+      });
+      expect(await controller.validateSet(auth, setId)).toMatchObject({
+        examined: 50_000,
+        unmatched: 0,
+        capped: false,
+      });
+      total = 50_001;
+      expect(await controller.validateSet(auth, setId)).toMatchObject({
+        examined: 50_000,
+        total_geocoded: 50_001,
+        unmatched: 0,
+        capped: true,
+      });
     });
   });
 
@@ -327,6 +385,24 @@ describe('BoundariesController', () => {
       expect(listed.total).toBe(2);
       expect(listed.truncated).toBe(false);
     });
+
+    it('stops before the answer is larger than 8 MB, and says how many areas there are', async () => {
+      const setId = await makeSet(`large-${rand()}`, 'upload');
+      const lowerSide = Array.from({ length: 150_000 }, (_, i): [number, number] => [-76 + i / 200_000, 45]);
+      const [first, , corner, , last] = box(-76, 45, -75, 46).coordinates[0] as [number, number][];
+      const large: BoundaryGeometryType = {
+        type: 'Polygon',
+        coordinates: [[first, ...lowerSide, corner, last] as [number, number][]],
+      };
+      const megabytes = JSON.stringify(large).length / (1024 * 1024);
+      expect(megabytes).toBeGreaterThan(2);
+      expect(megabytes).toBeLessThan(2.6);
+      for (const name of ['Ward 3', 'Ward 1', 'Ward 4', 'Ward 2', 'Ward 5']) await addFeature(setId, name, large);
+
+      const listed = await controller.listFeatures(auth, setId);
+      expect(listed.features.map((area) => area.name)).toEqual(['Ward 1', 'Ward 2', 'Ward 3']);
+      expect(listed).toMatchObject({ total: 5, truncated: true });
+    }, 60_000);
 
     it('returns no areas for a published map whose file is not present, rather than failing', async () => {
       // A `bundled` row naming a slug with no readable file behind it logs loudly and matches

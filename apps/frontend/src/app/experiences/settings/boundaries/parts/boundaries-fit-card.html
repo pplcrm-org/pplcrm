@@ -40,7 +40,7 @@
   <div class="flex flex-wrap items-center justify-end gap-2">
     @if (validationStale()) {
     <p class="mr-auto text-xs text-warning">The areas have changed. Press Check again to refresh these numbers.</p>
-    }
+    } @if (mapsIncluded()) {
     <button
       type="button"
       class="btn btn-outline btn-primary btn-sm"
@@ -49,6 +49,7 @@
     >
       Re-match households
     </button>
+    }
     <button type="button" class="btn btn-outline btn-primary btn-sm" [disabled]="validating()" (click)="recheck()">
       Check again
     </button>

@@ -82,7 +82,11 @@ const WARDS_GEOJSON = JSON.stringify({
 describe('BoundariesSettingsComponent view components', () => {
   let fixture: ComponentFixture<BoundariesSettingsComponent>;
   let page: BoundariesSettingsComponent;
-  const user = signal({ role: 'admin' });
+  /** The signed-in user, with the plan of the workspace. */
+  const user = signal<{ role: string; tenant_plan: string; tenant_campaign_addon?: boolean }>({
+    role: 'admin',
+    tenant_plan: 'movement',
+  });
   let alerts: Record<'showError' | 'showSuccess' | 'showWarn', ReturnType<typeof vi.fn>>;
   let boundaries: {
     createDrawnSet: ReturnType<typeof vi.fn>;
@@ -129,7 +133,7 @@ describe('BoundariesSettingsComponent view components', () => {
 
   beforeEach(async () => {
     alerts = { showError: vi.fn(), showSuccess: vi.fn(), showWarn: vi.fn() };
-    user.set({ role: 'admin' });
+    user.set({ role: 'admin', tenant_plan: 'movement' });
     boundaries = {
       createDrawnSet: vi.fn().mockResolvedValue({ ...SET, id: '2', label: 'Neighbourhoods', feature_count: 0 }),
       listFeatures: vi.fn().mockResolvedValue({ set_id: '1', features: [FEATURE], total: 1, truncated: false }),
@@ -171,6 +175,55 @@ describe('BoundariesSettingsComponent view components', () => {
     page = fixture.componentInstance;
     fixture.detectChanges();
     await settle();
+  });
+
+  describe('without boundary maps in the plan', () => {
+    const CHANGES = [
+      'Add a published map',
+      'Upload GeoJSON',
+      'Draw a map',
+      'Re-match every map',
+      'Re-match households',
+      'Edit map',
+      'Save name',
+    ];
+    const buttons = (): string[] => [...root().querySelectorAll('button')].map((b) => b.textContent?.trim() ?? '');
+    const offered = (labels: string[]): string[] => labels.filter((label) => buttons().includes(label));
+    const planLink = (): HTMLAnchorElement | null => root().querySelector('a[href="/workspace/billing"]');
+
+    it('shows the maps with what is needed and the way to Billing, and offers no change', async () => {
+      user.set({ role: 'admin', tenant_plan: 'grassroots' });
+      fixture.detectChanges();
+
+      expect(root().textContent).toContain('Boundary maps come with the Movement plan or the Campaign add-on.');
+      expect(planLink()).not.toBeNull();
+      expect(offered(CHANGES)).toEqual([]);
+      expect(offered(['Open the map', 'Delete map'])).toEqual(['Open the map', 'Delete map']);
+
+      await press('Ottawa wards 2022');
+      await press('Ward 1212');
+      expect(offered(CHANGES)).toEqual([]);
+      expect(offered(['Delete area', 'Check again'])).toEqual(['Delete area', 'Check again']);
+      expect(planLink()).not.toBeNull();
+    });
+
+    it('offers only the import of area names in a workspace that has no map', async () => {
+      user.set({ role: 'admin', tenant_plan: 'free' });
+      page['state'].sets.set([]);
+      fixture.detectChanges();
+      expect(offered([...CHANGES, 'Browse published maps'])).toEqual([]);
+      expect(root().querySelector('a[href="/imports/new?type=households"]')).not.toBeNull();
+    });
+
+    it.each([
+      ['Movement', { tenant_plan: 'movement' }],
+      ['Grassroots with the Campaign add-on', { tenant_plan: 'grassroots', tenant_campaign_addon: true }],
+    ])('control: offers every change on %s', (_label, plan) => {
+      user.set({ role: 'admin', ...plan });
+      fixture.detectChanges();
+      expect(planLink()).toBeNull();
+      expect(offered(CHANGES)).toEqual(CHANGES.slice(0, 5));
+    });
   });
 
   it('opens the new-map form when "Draw a map" is pressed in the list view', async () => {
@@ -298,7 +351,7 @@ describe('BoundariesSettingsComponent view components', () => {
     });
 
     it('does not ask somebody who may not edit maps to draw', async () => {
-      user.set({ role: 'editor' });
+      user.set({ role: 'editor', tenant_plan: 'movement' });
       nothingChecked(120);
       await press('Ottawa wards 2022');
       expect(root().textContent).toContain('because this map had no areas.');

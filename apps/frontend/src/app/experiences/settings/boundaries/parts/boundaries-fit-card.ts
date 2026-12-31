@@ -30,6 +30,7 @@ export class BoundariesFitCardComponent {
   /** The open map. The re-match button queues a re-match of this map alone. */
   public readonly set = input.required<BoundarySetRowType>();
 
+  protected readonly mapsIncluded = this.state.mapsIncluded;
   protected readonly canEdit = this.state.canEdit;
   protected readonly rematching = this.state.rematching;
   protected readonly validation = this.state.validation;
@@ -52,7 +53,7 @@ export class BoundariesFitCardComponent {
       }
       // Past tense: the text stays until the next check, also after somebody has drawn the first area.
       const reason = 'No household was checked, because this map had no areas.';
-      return this.canEdit() ? `${reason} Draw an area, then press Check again.` : reason;
+      return this.canEdit() && this.mapsIncluded() ? `${reason} Draw an area, then press Check again.` : reason;
     }
     if (result.examined === 0) {
       return 'No household has coordinates yet, so there is nothing to check this map against.';

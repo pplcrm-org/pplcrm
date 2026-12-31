@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { addressLookupsPerMonth, effectivePlanKeyForFeature, workspaceAllowsGeocoding } from './plans';
+import {
+  addressLookupsPerMonth,
+  effectivePlanKeyForFeature,
+  workspaceAllowsFeature,
+  workspaceAllowsGeocoding,
+} from './plans';
 
 /** Each address lookup is billed to us, so a workspace that does not pay for them must not start one. */
 describe('what a plan pays for', () => {
@@ -17,6 +22,8 @@ describe('what a plan pays for', () => {
     const access = { plan, demoModeAt: null, campaignAddon };
     expect(addressLookupsPerMonth(access)).toBe(lookups);
     expect(workspaceAllowsGeocoding(access)).toBe(lookups > 0);
+    // A map is of no use for addresses without a position, so both come with the same plans.
+    expect(workspaceAllowsFeature(access, 'boundaryMaps')).toBe(lookups > 0);
   });
 
   it('opens every feature in demo mode except the API, which stays with the plan that is paid', () => {
