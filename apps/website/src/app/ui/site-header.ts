@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { AuthHint } from './auth-hint';
 import { NavMenu } from './nav-menu';
 import { ALL_FEATURES, DASHBOARD_URL, FEATURE_NAV, LOGIN_URL, PRIMARY_NAV, SIGNUP_URL } from './site-nav';
+import { SiteIcon } from './site-icon';
 import { SiteLogo } from './site-logo';
 
 type HeaderVariant = 'over-hero' | 'solid';
@@ -18,7 +19,7 @@ type HeaderVariant = 'over-hero' | 'solid';
  */
 @Component({
   selector: 'pc-site-header',
-  imports: [RouterLink, SiteLogo, NavMenu],
+  imports: [RouterLink, SiteLogo, SiteIcon, NavMenu],
   template: `
     <header [class]="barClass()">
       <div class="site-wrap flex items-center justify-between gap-4 px-5 py-3.5 sm:px-8">
@@ -63,37 +64,48 @@ type HeaderVariant = 'over-hero' | 'solid';
       <!-- Mobile menu -->
       @if (open()) {
         <nav
-          class="max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-line bg-base-100 px-5 py-3 text-sm font-medium text-base-content lg:hidden"
+          class="max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-line bg-base-100 text-base-content lg:hidden"
         >
-          <!-- No accordion: vertical space is free on mobile, so the groups are simply
-               labelled rather than hidden behind another tap. -->
-          <div class="grid grid-cols-2 gap-x-3">
+          <div class="px-5 pt-4">
+            <!-- The three pages most visitors want, where a thumb finds them first. -->
+            <div class="grid grid-cols-3 gap-2">
+              @for (link of quickLinks; track link.path) {
+                <a
+                  [routerLink]="link.path"
+                  class="rounded-lg bg-mist px-2 py-2.5 text-center text-sm font-semibold text-night"
+                  (click)="open.set(false)"
+                  >{{ link.label }}</a
+                >
+              }
+            </div>
+            <!-- No accordion: one column with every feature in view, so nothing hides behind another tap. -->
             @for (group of featureGroups; track group.label) {
-              <div class="pb-2">
-                <p class="py-1 text-[12px] font-semibold text-base-content/70">{{ group.label }}</p>
+              <div class="mt-4 border-t border-line pt-3">
+                <p class="eyebrow">{{ group.label }}</p>
                 @for (item of group.items; track item.path) {
-                  <a [routerLink]="item.path" class="block py-2.5 hover:text-primary" (click)="open.set(false)">{{
-                    item.label
-                  }}</a>
+                  <a
+                    [routerLink]="item.path"
+                    class="flex items-center gap-3 py-2 text-[15px] font-medium hover:text-primary"
+                    (click)="open.set(false)"
+                  >
+                    @if (item.icon; as icon) {
+                      <pc-site-icon class="flex-none text-primary" [name]="icon" [size]="20" />
+                    }
+                    {{ item.label }}
+                  </a>
                 }
               </div>
             }
           </div>
-          <a [routerLink]="allFeatures.path" class="block py-2.5 hover:text-primary" (click)="open.set(false)">{{
-            allFeatures.label
-          }}</a>
-          <div class="my-2 border-t border-line"></div>
-          @for (link of nav; track link.path) {
-            <a [routerLink]="link.path" class="block py-2.5 hover:text-primary" (click)="open.set(false)">{{
-              link.label
-            }}</a>
-          }
-          <div class="mt-3 flex flex-col gap-2 border-t border-line pt-3">
+          <!-- Stays in view while the list scrolls. -->
+          <div
+            class="sticky bottom-0 mt-3 grid auto-cols-fr grid-flow-col gap-2 border-t border-line bg-base-100 px-5 py-3"
+          >
             @if (signedIn()) {
-              <a [href]="dashboardUrl" class="btn btn-primary btn-sm rounded-field font-semibold">Dashboard</a>
+              <a [href]="dashboardUrl" class="btn btn-primary rounded-field font-semibold">Dashboard</a>
             } @else {
-              <a [href]="loginUrl" class="btn btn-outline btn-sm rounded-field">Log in</a>
-              <a [href]="signupUrl()" class="btn btn-primary btn-sm rounded-field font-semibold">Start free</a>
+              <a [href]="loginUrl" class="btn btn-outline rounded-field">Log in</a>
+              <a [href]="signupUrl()" class="btn btn-primary rounded-field font-semibold">Start free</a>
             }
           </div>
         </nav>
@@ -109,6 +121,8 @@ export class SiteHeader {
   protected readonly nav = PRIMARY_NAV;
   protected readonly featureGroups = FEATURE_NAV;
   protected readonly allFeatures = ALL_FEATURES;
+  /** The top of the phone menu. The feature pages follow in their groups. */
+  protected readonly quickLinks = [...PRIMARY_NAV].reverse().concat(ALL_FEATURES);
   protected readonly loginUrl = LOGIN_URL;
   public readonly signupUrl = input(SIGNUP_URL);
   protected readonly dashboardUrl = DASHBOARD_URL;
