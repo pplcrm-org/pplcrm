@@ -344,6 +344,86 @@ describe('TeamsController', () => {
     expect(fetched.list_ids).toEqual([listId]);
   });
 
+  // F-6: the database accepts any user id here, so a lead of another workspace is refused in code.
+  describe('the team lead', () => {
+    let foreign: Awaited<ReturnType<typeof createTestSeed>>;
+    let inactiveId: string;
+    let secondUserId: string;
+
+    const addUser = async (values: object = {}): Promise<string> => {
+      const id = rand();
+      await db
+        .insertInto('authusers')
+        .values({
+          id,
+          tenant_id: tenantId,
+          email: `${id}@example.com`,
+          password: 'x',
+          first_name: 'U',
+          createdby_id: userId,
+          updatedby_id: userId,
+          ...values,
+        })
+        .execute();
+      return id;
+    };
+    const storedLead = async (teamId: string): Promise<string | null> => {
+      const row = await db
+        .selectFrom('teams')
+        .select('team_lead_user_id')
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', teamId)
+        .executeTakeFirstOrThrow();
+      return row.team_lead_user_id == null ? null : String(row.team_lead_user_id);
+    };
+
+    beforeEach(async () => {
+      foreign = await createTestSeed(db);
+      inactiveId = await addUser({ deactivated_at: new Date() });
+      secondUserId = await addUser();
+    });
+    afterEach(() => cleanTenant(db, foreign.tenantId));
+
+    it('is refused on a new team when they are not an active user of the workspace', async () => {
+      for (const lead of [foreign.userId, inactiveId, rand()]) {
+        await expect(controller.addTeam(auth, { name: 'Led', team_lead_user_id: lead })).rejects.toThrow(
+          /active user of this workspace/,
+        );
+      }
+      const teams = await db.selectFrom('teams').select('id').where('tenant_id', '=', tenantId).execute();
+      expect(teams).toEqual([]);
+    });
+
+    it('is refused on an existing team, which then keeps its lead and its name', async () => {
+      const team = await controller.addTeam(auth, { name: 'Led', team_lead_user_id: userId });
+      for (const lead of [foreign.userId, inactiveId]) {
+        await expect(controller.updateTeam(auth, team.id, { name: 'New', team_lead_user_id: lead })).rejects.toThrow(
+          /active user of this workspace/,
+        );
+      }
+      expect(await storedLead(team.id)).toBe(userId);
+      expect((await controller.getById(auth, team.id)).name).toBe('Led');
+    });
+
+    it('can be changed to another active user and removed, on that team only', async () => {
+      const team = await controller.addTeam(auth, { name: 'Led', team_lead_user_id: userId });
+      const other = await controller.addTeam(auth, { name: 'Other', team_lead_user_id: userId });
+      await controller.updateTeam(auth, team.id, { team_lead_user_id: secondUserId });
+      expect(await storedLead(team.id)).toBe(secondUserId);
+      await controller.updateTeam(auth, team.id, { team_lead_user_id: null });
+      expect(await storedLead(team.id)).toBeNull();
+      expect(await storedLead(other.id)).toBe(userId);
+    });
+
+    it('may stay after they were deactivated, so that the team can still be edited', async () => {
+      const team = await controller.addTeam(auth, { name: 'Led', team_lead_user_id: secondUserId });
+      await db.updateTable('authusers').set({ deactivated_at: new Date() }).where('id', '=', secondUserId).execute();
+      const updated = await controller.updateTeam(auth, team.id, { name: 'New', team_lead_user_id: secondUserId });
+      expect(updated.name).toBe('New');
+      expect(await storedLead(team.id)).toBe(secondUserId);
+    });
+  });
+
   it('should throw NotFoundError when updating a non-existent team', async () => {
     await expect(controller.updateTeam(auth, rand(), { name: 'Nope' })).rejects.toThrow(NotFoundError);
   });

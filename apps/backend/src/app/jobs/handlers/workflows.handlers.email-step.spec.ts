@@ -1,6 +1,7 @@
 import { sql } from 'kysely';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { automationEmailHash } from '../../lib/mail/automation-email-check';
 import { useTestTransaction } from '../../lib/test-utils/db-test-isolation';
 import { HOURLY_SEND_CAPS } from '../../modules/newsletters/send-guards';
 import { executeActionStep } from './workflows.handlers';
@@ -108,6 +109,7 @@ describe('the email step of an automation', () => {
     messageClass: 'marketing' | 'relationship',
     config: object | null = null,
     html_content = '<p>Hello.</p>',
+    emailChecks?: Parameters<typeof executeActionStep>[1]['emailChecks'],
   ): Promise<unknown> => {
     const step = { kind: 'send_email', step_number: 2, subject: 'Hello', html_content, config };
     const person = { id: w.personId, email: `${w.personId}@example.com`, first_name: 'Dana', last_name: null };
@@ -118,6 +120,7 @@ describe('the email step of an automation', () => {
       actorId: w.userId,
       messageClass,
       person,
+      emailChecks,
       step: step as unknown as Parameters<typeof executeActionStep>[1]['step'],
     };
     return executeActionStep(ctx.trx, context);
@@ -148,6 +151,40 @@ describe('the email step of an automation', () => {
       await setting('organization.address', '12 Main St, Ottawa');
       await run('marketing');
       expect(await queued()).toEqual([`${w.personId}@example.com`, `${w.personId}@example.com`]);
+    });
+  });
+
+  // The job cleans each email once, before the transaction of the first recipient opens.
+  describe('the email as it was cleaned beforehand', () => {
+    const HTML = '<p onclick="x()">Hi {FirstName}</p>';
+    const checked = (html: string, cleanedHtml: string | null) =>
+      new Map([
+        [
+          automationEmailHash({ subject: 'Hello', html_content: html, plain_text_content: null }),
+          { problem: null, cleanedHtml },
+        ],
+      ]);
+
+    it('is what the recipient gets', async () => {
+      await run('relationship', null, HTML, checked(HTML, '<p>Hi {FirstName}</p>'));
+      const job = await db()
+        .selectFrom('background_jobs')
+        .select(sql<string>`payload->>'html'`.as('html'))
+        .where('tenant_id', '=', w.tenantId)
+        .executeTakeFirstOrThrow();
+      expect(job.html).toContain('<p>Hi Dana</p>');
+    });
+
+    it('is not sent when it was too complex to clean', async () => {
+      await expect(run('relationship', null, HTML, checked(HTML, null))).rejects.toThrow(/too complex/);
+      expect(await queued()).toEqual([]);
+    });
+
+    it('waits for the next run when the email was changed since', async () => {
+      await expect(run('relationship', null, HTML, checked('<p>Before</p>', '<p>Before</p>'))).rejects.toThrow(
+        /changed while this step was running/,
+      );
+      expect(await queued()).toEqual([]);
     });
   });
 

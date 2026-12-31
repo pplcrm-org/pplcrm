@@ -4,7 +4,7 @@ import { StorageService } from '../../lib/storage.service';
 import type { IAuthKeyPayload } from '../../../../../../libs/common/src/lib/auth';
 import type { getAllOptionsType } from '../../../../../../libs/common/src';
 import { logger } from '../../logger';
-import { ConflictError, ForbiddenError, NotFoundError } from '../../errors/app-errors';
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../../errors/app-errors';
 import { describeFileReferences, findFileReferences, isReceiptSignatureFile } from '../../lib/file-references';
 import { OUTSIDE_CAMPAIGN_MESSAGE } from '../../lib/base.repo';
 import { currentFileReader } from '../../lib/file-access';
@@ -13,6 +13,7 @@ import { getPlanLimits } from '../billing/usage-limits';
 import { verifyUploadHandle } from '../../lib/signed-download';
 import { sanitizeFilename } from '../../lib/storage-key';
 import { assertUploadAllowed, safeMimeType } from '../../lib/upload-content-types';
+import { uploadedFileSize } from '../../lib/uploaded-file-size';
 
 const LARGEST_FILES_LIMIT = 5;
 
@@ -104,8 +105,10 @@ export class FilesController extends BaseController<'files', FilesRepo> {
 
     // Size is read back from storage, never declared by the client: the browser PUTs
     // straight to Azure via the write SAS, so a self-reported byte count is unverifiable
-    // and declaring 0 would skip the quota check entirely.
-    const sizeBytes = (await this.storageService.getSizeBytes(storageKey)) ?? 0;
+    // and declaring 0 would skip the quota check entirely. A file that is not there yet is
+    // refused: its row would say 0 bytes, and what is uploaded afterwards would never count.
+    const sizeBytes = await uploadedFileSize(this.storageService, storageKey);
+    if (sizeBytes === null) throw new BadRequestError('We couldn’t find the uploaded file. Upload it again.');
 
     // Storage quota: enforce the plan's storage cap before recording the file, otherwise the limit
     // is only ever measured after the fact by the async usage job (and by then the bytes are
@@ -138,7 +141,7 @@ export class FilesController extends BaseController<'files', FilesRepo> {
       // Never store a client-declared type verbatim — the download route echoes it back as
       // the response Content-Type. Unrecognised types become application/octet-stream.
       mime_type: safeMimeType(input.mimeType),
-      size_bytes: sizeBytes || null,
+      size_bytes: sizeBytes,
       storage_key: storageKey,
       sha256_hex: input.sha256Hex || null,
       uploaded_by: auth.user_id,

@@ -598,7 +598,11 @@ export class NewsletterSendService extends NewsletterService {
     // block-JSON stripped, relative images made absolute, merge tokens resolved (to their fallbacks
     // here, since a test address carries no person record; an unsubscribe link opens a page that says it
     // was a test).
-    const html = renderNewsletterHtml(input.html, { baseUrl: env.appUrl, previewText: null });
+    const html = await renderNewsletterHtml(
+      input.html,
+      { baseUrl: env.appUrl, previewText: null },
+      { tenantId: tenant_id, from: 'request' },
+    );
     // The same multipart guarantee as the real send: derive the text part when none was written.
     const text = input.text || htmlToPlainText(html);
     const mergeTokens = extractMergeTokens(input.subject, html, text);

@@ -120,8 +120,8 @@ const DETACHED_EMAIL_RETENTION_DAYS = 90;
  * `pplcrm-website-claims` skill.
  */
 const IMPORT_SOURCE_FILE_RETENTION_DAYS = 90;
-/** Where the browser uploads to; the next part of the key is the workspace's id. */
-const UPLOAD_KEY_PREFIXES = ['imports/source/', 'uploads/'] as const;
+/** Where the browser uploads to, and where receipt PDFs go; the next part of the key is the workspace's id. */
+const UPLOAD_KEY_PREFIXES = ['imports/source/', 'uploads/', 'receipts/'] as const;
 /**
  * Automation run history (workflow_runs). The /automations page counts 30 days and shows the most
  * recent run; the abuse tripwires read a shorter rolling window; nothing user-facing reads older
@@ -329,8 +329,8 @@ async function isUploadUsed(db: Kysely<Models>, tenantId: string, storageKey: st
 }
 
 /**
- * Delete a file that was uploaded and then never used, because the import or the registration that
- * should have followed never came. Queued when the upload address is given out, for a day later (see
+ * Delete a file that was uploaded and then never used, because the import, the registration or the
+ * receipt that should have named it never came. Queued before the upload, for a day later (see
  * lib/jobs/unused-upload-queue.ts). The sweeps above find files through the rows that name them, so
  * they cannot find this one. A file that was never uploaded at all counts as deleted.
  */
