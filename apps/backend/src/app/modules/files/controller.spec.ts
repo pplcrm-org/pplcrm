@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { IAuthKeyPayload } from '@common';
 import { FilesController } from './controller';
 import { BaseRepository } from '../../lib/base.repo';
+import { BadRequestError, PreconditionFailedError } from '../../errors/app-errors';
 import { signUploadHandle } from '../../lib/signed-download';
 
 vi.mock('../../lib/storage.service', () => {
@@ -22,7 +23,7 @@ vi.mock('../../lib/storage.service', () => {
       return undefined;
     }
     public async getSizeBytes(): Promise<number | null> {
-      return 0;
+      return 100;
     }
   }
   return { StorageService };
@@ -294,6 +295,62 @@ describe('FilesController', () => {
     );
 
     expect(Number(file.size_bytes)).toBe(4096);
+  });
+
+  describe('a file that is not in storage', () => {
+    const register = (name: string) =>
+      controller.registerFile({ filename: name, uploadHandle: handleFor(`uploads/${tenantId}/${name}`) }, auth);
+    const storedNames = async (): Promise<string[]> =>
+      (await db.selectFrom('files').select('filename').where('tenant_id', '=', tenantId).execute()).map(
+        (row: { filename: string }) => row.filename,
+      );
+
+    it('is refused until it has been uploaded', async () => {
+      const size = vi.spyOn(StorageService.prototype, 'getSizeBytes').mockResolvedValueOnce(null);
+      const refusal = register('late.pdf');
+      await expect(refusal).rejects.toBeInstanceOf(BadRequestError);
+      await expect(refusal).rejects.toThrow('We couldn’t find the uploaded file. Upload it again.');
+      expect(await storedNames()).toEqual([]);
+
+      size.mockResolvedValueOnce(4096);
+      expect(Number((await register('late.pdf')).size_bytes)).toBe(4096);
+    });
+
+    it('is not added when storage does not answer', async () => {
+      vi.spyOn(StorageService.prototype, 'getSizeBytes').mockRejectedValueOnce(new Error('File storage is down'));
+      const refusal = register('unknown.pdf');
+      await expect(refusal).rejects.toBeInstanceOf(PreconditionFailedError);
+      await expect(refusal).rejects.toThrow(/Try again in a minute/);
+      expect(await storedNames()).toEqual([]);
+    });
+
+    it('is not the same as an empty file, which is added with its size of 0', async () => {
+      stubSize(0);
+      expect(String((await register('empty.txt')).size_bytes)).toBe('0');
+    });
+  });
+
+  it('accepts files up to the last byte of the storage limit, counting only this workspace', async () => {
+    const deleteSpy = vi.spyOn(StorageService.prototype, 'delete').mockResolvedValue(undefined);
+    const GB = 1024 * 1024 * 1024;
+    const otherTenantId = rand();
+    await db.insertInto('tenants').values({ id: otherTenantId, name: 'Other Files Tenant' }).execute();
+    await db
+      .insertInto('files')
+      .values({ tenant_id: otherTenantId, filename: 'theirs.zip', storage_key: 'uploads/theirs', size_bytes: GB })
+      .execute();
+    try {
+      stubSize(GB - 10, 10, 1);
+      const register = (name: string) =>
+        controller.registerFile({ filename: name, uploadHandle: handleFor(`uploads/${tenantId}/${name}`) }, auth);
+      await register('most.zip');
+      await register('rest.zip');
+      await expect(register('one-byte.zip')).rejects.toThrow(/plan’s storage limit/);
+      expect(deleteSpy).toHaveBeenCalledExactlyOnceWith(`uploads/${tenantId}/one-byte.zip`);
+    } finally {
+      await db.deleteFrom('files').where('tenant_id', '=', otherTenantId).execute();
+      await db.deleteFrom('tenants').where('id', '=', otherTenantId).execute();
+    }
   });
 
   // SECURITY REGRESSION (C1) — registerFile used to take `storageKey` straight from the

@@ -116,14 +116,20 @@ export function submitRefusalMessage(
 export interface VolunteerLinkSent {
   email: boolean;
   sms: boolean;
+  /** The volunteer has a mobile number, but a limit on text messages is reached, so no text goes. */
+  sms_limit_reached: boolean;
 }
 
 /**
  * What will happen to the volunteer's personal link. The message is only queued at this point, so
- * this never says "sent". Null when there is no contact detail to send it to.
+ * this never says "sent". Null when it goes nowhere: no contact detail, or only a mobile number while a
+ * limit on text messages is reached.
  */
 export function volunteerLinkDeliverySentence(sent: VolunteerLinkSent): string | null {
   if (sent.email && sent.sms) return 'We’ll email and text the link.';
+  if (sent.email && sent.sms_limit_reached) {
+    return 'We’ll email the link. It won’t go by text, because the text message limit is reached.';
+  }
   if (sent.email) return 'We’ll email the link.';
   if (sent.sms) return 'We’ll text the link.';
   return null;

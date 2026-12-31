@@ -54,27 +54,28 @@ describe('signInlineImageUrls', () => {
 });
 
 describe('linkInlineImages', () => {
-  const link = (html: string, cids: string[]): string =>
-    linkInlineImages(sanitizeHtml(html), { apiUrl: 'https://api.example.com', emailId: '42', cids });
+  const clean = (html: string): Promise<string> => sanitizeHtml(html, { tenantId: '7', from: 'job' });
+  const link = async (html: string, cids: string[]): Promise<string> =>
+    linkInlineImages(await clean(html), { apiUrl: 'https://api.example.com', emailId: '42', cids });
   const address = 'https://api.example.com/api/emails/42/attachments/cid';
 
-  it('links only the pictures that the email has', () => {
-    expect(link('<img src="cid:Logo"><img src="cid:other">', ['logo'])).toBe(
+  it('links only the pictures that the email has', async () => {
+    expect(await link('<img src="cid:Logo"><img src="cid:other">', ['logo'])).toBe(
       `<img src="${address}/logo"><img src="cid:other">`,
     );
-    expect(link('<img src="cid:a&amp;b">', ['a&b'])).toBe(`<img src="${address}/a&amp;b">`);
+    expect(await link('<img src="cid:a&amp;b">', ['a&b'])).toBe(`<img src="${address}/a&amp;b">`);
   });
 
   // The sender writes both the body and the Content-ID, and the body is not cleaned after this step.
   it.each([`<img src="cid:x' onerror=alert(1) y=">`, `<img alt="src='cid:x' onerror=alert(1) y=">`])(
     'a quote inside %s does not add an attribute to the element',
-    (html) => {
-      expect(link(html, ['x'])).toBe(sanitizeHtml(html));
+    async (html) => {
+      expect(await link(html, ['x'])).toBe(await clean(html));
     },
   );
 
-  it('knows which Content-IDs the body shows as an image', () => {
-    const isShown = shownContentIds(sanitizeHtml('<img src="cid:Logo"><p>cid:text</p>'));
+  it('knows which Content-IDs the body shows as an image', async () => {
+    const isShown = shownContentIds(await clean('<img src="cid:Logo"><p>cid:text</p>'));
     expect([isShown('logo'), isShown('text')]).toEqual([true, false]);
   });
 });

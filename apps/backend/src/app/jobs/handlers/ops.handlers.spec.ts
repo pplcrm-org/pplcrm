@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
 
 vi.mock('../../../env', () => ({
-  env: { opsAlertEmail: 'ops@test' as string | undefined, postmarkFromEmail: 'hello@pplcrm.com' },
+  env: {
+    opsAlertEmail: 'ops@test' as string | undefined,
+    postmarkFromEmail: 'hello@pplcrm.com',
+    postmarkFromName: 'pplCRM',
+    sendgridApiKey: 'SG.test' as string | undefined,
+  },
 }));
 
 // Partial mock: cron-registry.ts imports the interval constants from this module, so only the
@@ -15,6 +20,8 @@ vi.mock('../../lib/jobs/reschedule', async (importOriginal) => {
 import type { Kysely } from 'kysely';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../env';
+import { NewsletterEmailService } from '../../lib/mail/newsletter-mail.service';
+import type { SendNewsletterOptions } from '../../lib/mail/newsletter-mail.service';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import type { SendMailOptions } from '../../lib/mail/transactional-mail.service';
 import { StorageService } from '../../lib/storage.service';
@@ -77,9 +84,12 @@ function withFailures(overrides: Partial<Record<string, unknown[]>> = {}): Recor
 
 describe('handleOpsWatchdog', () => {
   let sendMail: MockInstance<(options: SendMailOptions) => Promise<void>>;
+  let sendBySendGrid: MockInstance<(options: SendNewsletterOptions) => Promise<number>>;
 
   beforeEach(() => {
     env.opsAlertEmail = 'ops@test';
+    env.sendgridApiKey = 'SG.test';
+    sendBySendGrid = vi.spyOn(NewsletterEmailService.prototype, 'sendNewsletter').mockResolvedValue(1);
     sendMail = vi.spyOn(TransactionalEmailService.prototype, 'sendMail').mockResolvedValue(undefined);
   });
   afterEach(() => vi.restoreAllMocks());
@@ -102,6 +112,7 @@ describe('handleOpsWatchdog', () => {
     await handleOpsWatchdog(db);
 
     expect(sendMail).toHaveBeenCalledTimes(1);
+    expect(sendBySendGrid).not.toHaveBeenCalled();
     const mail = sendMail.mock.calls[0][0];
     expect(mail.to).toBe('ops@test');
     expect(mail.subject).toContain('2 failed jobs');
@@ -255,11 +266,65 @@ describe('handleOpsWatchdog', () => {
     expect(mail.text).toContain('Queue backlog');
   });
 
-  it('still beats the heartbeat and schedules the next run when the alert email fails, then rethrows', async () => {
+  it.each([
+    { waited: 'exactly ten minutes', overMs: 0, reports: 0 },
+    { waited: 'more than ten minutes', overMs: 1, reports: 1 },
+  ])('a due job that has waited $waited gives $reports report(s)', async ({ overMs, reports }) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const { db } = makeFakeDb({
+        ...QUIET,
+        ops_heartbeats: [{ details: null }],
+        background_jobs: [[], { oldest_run_at: new Date(Date.now() - 10 * 60 * 1000 - overMs) }],
+      });
+      await handleOpsWatchdog(db);
+      expect(sendMail).toHaveBeenCalledTimes(reports);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('sends the report by SendGrid when Postmark refuses it, and counts it as delivered', async () => {
+    sendMail.mockRejectedValue(
+      new Error('Failed to send transactional email', { cause: new Error('status 401: bad token <x>') }),
+    );
+    const { db, inserts } = makeFakeDb(withFailures());
+
+    await handleOpsWatchdog(db);
+
+    expect(sendBySendGrid).toHaveBeenCalledTimes(1);
+    const mail = sendBySendGrid.mock.calls[0][0];
+    expect(mail.recipients).toEqual([{ email: 'ops@test' }]);
+    expect(mail.fromEmail).toBe('hello@pplcrm.com');
+    expect(mail.subject).toContain('2 failed jobs');
+    expect(mail.text).toContain('geocode_household');
+    expect(mail.text).toContain('status 401: bad token <x>');
+    expect(mail.html).toContain('bad token &lt;x&gt;');
+    // No workspace may be charged for it or have its limits applied to it.
+    expect(mail.tenantId).toBeUndefined();
+    const details = JSON.parse(String(inserts[0]?.values['details'])) as Record<string, unknown>;
+    expectRecentIso(details['last_checked_at']);
+    expectRecentIso(details['last_alerted_at']);
+  });
+
+  it('does not count the report as delivered when Postmark refuses it and there is no SendGrid key', async () => {
+    env.sendgridApiKey = undefined;
     sendMail.mockRejectedValue(new Error('postmark down'));
     const { db, inserts } = makeFakeDb(withFailures());
 
     await expect(handleOpsWatchdog(db)).rejects.toThrow('postmark down');
+
+    expect(sendBySendGrid).not.toHaveBeenCalled();
+    const details = JSON.parse(String(inserts[0]?.values['details'])) as Record<string, unknown>;
+    expect(details['last_alerted_at']).toBeUndefined();
+  });
+
+  it('beats, schedules the next run and rethrows when neither service takes the report', async () => {
+    sendMail.mockRejectedValue(new Error('postmark down'));
+    sendBySendGrid.mockRejectedValue(new Error('sendgrid down'));
+    const { db, inserts } = makeFakeDb(withFailures());
+
+    await expect(handleOpsWatchdog(db)).rejects.toThrow('could not be sent by Postmark or by SendGrid');
 
     expect(sendMail).toHaveBeenCalledTimes(1);
     expect(inserts).toHaveLength(1);

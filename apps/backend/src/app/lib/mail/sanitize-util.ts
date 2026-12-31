@@ -1,73 +1,65 @@
-import DOMPurify from 'dompurify';
-import { JSDOM } from 'jsdom';
 import { BadRequestError } from '../../errors/app-errors';
-import { runWithinTime } from '../time-limit';
-import { isHtmlTooComplex, textOnlyVersion } from './html-limits';
+import { type CleaningCaller, HtmlCleaningThreads } from './html-cleaning-threads';
+import { textOnlyVersion } from './html-limits';
 
-let purify = DOMPurify(new JSDOM('').window);
+let threads = new HtmlCleaningThreads();
 
-/**
- * The longest that cleaning one HTML text may take. An ordinary email of 1 MB takes less than half a
- * second. The limits in `isHtmlTooComplex` cannot hold every kind of slow HTML: one unknown element
- * around 20,000 line breaks (78 KB) needs 13 seconds, and twice as many need four times as long.
- */
-const MAX_CLEANING_MS = 5_000;
+/** Tests only: use threads with other limits. Returns the ones used until now, to put them back. */
+export function setHtmlCleaningThreadsForTests(replacement: HtmlCleaningThreads): HtmlCleaningThreads {
+  const previous = threads;
+  threads = replacement;
+  return previous;
+}
 
-/** The result of cleaning `html` with `clean`, or null when it is over a limit or takes too long. */
-function cleanWithinLimits<T>(html: string, clean: () => T): T | null {
-  const cleaned = runWithinTime(MAX_CLEANING_MS, () => (isHtmlTooComplex(html) ? null : clean()));
-  if (cleaned) return cleaned.value;
-  // It was stopped in the middle of its work, so it is not used again.
-  purify = DOMPurify(new JSDOM('').window);
-  return null;
+/** Ends the cleaning threads when the process stops. */
+export function closeHtmlCleaning(): Promise<void> {
+  return threads.close();
 }
 
 /** Shown to staff whose own text is over the limits. */
 const TOO_COMPLEX_TO_SEND =
   'The formatting of this message is too complex. Paste the text without its formatting, or remove part of it.';
 
+/** The refusal of a text that staff wrote and that cannot be cleaned within the limits. */
+export function tooComplexToSend(): BadRequestError {
+  return new BadRequestError(TOO_COMPLEX_TO_SEND);
+}
+
 /**
- * Clean HTML that is read by staff: a received email, or stored text. HTML whose cleaning would hold up
- * every other request (see `cleanWithinLimits`) comes back as its text, below a line that says so.
+ * Clean HTML that is read by staff: a received email, or stored text. HTML that is too large or takes
+ * too long to clean comes back as its text, below a line that says so.
  */
-export function sanitizeHtml(html: string | null | undefined): string {
+export async function sanitizeHtml(html: string | null | undefined, caller: CleaningCaller): Promise<string> {
   if (!html) return '';
-  return cleanWithinLimits(html, () => purify.sanitize(html)) ?? textOnlyVersion(html);
+  return (await threads.clean('fragment', html, caller)) ?? textOnlyVersion(html);
 }
 
 /**
  * Clean HTML that staff wrote in the composer. Refuses what `sanitizeHtml` would reduce to text, so
  * that an email never goes out in another form than the one it was written in.
  */
-export function sanitizeComposedHtml(html: string | null | undefined): string {
+export async function sanitizeComposedHtml(html: string | null | undefined, caller: CleaningCaller): Promise<string> {
   if (!html) return '';
-  const cleaned = cleanWithinLimits(html, () => purify.sanitize(html));
-  if (cleaned === null) throw new BadRequestError(TOO_COMPLEX_TO_SEND);
+  const cleaned = await threads.clean('fragment', html, caller);
+  if (cleaned === null) throw tooComplexToSend();
   return cleaned;
 }
 
 /**
- * Clean the HTML of an outgoing email, which may be a complete document. `sanitizeHtml` drops the
- * head and the body element, and a stylesheet with them. This keeps the style elements of the head
- * and the body's own style, and returns a fragment: the styles, then the content. Refuses HTML over
- * the limits, like `sanitizeComposedHtml`.
+ * Clean the HTML of an outgoing email, which may be a complete document, and keep its styles. The
+ * result is a fragment. Null when it cannot be cleaned within the limits.
  */
-export function sanitizeEmailDocument(html: string | null | undefined): string {
+export async function cleanEmailDocument(
+  html: string | null | undefined,
+  caller: CleaningCaller,
+): Promise<string | null> {
   if (!html) return '';
-  const cleaned = cleanWithinLimits(html, () => cleanDocument(html));
-  if (cleaned === null) throw new BadRequestError(TOO_COMPLEX_TO_SEND);
-  return cleaned;
+  return threads.clean('document', html, caller);
 }
 
-function cleanDocument(html: string): string {
-  const root = purify.sanitize(html, { WHOLE_DOCUMENT: true, RETURN_DOM: true, FORBID_TAGS: ['title'] });
-  const body = root?.querySelector('body');
-  if (!root || !body) return '';
-  const styles = Array.from(root.querySelectorAll('head style'), (style) => style.outerHTML).join('');
-  const bodyStyle = body.getAttribute('style');
-  if (!bodyStyle) return styles + body.innerHTML;
-  const wrapper = body.ownerDocument.createElement('div');
-  wrapper.setAttribute('style', bodyStyle);
-  wrapper.innerHTML = body.innerHTML;
-  return styles + wrapper.outerHTML;
+/** `cleanEmailDocument` that refuses HTML over the limits, like `sanitizeComposedHtml`. */
+export async function sanitizeEmailDocument(html: string | null | undefined, caller: CleaningCaller): Promise<string> {
+  const cleaned = await cleanEmailDocument(html, caller);
+  if (cleaned === null) throw tooComplexToSend();
+  return cleaned;
 }

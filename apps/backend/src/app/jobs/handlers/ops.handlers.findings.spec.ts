@@ -4,6 +4,7 @@ import type { MockInstance } from 'vitest';
 
 import { env } from '../../../env';
 import { BaseRepository } from '../../lib/base.repo';
+import { NewsletterEmailService } from '../../lib/mail/newsletter-mail.service';
 import type { SendMailOptions } from '../../lib/mail/transactional-mail.service';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { runWithTenant } from '../../lib/tenant-context';
@@ -108,6 +109,26 @@ describe('the problems that the watchdog reports', () => {
     expect(first).not.toContain('earlier');
 
     expect(await report()).not.toContain('went wrong');
+  });
+
+  it('are reported in the next run when neither Postmark nor SendGrid took the report', async () => {
+    const previousKey = env.sendgridApiKey;
+    env.sendgridApiKey = 'SG.test';
+    try {
+      await addFailedJob('new-job', agoHours(0.5));
+      sendMail.mockRejectedValueOnce(new Error('postmark down'));
+      const bySendGrid = vi
+        .spyOn(NewsletterEmailService.prototype, 'sendNewsletter')
+        .mockRejectedValueOnce(new Error('sendgrid down'));
+
+      await expect(runWithTenant(tenantId, () => handleOpsWatchdog(db))).rejects.toThrow('by Postmark or by SendGrid');
+      expect(bySendGrid).toHaveBeenCalledTimes(1);
+
+      expect(await report()).toContain('new-job went wrong');
+      expect(await report()).not.toContain('new-job went wrong');
+    } finally {
+      env.sendgridApiKey = previousKey;
+    }
   });
 
   it('are the workspaces whose sending was stopped since the last check', async () => {

@@ -10,6 +10,8 @@ import { TransactionalEmailService } from './transactional-mail.service';
 export interface VolunteerLinkSendResult {
   email: boolean;
   sms: boolean;
+  /** The person has a mobile number, but a limit on text messages is reached, so no text goes. */
+  sms_limit_reached: boolean;
 }
 
 interface NotifyVolunteerOfLinkInput {
@@ -27,7 +29,8 @@ interface NotifyVolunteerOfLinkInput {
  * Send a volunteer their personal companion link by email and/or SMS — whichever
  * contacts are on file — through the transactional outbox, inside the caller's
  * transaction (so an assignment that rolls back sends nothing). Returns which
- * channels were enqueued; both false means staff must share the link manually.
+ * channels were enqueued; both false means staff must share the link manually. A
+ * limit on texts stops only the text, never the assignment.
  *
  * The link is personal: the companion gate verifies the holder against these same
  * contacts (see pplcrm-companion-access), which is why the message tells them
@@ -61,8 +64,9 @@ export async function notifyVolunteerOfLink(
     );
   }
 
+  let textLimitReached = false;
   if (sms) {
-    await new SmsService().enqueueSms(
+    const text = await new SmsService().enqueueSms(
       {
         to: sms,
         body: `${input.orgName}: your ${input.kindLabel} is ready. Open your personal link: ${input.url}`,
@@ -70,7 +74,8 @@ export async function notifyVolunteerOfLink(
       },
       trx,
     );
+    textLimitReached = text.status === 'limit';
   }
 
-  return { email: email != null, sms: sms != null };
+  return { email: email != null, sms: sms != null && !textLimitReached, sms_limit_reached: textLimitReached };
 }

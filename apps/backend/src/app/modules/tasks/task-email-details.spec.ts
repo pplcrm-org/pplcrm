@@ -3,15 +3,16 @@ import { html } from '../../lib/html-escape';
 import { taskEmailDetails } from './task-email-details';
 
 describe('taskEmailDetails', () => {
-  it('keeps the editor formatting as markup in the HTML form', () => {
-    const details = taskEmailDetails('<p>Call <strong>Dana</strong> about <em>signs</em></p>');
+  it('keeps the editor formatting as markup in the HTML form', async () => {
+    const details = await taskEmailDetails('1', '<p>Call <strong>Dana</strong> about <em>signs</em></p>');
     const rendered = String(html`<div>${details?.html}</div>`);
     expect(rendered).toBe('<div><p>Call <strong>Dana</strong> about <em>signs</em></p></div>');
     expect(rendered).not.toContain('&lt;');
   });
 
-  it('removes scripts and event-handler attributes before the markup is trusted', () => {
-    const details = taskEmailDetails(
+  it('removes scripts and event-handler attributes before the markup is trusted', async () => {
+    const details = await taskEmailDetails(
+      '1',
       '<p>Hi</p><script>alert(1)</script><img src="x" onerror="alert(2)"><a href="javascript:alert(3)">x</a>',
     );
     const rendered = String(details?.html);
@@ -21,8 +22,9 @@ describe('taskEmailDetails', () => {
     expect(rendered).toContain('<p>Hi</p>');
   });
 
-  it('gives a plain-text form with no tags', () => {
-    const details = taskEmailDetails(
+  it('gives a plain-text form with no tags', async () => {
+    const details = await taskEmailDetails(
+      '1',
       '<p>Call <strong>Dana</strong></p><ul><li>Bring signs</li></ul><script>x()</script>',
     );
     expect(details?.text).not.toMatch(/<[^>]+>/);
@@ -32,16 +34,16 @@ describe('taskEmailDetails', () => {
   });
 
   // G4-1: the New task page stores the description as it was typed.
-  it('keeps the lines and the text between angle brackets of a description typed as plain text', () => {
-    const details = taskEmailDetails('Reply to Ann Lee <ann@example.org>\nBook the hall');
+  it('keeps the lines and the text between angle brackets of a description typed as plain text', async () => {
+    const details = await taskEmailDetails('1', 'Reply to Ann Lee <ann@example.org>\nBook the hall');
     expect(String(details?.html)).toBe('<p>Reply to Ann Lee &lt;ann@example.org&gt;<br>Book the hall</p>');
     expect(details?.text).toBe('Reply to Ann Lee <ann@example.org>\nBook the hall');
   });
 
   it.each([null, undefined, '', '<p></p>', '<script>alert(1)</script>'])(
     'gives null for an empty description (%s)',
-    (value) => {
-      expect(taskEmailDetails(value)).toBeNull();
+    async (value) => {
+      expect(await taskEmailDetails('1', value)).toBeNull();
     },
   );
 });

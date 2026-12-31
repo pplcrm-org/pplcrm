@@ -387,7 +387,7 @@ export class TasksController extends BaseController<'tasks', TasksRepo> {
       if (assignee.email && notificationEnabled(assignee.profile_preferences, 'task_assigned')) {
         const who = { firstName: assignee.first_name, assignedBy: auth.name };
         const email = one
-          ? taskAssignedEmail({ ...who, task, description: taskEmailDetails(task.details) })
+          ? taskAssignedEmail({ ...who, task, description: await taskEmailDetails(auth.tenant_id, task.details) })
           : tasksAssignedEmail({ ...who, tasks });
         await this.mailService.sendMail({
           to: assignee.email,

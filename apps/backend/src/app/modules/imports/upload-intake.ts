@@ -5,6 +5,7 @@ import { MAX_IMPORT_FILE_BYTES } from '../../../../../../libs/common/src';
 import { BadRequestError, InternalError } from '../../errors/app-errors';
 import { verifyUploadHandle } from '../../lib/signed-download';
 import type { StorageService } from '../../lib/storage.service';
+import { uploadedFileSize } from '../../lib/uploaded-file-size';
 import type { ImportsRepo } from './repositories/imports.repo';
 
 /** `data_imports.source` vocabulary — which entity's importer owns the rows. */
@@ -71,7 +72,7 @@ export async function createUploadImport(
 
   // Never trust a client-declared size: the browser PUT the file straight to storage, so the
   // only honest byte count is the one the storage account reports.
-  const sizeBytes = await args.storageService.getSizeBytes(storageKey);
+  const sizeBytes = await uploadedFileSize(args.storageService, storageKey);
   if (sizeBytes == null || sizeBytes === 0) {
     throw new BadRequestError('We couldn’t find the uploaded file. Upload it again before importing.');
   }

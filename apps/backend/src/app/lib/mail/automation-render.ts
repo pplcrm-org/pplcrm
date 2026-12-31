@@ -1,10 +1,11 @@
 import { escapeHtml } from '../html-escape';
 import {
   NO_CLICK_TRACKING,
+  type RenderOptions,
+  finishNewsletterHtml,
   htmlToPlainText,
   isUnsubscribeUrlField,
   mergeFieldValue,
-  renderNewsletterHtml,
   singleLine,
 } from './newsletter-render';
 
@@ -76,17 +77,13 @@ export function automationSubject(subject: string | null, person: MergePerson): 
 }
 
 /**
- * Clean the author's HTML exactly as a newsletter is cleaned, then fill in the tokens. The order
- * matters: the tokens are placed into markup whose structure is already known.
+ * Finish the cleaned HTML exactly as a newsletter is finished, then fill in the tokens. The order
+ * matters: the tokens are placed into markup whose structure is already known. `cleaned` is the
+ * author's HTML after `sanitizeEmailDocument`.
  */
-export function renderAutomationHtml(
-  content: string,
-  person: MergePerson,
-  options: { baseUrl: string; previewText?: string | null },
-): string {
-  const cleaned = renderNewsletterHtml(content, options);
+export function renderAutomationHtml(cleaned: string, person: MergePerson, options: RenderOptions): string {
   // Each piece is filled in once, so a value that itself contains a token stays as it was typed.
-  return cleaned.replace(TAG_OR_TEXT_RE, (piece) => {
+  return finishNewsletterHtml(cleaned, options).replace(TAG_OR_TEXT_RE, (piece) => {
     if (!piece.startsWith('<')) return fillTokens(piece, person, escapeHtml);
     return piece.replace(ATTRIBUTE_RE, (_match, name: string, value: string) => {
       const encode = ENCODED_ATTRIBUTES.has(name.toLowerCase()) ? encodeURIComponent : escapeHtml;
@@ -97,15 +94,16 @@ export function renderAutomationHtml(
 
 /**
  * The two parts of one automation email. Each is made from the other when the step has only one, so
- * that no recipient gets a part that holds nothing but the footer.
+ * that no recipient gets a part that holds nothing but the footer. `cleanedHtml` is the step's HTML
+ * after `sanitizeEmailDocument`; it is the same for every recipient, and cleaning can take seconds.
  */
 export function renderAutomationParts(
-  step: { html_content: string | null; plain_text_content: string | null; preview_text: string | null },
+  step: { cleanedHtml: string; plain_text_content: string | null; preview_text: string | null },
   person: MergePerson,
   baseUrl: string,
 ): { html: string; text: string } {
-  const html = step.html_content
-    ? renderAutomationHtml(step.html_content, person, { baseUrl, previewText: step.preview_text })
+  const html = step.cleanedHtml
+    ? renderAutomationHtml(step.cleanedHtml, person, { baseUrl, previewText: step.preview_text })
     : '';
   const text = step.plain_text_content ? fillTextTokens(step.plain_text_content, person) : '';
   return {
