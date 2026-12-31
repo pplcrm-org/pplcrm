@@ -41,7 +41,8 @@ The tasks only the owner can do, or must decide, in the suggested order. The sec
 
 - [ ] 14. **Run donations and subscriptions in the Stripe sandbox** together with an agent, and check what Stripe is set
       to do when a subscription payment keeps failing.
-- [ ] 15. **Switch Stripe to live**: keys, monthly and yearly prices, webhooks and the Stripe Tax address. See §2 and §7.
+- [ ] 15. **Switch Stripe to live**: webhooks, the Stripe Tax address and Connect, then the one command in §2 for the
+      keys and prices.
 
 **Final checks**
 
@@ -158,35 +159,37 @@ These live in GitHub, not in the Container App. Set them with
 Currently on **test** keys (`sk_test_...`), so upgrades run against Stripe test mode. (Re-verified
 2026-07-21: `stripe-secret-key` is still `sk_test_…`.)
 
-- [ ] Swap to **live** secrets: `stripe-secret-key` → `sk_live_...`, and the **live** price IDs
-      `stripe-plan-grassroots-price-id` / `stripe-plan-movement-price-id` (the live IDs are noted in
-      `.env.production` comments — verify they still exist in the live dashboard).
-- [ ] **`scripts/stripe-prices.py` does the next two points for one Stripe account**: it creates the prices, sets up the
-      billing portal and prints the Azure commands. The live account has them since 2026-12-30. The site's test key
-      belongs to a sandbox (`acct_1Ttn4Z0gNke1nlJS`), not to the test mode of the live account: run it with that key.
-- [ ] **New prices needed (2026-12-30).** The plan prices changed, and a Stripe price cannot be edited, so the
-      IDs above and below charge the OLD amounts. In each mode create four new graduated prices with the
-      amounts under "Stripe ops" in `libs/common/src/lib/billing/plans.ts` (USD, tax exclusive), and set the
-      four `STRIPE_PLAN_*_PRICE_ID` values in the same release as the code. Workspaces already subscribed stay
-      on their old price until they are moved. An old price that is no longer configured is not recognised,
-      so move them (or end those test subscriptions) in the same release.
-- [ ] **Campaign add-on and extra staff users (2026-12-30).** In each mode create three plain (not graduated)
-      prices, USD, tax exclusive: add-on $99 a month (`STRIPE_CAMPAIGN_ADDON_PRICE_ID`), extra user $20 a month
-      (`STRIPE_EXTRA_SEAT_PRICE_ID`) and $200 a year (`STRIPE_EXTRA_SEAT_ANNUAL_PRICE_ID`). In the billing portal
-      settings, turn off cancelling and changing subscriptions and quantities: the app does both itself, and a
-      quantity changed in the portal would not match the workspace's users.
-- [ ] Also the **annual** price IDs `stripe-plan-grassroots-annual-price-id` /
-      `stripe-plan-movement-annual-price-id` (unit amounts exactly 10× the monthly — "2 months
-      free"). The yearly billing toggle fails without them. Both modes' prices were created
-      2026-07-18; verify the live pair. Since 2026-12-19 production has the **test** pair, set as plain
-      environment variables `STRIPE_PLAN_GRASSROOTS_ANNUAL_PRICE_ID` and
-      `STRIPE_PLAN_MOVEMENT_ANNUAL_PRICE_ID` (not secrets). Replace both with the live IDs when the live
-      key goes in, using `az containerapp update --set-env-vars`.
+**Sandbox (now).** The site's test key belongs to a sandbox (`acct_1Ttn4Z0gNke1nlJS`), not to the test mode of
+the live account. A price ID works only with a key of the account it was created in.
+
+- [ ] Create the prices of 2026-12-30 in the sandbox and put their IDs in Azure, with
+      `STRIPE_KEY=<sandbox key> python3 scripts/stripe-prices.py`. It also sets up the billing portal, and it prints
+      the two `az` commands. Until then Checkout charges the July amounts, and the Campaign add-on and extra users
+      cannot be bought.
+
+**Live.** The live account (`acct_1Ttn4P0ihtxu8FVZ`) has had the prices and the billing portal settings since
+2026-12-30. When a plan price changes, run `STRIPE_KEY=<live key> python3 scripts/stripe-prices.py --live` and
+replace the IDs in `scripts/stripe-go-live.sh`. In the billing portal, cancelling and changing plans and quantities must stay off: the app
+does them, with its own checks.
+
+- [ ] First do the other live items of this section: the Stripe Tax address, the webhooks and Connect.
+- [ ] Wipe the test data (§8) at the same time. Workspaces that tried a plan hold sandbox customer IDs, which the
+      live key cannot find.
+- [ ] Switch the keys and the seven price IDs together, on a computer that is signed in to Azure. The script asks
+      for the three secrets, so they stay out of the shell history:
+
+```bash
+bash scripts/stripe-go-live.sh
+```
+
+- [ ] Buy the smallest plan with a real card, check that the workspace changes plan, then refund it in Stripe.
+
 - [ ] **Stripe Tax needs a head-office/origin address** on the **live** account
       (dashboard → Settings → Tax). Without it, `checkout.sessions.create` 500s — this exact error hit us in
       test mode. (Billing uses automatic tax; see the `stripe-tax-and-connect-decisions` memory.)
-- [ ] Register **live** webhooks (see §7) and update `stripe-webhook-secret` +
-      `stripe-connect-webhook-secret` with the live signing secrets.
+- [ ] Register the **live** webhooks (see §7) and keep their two signing secrets for the script above. The billing one
+      needs `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`,
+      `invoice.paid` and `invoice.payment_failed`.
 - [ ] **Donations are Stripe Connect** (Express, platform fee) — confirm the Connect platform is enabled on
       the live account and the Connect webhook is live. Per-tenant donation keys are entered in-app (encrypted
       in `settings`), NOT here. Donations stay **fail-closed** until a tenant sets
