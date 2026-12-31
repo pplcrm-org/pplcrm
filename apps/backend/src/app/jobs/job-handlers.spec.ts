@@ -154,18 +154,20 @@ describe('process_drip_workflows Job Handler', () => {
 
     const mockDb: any = {
       selectFrom: () => ({
-        selectAll: () => ({
+        select: () => ({
           where: () => ({
             where: () => ({
               where: () => ({
                 orderBy: () => ({
                   orderBy: () => ({
-                    limit: (lim: number) => {
-                      limitValue = lim;
-                      return {
-                        execute: async () => Array.from({ length: 500 }, (_, i) => ({ id: i })),
-                      };
-                    },
+                    orderBy: () => ({
+                      limit: (lim: number) => {
+                        limitValue = lim;
+                        return {
+                          execute: async () => Array.from({ length: 500 }, (_, i) => ({ id: i })),
+                        };
+                      },
+                    }),
                   }),
                 }),
               }),
@@ -207,14 +209,16 @@ describe('process_drip_workflows Job Handler', () => {
 
     const mockDb: any = {
       selectFrom: () => ({
-        selectAll: () => ({
+        select: () => ({
           where: () => ({
             where: () => ({
               where: () => ({
                 orderBy: () => ({
                   orderBy: () => ({
-                    limit: () => ({
-                      execute: async () => Array.from({ length: 10 }, (_, i) => ({ id: i })),
+                    orderBy: () => ({
+                      limit: () => ({
+                        execute: async () => Array.from({ length: 10 }, (_, i) => ({ id: i })),
+                      }),
                     }),
                   }),
                 }),

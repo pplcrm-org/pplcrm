@@ -581,6 +581,40 @@ describe('WorkflowsController Integration', () => {
     expect(updated.next_run_at).toBeNull();
   });
 
+  it('cancels one enrollment and leaves the others running', async () => {
+    const workflowId = await seedWorkflow(db, { tenantId, userId });
+    const nextRun = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const enroll = async (): Promise<string> => {
+      const id = rand();
+      await db
+        .insertInto('workflow_enrollments')
+        .values({
+          id,
+          tenant_id: tenantId,
+          workflow_id: workflowId,
+          person_id: await seedPerson(db, { tenantId, campaignId, householdId, userId }),
+          status: 'active',
+          current_step_number: 1,
+          next_run_at: nextRun,
+        })
+        .execute();
+      return id;
+    };
+    const [cancelled, other] = [await enroll(), await enroll()];
+
+    await controller.cancelEnrollment(tenantId, cancelled, userId);
+
+    const rows = await db
+      .selectFrom('workflow_enrollments')
+      .select(['id', 'status', 'next_run_at'])
+      .where('tenant_id', '=', tenantId)
+      .execute();
+    const stateOf = (id: string) => rows.find((row) => String(row.id) === id);
+    expect(rows).toHaveLength(2);
+    expect(stateOf(cancelled)).toMatchObject({ status: 'cancelled', next_run_at: null });
+    expect(stateOf(other)).toMatchObject({ status: 'active', next_run_at: nextRun });
+  });
+
   it('refuses an email that scores too low while the automation is on, and saves it while paused', async () => {
     const unfinished = [
       {

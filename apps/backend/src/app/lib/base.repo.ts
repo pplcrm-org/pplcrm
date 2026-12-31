@@ -38,9 +38,10 @@ import type { GridColumnFilter } from '../../../../../libs/common/src';
 import { MAX_PAGE_SIZE, customFieldIdOf, parseCustomDate } from '../../../../../libs/common/src';
 import { clampPageLimit, clampRowOffset } from './paging';
 import { DB_KEEPALIVE_INITIAL_DELAY_MS, logPoolConnectionErrors } from './db-pool-errors';
+import { KeyedLimiter } from './keyed-limiter';
 import { escapeLike, typedPattern } from './like-escape';
 import { DEFAULT_LOCK_TIMEOUT_MS, DEFAULT_STATEMENT_TIMEOUT_MS } from './statement-timeout';
-import { Client, Pool } from 'pg';
+import { Client, Pool, type PoolClient } from 'pg';
 import { env } from '../../env';
 import { BadRequestError, NotFoundError } from '../errors/app-errors';
 import { assertDatabaseScope, databaseScope, pinnedCampaignId } from './tenant-context';
@@ -95,6 +96,44 @@ const CAMPAIGN_SCOPED_TABLES = new Set<string>([
   'delivery_routes',
 ]);
 
+const CONNECTION_WAIT_MS = 5_000;
+
+/** Connections that one workspace always leaves to the others and to the work of all workspaces. */
+const CONNECTIONS_LEFT_TO_OTHERS = 3;
+
+/**
+ * The connections of one workspace, over its requests and its jobs. A limit on requests is not enough,
+ * because some of them run several queries side by side. With the default pool of 11 this is 8: its
+ * four requests (request-slots.ts) and three jobs (worker.ts) can each keep a transaction open and
+ * there is one left, so a transaction that needs a second connection for a moment goes on.
+ */
+const workspaceConnections = new KeyedLimiter({
+  running: Math.max(Math.ceil(env.dbPoolMax / 2), env.dbPoolMax - CONNECTIONS_LEFT_TO_OTHERS),
+  waiting: Number.POSITIVE_INFINITY,
+  waitMs: CONNECTION_WAIT_MS,
+  message: 'Your workspace has too much running at the same time. Wait a few seconds and try again.',
+});
+
+/** A connection for the current scope, once its workspace may have one more. */
+async function takeConnection(): Promise<PoolClient> {
+  const { tenantId } = databaseScope();
+  if (tenantId === '') return pool.connect();
+  const giveBack = await workspaceConnections.take(tenantId);
+  try {
+    const client = await pool.connect();
+    // The pool sets `release` anew each time it hands the connection out.
+    const release = client.release.bind(client);
+    client.release = (err) => {
+      release(err);
+      giveBack();
+    };
+    return client;
+  } catch (err) {
+    giveBack();
+    throw err;
+  }
+}
+
 // P-4 (schema review 2026-07-06, §5): make the pool explicit instead of pg's
 // silent defaults (max 10, no timeouts). Without a connection timeout, a burst
 // of traffic plus a batch of jobs queues on the pool forever; without an
@@ -102,7 +141,7 @@ const CAMPAIGN_SCOPED_TABLES = new Set<string>([
 const pool = new Pool({
   ...env.db,
   max: env.dbPoolMax,
-  connectionTimeoutMillis: 5_000, // fail fast rather than queue forever
+  connectionTimeoutMillis: CONNECTION_WAIT_MS, // fail fast rather than queue forever
   idleTimeoutMillis: 30_000,
   application_name: 'pplcrm-api',
   // DB-3: TCP keep-alive, so a connection the network dropped without closing is detected.
@@ -118,7 +157,7 @@ const dialect = new PostgresDialect({
   pool: {
     connect: async () => {
       assertDatabaseScope();
-      return pool.connect();
+      return takeConnection();
     },
     end: () => pool.end(),
     options: pool.options,

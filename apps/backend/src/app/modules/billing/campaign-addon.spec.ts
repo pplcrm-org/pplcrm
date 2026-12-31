@@ -61,6 +61,7 @@ interface FakeSubscription {
   status: string;
   metadata: Record<string, string>;
   cancel_at_period_end: boolean;
+  cancel_at?: number;
   items: { data: Line[] };
 }
 
@@ -267,6 +268,39 @@ describe('the Campaign add-on and extra staff seats', () => {
       expect(stripe.checkout).not.toHaveBeenCalled();
     });
 
+    it.each([
+      ['at the end of the period', () => ({ cancel_at_period_end: true })],
+      ['on a date', () => ({ cancel_at: renewsAt })],
+    ])('is refused while the plan is set to end %s', async (_when, ending) => {
+      put(planSub, [line('price_movement')], ending());
+      await expect(controller.startCampaignAddon({ tenant_id: tenantId })).rejects.toThrow(
+        'This workspace is set to move to the Free plan. Resume your subscription first',
+      );
+      expect(stripe.checkout).not.toHaveBeenCalled();
+    });
+
+    it('cancels one that is paid for after the plan ended, and gives nothing', async () => {
+      await controller.startCampaignAddon({ tenant_id: tenantId });
+      const session = stripe.checkout.mock.calls[0]?.[0];
+      put(planSub, [line('price_movement')], { status: 'canceled' });
+      await notify(planSub, 'customer.subscription.deleted');
+      expect(await tenant()).toMatchObject({ subscription_plan: 'free' });
+      expect(stripe.cancel).not.toHaveBeenCalled();
+
+      addAddon();
+      await controller.processWebhookEvent(
+        event('checkout.session.completed', { ...session, id: 'cs_late', subscription: addonSub }) as never,
+      );
+
+      expect(stripe.cancel.mock.calls.map(([id]) => id)).toEqual([addonSub]);
+      expect(subs.get(addonSub)?.status).toBe('canceled');
+      expect(await tenant()).toMatchObject({
+        subscription_plan: 'free',
+        campaign_addon_subscription_id: null,
+        campaign_addon_status: null,
+      });
+    });
+
     it('cancels a second one that was bought in another tab, and keeps the first', async () => {
       addAddon();
       await notify(addonSub);
@@ -434,6 +468,44 @@ describe('the Campaign add-on and extra staff seats', () => {
         proration_behavior: 'none',
       });
       expect(await tenant()).toMatchObject({ extra_staff_seats: 0 });
+    });
+
+    it.each([
+      ['no seat for the five users Movement includes', 5, 'month', []],
+      ['one seat for the sixth user', 6, 'month', [{ price: 'price_seat', quantity: 1 }]],
+      ['two seats for seven users', 7, 'month', [{ price: 'price_seat', quantity: 2 }]],
+      ['two seats at the annual price', 7, 'year', [{ price: 'price_seat_annual', quantity: 2 }]],
+    ] as const)('sells Movement with %s', async (_what, users, interval, seatLines) => {
+      await setTenant({ subscription_plan: 'free', stripe_subscription_id: null, subscription_status: null });
+      await addUsers(users - 1); // and the owner
+      await controller.createCheckoutSession({ tenant_id: tenantId, user_id: ownerId }, 'movement', interval);
+      const plan = { price: interval === 'year' ? 'price_movement_annual' : 'price_movement', quantity: 1 };
+      expect(stripe.checkout).toHaveBeenCalledTimes(1);
+      expect(stripe.checkout.mock.calls[0]?.[0].line_items).toEqual([plan, ...seatLines]);
+    });
+
+    it('gives the unused seats back in the daily check, in the last week before the renewal', async () => {
+      await addUsers(5); // 6 users: one of the three seats is used
+      await setTenant({ extra_staff_seats: 3 });
+      const seatsPaid = () => subs.get(planSub)?.items.data.find((l) => l.price.id === 'price_seat')?.quantity;
+      const renewIn = (days: number): void => {
+        renewsAt = nowS() + days * DAY_S;
+        put(planSub, [line('price_movement'), line('price_seat', 3)]);
+      };
+
+      renewIn(8);
+      await checkTenantUsage(tenantId, db);
+      expect(await tenant()).toMatchObject({ extra_staff_seats: 3 });
+      expect(seatsPaid()).toBe(3);
+
+      renewIn(6);
+      await checkTenantUsage(tenantId, db);
+      expect(await tenant()).toMatchObject({ extra_staff_seats: 1, subscription_quantity: 1 });
+      expect(seatsPaid()).toBe(1);
+      expect(stripe.update).toHaveBeenCalledExactlyOnceWith(planSub, {
+        items: [{ id: 'si_price_seat', price: 'price_seat', quantity: 1 }],
+        proration_behavior: 'none',
+      });
     });
 
     it('moves to the annual price together with the plan', async () => {

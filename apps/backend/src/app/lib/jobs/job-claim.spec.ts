@@ -15,7 +15,7 @@ const rand = (): string => String(Math.floor(Math.random() * 100000000) + 100000
  * Every assertion here is about which row `claimNextPendingJob` picks out of the *whole* table,
  * and about thirty other spec files commit `pending` background_jobs rows as a side effect of
  * what they test (a signup queues a welcome email, importing an address queues a geocode job).
- * Those rows are older, so under `priority DESC, id ASC` they would be picked ahead of the rows
+ * Those rows are older, so under `priority DESC, run_at, id` they would be picked ahead of the rows
  * these tests just inserted. Lifting this file's rows into their own priority band puts them all
  * ahead of every such row while leaving the *relative* order among them untouched: each insert
  * adds this base to the priority the test asked for, so a test comparing priority 0 against
@@ -115,15 +115,13 @@ describe('claimNextPendingJob (per-tenant in-flight fairness)', () => {
     await insertJob(busy, 'processing');
     await insertJob(busy, 'processing');
     await insertJob(busy, 'pending');
-    const inserted = await insertJob(busy, 'pending');
-    // The exact priority, because the exemption is for that value and not for anything above it. A
-    // negative id, because other specs leave account mail of the same priority in the queue.
-    const reset = `-${inserted}`;
-    createdJobs.push(reset);
+    const reset = await insertJob(busy, 'pending');
+    // The exact priority, because the exemption is for that value and not for anything above it. Long
+    // due, because other specs leave account mail of the same priority in the queue.
     await db
       .updateTable('background_jobs')
-      .set({ id: reset, priority: ACCOUNT_MAIL_PRIORITY })
-      .where('id', '=', inserted)
+      .set({ run_at: new Date('1990-01-01T00:00:00Z'), priority: ACCOUNT_MAIL_PRIORITY })
+      .where('id', '=', reset)
       .execute();
 
     const claimed = await claimNextPendingJob(db, 'test-worker', 2);
@@ -202,6 +200,28 @@ describe('claimNextPendingJob (priority ordering)', () => {
 
     const claimed = await claimNextPendingJob(db, 'test-worker', 2);
     expect(String(claimed?.id)).toBe(continuation);
+  });
+
+  it('claims the job that has been due longest, not the one stored first', async () => {
+    const a = await tenant();
+    const b = await tenant();
+    const dueAt = async (id: string, agoMs: number): Promise<void> => {
+      await db
+        .updateTable('background_jobs')
+        .set({ run_at: new Date(Date.now() - agoMs) })
+        .where('id', '=', id)
+        .execute();
+    };
+    const storedFirst = await insertJob(a, 0);
+    const dueFirst = await insertJob(a, 0);
+    const between = await insertJob(b, 0);
+    await dueAt(storedFirst, 1_000);
+    await dueAt(dueFirst, 3_000);
+    await dueAt(between, 2_000);
+
+    const order = [];
+    for (let i = 0; i < 3; i++) order.push(String((await claimNextPendingJob(db, 'test-worker', 9))?.id));
+    expect(order).toEqual([dueFirst, between, storedFirst]);
   });
 
   it('keeps plain FIFO (lowest id first) among default-priority jobs', async () => {

@@ -14,15 +14,17 @@ import {
   removeWorkspace,
   seedAutomationWorkspace,
 } from '../../lib/test-utils/automation-workspace';
+import { scheduleNextRun } from '../../lib/jobs/reschedule';
 import { DB_TEST_LOCKS, useExclusiveDbLock } from '../../lib/test-utils/exclusive-db-lock';
+import { CRON_JOBS } from '../../lib/jobs/cron-registry';
 import { NewsletterPreflightService } from '../../modules/newsletters/preflight.service';
 import { handleProcessDripWorkflows } from './workflows.handlers';
 
 /**
- * One run of the automation job takes the 500 people who have been due longest, over all workspaces.
- * People who cannot go on must not use up the run (A13-4).
+ * One run of the automation job takes 500 people. The workspaces take turns, each with the person who
+ * has been due longest. People who cannot go on must not use up the run (A13-4).
  */
-describe('people who wait in an automation that does not run', () => {
+describe('which people one run of the automation job takes', () => {
   useExclusiveDbLock(DB_TEST_LOCKS.DUE_ENROLLMENTS);
   // Untyped on purpose: the insert types require every column that has a database default.
   const db = BaseRepository.dbInstance as any;
@@ -104,7 +106,7 @@ describe('people who wait in an automation that does not run', () => {
     expect(await stillDue(large)).toBe(0);
   });
 
-  it('serves another workspace in the next run when a full run of people cannot be handled', async () => {
+  it('serves another workspace in the same run when a full run of people cannot be handled', async () => {
     await enroll(large, ONE_RUN, LONG_DUE);
     await db
       .updateTable('workflow_steps')
@@ -118,13 +120,14 @@ describe('people who wait in an automation that does not run', () => {
 
     try {
       await handleProcessDripWorkflows(db);
-      expect(await stillDue(small)).toBe(1);
+      expect(await stillDue(small)).toBe(0);
+      // The one place that the other workspace took.
+      expect(await stillDue(large)).toBe(1);
       await handleProcessDripWorkflows(db);
     } finally {
       check.mockRestore();
     }
 
-    expect(await stillDue(small)).toBe(0);
     const waiting = await db
       .selectFrom('workflow_enrollments')
       .select('id')
@@ -133,6 +136,57 @@ describe('people who wait in an automation that does not run', () => {
       .where('next_run_at', '>', new Date())
       .execute();
     expect(waiting).toHaveLength(ONE_RUN);
+  });
+
+  it('shares a run between two workspaces and gives one the places that the other does not need', async () => {
+    await enroll(large, ONE_RUN + 100, LONG_DUE);
+    await enroll(small, 30, DUE);
+
+    await handleProcessDripWorkflows(db);
+
+    expect(await stillDue(small)).toBe(0);
+    expect(await stillDue(large)).toBe(ONE_RUN + 100 - (ONE_RUN - 30));
+  });
+
+  it('gives two workspaces that both have more people due half of the run each', async () => {
+    await enroll(large, ONE_RUN, LONG_DUE);
+    await enroll(small, ONE_RUN / 2 + 10, DUE);
+
+    await handleProcessDripWorkflows(db);
+
+    expect(await stillDue(large)).toBe(ONE_RUN / 2);
+    expect(await stillDue(small)).toBe(10);
+  });
+
+  it('takes the people of one workspace in the order in which they became due', async () => {
+    // Stored in the opposite order, so that the order of the ids is not the order of the dates.
+    const later = await enroll(large, 10, DUE, 'Later');
+    const earlier = await enroll(large, ONE_RUN - 1, LONG_DUE, 'Earlier');
+
+    await handleProcessDripWorkflows(db);
+
+    const waiting = await db
+      .selectFrom('workflow_enrollments')
+      .select('workflow_id')
+      .where('tenant_id', '=', large.tenantId)
+      .where('workflow_id', 'in', [later, earlier])
+      .where('status', '=', 'active')
+      .where('next_run_at', '<=', new Date())
+      .execute();
+    expect(waiting.map((row: { workflow_id: unknown }) => String(row.workflow_id))).toEqual(Array(9).fill(later));
+  });
+
+  it('starts the next run at once after a full run, and at the usual time after a smaller one', async () => {
+    vi.mocked(scheduleNextRun).mockClear();
+    await enroll(large, ONE_RUN - 1, LONG_DUE);
+    await enroll(small, 1, DUE);
+    await handleProcessDripWorkflows(db);
+    expect(scheduleNextRun).toHaveBeenLastCalledWith(db, 'process_drip_workflows', 0);
+
+    await enroll(large, ONE_RUN - 2, LONG_DUE, 'Robin');
+    await enroll(small, 1, DUE, 'Robin');
+    await handleProcessDripWorkflows(db);
+    expect(scheduleNextRun).toHaveBeenLastCalledWith(db, 'process_drip_workflows', CRON_JOBS.process_drip_workflows);
   });
 
   it('postpones everyone of a workspace without automations in its plan in one go', async () => {
