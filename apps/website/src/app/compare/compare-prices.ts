@@ -5,15 +5,21 @@
  * Every price is the regular price in US dollars with monthly billing, before tax and without
  * discounts for new customers, read from the maker's own page. pplCRM's own prices come from
  * the billing code. Show a price when the other product is cheaper too. When one price changes,
- * recheck all of them, and those in `pricing/separate-tools-content.ts`, and update both dates
- * (pplcrm-website-claims).
+ * change it in `vendor-prices.ts`, which holds the figures and the dates they were checked.
  */
 import { CAMPAIGN_ADDON, PLANS_BY_KEY, bracketIndexForSubscribers, priceForQuantity } from '@common';
 
-import { mailchimpStandardPrice } from '../pricing/separate-tools-content';
+import { compareToolBySlug } from './compare-tools';
 import type { CompareSlug } from './compare-tools';
-
-export const COMPARE_PRICES_CHECKED_ON = '30 December 2026';
+import {
+  HUBSPOT_PRICES,
+  NATIONBUILDER_PRICES,
+  PLANNING_CENTER_GIVING,
+  TITHELY_PRICES,
+  ecanvasserPrice,
+  helpScoutStandardPrice,
+  mailchimpStandardPrice,
+} from './vendor-prices';
 
 export interface PriceCase {
   readonly contacts: number;
@@ -44,35 +50,51 @@ interface ToolPrices {
   readonly sources: readonly { readonly label: string; readonly url: string }[];
 }
 
-/** HubSpot sells one Starter seat in the base price. Its calculator gives the price of the extra contacts. */
-const HUBSPOT_STARTER_SEAT = 20;
-const HUBSPOT_EXTRA_CONTACTS = { upTo3000: 100, upTo10000: 390 } as const;
+const dollars = (amount: number): string => `$${amount.toLocaleString('en-US')}`;
+const people = (count: number): string => count.toLocaleString('en-US');
 
 const PLANNING_CENTER_PLAN = 'People, and Giving for up to 200 donations a month';
-const PLANNING_CENTER_GIVING = 32;
 const planningCenter: CasePrice = {
   price: PLANNING_CENTER_GIVING,
   plan: PLANNING_CENTER_PLAN,
   shortPlan: 'People and Giving',
 };
-const TITHELY_CHURCH_MANAGEMENT = 72;
 
-const mailchimp = ({ contacts }: PriceCase): CasePrice => ({
-  price: mailchimpStandardPrice(contacts),
-  plan: 'Standard',
+function mailchimp({ contacts }: PriceCase): CasePrice {
+  const price = mailchimpStandardPrice(contacts);
+  if (price === null) throw new Error(`Mailchimp publishes no price for ${contacts} contacts`);
+  return { price, plan: 'Standard' };
+}
+
+function ecanvasser({ contacts }: PriceCase): CasePrice {
+  const { plan, price } = ecanvasserPrice(contacts);
+  if (price === null) throw new Error(`Ecanvasser publishes no price for ${contacts} contacts`);
+  return { price, plan };
+}
+
+const HELP_SCOUT_USERS = 3;
+const helpScout: CasePrice = {
+  price: helpScoutStandardPrice(HELP_SCOUT_USERS, 'month'),
+  plan: `Standard, ${HELP_SCOUT_USERS} users`,
+};
+
+const { starter, pro } = NATIONBUILDER_PRICES;
+const hubspotStarter = (extraContacts: number): CasePrice => ({
+  price: HUBSPOT_PRICES.starterSeat + extraContacts,
+  plan: 'Marketing Hub Starter, 1 user',
 });
 
 export const TOOL_PRICES: Readonly<Record<CompareSlug, ToolPrices>> = {
   nationbuilder: {
     free: 'No free plan',
     prices: [
-      { price: 55, plan: 'Starter' },
-      { price: 165, plan: 'Starter' },
-      { price: 575, plan: 'Pro' },
+      { price: starter.upTo1000, plan: 'Starter' },
+      { price: starter.upTo2500, plan: 'Starter' },
+      { price: pro.upTo10000, plan: 'Pro' },
     ],
     notes: [
       'NationBuilder counts people with an opted-in email or phone number. In the second row we assume that only the 2,500 subscribers have one.',
-      'Starter ends at 5,000 of those contacts. Custom fields, automated emails and turf cutting need Pro, which costs $205, $312 and $575 for these lists.',
+      `Starter ends at 5,000 of those contacts. Custom fields, automated emails and turf cutting need Pro, which costs $${pro.upTo1000}, $${pro.upTo2500} and $${pro.upTo10000} for these lists.`,
     ],
     sources: [{ label: 'NationBuilder pricing', url: 'https://nationbuilder.com/pricing' }],
   },
@@ -88,13 +110,13 @@ export const TOOL_PRICES: Readonly<Record<CompareSlug, ToolPrices>> = {
   hubspot: {
     free: 'Up to 1,000 contacts',
     prices: [
-      { price: HUBSPOT_STARTER_SEAT, plan: 'Marketing Hub Starter, 1 user' },
-      { price: HUBSPOT_STARTER_SEAT + HUBSPOT_EXTRA_CONTACTS.upTo3000, plan: 'Marketing Hub Starter, 1 user' },
-      { price: HUBSPOT_STARTER_SEAT + HUBSPOT_EXTRA_CONTACTS.upTo10000, plan: 'Marketing Hub Starter, 1 user' },
+      hubspotStarter(0),
+      hubspotStarter(HUBSPOT_PRICES.extraContactsUpTo3000),
+      hubspotStarter(HUBSPOT_PRICES.extraContactsUpTo10000),
     ],
     notes: [
-      `HubSpot charges for the contacts you market to, and $${HUBSPOT_STARTER_SEAT} a month for each extra Starter user. New customers can get a lower price for a limited time.`,
-      'The Professional editions cost more. Marketing Hub Professional starts at $890 a month, plus $3,000 once for onboarding.',
+      `HubSpot charges for the contacts you market to, and $${HUBSPOT_PRICES.starterSeat} a month for each extra Starter user. New customers can get a lower price for a limited time.`,
+      `The Professional editions cost more. Marketing Hub Professional starts at ${dollars(HUBSPOT_PRICES.professional)} a month, plus ${dollars(HUBSPOT_PRICES.professionalOnboarding)} once for onboarding.`,
     ],
     sources: [
       {
@@ -119,15 +141,33 @@ export const TOOL_PRICES: Readonly<Record<CompareSlug, ToolPrices>> = {
   breeze: {
     free: 'Giving account only',
     prices: [
-      { price: TITHELY_CHURCH_MANAGEMENT, plan: 'Church Management' },
-      { price: TITHELY_CHURCH_MANAGEMENT, plan: 'Church Management' },
-      { price: TITHELY_CHURCH_MANAGEMENT, plan: 'Church Management' },
+      { price: TITHELY_PRICES.churchManagement, plan: 'Church Management' },
+      { price: TITHELY_PRICES.churchManagement, plan: 'Church Management' },
+      { price: TITHELY_PRICES.churchManagement, plan: 'Church Management' },
     ],
     notes: [
       'Tithely’s price stays the same however many people you store or email.',
-      'All Access costs $119 a month and adds a church app, a website and worship tools.',
+      `All Access costs $${TITHELY_PRICES.allAccess} a month and adds a church app, a website and worship tools.`,
     ],
     sources: [{ label: 'Tithely pricing', url: 'https://get.tithe.ly/pricing' }],
+  },
+  ecanvasser: {
+    free: 'No free plan',
+    prices: [ecanvasser(PRICE_CASES[0]), ecanvasser(PRICE_CASES[1]), ecanvasser(PRICE_CASES[2])],
+    notes: [
+      `Ecanvasser’s price includes canvassing and pplCRM’s doesn’t: ${campaignPriceNote()}`,
+      'Ecanvasser charges for contacts or houses, whichever is more, and users are free. A year paid up front costs ten months.',
+    ],
+    sources: [{ label: 'Ecanvasser pricing', url: 'https://www.ecanvasser.com/pricing' }],
+  },
+  'help-scout': {
+    free: 'Up to 5 users, replying to 25 people a month',
+    prices: [helpScout, helpScout, helpScout],
+    notes: [
+      `Help Scout’s price includes a shared inbox and Grassroots doesn’t. ${inboxPriceNote()}`,
+      `Help Scout charges $${helpScoutStandardPrice(1, 'month')} for each user, whatever the size of your list, or $${helpScoutStandardPrice(1, 'year')} with annual billing.`,
+    ],
+    sources: [{ label: 'Help Scout pricing', url: 'https://www.helpscout.com/pricing/' }],
   },
 };
 
@@ -137,9 +177,6 @@ function planPrice(plan: 'grassroots' | 'movement', subscribers: number): number
   if (price === null) throw new Error(`${plan} has no price for ${subscribers} subscribers`);
   return price;
 }
-
-const dollars = (amount: number): string => `$${amount.toLocaleString('en-US')}`;
-const people = (count: number): string => count.toLocaleString('en-US');
 
 const listLabel = (list: PriceCase): string =>
   list.contacts === list.subscribers
@@ -170,6 +207,7 @@ export function priceRows(slug: CompareSlug): readonly PriceRow[] {
 
 interface PriceCell {
   readonly slug: CompareSlug;
+  readonly name: string;
   readonly price: string;
   readonly plan: string;
 }
@@ -190,13 +228,32 @@ export function allPriceRows(slugs: readonly CompareSlug[]): readonly AllPricesR
     others: slugs.map((slug) => {
       const other = TOOL_PRICES[slug].prices[index];
       if (!other) throw new Error(`${slug} has no price for list ${index}`);
-      return { slug, price: dollars(other.price), plan: other.shortPlan ?? other.plan };
+      return {
+        slug,
+        name: compareToolBySlug(slug).shortName,
+        price: dollars(other.price),
+        plan: other.shortPlan ?? other.plan,
+      };
     }),
   }));
 }
 
 /** What pplCRM's Free plan covers, in a few words. */
 export const OWN_FREE = `Up to ${people(PLANS_BY_KEY.free.pricing?.brackets[0]?.upTo ?? 0)} subscribers and ${people(PLANS_BY_KEY.free.contacts ?? 0)} contacts`;
+
+/** What pplCRM costs for the three lists with a shared inbox. */
+export function inboxPriceNote(): string {
+  const prices = PRICE_CASES.map((list) => dollars(planPrice('movement', list.subscribers)));
+  return `A shared inbox needs our ${PLANS_BY_KEY.movement.name} plan: ${prices[0]}, ${prices[1]} and ${prices[2]} a month for these lists.`;
+}
+
+/** What pplCRM costs for the three lists while the add-on is on. */
+export function campaignPriceNote(): string {
+  const prices = PRICE_CASES.map((list) =>
+    dollars(planPrice('grassroots', list.subscribers) + CAMPAIGN_ADDON.monthlyPrice),
+  );
+  return `with the ${CAMPAIGN_ADDON.name}, pplCRM costs ${prices[0]}, ${prices[1]} and ${prices[2]} a month for these lists, for the months you need it.`;
+}
 
 /** What pplCRM's prices in the table depend on and leave out. */
 export function ownPriceNotes(): readonly string[] {

@@ -12,11 +12,7 @@
   <pc-questions-band [story]="story().questions" />
   <pc-chat-band [story]="story().chat" />
   <pc-field-band [story]="story().field" />
-  <pc-plans-band
-    [grassroots]="story().plans.grassroots"
-    [movement]="story().plans.movement"
-    [campaign]="story().plans.campaign"
-  />
+  <pc-price-band [movement]="story().plans.movement" [campaign]="story().plans.campaign" />
   <pc-data-band />
   <pc-closing-band [story]="story().closing" [signupUrl]="signup()" />
 </main>

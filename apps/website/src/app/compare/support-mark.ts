@@ -40,7 +40,7 @@ export const SUPPORT_MARKS: Readonly<Record<Support, Mark>> = {
   selector: 'pc-support-mark',
   host: { class: 'inline-flex' },
   template: `
-    <span class="inline-flex items-center gap-2 font-bold" [class]="mark().color">
+    <span class="inline-flex items-start gap-2 font-bold" [class]="mark().color">
       <svg
         viewBox="0 0 24 24"
         width="22"

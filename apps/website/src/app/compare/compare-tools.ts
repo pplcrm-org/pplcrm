@@ -54,6 +54,26 @@ export const COMPARE_TOOLS = [
     description:
       'Compare pplCRM and Tithely Church Management, formerly Breeze, feature by feature: families, giving, check-in, volunteers, email, forms and visits.',
   },
+  {
+    slug: 'ecanvasser',
+    name: 'Ecanvasser',
+    shortName: 'Ecanvasser',
+    href: '/compare/ecanvasser',
+    moving: '/switch',
+    kind: 'Canvassing',
+    description:
+      'Compare pplCRM and Ecanvasser feature by feature: turfs, walk lists, offline canvassing, lawn signs, newsletters and the price of a season.',
+  },
+  {
+    slug: 'help-scout',
+    name: 'Help Scout',
+    shortName: 'Help Scout',
+    href: '/compare/help-scout',
+    moving: '/switch',
+    kind: 'Shared inbox',
+    description:
+      'Compare pplCRM and Help Scout feature by feature: shared inbox, casework, response-time targets, contact history, newsletters and price.',
+  },
 ] as const;
 
 export type CompareSlug = (typeof COMPARE_TOOLS)[number]['slug'];

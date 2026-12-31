@@ -1,16 +1,17 @@
-import { Component, DestroyRef, computed, effect, inject } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { isOrgMode, type OrgMode } from '@common';
 
 import { AUDIENCE_CONTENT, type Hero } from './audience-content';
+import { PriceChoices } from '../pricing/price-choices';
 import { AudienceBar } from '../story/audience-bar';
 import { ChatBand } from '../story/chat-band';
 import { ClosingBand } from '../story/closing-band';
 import { DataBand } from '../story/data-band';
 import { FieldBand } from '../story/field-band';
 import { NetworkHero } from '../story/network-hero';
-import { PlansBand } from '../story/plans-band';
+import { PriceBand } from '../story/price-band';
 import { QuestionsBand } from '../story/questions-band';
 import { RecordStory } from '../story/record-story';
 import { AUDIENCE_STORIES, HOME_STORY } from '../story/stories';
@@ -48,7 +49,7 @@ const AUDIENCE_CAPTIONS: Readonly<Record<OrgMode, string>> = {
     QuestionsBand,
     ChatBand,
     FieldBand,
-    PlansBand,
+    PriceBand,
     DataBand,
     ClosingBand,
   ],
@@ -83,6 +84,12 @@ export class HomePage {
   });
 
   constructor() {
+    const choices = inject(PriceChoices);
+    // Each organization's page starts the calculator with its own example. The homepage keeps the last choice.
+    effect(() => {
+      const aud = this.aud();
+      if (aud) untracked(() => choices.setAudience(aud));
+    });
     const seo = inject(SeoService);
     const destroyRef = inject(DestroyRef);
     effect(() => {
