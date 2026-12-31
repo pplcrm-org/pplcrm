@@ -9,6 +9,7 @@ import { getPlanDef, maxQuantity, type BillingInterval, type PlanKey } from '@co
 import { emitDomainEvent } from '../../../lib/domain-events';
 import { queueSkippedHouseholds } from '../../../lib/gis/geocode-queue';
 import { TransactionalEmailService } from '../../../lib/mail/transactional-mail.service';
+import { isRecoveredStripeEvent } from '../../../lib/jobs/stripe-recovered-event';
 import { getStripe } from '../../../lib/stripe-platform-client';
 import { findStaffAlertRecipient } from '../../../lib/tenant-members';
 import { logger } from '../../../logger';
@@ -247,6 +248,9 @@ export class BillingWebhookService {
    * change of it, is checked against Stripe first. `switchPlan` can change a subscription twice (it
    * brings the paid size back before the plan changes), and the event of its first step still names the
    * old plan after the new one is stored.
+   *
+   * An event found by the daily check for missed events can be weeks old. The subscription is then always
+   * read from Stripe, so that the workspace does not go through states that have passed, with their emails.
    */
   private async handleSubscriptionUpdated(event: Stripe.CustomerSubscriptionUpdatedEvent): Promise<void> {
     let subscription = event.data.object as Stripe.Subscription;
@@ -262,6 +266,8 @@ export class BillingWebhookService {
     );
 
     if (dbTenant) {
+      const isRecovered = isRecoveredStripeEvent(event);
+      if (isRecovered) subscription = await getStripe().subscriptions.retrieve(subscriptionId);
       if (isCampaignAddon(subscription)) {
         await applyCampaignAddon(dbTenant.id, subscription);
         return;
@@ -278,12 +284,14 @@ export class BillingWebhookService {
         return;
       }
       if (await this.handledAsNeverPaid(dbTenant, subscription)) return;
+      // Its `customer.subscription.deleted` event moves the workspace to Free, or already has.
+      if (isRecovered && isEndedSubscriptionStatus(subscription.status)) return;
       const priceId = planItem(subscription.items.data)?.price.id;
       const named = planForPriceId(priceId);
       const differs =
         named != null &&
         (named.plan !== dbTenant.subscription_plan || named.interval !== dbTenant.subscription_interval);
-      if (differs && !this.saysPriceChanged(event, priceId)) {
+      if (differs && !isRecovered && !this.saysPriceChanged(event, priceId)) {
         subscription = await getStripe().subscriptions.retrieve(subscriptionId);
         if (await this.handledAsNeverPaid(dbTenant, subscription)) return;
         // Its `customer.subscription.deleted` event moves the workspace to Free, or already has.
@@ -497,13 +505,21 @@ export class BillingWebhookService {
     }
   }
 
+  /** The invoice of the event. For an event found by the daily check it is read from Stripe. */
+  private async currentInvoice(
+    event: Stripe.InvoicePaidEvent | Stripe.InvoicePaymentFailedEvent,
+  ): Promise<Stripe.Invoice> {
+    const invoice = event.data.object;
+    return isRecoveredStripeEvent(event) && invoice.id ? getStripe().invoices.retrieve(invoice.id) : invoice;
+  }
+
   /**
    * `invoice.paid`: emits the `payment.event` domain event for the owner's person record, and emails
    * the owner a receipt. The size is not lowered here: by then the renewal has been charged at the old
    * size. `checkTenantUsage` lowers it before the renewal.
    */
   private async handleInvoicePaid(event: Stripe.InvoicePaidEvent): Promise<void> {
-    const invoice = event.data.object as Stripe.Invoice;
+    const invoice = await this.currentInvoice(event);
     const customerId = invoice.customer as string;
     const dbTenant = asTenantBillingRow(
       await tenantsRepo.getOneBy('stripe_customer_id', {
@@ -558,10 +574,12 @@ export class BillingWebhookService {
 
   /**
    * `invoice.payment_failed`: emits the `payment.event` domain event for the owner's person record
-   * and emails the owner that the payment failed, with a link to the billing page.
+   * and emails the owner that the payment failed, with a link to the billing page. Does nothing for a missed
+   * event whose invoice no longer waits for a payment.
    */
   private async handleInvoicePaymentFailed(event: Stripe.InvoicePaymentFailedEvent): Promise<void> {
-    const invoice = event.data.object as Stripe.Invoice;
+    const invoice = await this.currentInvoice(event);
+    if (isRecoveredStripeEvent(event) && invoice.status !== 'open') return;
     const customerId = invoice.customer as string;
     const dbTenant = await tenantsRepo.getOneBy('stripe_customer_id', {
       tenant_id: '1',
