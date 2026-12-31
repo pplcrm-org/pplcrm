@@ -69,6 +69,7 @@ apps/
           2026-12-30-b-workspace-scoped-file-keys.ts
           2026-12-30-campaign-addon-and-extra-seats.ts
           2026-12-31-custom-fields.ts
+          2026-12-31-f-claimable-jobs-index.ts
           schema.sql
         config/
           email-folders.config.ts
@@ -245,6 +246,7 @@ apps/
           hibp.ts
           html-escape.ts
           import-rows.ts
+          keyed-limiter.ts
           like-escape.ts
           link-tokens.ts
           list-campaign.ts
@@ -271,6 +273,7 @@ apps/
           request-id.ts
           request-logging.ts
           request-scope.ts
+          request-slots.ts
           rest-auth.ts
           run-again.ts
           savepoint.ts
