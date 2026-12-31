@@ -62,6 +62,10 @@ describe('the daily check for missed SendGrid events', () => {
       };
     });
 
+  const setPlan = async (w: NewsletterWorkspace, plan: 'free' | 'movement'): Promise<void> => {
+    await db.updateTable('tenants').set({ subscription_plan: plan }).where('id', '=', w.tenantId).execute();
+  };
+
   const suppressions = async (w: NewsletterWorkspace): Promise<string[]> => {
     const rows = await db
       .selectFrom('email_suppressions')
@@ -220,6 +224,7 @@ describe('the daily check for missed SendGrid events', () => {
 
   it('asks each account that sends: the platform, the Free plan subuser and a workspace of its own', async () => {
     env.sendgridFreeTierSubuser = 'free_tier';
+    await setPlan(sender, 'movement');
     await setting(other, 'communications.sendgrid_api_key', OWN_KEY);
     await setting(other, 'communications.sendgrid_subuser_username', 'theirs');
     for (const w of [sender, other]) {
@@ -239,12 +244,26 @@ describe('the daily check for missed SendGrid events', () => {
         ]),
       ),
     );
-    expect(await suppressions(sender)).toEqual(['main@example.com hard_bounce', 'shared@example.com hard_bounce']);
+    expect(await suppressions(sender)).toEqual(['main@example.com hard_bounce']);
     expect(await suppressions(other)).toEqual(['own@example.com hard_bounce']);
     // The state is shown to the operator, so it must not hold a key.
     const rows = await db.selectFrom('ops_heartbeats').selectAll().where('name', 'like', 'missed\\_events:%').execute();
     expect(rows).toHaveLength(3);
     expect(JSON.stringify(rows)).not.toContain('SG.');
+  });
+
+  it('keeps the Free plan and the paid plans apart when each has its own SendGrid account', async () => {
+    env.sendgridFreeTierSubuser = 'free_tier';
+    await setPlan(sender, 'free');
+    await setPlan(other, 'movement');
+    for (const w of [sender, other]) await sentNewsletter(w, ['main@example.com', 'shared@example.com'], 6);
+    listed('main@example.com', 5, 'spam_reports');
+    listed('shared@example.com', 5, 'spam_reports', `${PLATFORM_KEY}|free_tier`);
+
+    await handleRecoverMissedEvents(db);
+
+    expect(await suppressions(sender)).toEqual(['shared@example.com spam_complaint']);
+    expect(await suppressions(other)).toEqual(['main@example.com spam_complaint']);
   });
 
   it('reads all pages, and the next day only the time since', async () => {

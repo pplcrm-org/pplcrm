@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'async_hooks';
 
 import { TRPCError } from '@trpc/server';
 
+import { TooManyRequestsError } from '../errors/app-errors';
 import { KeyedLimiter } from './keyed-limiter';
 
 /**
@@ -18,7 +19,10 @@ const slots = new KeyedLimiter({
   running: REQUESTS_AT_ONCE,
   waiting: MAX_WAITING_REQUESTS,
   waitMs: MAX_REQUEST_WAIT_MS,
-  message: 'Your workspace has too many requests running at the same time. Wait a few seconds and try again.',
+  refusal: () =>
+    new TooManyRequestsError(
+      'Your workspace has too many requests running at the same time. Wait a few seconds and try again.',
+    ),
 });
 
 interface HeldSlot {

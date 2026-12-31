@@ -12,6 +12,7 @@ interface WorkerInternals {
   isRunning: boolean;
   maxConcurrency: number;
   drain(): void;
+  hangingSearchMs: number;
   processNextJob(onFound?: () => void): Promise<boolean>;
   wakeUp(): void;
 }
@@ -141,6 +142,27 @@ describe('BackgroundJobWorker pool', () => {
     answers[1]?.(false);
     await soon();
     expect(answers).toHaveLength(2);
+  });
+
+  it('starts another search when one hangs, and the hanging one does not end it', async () => {
+    const worker = new BackgroundJobWorker();
+    const w = asInternals(worker);
+    workers.push(w);
+    w.hangingSearchMs = 3 * SOON_MS;
+    const answers: ((found: boolean) => void)[] = [];
+    vi.spyOn(w, 'processNextJob').mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    w.isRunning = true;
+    w.drain();
+    await soon();
+    expect(answers).toHaveLength(1); // not hanging yet
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+
+    answers[0]?.(false);
+    w.wakeUp();
+    await soon();
+    expect(answers).toHaveLength(2); // the second search is still under way
+    answers[1]?.(false);
+    await vi.waitFor(() => expect(answers).toHaveLength(3));
   });
 
   it('stop() waits for the search under way and starts no other', async () => {
