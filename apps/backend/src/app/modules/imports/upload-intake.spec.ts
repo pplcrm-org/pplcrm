@@ -107,6 +107,13 @@ describe('createUploadImport size + mapping checks', () => {
     await expect(createUploadImport(args)).rejects.toThrow(/couldn’t find the uploaded file/);
   });
 
+  it('asks to try again when storage does not answer', async () => {
+    const { args, addSpy } = baseArgs();
+    args.storageService = { getSizeBytes: vi.fn().mockRejectedValue(new Error('File storage is down')) };
+    await expect(createUploadImport(args)).rejects.toThrow(/Try again in a minute/);
+    expect(addSpy).not.toHaveBeenCalled();
+  });
+
   it('refuses an empty upload', async () => {
     const { args } = baseArgs();
     args.storageService = makeStorage(0).storage;

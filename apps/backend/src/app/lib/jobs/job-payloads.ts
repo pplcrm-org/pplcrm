@@ -89,7 +89,7 @@ export const jobPayloadSchema = z.discriminatedUnion('type', [
     wiped_tenant_id: idSchema,
     keys: z.array(z.string()),
   }),
-  // Delete an uploaded file that nothing names a day after its upload address was given out. The key is
+  // Delete an uploaded file that nothing names a day after its upload was announced (lib/jobs/unused-upload-queue.ts). The key is
   // `upload_tenant_id` for the same reason as `wiped_tenant_id` above: the workspace may be gone by then.
   z.object({
     type: z.literal('delete-unused-upload'),

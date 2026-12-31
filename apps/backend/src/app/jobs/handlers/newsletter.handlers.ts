@@ -344,10 +344,11 @@ export async function handleSendNewsletter(
   // Render the stored editor HTML into email-ready HTML once (block-JSON stripped, relative image
   // URLs made absolute against APP_URL, preview text injected as a hidden preheader). Merge tokens
   // are left in the content and resolved per-recipient via SendGrid substitutions below.
-  const renderedHtml = renderNewsletterHtml(newsletter.html_content || '', {
-    baseUrl: env.appUrl,
-    previewText: newsletter.preview_text,
-  });
+  const renderedHtml = await renderNewsletterHtml(
+    newsletter.html_content || '',
+    { baseUrl: env.appUrl, previewText: newsletter.preview_text },
+    { tenantId, from: 'job' },
+  );
   // Uploaded images in this newsletter are going out in an email and must never be swept. Marked
   // before the first batch, and again on a resumed send (a no-op for rows already marked).
   await markNewsletterImagesSent(db, tenantId, newsletter.html_content);

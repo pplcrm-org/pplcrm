@@ -27,6 +27,7 @@ import { findUserToNotify } from '../../lib/tenant-members';
 import { OUTSIDE_SERVICE_MAX_ATTEMPTS, outsideServiceRetryDelayMs } from '../../lib/jobs/job-errors';
 import type { JobFailureHook } from '../../lib/jobs/job-failure-hook';
 import type { JobPayloadOf } from '../../lib/jobs/job-payloads';
+import { queueUnusedUploadCleanup } from '../../lib/jobs/unused-upload-queue';
 
 /**
  * Donation-document jobs: acknowledge a gift the moment it commits, render + email one document,
@@ -186,14 +187,33 @@ function donorMailCopy(receipt: ReceiptRow, orgName: string): { subject: string;
   }
 }
 
+/** The receipt was cancelled or otherwise changed after its PDF was drawn, so that PDF is wrong. */
+class ReceiptChangedError extends Error {
+  constructor() {
+    super('The receipt changed while its PDF was drawn.');
+    this.name = 'ReceiptChangedError';
+  }
+}
+
+function readReceipt(db: Kysely<Models>, tenantId: string, receiptId: string): Promise<ReceiptRow | undefined> {
+  return db
+    .selectFrom('donation_receipts')
+    .selectAll()
+    .where('tenant_id', '=', tenantId)
+    .where('id', '=', receiptId)
+    .executeTakeFirst();
+}
+
 /**
  * Store the PDF of one document if it has none yet, and return the row as it then stands.
  *
- * Two callers can reach the same receipt at once: issuing an official receipt queues a
- * render-receipt-pdf job, and the year-end batch renders the same receipt straight away. Both used
- * to see `file_id` empty and both rendered, leaving two PDFs and two `files` rows. A
- * transaction-scoped advisory lock keyed on the receipt makes them take turns, and the row is read
- * again under the lock, so the second caller finds the first one's file and renders nothing.
+ * The PDF is drawn and uploaded before the transaction starts, so a slow storage account does not
+ * hold a database connection. The transaction then decides whether the upload is used. Two callers can
+ * reach the same receipt at once: issuing an official receipt queues a render-receipt-pdf job, and the
+ * year-end batch renders the same receipt straight away. Both may upload; an advisory lock keyed on the
+ * receipt makes them take turns to record the file, and the second one finds the first one's and
+ * deletes its own. A `delete-unused-upload` job queued before the upload removes a file left behind by a
+ * process that stopped in between.
  */
 async function ensureReceiptFile(
   db: Kysely<Models>,
@@ -202,29 +222,49 @@ async function ensureReceiptFile(
   receiptId: string,
   userId: string | null,
 ): Promise<ReceiptRow | undefined> {
+  const drawn = await readReceipt(db, tenantId, receiptId);
+  if (!drawn || drawn.file_id) return drawn;
+
+  const pdf = await buildPdf(controller, tenantId, drawn);
+  const storageKey = `receipts/${tenantId}/${crypto.randomUUID()}.pdf`;
+  await queueUnusedUploadCleanup(tenantId, storageKey);
+  await new StorageService().upload(storageKey, pdf, 'application/pdf');
+
+  try {
+    const { receipt, used } = await recordReceiptFile(db, tenantId, drawn, userId, { pdf, storageKey });
+    if (!used) await deleteUnusedReceiptFile(tenantId, storageKey);
+    return receipt;
+  } catch (err) {
+    // After any other failure it is not certain that nothing was stored, so the queued job decides.
+    if (err instanceof ReceiptChangedError) await deleteUnusedReceiptFile(tenantId, storageKey);
+    throw err;
+  }
+}
+
+/** Point the receipt at its uploaded PDF, unless it has one by now. */
+async function recordReceiptFile(
+  db: Kysely<Models>,
+  tenantId: string,
+  drawn: ReceiptRow,
+  userId: string | null,
+  upload: { pdf: Buffer; storageKey: string },
+): Promise<{ receipt: ReceiptRow | undefined; used: boolean }> {
+  const receiptId = String(drawn.id);
   return db.transaction().execute(async (trx) => {
     await sql`SELECT pg_advisory_xact_lock(hashtext(${`receipt-file:${receiptId}`}))`.execute(trx);
-    const current = await trx
-      .selectFrom('donation_receipts')
-      .selectAll()
-      .where('tenant_id', '=', tenantId)
-      .where('id', '=', receiptId)
-      .executeTakeFirst();
-    if (!current || current.file_id) return current;
+    const current = await readReceipt(trx, tenantId, receiptId);
+    if (!current || current.file_id) return { receipt: current, used: false };
 
-    const pdf = await buildPdf(controller, tenantId, current);
-    const storageKey = `receipts/${tenantId}/${crypto.randomUUID()}.pdf`;
-    await new StorageService().upload(storageKey, pdf, 'application/pdf');
     const fileRow = await trx
       .insertInto('files')
       .values({
         tenant_id: tenantId,
-        filename: receiptFilename(current),
+        filename: receiptFilename(drawn),
         mime_type: 'application/pdf',
-        size_bytes: pdf.length,
-        storage_key: storageKey,
-        sha256_hex: crypto.createHash('sha256').update(pdf).digest('hex'),
-        uploaded_by: userId ?? current.createdby_id,
+        size_bytes: upload.pdf.length,
+        storage_key: upload.storageKey,
+        sha256_hex: crypto.createHash('sha256').update(upload.pdf).digest('hex'),
+        uploaded_by: userId ?? drawn.createdby_id,
       })
       .returning('id')
       .executeTakeFirstOrThrow();
@@ -235,13 +275,22 @@ async function ensureReceiptFile(
       .set({ file_id: fileId, pdf_failed_at: null, pdf_error: null, updated_at: new Date() })
       .where('tenant_id', '=', tenantId)
       .where('id', '=', receiptId)
-      .where('status', '=', current.status)
+      .where('status', '=', drawn.status)
       .executeTakeFirst();
-    // Cancelled while it was drawn: this PDF lacks the CANCELLED mark. No row points at it; the job is
-    // tried again, and the cancellation queued a drawing of its own.
-    if (saved.numUpdatedRows === 0n) throw new Error('The receipt changed while its PDF was drawn.');
-    return { ...current, file_id: fileId };
+    // Cancelled while it was drawn: this PDF lacks the CANCELLED mark. The job is tried again, and the
+    // cancellation queued a drawing of its own.
+    if (saved.numUpdatedRows === 0n) throw new ReceiptChangedError();
+    return { receipt: { ...current, file_id: fileId }, used: true };
   });
+}
+
+/** Best effort: the job queued before the upload tries again a day later. */
+async function deleteUnusedReceiptFile(tenantId: string, storageKey: string): Promise<void> {
+  try {
+    await new StorageService().delete(storageKey);
+  } catch (err) {
+    logger.warn({ err, tenantId, storageKey }, 'An unused receipt PDF was not deleted yet');
+  }
 }
 
 /**
@@ -271,6 +320,8 @@ export async function renderAndDeliverReceipt(
   // thank-you for a reversed gift. The PDF above is still rendered and stored (a cancelled document
   // stays downloadable, stamped CANCELLED); only the email is skipped.
   if (!opts.email || current.status !== 'issued' || current.emailed_at || !current.donor_email) return 'stored';
+  // Drawn before the transaction: a receipt with a signature image reads that image from storage.
+  const pdf = await buildPdf(controller, tenantId, current);
   const emailed = await db.transaction().execute(async (trx) => {
     // Held until commit: a second delivery of the same document waits here, then sees emailed_at.
     await sql`SELECT pg_advisory_xact_lock(hashtext(${`receipt-email:${receiptId}`}))`.execute(trx);
@@ -281,7 +332,7 @@ export async function renderAndDeliverReceipt(
       .where('id', '=', receiptId)
       .executeTakeFirst();
     if (!fresh || fresh.status !== 'issued' || fresh.emailed_at || !fresh.donor_email) return false;
-    await sendReceiptEmail(db, controller, tenantId, current, fresh.donor_email);
+    await sendReceiptEmail(db, tenantId, current, pdf, fresh.donor_email);
     const sentAt = new Date();
     await trx
       .updateTable('donation_receipts')
@@ -298,13 +349,12 @@ export async function renderAndDeliverReceipt(
 /** Build and send the donor email for one stored document. */
 async function sendReceiptEmail(
   db: Kysely<Models>,
-  controller: DonationReceiptsController,
   tenantId: string,
   current: ReceiptRow,
+  pdf: Buffer,
   donorEmail: string,
 ): Promise<void> {
   const receiptId = String(current.id);
-  const pdf = await buildPdf(controller, tenantId, current);
   const attachment: MailAttachment = {
     name: receiptFilename(current),
     contentBase64: pdf.toString('base64'),

@@ -135,6 +135,23 @@ describe('EmailIngesterService payload policy (integration)', () => {
       expect(uploadSpy).toHaveBeenCalledTimes(1);
     });
 
+    it('records the stored size of a file, whatever size the provider gives', async () => {
+      const content = Buffer.from('nine byte');
+      const attachments = [attachment('unsized.pdf', 0, content)];
+      await ingester.ingestEmail(makeEmail('MSG_UNSIZED', { attachments }), tenantId, campaignId, userId, INBOX);
+
+      const [row] = await attachmentsFor('MSG_UNSIZED');
+      const file = await db
+        .selectFrom('files')
+        .select('size_bytes')
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', row.file_id)
+        .executeTakeFirstOrThrow();
+      expect(Number(file.size_bytes)).toBe(content.length);
+      // The attachment keeps the provider's number, which finds the part in the message again.
+      expect(Number(row.size_bytes)).toBe(0);
+    });
+
     it('defers an oversized attachment, recording it without the payload', async () => {
       const size = EAGER_ATTACHMENT_MAX_BYTES + 1;
       let fetched = false;

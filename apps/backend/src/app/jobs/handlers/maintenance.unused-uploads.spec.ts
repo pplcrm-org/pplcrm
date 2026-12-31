@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IAuthKeyPayload } from '@common';
 import { BaseRepository } from '../../lib/base.repo';
 import { OUTSIDE_SERVICE_MAX_ATTEMPTS, isOutsideServiceFailure } from '../../lib/jobs/job-errors';
+import { queueUnusedUploadCleanup } from '../../lib/jobs/unused-upload-queue';
 import { verifyUploadHandle } from '../../lib/signed-download';
 import { StorageService } from '../../lib/storage.service';
 import { runAcrossTenants, runWithTenant } from '../../lib/tenant-context';
@@ -178,6 +179,28 @@ describe('files uploaded and then never used', () => {
     expect(deleteFile).not.toHaveBeenCalled();
   });
 
+  it('deletes a receipt PDF that no receipt uses, and keeps the PDF of another receipt', async () => {
+    const unused = `receipts/${tenantId}/unused.pdf`;
+    const used = `receipts/${tenantId}/used.pdf`;
+    keys.push(unused, used);
+    await db
+      .insertInto('files')
+      .values({
+        tenant_id: tenantId,
+        filename: 'receipt.pdf',
+        mime_type: 'application/pdf',
+        size_bytes: 10,
+        storage_key: used,
+        uploaded_by: userId,
+      })
+      .execute();
+    for (const key of [unused, used]) {
+      await runWithTenant(tenantId, () => queueUnusedUploadCleanup(tenantId, key));
+      await runCleanup(key);
+    }
+    expect(deleteFile.mock.calls).toEqual([[unused]]);
+  });
+
   it('tries again when the storage service refuses', async () => {
     const key = await askForImportAddress();
     deleteFile.mockRejectedValue(new Error('storage unavailable'));
@@ -186,7 +209,11 @@ describe('files uploaded and then never used', () => {
   });
 
   it('never deletes a key outside the uploads of the workspace it names', async () => {
-    for (const storage_key of [`imports/source/${rand()}/a.csv`, `receipts/${tenantId}/a.pdf`]) {
+    for (const storage_key of [
+      `imports/source/${rand()}/a.csv`,
+      `receipts/${rand()}/a.pdf`,
+      `exports/${tenantId}/a.csv`,
+    ]) {
       await executeJob({ type: 'delete-unused-upload', upload_tenant_id: tenantId, storage_key }, db);
     }
     expect(deleteFile).not.toHaveBeenCalled();

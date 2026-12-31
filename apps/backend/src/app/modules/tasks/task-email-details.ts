@@ -28,8 +28,11 @@ export interface TaskEmailDetails {
  * from that same cleaned markup. A description that is empty, or that is empty once
  * cleaned (an empty editor paragraph, or only a script), gives null, and the email leaves it out.
  */
-export function taskEmailDetails(details: string | null | undefined): TaskEmailDetails | null {
-  const cleaned = sanitizeHtml(taskDetailsHtml(details));
+export async function taskEmailDetails(
+  tenantId: string,
+  details: string | null | undefined,
+): Promise<TaskEmailDetails | null> {
+  const cleaned = await sanitizeHtml(taskDetailsHtml(details), { tenantId, from: 'request' });
   const text = htmlToPlainText(cleaned);
   if (!text) return null;
   return { html: trustedHtml(cleaned), text };
