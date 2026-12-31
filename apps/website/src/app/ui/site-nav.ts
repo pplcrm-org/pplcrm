@@ -7,6 +7,8 @@ export interface NavLink {
   readonly label: string;
   /** Internal router path. */
   readonly path: string;
+  /** Base name of the icon beside the link in the phone menu. */
+  readonly icon?: string;
 }
 
 /** Links under one heading in a menu. */
@@ -43,7 +45,7 @@ export function audiencePath(id: OrgMode): string {
 /** The feature pages by group. Shared by the header's "Features" menu and the mobile menu. */
 export const FEATURE_NAV: readonly NavGroup[] = FEATURE_GROUPS.map((group) => ({
   label: group.label,
-  items: group.features.map((feature) => ({ label: feature.menu, path: feature.href })),
+  items: group.features.map((feature) => ({ label: feature.menu, path: feature.href, icon: feature.icon })),
 }));
 
 /** Comes after the groups in the menus, and stands for all of them in the footer. */
