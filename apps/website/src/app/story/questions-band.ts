@@ -12,10 +12,7 @@ import type { QuestionsStory } from './story-types';
     <section class="story bg-mist">
       <div class="story-wrap px-6 py-20 md:py-28">
         <h2 class="story-display max-w-[960px]">{{ story().heading }}</h2>
-        <p class="mt-6 max-w-[680px] text-xl leading-relaxed text-base-content/80">
-          Make a list from what people have done, like opening a newsletter, registering for an event or taking a shift.
-          It updates before each newsletter goes out, so the right people get it.
-        </p>
+        <p class="mt-6 max-w-[680px] text-xl leading-relaxed text-base-content/80">{{ story().intro }}</p>
         <ul class="mt-12 grid gap-5 lg:grid-cols-3">
           @for (item of story().questions; track item.question) {
             <li class="flex flex-col rounded-[28px] bg-white p-[clamp(24px,2.6vw,34px)]">

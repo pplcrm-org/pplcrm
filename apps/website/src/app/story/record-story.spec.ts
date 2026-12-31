@@ -20,8 +20,26 @@ describe('RecordStory', () => {
     });
   }
 
+  it.each(Object.entries(AUDIENCE_STORIES))(
+    'tells %s about its own work, in months that follow each other',
+    (_page, story) => {
+      const months = 'January February March April May June July August September October November December'.split(' ');
+      const order = story.record.steps.map((step) => months.indexOf(step.when));
+      expect(order).toEqual([...new Set(order)].sort((a, b) => a - b));
+      expect(order).not.toContain(-1);
+    },
+  );
+
+  it('keeps door knocking off the pages of organizations that have it switched off', () => {
+    for (const story of [AUDIENCE_STORIES.nonprofit, AUDIENCE_STORIES.church]) {
+      expect(JSON.stringify([story.record, story.questions])).not.toMatch(/door knock|canvass/i);
+      expect(story.bands).not.toContain('field');
+    }
+  });
+
   it('keeps donations off the page for offices, which leave them to the campaign', () => {
     const office = AUDIENCE_STORIES.office;
-    expect(JSON.stringify([office.record, office.questions])).not.toMatch(/donat|gives|given/i);
+    expect(JSON.stringify([office.record, office.questions, office.features.intro])).not.toMatch(/donat|gives|given/i);
+    expect(office.features.without).toContain('/features/fundraising');
   });
 });

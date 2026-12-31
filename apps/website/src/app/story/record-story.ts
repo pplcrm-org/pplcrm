@@ -66,7 +66,6 @@ const PLACES = [
             </li>
           }
         </ol>
-        <a routerLink="/features" class="story-more text-[17px] text-primary md:col-start-2">Browse all features →</a>
       </div>
     </section>
   `,

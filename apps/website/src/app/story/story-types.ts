@@ -56,6 +56,7 @@ export interface RecordQuestion {
 
 export interface QuestionsStory {
   readonly heading: string;
+  readonly intro: string;
   readonly questions: readonly [RecordQuestion, RecordQuestion, RecordQuestion];
 }
 
@@ -72,6 +73,7 @@ export interface ChatStory {
 /** The words on the canvassing map: what the section says, and what one resident answered. */
 export interface FieldStory {
   readonly heading: string;
+  readonly body: string;
   readonly answer: string;
 }
 
@@ -97,11 +99,30 @@ export interface ClosingStory {
   readonly body: string;
 }
 
+/** The sections between the top of a page and its prices. Each page shows the ones its organization uses. */
+export type StoryBand = 'chat' | 'record' | 'questions' | 'field' | 'features';
+
+/** The list of feature pages on a page: which groups come first, and which features it leaves out. */
+export interface FeaturesStory {
+  readonly heading: string;
+  readonly intro: string;
+  /** Group labels from feature-list.ts, in the order this organization cares about them. */
+  readonly groups: readonly string[];
+  /** Addresses of the feature pages this organization seldom needs. */
+  readonly without: readonly string[];
+  /** Says what was left out, before the link to all features. Empty when nothing was. */
+  readonly more: string;
+}
+
 export interface PageStory {
+  /** In the order they are shown. `record` is on every page: the "See features" button leads to it. */
+  readonly bands: readonly StoryBand[];
+  readonly features: FeaturesStory;
   readonly record: RecordStory;
   readonly questions: QuestionsStory;
   readonly chat: ChatStory;
   readonly field: FieldStory;
+  /** What the two steps up bring, in the words of the page's organization. */
   readonly plans: { readonly movement: string; readonly campaign: string };
   readonly closing: ClosingStory;
 }

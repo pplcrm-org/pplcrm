@@ -9,6 +9,7 @@ import { AudienceBar } from '../story/audience-bar';
 import { ChatBand } from '../story/chat-band';
 import { ClosingBand } from '../story/closing-band';
 import { DataBand } from '../story/data-band';
+import { FeatureIndex } from '../story/feature-index';
 import { FieldBand } from '../story/field-band';
 import { NetworkHero } from '../story/network-hero';
 import { PriceBand } from '../story/price-band';
@@ -23,8 +24,8 @@ import { SIGNUP_URL, audiencePath, signupUrlFor } from '../ui/site-nav';
 import { environment } from '../../environments/environment';
 
 const GENERAL_HERO: Hero = {
-  h1: 'A CRM for community organizations',
-  sub: 'Each email, donation, event and volunteer shift is added to the person’s record, so you know them better every time they take part.',
+  h1: 'One CRM in place of several tools',
+  sub: 'Newsletters, a shared inbox, donations, events, volunteer shifts and canvassing all keep one record for each person. Anyone on your team can see what’s already happened before they reply.',
   url: 'app.pplcrm.com/households',
   img: 'assets/site-shots/04-shot.webp',
   alt: 'Households in a sample workspace, showing the members at each address, their ward and the date of last contact.',
@@ -49,6 +50,7 @@ const AUDIENCE_CAPTIONS: Readonly<Record<OrgMode, string>> = {
     QuestionsBand,
     ChatBand,
     FieldBand,
+    FeatureIndex,
     PriceBand,
     DataBand,
     ClosingBand,
