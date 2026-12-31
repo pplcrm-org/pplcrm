@@ -71,8 +71,8 @@ set the assignment's `volunteer_person_id` to NULL (the row stays as turf histor
 turfs alike) enqueues the volunteer's personal `/t/` URL
 by email and/or SMS via `lib/mail/volunteer-link-notify.ts` inside the assignment
 transaction (URL base `env.companionUrl` / `COMPANION_URL`; prod
-`https://go.pplcrm.com`), returning `sent: { email, sms }` so the UI can warn when
-the person has no contacts on file.
+`https://go.pplcrm.com`), returning `sent: { email, sms, sms_limit_reached }` so the UI
+can warn when the person has no contacts on file or gets no text because a limit is reached.
 
 ## Backend (`apps/backend/src/app/modules/companion-access/`)
 
@@ -356,6 +356,16 @@ is the gatekeeper — a mobile that can't be normalized simply isn't offered as 
 verification channel. It lives in `@common` (`libs/common/src/lib/phone.ts`) and is
 re-exported from `lib/sms/phone` for every backend caller, so the Profile page's mobile
 field rejects an un-textable number with the exact rule the sender applies.
+
+**Limits** (`lib/sms/sms-limits.ts`, taken by `enqueueSms` in its transaction): 500 a day and 1,500 a
+month per workspace, 1,500 a day for all workspaces (`SMS_DAILY_LIMIT_ALL_WORKSPACES`), in UTC. The operator
+overrides one workspace in `tenants.sms_daily_limit` / `sms_monthly_limit` (steps in
+`deploy/PROD-CHECKLIST.md` §9) and is emailed at 80% of the month and at each limit. `enqueueSms` never
+throws for a limit; it returns `{ status: 'limit' }` and each caller decides. A code (`joinStart`,
+`verifyStart`, phone verification) throws, which also undoes the new code, and says to use email. A turf
+assignment lands and reports `sms_limit_reached`. An approval text is skipped. Queue the text last in the
+transaction, because the counting rows stay locked until it ends. A test that mocks `enqueueSms` must
+return a status.
 
 **Approve-by-text** rides on `notifyAdminsOfPendingVolunteer`, which fires from
 `verifyConfirm` for BOTH front doors (assignment link and QR join) — extending it once

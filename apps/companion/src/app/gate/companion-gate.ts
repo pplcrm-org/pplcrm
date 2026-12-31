@@ -251,6 +251,11 @@ function looksLikeMobile(contact: string): boolean {
                   Resend code
                 }
               </button>
+              @if (joinChannel() === 'sms') {
+                <button type="button" class="btn btn-ghost btn-sm" (click)="useEmailInstead()">
+                  Use your email instead
+                </button>
+              }
             </form>
           }
           @if (!sentTo() && error()) {
@@ -464,6 +469,16 @@ export class CompanionGate implements OnInit {
     const contacts = this.access()?.contacts ?? [];
     const only = contacts.length === 1 ? contacts[0] : undefined;
     if (only && sent) void this.send(only.channel);
+  }
+
+  /** Back to the sign-up form, for someone who gave a mobile number and gets no text. Their name stays. */
+  protected useEmailInstead(): void {
+    this.verifyToken.set(null);
+    this.joinChannel.set(null);
+    this.sentTo.set(null);
+    this.codeValue = '';
+    this.joinContact = '';
+    this.error.set(null);
   }
 
   protected async send(channel: CompanionVerifyChannel): Promise<void> {

@@ -23,6 +23,7 @@ import {
 } from '../../../errors/app-errors';
 import { buyExtraSeats, getSeatUsage, requireSeat } from '../../billing/staff-seats';
 import { hashPassword } from '../../../lib/password-hash';
+import { assertStaffAccountMailAllowed } from '../../../lib/staff-account-mail-limit';
 import { tombstoneAuthUser } from '../../../lib/tombstone-user';
 import { logger } from '../../../logger';
 import { DEMO_MODE_INVITES_BLOCKED_MESSAGE, assertNotDemoMode } from '../../demo/demo-guard';
@@ -197,6 +198,7 @@ export class AuthUserAdminService extends AuthServiceBase {
     if (authUser.deactivated_at) {
       throw new BadRequestError('This account is deactivated. Reactivate it before resending the invitation.');
     }
+    await assertStaffAccountMailAllowed(auth.tenant_id, authUser.email);
 
     const tempPassword = this.generateTempPassword();
     const password = await hashPassword(tempPassword);
@@ -257,6 +259,7 @@ export class AuthUserAdminService extends AuthServiceBase {
     if (authUser.deactivated_at != null) {
       throw new BadRequestError('This user is deactivated. Reactivate them before you send a password reset.');
     }
+    await assertStaffAccountMailAllowed(auth.tenant_id, authUser.email);
 
     return await this.getRepo()
       .transaction()
@@ -541,6 +544,7 @@ export class AuthUserAdminService extends AuthServiceBase {
 
     // Campaigns §15 — the invitee's admin-assigned campaign; null = office context.
     const campaignId = await this.resolveAssignableCampaignId(auth.tenant_id, input.campaign_id);
+    await assertStaffAccountMailAllowed(auth.tenant_id, email);
 
     const tempPassword = this.generateTempPassword();
     const password = await hashPassword(tempPassword);
