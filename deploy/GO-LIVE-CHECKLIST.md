@@ -275,6 +275,14 @@ until this is live.
       2026-07-21**, and the secret was fixed to E.164 format (a bare 10-digit number was rejected;
       it now carries the leading `+1`, revision restarted; local `.env.production` synced). Read the
       current value with `az containerapp secret show`; it is not recorded here.
+- [ ] **Restrict the countries in Twilio.** Console → Messaging → Settings → **Geo permissions**: leave only
+      Canada and the United States on, save. pplCRM itself accepts mobile numbers of other countries (the
+      profile, sender verification and join pages say how to type one), so turn a country on when a customer
+      there needs texts.
+- [ ] **Set a usage alert in Twilio.** Console → Billing → **Usage triggers**: one trigger on the daily SMS
+      cost and one on the monthly SMS cost, both by email to the operations address. At about $0.017 a text,
+      the limit of 1,500 a day for all workspaces is about $26 a day. Also check that automatic recharge
+      has an amount you accept.
 - [ ] Test the companion `/t/:token` or `/r/:token` verify flow end-to-end (see `pplcrm-companion-access`).
 
 ## 6. Google & Microsoft
