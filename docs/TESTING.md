@@ -23,6 +23,10 @@ Adopted 2026-12-17 from the test audit recorded in `REVIEW11.md`.
 Run everything with `npx nx test` (all seven unit projects). Each project's thresholds are in its own
 `vite.config`.
 
+A pull request runs the suites that its files can break, by the rules in `tools/deploy/changed-parts.mjs`;
+a file without a rule runs all of them. A release runs all of them. A test that reads files of another
+project needs a rule there, or a change of those files does not run it until the release.
+
 ## 2. Which layer a test belongs in
 
 Put a test at the lowest layer that can actually observe the behaviour. Do not repeat the same
