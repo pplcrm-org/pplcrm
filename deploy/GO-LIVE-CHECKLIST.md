@@ -403,7 +403,7 @@ Re-verified against the live Container App: all expected env vars present (incl.
       the same image with `PROCESS_ROLE=worker`, check that `https://api.pplcrm.com/healthz/worker` stays 200,
       and only then set the existing app to `api`. Both apps then need the same secrets and the same image on
       every deploy; `deploy.yml` updates only `pplcrm-api` today. Each process opens up to `DB_POOL_MAX`
-      database connections, plus two in a process that runs jobs, so lower `DB_POOL_MAX` first (B1ms allows 35).
+      database connections, plus one for its health check and two in a process that runs jobs, so lower `DB_POOL_MAX` first (B1ms allows 35).
   - [ ] Before more than one **API** replica: passkey sign-in keeps its challenge in the memory of one process
         (`lib/webauthn-challenges.ts`), so it fails when the second request reaches another replica. Store
         it in the database first. Sign-in and code limits are already shared between replicas.

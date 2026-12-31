@@ -52,7 +52,7 @@ const db = (BaseRepository as any)._db;
  * Claim priority for every row this file inserts. The advisory lock above only serializes files
  * that also take it, and roughly thirty other spec files commit `pending` background_jobs rows
  * without taking it (a controller spec that creates households commits a geocoding job per
- * address, for one). Those rows are older, so `claimNextPendingJob`'s `priority DESC, id ASC`
+ * address, for one). Those rows are older, so `claimNextPendingJob`'s `priority DESC, run_at`
  * order preferred them over the row a test here had just inserted: `processNextJob()` returned
  * true having processed someone else's job, and the assertions about this test's own row then
  * failed in ways that looked like a worker bug — that is the CI failure this constant prevents.
@@ -232,7 +232,7 @@ describe('worker dead-lettering (attempts exhausted)', () => {
 
   it('never hands a dead-lettered job to a claimer again, even though it is the oldest row', async () => {
     const deadId = await insertPendingJob(`${queuePrefix}-poison`, 1);
-    // A younger row: after the poison job dies, FIFO (lowest id) would still prefer the poison row
+    // A younger row: after the poison job dies, FIFO (due longest) would still prefer the poison row
     // if 'failed' were claimable, so claiming this one proves the dead row is out of the queue.
     const sentinelId = await insertPendingJob(`${queuePrefix}-sentinel`, 3);
 

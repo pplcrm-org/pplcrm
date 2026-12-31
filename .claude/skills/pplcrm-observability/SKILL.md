@@ -95,7 +95,10 @@ page us" — if you weaken this materially, update `security-content.ts` (see `p
 Rules: liveness must NEVER check the DB (a DB outage would restart-loop the app); `/healthz` must
 NEVER include worker/queue state (a jammed queue must not pull the API from ingress). `/healthz`
 reuses its result for 5 s (`HEALTH_CACHE_MS`), so unauthenticated probe traffic cannot become
-database load. The probe
+database load. It asks over a database connection of its own, not one of the app's pool: a pool in
+which every connection is busy is not a dead database and must not take the only container out of
+service. `/healthz/worker` does use the app's pool, so it answers 503 when the pool gives out no
+connection. The probe
 YAML patch lives in `deploy/GO-LIVE-CHECKLIST.md` §10 (probes are YAML-only; `az containerapp
 update` has no probe flags).
 

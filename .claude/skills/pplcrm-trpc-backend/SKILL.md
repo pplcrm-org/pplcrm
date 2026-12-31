@@ -243,6 +243,25 @@ await emitDomainEvent({ type: 'person.created', tenantId, personId, origin: 'web
   (`vi.spyOn(DonationsService.prototype, 'createCheckoutSession')`), which intercepts calls made
   through the controller as well.
 
+## What one workspace may use at once
+
+One process serves every workspace, so each shared resource has a limit per workspace:
+
+| Limit                                                                      | Where                                       | Above it                                    |
+| -------------------------------------------------------------------------- | ------------------------------------------- | ------------------------------------------- |
+| 4 signed-in tRPC calls running; 200 more wait in order, each at most 15 s  | `lib/request-slots.ts`, used by `isAuthed`  | `TooManyRequestsError`                      |
+| 8 of the 11 pool connections (requests, REST routes and jobs); 5 s waiting | `lib/base.repo.ts` (`workspaceConnections`) | `TooManyRequestsError`                      |
+| Jobs running at once                                                       | `lib/jobs/job-claim.ts`                     | the job waits; other workspaces' jobs go on |
+| People per automation run: 500, the workspaces take turns                  | `jobs/handlers/workflows.handlers.ts`       | the next run starts at once                 |
+
+- A call made from inside a call keeps the place it already has.
+- A procedure that waits long for an outside service and needs no database meanwhile gives its place
+  to the next call: `await withoutRequestSlot(() => slowOutsideCall())`. Never call it with a
+  transaction open.
+- Within a priority, the job that has been due longest is claimed first.
+- A process uses at most 14 database connections: 11 pool, 2 `LISTEN`, 1 health check. A release runs
+  two processes, and the server allows 35.
+
 ## Module boundaries: `local/no-new-cross-module-import`
 
 `nx lint backend` rejects an import from one `modules/<a>/` into another `modules/<b>/`, and from

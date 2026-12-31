@@ -208,6 +208,7 @@ export const router = trpc.router;
 import { BaseRepository } from './app/lib/base.repo';
 import { resolveCampaignPin } from './app/lib/campaign-pin';
 import { assertWithinRateLimit, isRateLimited } from './app/lib/rate-limiter';
+import { inRequestSlot } from './app/lib/request-slots';
 import { runAcrossTenants, runWithTenant } from './app/lib/tenant-context';
 import { hashToken } from './app/lib/token-hash';
 
@@ -328,98 +329,102 @@ const isAuthed = middleware(async (opts) => {
   // checkout, so Postgres RLS scopes every query — a backstop beneath the
   // app-level `.where('tenant_id', …)` filters. Wrapping the auth lookups too is
   // harmless (they are already tenant-scoped) and covers all downstream resolvers.
-  return runWithTenant(auth.tenant_id, async () => {
-    let user: { role: string | null; verified: boolean; campaign_id: string | null } | undefined;
-    if (/^\d+$/.test(auth.user_id)) {
-      const record = await BaseRepository.dbInstance
-        .selectFrom('authusers')
-        .select(['role', 'verified', 'campaign_id'])
-        .where('id', '=', auth.user_id)
+  //
+  // Only a few calls of one workspace run at once; the rest wait here, before their first query.
+  return inRequestSlot(auth.tenant_id, opts.signal, () =>
+    runWithTenant(auth.tenant_id, async () => {
+      let user: { role: string | null; verified: boolean; campaign_id: string | null } | undefined;
+      if (/^\d+$/.test(auth.user_id)) {
+        const record = await BaseRepository.dbInstance
+          .selectFrom('authusers')
+          .select(['role', 'verified', 'campaign_id'])
+          .where('id', '=', auth.user_id)
+          .where('tenant_id', '=', auth.tenant_id)
+          .executeTakeFirst();
+        if (record) {
+          user = {
+            role: record.role,
+            verified: record.verified === true || String(record.verified) === 'true',
+            campaign_id: record.campaign_id != null ? String(record.campaign_id) : null,
+          };
+        }
+      }
+
+      if (!user) {
+        throw new TRPCError({ code: 'UNAUTHORIZED' });
+      }
+
+      // Enforce session revocation. The access token embeds the plaintext session_id;
+      // its hash must still map to an active, unexpired row in `sessions`. Deleting the
+      // session (sign-out, tenant pause/deletion, password reset, email-change confirm)
+      // therefore invalidates the access token immediately instead of leaving it usable
+      // until the ~30-minute JWT expiry.
+      const session = await BaseRepository.dbInstance
+        .selectFrom('sessions')
+        .select(['id', 'expires_at'])
+        .where('session_id', '=', hashToken(auth.session_id))
+        .where('user_id', '=', auth.user_id)
         .where('tenant_id', '=', auth.tenant_id)
+        .where('status', '=', 'active')
         .executeTakeFirst();
-      if (record) {
-        user = {
-          role: record.role,
-          verified: record.verified === true || String(record.verified) === 'true',
-          campaign_id: record.campaign_id != null ? String(record.campaign_id) : null,
-        };
+
+      if (!session) {
+        throw new TRPCError({ code: 'UNAUTHORIZED' });
       }
-    }
-
-    if (!user) {
-      throw new TRPCError({ code: 'UNAUTHORIZED' });
-    }
-
-    // Enforce session revocation. The access token embeds the plaintext session_id;
-    // its hash must still map to an active, unexpired row in `sessions`. Deleting the
-    // session (sign-out, tenant pause/deletion, password reset, email-change confirm)
-    // therefore invalidates the access token immediately instead of leaving it usable
-    // until the ~30-minute JWT expiry.
-    const session = await BaseRepository.dbInstance
-      .selectFrom('sessions')
-      .select(['id', 'expires_at'])
-      .where('session_id', '=', hashToken(auth.session_id))
-      .where('user_id', '=', auth.user_id)
-      .where('tenant_id', '=', auth.tenant_id)
-      .where('status', '=', 'active')
-      .executeTakeFirst();
-
-    if (!session) {
-      throw new TRPCError({ code: 'UNAUTHORIZED' });
-    }
-    if (session.expires_at && new Date(session.expires_at).getTime() < Date.now()) {
-      throw new TRPCError({ code: 'UNAUTHORIZED' });
-    }
-
-    if (opts.type === 'mutation' && user.role === 'viewer') {
-      const isExempt = VIEWER_ALLOWED_MUTATIONS.some((name) => opts.path === name || opts.path.endsWith(`.${name}`));
-      if (!isExempt) {
-        throw new TRPCError({
-          code: 'FORBIDDEN',
-          message: 'Viewers are not allowed to make changes.',
-        });
+      if (session.expires_at && new Date(session.expires_at).getTime() < Date.now()) {
+        throw new TRPCError({ code: 'UNAUTHORIZED' });
       }
-    }
 
-    // Campaigns §15 — everyone who is not an admin/owner belongs to exactly one
-    // campaign (their admin-assigned one, or the office when unassigned).
-    //
-    // This resolves the pin for ALL such callers, not just those who happened to
-    // send a campaign key. The pin is then bound to the async context below, so
-    // repositories scope by it even when the request names no campaign at all —
-    // previously, omitting `campaignId` disabled scoping and returned every
-    // campaign's rows. A campaign key that disagrees with the pin is still a
-    // cross-campaign attempt and is refused here.
-    let pinnedCampaign: string | null = null;
-    if (!isPrivilegedRole(user.role)) {
-      pinnedCampaign = await resolveCampaignPin(BaseRepository.dbInstance, {
-        tenant_id: auth.tenant_id,
-        role: user.role,
-        campaign_id: user.campaign_id,
-      });
-
-      for (const id of collectCampaignIds(await opts.getRawInput())) {
-        if (id !== pinnedCampaign) {
+      if (opts.type === 'mutation' && user.role === 'viewer') {
+        const isExempt = VIEWER_ALLOWED_MUTATIONS.some((name) => opts.path === name || opts.path.endsWith(`.${name}`));
+        if (!isExempt) {
           throw new TRPCError({
             code: 'FORBIDDEN',
-            // The app reads the assignment when it opens, so it has to be loaded again to follow a change.
-            message:
-              'You can only work in your assigned campaign. If an Admin has changed your campaign, reload the page.',
+            message: 'Viewers are not allowed to make changes.',
           });
         }
       }
-    }
 
-    const authWithRole = {
-      ...auth,
-      role: user.role,
-      campaign_id: pinnedCampaign,
-    };
+      // Campaigns §15 — everyone who is not an admin/owner belongs to exactly one
+      // campaign (their admin-assigned one, or the office when unassigned).
+      //
+      // This resolves the pin for ALL such callers, not just those who happened to
+      // send a campaign key. The pin is then bound to the async context below, so
+      // repositories scope by it even when the request names no campaign at all —
+      // previously, omitting `campaignId` disabled scoping and returned every
+      // campaign's rows. A campaign key that disagrees with the pin is still a
+      // cross-campaign attempt and is refused here.
+      let pinnedCampaign: string | null = null;
+      if (!isPrivilegedRole(user.role)) {
+        pinnedCampaign = await resolveCampaignPin(BaseRepository.dbInstance, {
+          tenant_id: auth.tenant_id,
+          role: user.role,
+          campaign_id: user.campaign_id,
+        });
 
-    // Re-enter the async context carrying the campaign pin, so every query issued
-    // downstream is campaign-scoped without each call site having to remember.
-    return runWithTenant(auth.tenant_id, () => opts.next({ ctx: { ...ctx, auth: authWithRole } }), pinnedCampaign);
-  });
+        for (const id of collectCampaignIds(await opts.getRawInput())) {
+          if (id !== pinnedCampaign) {
+            throw new TRPCError({
+              code: 'FORBIDDEN',
+              // The app reads the assignment when it opens, so it has to be loaded again to follow a change.
+              message:
+                'You can only work in your assigned campaign. If an Admin has changed your campaign, reload the page.',
+            });
+          }
+        }
+      }
+
+      const authWithRole = {
+        ...auth,
+        role: user.role,
+        campaign_id: pinnedCampaign,
+      };
+
+      // Re-enter the async context carrying the campaign pin, so every query issued
+      // downstream is campaign-scoped without each call site having to remember.
+      return runWithTenant(auth.tenant_id, () => opts.next({ ctx: { ...ctx, auth: authWithRole } }), pinnedCampaign);
+    }),
+  );
 });
 
 export const authProcedure = publicProcedure.use(isAuthed);
