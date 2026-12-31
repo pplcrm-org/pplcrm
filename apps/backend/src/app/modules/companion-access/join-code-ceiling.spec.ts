@@ -175,7 +175,7 @@ describe('join-code daily send ceiling (joinStart)', () => {
     vi.setSystemTime(midday);
     enqueueSms = vi
       .spyOn(SmsService.prototype, 'enqueueSms')
-      .mockImplementation((): Promise<void> => Promise.resolve());
+      .mockImplementation(() => Promise.resolve({ status: 'queued' as const }));
     sendSms = vi.spyOn(SmsService.prototype, 'sendSms').mockImplementation((): Promise<void> => Promise.resolve());
     fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => {
       throw new Error('network call attempted in a spec');

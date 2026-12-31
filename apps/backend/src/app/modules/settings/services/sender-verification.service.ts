@@ -5,9 +5,11 @@ import { randomInt, timingSafeEqual } from 'crypto';
 import type { IAuthKeyPayload } from '../../../../../../../libs/common/src';
 import { env } from '../../../../env';
 import { AppError, BadRequestError, InternalError, TooManyRequestsError } from '../../../errors/app-errors';
-import { checkDurableRateLimit, checkSharedRateLimit } from '../../../lib/durable-rate-limiter';
+import { checkDurableRateLimit, checkSharedRateLimit, consumeRateLimit } from '../../../lib/durable-rate-limiter';
 import { TransactionalEmailService } from '../../../lib/mail/transactional-mail.service';
+import { describeWait } from '../../../lib/retry-wait';
 import { maskPhone, normalizeE164 } from '../../../lib/sms/phone';
+import { smsLimitMessage } from '../../../lib/sms/sms-limits';
 import { SmsService } from '../../../lib/sms/sms.service';
 import { hashToken } from '../../../lib/token-hash';
 import { logger } from '../../../logger';
@@ -23,6 +25,9 @@ import {
 
 const PHONE_CODE_TTL_MS = 10 * 60 * 1000;
 const PHONE_CODE_MAX_ATTEMPTS = 5;
+/** Sender verification emails one workspace may cause in a day (UTC). They go to any address staff type. */
+const SENDER_EMAILS_PER_DAY = 20;
+const DAY_MS = 24 * 60 * 60 * 1000;
 const VERIFIED_EMAILS_KEY = 'communications.verified_emails';
 
 /** Sender verification: the sending phone (SMS code) and single sender email addresses. */
@@ -76,7 +81,7 @@ export class SenderVerificationService extends SettingsService {
           },
           trx,
         );
-        await smsService.enqueueSms(
+        const text = await smsService.enqueueSms(
           {
             to: normalized,
             body: `Your pplCRM verification code is ${code}. It expires in 10 minutes.`,
@@ -84,6 +89,8 @@ export class SenderVerificationService extends SettingsService {
           },
           trx,
         );
+        // Also undoes the new code, so a code that was sent earlier still works.
+        if (text.status === 'limit') throw new TooManyRequestsError(smsLimitMessage(text));
       });
 
     return { success: true, phone: maskPhone(normalized) };
@@ -150,6 +157,15 @@ export class SenderVerificationService extends SettingsService {
     const key = process.env['SHARED_SECRET'] || env.sharedSecret;
     if (!key) {
       throw new InternalError('Server misconfiguration: SHARED_SECRET is missing.');
+    }
+
+    // 3. Workspace limit for a day, kept in the database so that a restart does not clear it.
+    const today = await consumeRateLimit(`senderVerifyEmail:day:${auth.tenant_id}`, SENDER_EMAILS_PER_DAY, DAY_MS);
+    if (!today.allowed) {
+      throw new TooManyRequestsError(
+        `Your workspace can request ${SENDER_EMAILS_PER_DAY} verification emails a day. Try again ${describeWait(today.retryAfterSec * 1000)}.`,
+        { retryAfterSec: today.retryAfterSec },
+      );
     }
 
     const signer = createSigner({

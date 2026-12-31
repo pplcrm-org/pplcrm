@@ -5,6 +5,7 @@ import { env } from '../../../env';
 import { InternalError } from '../../errors/app-errors';
 import { logger } from '../../logger';
 import { BaseRepository } from '../base.repo';
+import { takeSms, type SmsLimitReached } from './sms-limits';
 
 /** Deadline for the Twilio HTTP call — a hung provider connection must not stall a worker slot. */
 const TWILIO_TIMEOUT_MS = 15_000;
@@ -15,6 +16,12 @@ export interface SendSmsOptions {
   body: string;
   tenant_id?: string | null;
 }
+
+/**
+ * What became of a text. `withheld`: the workspace is suspended or in an unpaid demo. `limit`: a limit on
+ * texts is reached and nothing was queued, so the caller must not say that a text is on its way.
+ */
+export type EnqueueSmsResult = { status: 'queued' } | { status: 'withheld' } | ({ status: 'limit' } & SmsLimitReached);
 
 /**
  * Transactional SMS via the Twilio REST API. Mirrors TransactionalEmailService:
@@ -72,8 +79,16 @@ export class SmsService {
     }
   }
 
-  public async enqueueSms(options: SendSmsOptions, trx?: Transaction<Models> | Kysely<Models>): Promise<void> {
-    const dbClient = trx || BaseRepository.dbInstance;
+  /**
+   * Queue one text. Call it as the last write of the transaction: the rows that count texts stay locked
+   * until it ends. A limit never throws; the caller decides whether its own write still lands.
+   */
+  public async enqueueSms(
+    options: SendSmsOptions,
+    trx?: Transaction<Models> | Kysely<Models>,
+  ): Promise<EnqueueSmsResult> {
+    const dbClient = trx ?? BaseRepository.dbInstance;
+    if (!isTransaction(dbClient)) return dbClient.transaction().execute((own) => this.enqueueSms(options, own));
 
     // The pipe-level gate the email side gets from assertTenantMaySendTransactional. SMS
     // recipients are always audience-chosen numbers, and every message costs real Twilio money
@@ -99,8 +114,14 @@ export class SmsService {
           },
           'SMS withheld — workspace is suspended or in demo mode',
         );
-        return;
+        return { status: 'withheld' };
       }
+    }
+
+    const reached = await takeSms(dbClient, options.tenant_id || null);
+    if (reached) {
+      logger.warn({ tenantId: options.tenant_id, scope: reached.scope }, 'SMS not queued — a limit is reached');
+      return { status: 'limit', ...reached };
     }
 
     await dbClient
@@ -118,5 +139,10 @@ export class SmsService {
         max_attempts: 5,
       })
       .execute();
+    return { status: 'queued' };
   }
+}
+
+function isTransaction(db: Kysely<Models>): db is Transaction<Models> {
+  return db.isTransaction;
 }

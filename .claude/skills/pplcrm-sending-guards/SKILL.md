@@ -23,7 +23,11 @@ Until 2026-07-27 the Postmark pipe had **no** guards at all, which made it a usa
 message by audience and gates accordingly:
 
 - `account` — security mail to a login (password reset, verification, invites). **Never gated**:
-  a suspended tenant's owner still has to be able to sign in and read notices.
+  a suspended tenant's owner still has to be able to sign in and read notices. Account mail that staff
+  cause for **somebody else** (invitation, resend, password reset for a colleague, a changed address) is
+  limited where it is requested: `assertStaffAccountMailAllowed` (`lib/staff-account-mail-limit.ts`), 30 an
+  hour and 100 a day per workspace and 3 an hour per address. Sender verification emails: 20 a day per
+  workspace. A new path of this kind needs the same call. A person's own requests are never counted there.
 - `staff` — internal notices to the tenant's own users. Gated on suspension, capped 500/h.
 - `contact` — audience-facing mail (event confirmations, form autoresponders, volunteer mail).
   Gated on suspension AND `sending_paused_at` AND demo mode (`demo_mode_at` set, reason

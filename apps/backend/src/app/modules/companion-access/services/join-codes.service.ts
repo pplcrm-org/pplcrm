@@ -8,10 +8,11 @@ import type {
   UpdateJoinCodeType,
   IAuthKeyPayload,
 } from '../../../../../../../libs/common/src';
-import { BadRequestError, ConflictError, NotFoundError } from '../../../errors/app-errors';
+import { BadRequestError, ConflictError, NotFoundError, TooManyRequestsError } from '../../../errors/app-errors';
 import { JOIN_LINK_MAX_LIMIT } from '../../../../../../../libs/common/src';
 import { publicOrgName } from '../../../lib/public-tenant';
 import { maskPhone, normalizeE164 } from '../../../lib/sms/phone';
+import { smsLimitMessage } from '../../../lib/sms/sms-limits';
 import { pinnedCampaignId } from '../../../lib/tenant-context';
 import { generateToken } from '../../../lib/token-hash';
 import { env } from '../../../../env';
@@ -301,7 +302,7 @@ export class JoinCodesService extends CompanionAccessService {
         },
         trx,
       );
-      await this.smsService.enqueueSms(
+      const text = await this.smsService.enqueueSms(
         {
           to,
           body: `${orgName}: sign-up page for ${label}. ${env.companionUrl}/o/${token}`,
@@ -309,6 +310,7 @@ export class JoinCodesService extends CompanionAccessService {
         },
         trx,
       );
+      if (text.status === 'limit') throw new TooManyRequestsError(smsLimitMessage(text));
     });
 
     await this.activityRepo.log({

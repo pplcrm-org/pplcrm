@@ -159,6 +159,9 @@ export const envSchema = z.object({
   // together. A day is a UTC day. Lookups over a limit run on a later day (lib/gis/geocode-limits.ts).
   GEOCODE_DAILY_BUDGET: z.coerce.number().int().min(1).default(25000),
   GEOCODE_DAILY_BUDGET_ALL_WORKSPACES: z.coerce.number().int().min(1).default(50000),
+  // Daily limit on text messages for all workspaces together; a day is a UTC day. The limits of one
+  // workspace are in lib/sms/sms-limits.ts and on its `tenants` row.
+  SMS_DAILY_LIMIT_ALL_WORKSPACES: z.coerce.number().int().min(1).default(1500),
   // Max connections in the shared pg pool. The API server, the job worker (up to
   // WORKER_CONCURRENCY jobs), and the webhook worker draw from this pool; the two LISTEN/NOTIFY
   // listeners and the health check (health-routes.ts) each hold a dedicated connection OUTSIDE
@@ -343,6 +346,7 @@ export const env = {
   workerConcurrency: parsedEnv.WORKER_CONCURRENCY,
   geocodeDailyBudget: parsedEnv.GEOCODE_DAILY_BUDGET,
   geocodeDailyBudgetAllWorkspaces: parsedEnv.GEOCODE_DAILY_BUDGET_ALL_WORKSPACES,
+  smsDailyLimitAllWorkspaces: parsedEnv.SMS_DAILY_LIMIT_ALL_WORKSPACES,
   dbPoolMax: parsedEnv.DB_POOL_MAX,
   allowMockPayments: parsedEnv.ALLOW_MOCK_PAYMENTS,
   allowMockDomainVerification: parsedEnv.ALLOW_MOCK_DOMAIN_VERIFICATION,
