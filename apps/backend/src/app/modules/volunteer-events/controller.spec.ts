@@ -11,7 +11,10 @@ async function createTestSeed(db: any) {
   const campaignId = rand();
   const householdId = rand();
 
-  await db.insertInto('tenants').values({ id: tenantId, name: 'Volunteer Events Test Tenant' }).execute();
+  await db
+    .insertInto('tenants')
+    .values({ id: tenantId, name: 'Volunteer Events Test Tenant', subscription_plan: 'grassroots' })
+    .execute();
 
   await db
     .insertInto('authusers')
@@ -300,8 +303,7 @@ describe('VolunteerEventsController', () => {
     expect(wrongTenant).toBeUndefined();
 
     const config = await controller.getPublicEventConfig(tenantId, publicEvent.slug);
-    expect(config.event.name).toBe(publicEvent.name);
-    expect(config.isPast).toBe(false);
+    expect(config).toMatchObject({ event: { name: publicEvent.name }, isPast: false });
 
     const listing = await controller.getPublicEventListing(tenantId);
     expect(listing.events).toHaveLength(1);

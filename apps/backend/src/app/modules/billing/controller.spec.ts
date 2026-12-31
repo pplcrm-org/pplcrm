@@ -910,6 +910,8 @@ describe('BillingController.getDowngradeImpact', () => {
 
   afterEach(async () => {
     await db.deleteFrom('workflows').where('tenant_id', '=', tenantId).execute();
+    await db.deleteFrom('events').where('tenant_id', '=', tenantId).execute();
+    await db.deleteFrom('volunteer_events').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('web_forms').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('workspace_api_keys').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('campaigns').where('tenant_id', '=', tenantId).execute();
@@ -932,6 +934,26 @@ describe('BillingController.getDowngradeImpact', () => {
       .execute();
   }
 
+  const by = () => ({ tenant_id: tenantId, createdby_id: userId, updatedby_id: userId });
+  const times = (ended: boolean) =>
+    ended
+      ? { start_time: '2020-06-10T18:00:00Z', end_time: '2020-06-10T20:00:00Z' }
+      : { start_time: '2099-06-10T18:00:00Z', end_time: '2099-06-10T20:00:00Z' };
+
+  async function addEvent(name: string, { is_published = true, ended = false } = {}): Promise<void> {
+    await db
+      .insertInto('events')
+      .values({ ...by(), ...times(ended), campaign_id: campaignId, name, slug: name, is_published })
+      .execute();
+  }
+
+  async function addShift(name: string, ended = false): Promise<void> {
+    await db
+      .insertInto('volunteer_events')
+      .values({ ...by(), ...times(ended), name, slug: name })
+      .execute();
+  }
+
   async function addWorkflow(name: string, status: 'draft' | 'active' | 'paused'): Promise<void> {
     await db
       .insertInto('workflows')
@@ -945,6 +967,8 @@ describe('BillingController.getDowngradeImpact', () => {
     expect(await controller.getDowngradeImpact({ tenant_id: tenantId })).toEqual({
       activeAutomations: 0,
       apiKeys: 0,
+      openEvents: 0,
+      openShifts: 0,
       publishedForms: 0,
     });
   });
@@ -957,6 +981,19 @@ describe('BillingController.getDowngradeImpact', () => {
 
     const impact = await controller.getDowngradeImpact({ tenant_id: tenantId });
     expect(impact.publishedForms).toBe(2);
+  });
+
+  it('counts published events and shifts that have not ended, since their public pages close', async () => {
+    await addEvent('coming', { is_published: true });
+    await addEvent('not-live', { is_published: false });
+    await addEvent('over', { is_published: true, ended: true });
+    await addShift('coming');
+    await addShift('over', true);
+
+    expect(await controller.getDowngradeImpact({ tenant_id: tenantId })).toMatchObject({
+      openEvents: 1,
+      openShifts: 1,
+    });
   });
 
   it('counts only ACTIVE automations — a paused or draft one is already not sending', async () => {
@@ -1049,6 +1086,9 @@ describe('BillingController.getDowngradeImpact', () => {
       await addForm('live-one', 'published');
       await addForm('live-two', 'published');
       await addWorkflow('running', 'active');
+      await addEvent('coming');
+      await addShift('first');
+      await addShift('second');
       await db
         .insertInto('workspace_api_keys')
         .values({ tenant_id: tenantId, slot: 1, key_hash: `hash-${tenantId}`, key_preview: 'ws_p1' })
@@ -1065,6 +1105,8 @@ describe('BillingController.getDowngradeImpact', () => {
       expect(text).toContain('You have 1,001 email subscribers and the Free plan allows 1,000');
       expect(text).toContain('delete the email synced from your mailbox on March 1, 2027');
       expect(text).toContain('2 published forms stopped accepting responses.');
+      expect(text).toContain('1 published event stopped taking registrations.');
+      expect(text).toContain('2 upcoming volunteer shifts stopped taking sign-ups.');
       expect(text).toContain('1 API key stopped working');
       expect(text).toContain('1 automation stopped running.');
     });

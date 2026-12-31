@@ -93,6 +93,8 @@ export class BillingController {
   public getDowngradeImpact(auth: { tenant_id: string }): Promise<{
     activeAutomations: number;
     apiKeys: number;
+    openEvents: number;
+    openShifts: number;
     publishedForms: number;
   }> {
     return this.webhookService.getDowngradeImpact(auth);

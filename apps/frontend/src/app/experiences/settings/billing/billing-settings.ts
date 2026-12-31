@@ -793,7 +793,13 @@ export class BillingSettingsComponent extends TRPCService implements OnInit {
    * quietly refusing traffic, so a campaign finds out from a drop in signups rather than from us.
    */
   private async downgradeWarning(): Promise<string | null> {
-    let impact: { activeAutomations: number; apiKeys: number; publishedForms: number };
+    let impact: {
+      activeAutomations: number;
+      apiKeys: number;
+      openEvents: number;
+      openShifts: number;
+      publishedForms: number;
+    };
     this.impactPending.set(true);
     try {
       impact = await this.api.billing.getDowngradeImpact.query();
@@ -810,6 +816,12 @@ export class BillingSettingsComponent extends TRPCService implements OnInit {
         `${countOf(impact.publishedForms, 'published form')} will stop accepting responses` +
           ' (anyone who opens one on your website sees an error)',
       );
+    }
+    if (impact.openEvents > 0) {
+      losses.push(`${countOf(impact.openEvents, 'published event')} will stop taking registrations`);
+    }
+    if (impact.openShifts > 0) {
+      losses.push(`${countOf(impact.openShifts, 'upcoming volunteer shift')} will stop taking sign-ups`);
     }
     if (impact.apiKeys > 0) {
       losses.push(

@@ -63,20 +63,20 @@ describe('BillingSettingsComponent', () => {
     ...over,
   });
 
-  const noImpact = { activeAutomations: 0, apiKeys: 0, publishedForms: 0 };
+  const noImpact = { activeAutomations: 0, apiKeys: 0, openEvents: 0, openShifts: 0, publishedForms: 0 };
 
   /** Builds the fixture with `api` stubbed *before* the first change detection, because
    * `ngOnInit` immediately fires `getDetails`/`getUsage` through it. */
   async function render(
     opts: {
       details?: Partial<BillingDetailsSnapshot>;
-      impact?: { activeAutomations: number; apiKeys: number; publishedForms: number };
+      impact?: Partial<typeof noImpact>;
       usage?: Partial<BillingUsageSnapshot>;
     } = {},
   ): Promise<void> {
     mockApi.billing.getDetails.query.mockResolvedValue(detailsFor(opts.details));
     mockApi.billing.getUsage.query.mockResolvedValue(usageFor(opts.usage));
-    mockApi.billing.getDowngradeImpact.query.mockResolvedValue(opts.impact ?? noImpact);
+    mockApi.billing.getDowngradeImpact.query.mockResolvedValue({ ...noImpact, ...opts.impact });
 
     fixture = TestBed.createComponent(BillingSettingsComponent);
     component = fixture.componentInstance;
@@ -263,6 +263,12 @@ describe('BillingSettingsComponent', () => {
 
       expect(message).toContain('1 API key will stop working');
       expect(message).toContain('Zapier');
+    });
+
+    it('names the events and shifts whose public pages close', async () => {
+      const message = await warn({ openEvents: 1, openShifts: 2 });
+      expect(message).toContain('1 published event will stop taking registrations');
+      expect(message).toContain('2 upcoming volunteer shifts will stop taking sign-ups');
     });
 
     it('names automations', async () => {

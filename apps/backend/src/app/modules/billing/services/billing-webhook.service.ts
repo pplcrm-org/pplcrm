@@ -67,18 +67,22 @@ export class BillingWebhookService {
   public async getDowngradeImpact(auth: { tenant_id: string }): Promise<{
     activeAutomations: number;
     apiKeys: number;
+    openEvents: number;
+    openShifts: number;
     publishedForms: number;
   }> {
     const countOf = async (rows: Promise<{ n: string | number | bigint } | undefined>): Promise<number> =>
       Number((await rows)?.n ?? 0);
 
-    const [publishedForms, apiKeys, activeAutomations] = await Promise.all([
+    const [publishedForms, openEvents, openShifts, apiKeys, activeAutomations] = await Promise.all([
       countOf(billingRepo.countPublishedForms(auth.tenant_id)),
+      countOf(billingRepo.countOpenEvents(auth.tenant_id)),
+      countOf(billingRepo.countOpenShifts(auth.tenant_id)),
       countOf(billingRepo.countApiKeys(auth.tenant_id)),
       countOf(billingRepo.countActiveWorkflows(auth.tenant_id)),
     ]);
 
-    return { activeAutomations, apiKeys, publishedForms };
+    return { activeAutomations, apiKeys, openEvents, openShifts, publishedForms };
   }
 
   /**
@@ -738,6 +742,8 @@ export class BillingWebhookService {
           usersToRemove === 0 ? null : { users: await countStaffSeats(tenantId, db), toRemove: usersToRemove },
         inboxDeletedOn,
         publishedForms: impact.publishedForms,
+        openEvents: impact.openEvents,
+        openShifts: impact.openShifts,
         apiKeys: impact.apiKeys,
         activeAutomations: impact.activeAutomations,
         campaignAddonEnded,
