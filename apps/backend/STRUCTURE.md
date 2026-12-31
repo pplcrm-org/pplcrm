@@ -93,6 +93,7 @@ apps/
             inbox-purge.handlers.ts
             lists.handlers.ts
             maintenance.handlers.ts
+            missed-events.handlers.ts
             newsletter-images.handlers.ts
             newsletter.handlers.ts
             notifications.handlers.ts
@@ -104,6 +105,8 @@ apps/
             workflows.handlers.ts
           failure-hooks.ts
           job-handlers.ts
+          missed-sendgrid-events.ts
+          missed-stripe-events.ts
           runtime.ts
         lib/
           csv-import/
@@ -133,12 +136,14 @@ apps/
             job-failure-hook.ts
             job-payloads.ts
             job-runtime.ts
+            missed-event-checks.ts
             newsletter-send-state.ts
             reminder-jobs.ts
             reschedule.ts
             stripe-event-order.ts
             stripe-event-owner.ts
             stripe-invoice-shape.ts
+            stripe-recovered-event.ts
             stripe-refunds.ts
             unfinished-records.ts
             unused-upload-queue.ts

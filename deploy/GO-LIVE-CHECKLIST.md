@@ -247,7 +247,9 @@ This is why signup verification email to a gmail address failed in the smoke tes
 
 Key is present but the feature was **deferred** (mock mode).
 
-- [ ] Confirm `sendgrid-api-key` is a **live** key with the right scopes.
+- [ ] Confirm `sendgrid-api-key` is a **live** key with the right scopes. Besides sending, it must be allowed to
+      read suppressions (bounces and spam reports): the daily check for missed events reads those lists, and the
+      ops email says so when it may not.
 - [x] Complete **domain authentication** (sender identity) for `pplcrm.com` in SendGrid — **confirmed
       Verified in the dashboard 2026-07-21** (DKIM CNAMEs `s1`/`s2._domainkey` live in DNS).
 - [ ] Set up the **free-tier subuser** if using it to isolate free-plan sending reputation
