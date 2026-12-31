@@ -398,6 +398,9 @@ tests: its list is shared by all tenants on one SendGrid account. Unsubscribe li
 `jobs/handlers/newsletter.handlers.ts`) fires `status='scheduled'` rows through
 `sendNewsletter`, so guards + preflight run at fire time; refusals revert to draft + notify. A temporary error
 leaves the row scheduled and the next run retries, for up to an hour past its send time.
+A newsletter whose planned time is more than 6 hours past (`SCHEDULED_SEND_MAX_LATE_HOURS`) goes back to
+draft with a notice, both here and when its job starts (`scheduledFor` in the payload). A send that has
+begun or waits for a limit, and "Send now", are not affected.
 Scheduling itself flows through generic CRUD add/update, so `NewslettersController.add/update`
 validate server-side (`assertSchedulable`): setting `status='scheduled'` requires a non-null,
 future `send_date` (BAD_REQUEST otherwise) — a NULL date would never match the cron's

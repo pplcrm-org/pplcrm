@@ -205,6 +205,57 @@ resource containerAppExtraReplicaAlert 'Microsoft.Insights/metricAlerts@2018-03-
   }
 }
 
+// Memory and CPU, as a share of what the replica may use. On average over 15 minutes, so that a short
+// peak, such as an import or a start after a release, does not alert. Azure marks both metrics as preview.
+var containerAppLoadAlerts = [
+  {
+    key: 'memory'
+    metricName: 'MemoryPercentage'
+    threshold: 75
+    description: 'pplcrm-api has used more than 75% of its memory for 15 minutes. At 100% Azure stops and restarts it.'
+  }
+  {
+    key: 'cpu'
+    metricName: 'CpuPercentage'
+    threshold: 80
+    description: 'pplcrm-api has used more than 80% of its CPU for 15 minutes. Requests and jobs become slow.'
+  }
+]
+
+resource containerAppLoadMetricAlerts 'Microsoft.Insights/metricAlerts@2018-03-01' = [
+  for alert in containerAppLoadAlerts: if (!empty(containerAppResourceId)) {
+    name: 'pplcrm-alert-api-${alert.key}-${regionCode}'
+    location: 'global'
+    properties: {
+      description: alert.description
+      severity: 2
+      enabled: true
+      scopes: [containerAppResourceId]
+      evaluationFrequency: 'PT5M'
+      windowSize: 'PT15M'
+      criteria: {
+        'odata.type': 'Microsoft.Azure.Monitor.SingleResourceMultipleMetricCriteria'
+        allOf: [
+          {
+            criterionType: 'StaticThresholdCriterion'
+            name: alert.metricName
+            metricNamespace: 'Microsoft.App/containerApps'
+            metricName: alert.metricName
+            operator: 'GreaterThan'
+            threshold: alert.threshold
+            timeAggregation: 'Average'
+          }
+        ]
+      }
+      actions: [
+        {
+          actionGroupId: opsActionGroup.id
+        }
+      ]
+    }
+  }
+]
+
 // Monthly cost budget for the resource group. Notifies the ops action group and email at 80% and
 // 100% of actual spend, and when Azure FORECASTS the month will pass 100%. A budget never stops
 // or caps spending on a pay-as-you-go subscription. Cost data lags by up to about a day.
@@ -255,6 +306,14 @@ var pgAlerts = [
     threshold: 90
     timeAggregation: 'Average'
     description: 'Postgres CPU above 90% for 15 minutes.'
+  }
+  {
+    key: 'storage-early'
+    metricName: 'storage_percent'
+    operator: 'GreaterThan'
+    threshold: 65
+    timeAggregation: 'Average'
+    description: 'Postgres storage above 65%. Look at what grows and plan a larger disk.'
   }
   {
     key: 'storage'

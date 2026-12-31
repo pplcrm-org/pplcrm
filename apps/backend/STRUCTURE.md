@@ -123,6 +123,8 @@ apps/
             geocoding.ts
             point-in-polygon.ts
           jobs/
+            after-restore-args.ts
+            after-restore.ts
             application-fee-queue.ts
             cron-registry.ts
             failed-workspaces.ts
@@ -800,6 +802,7 @@ apps/
           security-headers.ts
         types/
           fastify-jsend.ts
+        after-restore-cli.ts
         health-routes.ts
         kyselyinit.ts
         logger.ts
