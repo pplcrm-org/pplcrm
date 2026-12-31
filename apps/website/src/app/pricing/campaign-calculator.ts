@@ -33,7 +33,8 @@ const MONTH_WORDS = 'one two three four five six seven eight nine ten eleven twe
         </ul>
         <p class="mt-5 text-[15px] leading-normal">
           Sold by the month with Grassroots or Movement, also on annual billing. Cancel in any month and keep it until
-          the paid month ends.
+          the paid month ends. Volunteers can get links and codes by email or by text. Texts stop at 500 a day and 1,500
+          a month, and we can raise that if you write to us a few days before a large drive.
           <a routerLink="/canvassing" class="font-semibold text-primary hover:underline">See how canvassing works</a>
         </p>
       </div>
