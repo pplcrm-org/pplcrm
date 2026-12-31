@@ -1,12 +1,15 @@
+import { createHash, generateKeyPairSync, sign, type KeyObject } from 'node:crypto';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { AuthenticationResponseJSON } from '@simplewebauthn/server';
+import { verifyAuthenticationResponse, type AuthenticationResponseJSON } from '@simplewebauthn/server';
 
 import { AuthController } from './controller';
 import { BaseRepository } from '../../lib/base.repo';
 import { ForbiddenError } from '../../errors/app-errors';
 import { PasskeyController } from './passkey.controller';
 import { TENANT_PENDING_APPROVAL_REASON } from '../../../../../../libs/common/src';
+import { getExpectedOrigins, rpID } from './webauthn';
 import { hashPassword } from '../../lib/password-hash';
 import { hashToken } from '../../lib/token-hash';
 import { storeChallenge } from '../../lib/webauthn-challenges';
@@ -25,7 +28,8 @@ import { storeChallenge } from '../../lib/webauthn-challenges';
  * `useTestTransaction` cannot be used here — cleanup is explicit in `afterEach`.
  *
  * The WebAuthn signature check is replaced with a stub that always succeeds, so a failure in
- * these tests is the approval gate and never the cryptography.
+ * the tests of the gate is the approval gate and never the cryptography. The last group, about the
+ * passkey itself, uses the real check and real keys.
  */
 
 vi.mock('@simplewebauthn/server', async () => {
@@ -43,6 +47,50 @@ const OTP = '123456';
 const PASSWORD = 'Correct-Horse-Battery-42!';
 const CHALLENGE = 'test-challenge-value';
 
+const CHALLENGE_LIFETIME_MS = 5 * 60 * 1000;
+
+const base64url = (bytes: Buffer | string): string => Buffer.from(bytes).toString('base64url');
+
+/** A P-256 key pair as a passkey has it, with the public half in the form a `passkeys` row stores (COSE). */
+function makePasskey(): { privateKey: KeyObject; publicKey: string } {
+  const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+  const { x, y } = publicKey.export({ format: 'jwk' });
+  if (!x || !y) throw new Error('expected a point on the curve');
+  const cose = [
+    Buffer.from('a5010203262001215820', 'hex'), // key type EC2, ES256, P-256, then x
+    Buffer.from(x, 'base64url'),
+    Buffer.from('225820', 'hex'), // y
+    Buffer.from(y, 'base64url'),
+  ];
+  return { privateKey, publicKey: base64url(Buffer.concat(cose)) };
+}
+
+/** What a browser sends when the passkey `privateKey` answers `challenge`. */
+function answer(credentialId: string, privateKey: KeyObject, challenge: string): AuthenticationResponseJSON {
+  const clientData = Buffer.from(
+    JSON.stringify({ type: 'webauthn.get', challenge, origin: getExpectedOrigins()[0], crossOrigin: false }),
+  );
+  const userPresentAndVerified = Buffer.from([0x05]);
+  const useCounter = Buffer.from([0, 0, 0, 1]);
+  const authenticatorData = Buffer.concat([
+    createHash('sha256').update(rpID).digest(),
+    userPresentAndVerified,
+    useCounter,
+  ]);
+  const signed = Buffer.concat([authenticatorData, createHash('sha256').update(clientData).digest()]);
+  return {
+    id: credentialId,
+    rawId: credentialId,
+    response: {
+      authenticatorData: base64url(authenticatorData),
+      clientDataJSON: base64url(clientData),
+      signature: base64url(sign('sha256', signed, privateKey)),
+    },
+    clientExtensionResults: {},
+    type: 'public-key',
+  };
+}
+
 const rand = (): string => String(Math.floor(Math.random() * 100000000) + 10000000);
 
 describe('closed-beta gate on the 2FA and passkey sign-in paths', () => {
@@ -58,7 +106,10 @@ describe('closed-beta gate on the 2FA and passkey sign-in paths', () => {
   let nonce: string;
 
   /** A verified owner, with a live OTP challenge and a passkey, on a tenant in the given state. */
-  async function seed(status: 'pending' | 'approved' | 'declined'): Promise<void> {
+  async function seed(
+    status: 'pending' | 'approved' | 'declined',
+    publicKey = base64url('not-a-real-key'),
+  ): Promise<void> {
     await db
       .insertInto('tenants')
       .values({
@@ -105,7 +156,7 @@ describe('closed-beta gate on the 2FA and passkey sign-in paths', () => {
         user_id: userId,
         tenant_id: tenantId,
         credential_id: credentialId,
-        public_key: Buffer.from('not-a-real-key').toString('base64url'),
+        public_key: publicKey,
         counter: 0,
         device_type: 'singleDevice',
         backed_up: false,
@@ -215,6 +266,96 @@ describe('closed-beta gate on the 2FA and passkey sign-in paths', () => {
 
       expect(tokens.auth_token).toBeTypeOf('string');
       expect(tokens.refresh_token).toBeTypeOf('string');
+      expect(await sessionCount()).toBe(1);
+    });
+  });
+
+  describe('the passkey itself, checked with the real signature check', () => {
+    const passkey = makePasskey();
+    const signIn = (response: AuthenticationResponseJSON, usedNonce: string) =>
+      passkeys.verifyAuthentication(response, usedNonce, '127.0.0.1', 'Vitest');
+
+    beforeEach(async () => {
+      const real = await vi.importActual<{ verifyAuthenticationResponse: typeof verifyAuthenticationResponse }>(
+        '@simplewebauthn/server',
+      );
+      vi.mocked(verifyAuthenticationResponse).mockImplementation(real.verifyAuthenticationResponse);
+      credentialId = base64url(`cred-${tenantId}`);
+      await seed('approved', passkey.publicKey);
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.mocked(verifyAuthenticationResponse).mockResolvedValue({
+        verified: true,
+        authenticationInfo: { newCounter: 1 },
+      } as Awaited<ReturnType<typeof verifyAuthenticationResponse>>);
+    });
+
+    it('signs in with the right key, once for each challenge', async () => {
+      const { options, nonce: issued } = await passkeys.getAuthenticationOptions();
+      const response = answer(credentialId, passkey.privateKey, options.challenge);
+
+      expect((await signIn(response, issued)).auth_token).toBeTypeOf('string');
+      expect(await sessionCount()).toBe(1);
+
+      await expect(signIn(response, issued)).rejects.toMatchObject({
+        status: 401,
+        message: 'The passkey check took too long. Try again.',
+      });
+      expect(await sessionCount()).toBe(1);
+    });
+
+    it('refuses an answer signed by another key', async () => {
+      const { options, nonce: issued } = await passkeys.getAuthenticationOptions();
+      const response = answer(credentialId, makePasskey().privateKey, options.challenge);
+
+      await expect(signIn(response, issued)).rejects.toMatchObject({
+        status: 401,
+        message: 'We couldn’t confirm that passkey. Try again, or sign in with your password.',
+      });
+      expect(await sessionCount()).toBe(0);
+    });
+
+    it('refuses an answer to another challenge', async () => {
+      const [{ options }, { nonce: issued }] = [
+        await passkeys.getAuthenticationOptions(),
+        await passkeys.getAuthenticationOptions(),
+      ];
+      const response = answer(credentialId, passkey.privateKey, options.challenge);
+
+      await expect(signIn(response, issued)).rejects.toMatchObject({
+        status: 401,
+        message: 'We couldn’t confirm that passkey. Try again, or sign in with your password.',
+      });
+      expect(await sessionCount()).toBe(0);
+    });
+
+    it('refuses a passkey that belongs to nobody', async () => {
+      const { options, nonce: issued } = await passkeys.getAuthenticationOptions();
+      const response = answer(base64url(`unknown-${tenantId}`), passkey.privateKey, options.challenge);
+
+      await expect(signIn(response, issued)).rejects.toMatchObject({
+        status: 401,
+        message: 'We don’t recognize that passkey. Sign in with your password instead.',
+      });
+      expect(await sessionCount()).toBe(0);
+    });
+
+    it('accepts a challenge until it is five minutes old, and refuses it after that', async () => {
+      const start = Date.now();
+      vi.useFakeTimers({ toFake: ['Date'], now: start });
+      const first = await passkeys.getAuthenticationOptions();
+      const second = await passkeys.getAuthenticationOptions();
+
+      vi.setSystemTime(start + CHALLENGE_LIFETIME_MS + 1);
+      await expect(
+        signIn(answer(credentialId, passkey.privateKey, first.options.challenge), first.nonce),
+      ).rejects.toMatchObject({ status: 401, message: 'The passkey check took too long. Try again.' });
+      expect(await sessionCount()).toBe(0);
+
+      vi.setSystemTime(start + CHALLENGE_LIFETIME_MS);
+      await signIn(answer(credentialId, passkey.privateKey, second.options.challenge), second.nonce);
       expect(await sessionCount()).toBe(1);
     });
   });

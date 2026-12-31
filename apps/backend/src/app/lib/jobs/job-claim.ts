@@ -1,4 +1,5 @@
-import type { Kysely, Selectable } from 'kysely';
+import type { Kysely, RawBuilder, Selectable, Transaction } from 'kysely';
+import { sql } from 'kysely';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 
 export type ClaimedJob = Selectable<Models['background_jobs']>;
@@ -35,11 +36,92 @@ export const RECURRING_JOB_PRIORITY = 5;
  */
 export const GEOCODE_PRIORITY = -10;
 
+/** The waiting jobs of one workspace with one priority. `tenant_id` null: jobs of no workspace. */
+interface JobGroup {
+  tenant_id: string | null;
+  priority: number;
+}
+
+/**
+ * The group whose first due job is next: highest priority, then longest due. Groups in `passedOver`
+ * and those of a workspace in `busyTenantIds` are left out (account mail excepted).
+ *
+ * It steps from group to group in `idx_background_jobs_claimable` and reads one due job of each. So it
+ * never reads the jobs dated in the future, nor the jobs of a workspace at its limit: 100,000 of either
+ * cost as much as one.
+ */
+async function findNextGroup(
+  trx: Transaction<Models>,
+  now: Date,
+  busyTenantIds: string[],
+  passedOver: JobGroup[],
+): Promise<JobGroup | undefined> {
+  const isPassedOver = (tenant: RawBuilder<unknown>, priority: RawBuilder<unknown>): RawBuilder<unknown> =>
+    passedOver.length === 0
+      ? sql`false`
+      : sql.join(
+          passedOver.map(
+            (group) =>
+              sql`(${tenant} IS NOT DISTINCT FROM ${group.tenant_id}::bigint AND ${priority} = ${group.priority}::integer)`,
+          ),
+          sql` OR `,
+        );
+  const result = await sql<JobGroup>`
+    WITH RECURSIVE waiting (tenant_id, priority) AS (
+      (
+        SELECT tenant_id, priority
+        FROM background_jobs
+        WHERE status = 'pending' AND tenant_id IS NOT NULL
+        ORDER BY tenant_id, priority
+        LIMIT 1
+      )
+      UNION ALL
+      SELECT following.tenant_id, following.priority
+      FROM waiting
+      CROSS JOIN LATERAL (
+        SELECT job.tenant_id, job.priority
+        FROM background_jobs AS job
+        WHERE job.status = 'pending' AND (job.tenant_id, job.priority) > (waiting.tenant_id, waiting.priority)
+        ORDER BY job.tenant_id, job.priority
+        LIMIT 1
+      ) AS following
+    )
+    SELECT tenant_id, priority
+    FROM (
+      (
+        SELECT job.tenant_id, job.priority, job.run_at, job.id
+        FROM background_jobs AS job
+        WHERE job.status = 'pending' AND job.tenant_id IS NULL AND job.run_at <= ${now}
+          AND NOT (${isPassedOver(sql`job.tenant_id`, sql`job.priority`)})
+        ORDER BY job.priority DESC, job.run_at, job.id
+        LIMIT 1
+      )
+      UNION ALL
+      SELECT waiting.tenant_id, waiting.priority, first_due.run_at, first_due.id
+      FROM waiting
+      CROSS JOIN LATERAL (
+        SELECT job.run_at, job.id
+        FROM background_jobs AS job
+        WHERE job.status = 'pending' AND job.tenant_id = waiting.tenant_id AND job.priority = waiting.priority
+          AND job.run_at <= ${now}
+        ORDER BY job.run_at, job.id
+        LIMIT 1
+      ) AS first_due
+      WHERE (waiting.tenant_id <> ALL (${busyTenantIds}::bigint[]) OR waiting.priority = ${ACCOUNT_MAIL_PRIORITY})
+        AND NOT (${isPassedOver(sql`waiting.tenant_id`, sql`waiting.priority`)})
+    ) AS next_jobs
+    ORDER BY priority DESC, run_at, id
+    LIMIT 1
+  `.execute(trx);
+  return result.rows[0];
+}
+
 /**
  * Claim the next runnable background job, honoring per-tenant in-flight fairness.
  *
- * Order: `priority DESC, id ASC` — the queue is global FIFO except for the jobs enqueued above or
- * below the default priority 0 (see the constants above). One tenant that enqueues a
+ * Order: `priority DESC, run_at ASC, id ASC` — the job that has been due longest, except for the jobs
+ * enqueued above or below the default priority 0 (see the constants above). Jobs queued together have
+ * the same `run_at` and run in the order of their ids. One tenant that enqueues a
  * huge batch (a mass import's geocoding, a large sync) would still sit at the front and starve
  * every other tenant's latency-sensitive jobs (transactional mail, sends). To prevent that, a
  * single tenant may hold at most `inFlightCap` jobs in `processing` at once; tenants already at
@@ -55,6 +137,14 @@ export async function claimNextPendingJob(
   inFlightCap: number,
 ): Promise<ClaimedJob | null> {
   return db.transaction().execute(async (trx) => {
+    // Reading in index order is right however many jobs wait. After a large import the statistics still
+    // say that few do, and Postgres would then read and sort them all. `jit` is off because a plan
+    // that has to sort something after all counts as very expensive, and Postgres would compile it.
+    await sql`
+      SELECT set_config('enable_sort', 'off', true), set_config('enable_incremental_sort', 'off', true),
+             set_config('jit', 'off', true)
+    `.execute(trx);
+
     // Tenants at/over their in-flight cap right now. The set is tiny (bounded by the worker pool),
     // so counting per tenant and filtering in JS is cheaper than a correlated HAVING per claim.
     const processingCounts = await trx
@@ -70,43 +160,41 @@ export async function claimNextPendingJob(
       .map((row) => row.tenant_id)
       .filter((id) => id != null);
 
-    let query = trx
-      .selectFrom('background_jobs')
-      .selectAll()
-      .where('status', '=', 'pending')
-      .where('run_at', '<=', new Date());
-    if (busyTenantIds.length > 0) {
-      query = query.where((eb) =>
-        eb.or([
-          eb('tenant_id', 'is', null),
-          eb('tenant_id', 'not in', busyTenantIds),
-          eb('priority', '=', ACCOUNT_MAIL_PRIORITY),
-        ]),
-      );
+    const now = new Date();
+    const passedOver: JobGroup[] = [];
+    for (;;) {
+      const group = await findNextGroup(trx, now, busyTenantIds, passedOver);
+      if (!group) return null;
+
+      const claimed = await trx
+        .updateTable('background_jobs')
+        .set({
+          status: 'processing',
+          locked_at: new Date(),
+          locked_by: workerId,
+          attempts: sql<number>`attempts + 1`,
+          updated_at: new Date(),
+        })
+        .where('id', '=', (eb) =>
+          eb
+            .selectFrom('background_jobs')
+            .select('id')
+            .where('status', '=', 'pending')
+            .where('tenant_id', group.tenant_id === null ? 'is' : '=', group.tenant_id)
+            .where('priority', '=', group.priority)
+            .where('run_at', '<=', now)
+            .orderBy('run_at')
+            .orderBy('id')
+            .limit(1)
+            .forUpdate()
+            .skipLocked(),
+        )
+        .returningAll()
+        .executeTakeFirst();
+      if (claimed) return claimed;
+
+      // Another process holds every due job of this group.
+      passedOver.push(group);
     }
-
-    const pendingJob = await query
-      .orderBy('priority', 'desc')
-      .orderBy('id', 'asc')
-      .limit(1)
-      .forUpdate()
-      .skipLocked()
-      .executeTakeFirst();
-    if (!pendingJob) return null;
-
-    const updatedJob = await trx
-      .updateTable('background_jobs')
-      .set({
-        status: 'processing',
-        locked_at: new Date(),
-        locked_by: workerId,
-        attempts: Number(pendingJob.attempts || 0) + 1,
-        updated_at: new Date(),
-      })
-      .where('id', '=', pendingJob.id)
-      .returningAll()
-      .executeTakeFirst();
-
-    return updatedJob ?? null;
   });
 }

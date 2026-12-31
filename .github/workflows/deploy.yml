@@ -1,6 +1,7 @@
 name: Deploy
 
-# Build → image → deploy pipeline for pplCRM (plan B: fully serverless edge).
+# The release of pplCRM (plan B: fully serverless edge): tests, build and image side by side, then
+# migrate and deploy.
 # Platform: Azure Container Apps (backend `pplcrm-api` only) + Cloudflare (DNS/TLS; Pages for the
 # marketing site + app.pplcrm.com; Workers for *.pplforms.com and go.pplcrm.com).
 #
@@ -44,14 +45,13 @@ env:
   NX_NO_CLOUD: 'true'
 
 jobs:
-  # Quality gate — lint, tests (against a real Postgres), builds, e2e smoke. Every downstream job
-  # hangs off this, so a red test can no longer reach production. Before this existed the pipeline
-  # ran `npm ci` straight into a build-and-deploy with no verification at all.
+  # Quality gate — lint, tests (against a real Postgres), builds, e2e smoke. `migrate` waits for it, and
+  # `deploy` waits for `migrate`, so a red test cannot reach production. `build` and `image` run
+  # beside it: they only prepare what is published after every check is green.
   verify:
     uses: ./.github/workflows/verify.yml
 
   build:
-    needs: verify
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -91,9 +91,9 @@ jobs:
             dist/apps/website
           retention-days: 3
 
-  # Only from main: this moves the `latest` tag of the backend image.
+  # Only from main. The image has only the commit as its tag: it is made before the tests are done, so
+  # no other tag may point to it. `deploy` uses it by commit.
   image:
-    needs: build
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -114,7 +114,6 @@ jobs:
           file: apps/backend/Dockerfile
           push: true
           tags: |
-            ghcr.io/${{ github.repository }}/backend:latest
             ghcr.io/${{ github.repository }}/backend:${{ github.sha }}
           # Bake the commit SHA into the image (Dockerfile ARG → ENV BUILD_SHA). /healthz reports
           # it, and the post-deploy smoke test asserts it — same SHA as the image tag above, so
@@ -133,7 +132,7 @@ jobs:
   # STRIPE_SECRET_KEY — secrets a migration never uses and that this job therefore never holds.
   # Only from main: a branch that is not merged must never change the production schema.
   migrate:
-    needs: image
+    needs: [verify, build, image]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production

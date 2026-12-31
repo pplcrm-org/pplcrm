@@ -96,7 +96,10 @@ page us" — if you weaken this materially, update `security-content.ts` (see `p
 Rules: liveness must NEVER check the DB (a DB outage would restart-loop the app); `/healthz` must
 NEVER include worker/queue state (a jammed queue must not pull the API from ingress). `/healthz`
 reuses its result for 5 s (`HEALTH_CACHE_MS`), so unauthenticated probe traffic cannot become
-database load. The probe
+database load. It asks over a database connection of its own, not one of the app's pool: a pool in
+which every connection is busy is not a dead database and must not take the only container out of
+service. `/healthz/worker` does use the app's pool, so it answers 503 when the pool gives out no
+connection. The probe
 YAML patch lives in `deploy/GO-LIVE-CHECKLIST.md` §10 (probes are YAML-only; `az containerapp
 update` has no probe flags).
 
@@ -131,6 +134,14 @@ cron chain can't silently die), and handlers pull their `scheduleNextRun` interv
    reads. The beat lands only after a full claim→execute→complete cycle, which is exactly why the
    external probe catches a wedged worker loop, a lost LISTEN connection, or a poison-job jam
    while HTTP stays healthy. Stale threshold: 20 min (`WORKER_HEARTBEAT_STALE_MS`, health-routes.ts).
+
+It also reports the result of **`recover_missed_events`** (daily, `jobs/handlers/missed-events.handlers.ts`):
+Stripe events and SendGrid bounces that never reached the webhook routes. `lib/jobs/missed-event-checks.ts`
+keeps one `ops_heartbeats` row per account (`missed_events:<provider>:<account>`; `details.checked_until` is
+how far it was read) and writes the report lines (`describeMissedEvents`). The accounts and what is done with
+a missing event are in `jobs/missed-stripe-events.ts` and
+`jobs/missed-sendgrid-events.ts`. When a webhook route starts to handle another Stripe event
+type, add it to the list in the first file. To have an account read again from 30 days back, delete its row.
 
 **New background jobs are covered automatically** — the watchdog watches `background_jobs`
 generically. No per-job wiring needed.

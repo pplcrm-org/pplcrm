@@ -19,6 +19,7 @@ import { env } from '../../../env';
 import { PreconditionFailedError } from '../../errors/app-errors';
 import { logger } from '../../logger';
 import { checkDurableRateLimit } from '../../lib/durable-rate-limiter';
+import { withoutRequestSlot } from '../../lib/request-slots';
 import {
   blockedEmailMessage,
   cachedEmailCheck,
@@ -247,7 +248,8 @@ export class NewsletterPreflightService {
       }
     }
 
-    const ai = await this.aiReview(subject, bodyText, linkHostsOf(html));
+    // Up to 40 seconds with its second try.
+    const ai = await withoutRequestSlot(() => this.aiReview(subject, bodyText, linkHostsOf(html)));
     if (ai) findings.push(...buildAiFindings(ai));
 
     const score = computeScore(findings);

@@ -94,6 +94,9 @@ export class BackgroundJobWorker {
   // deadline passes, instead of leaving them stuck in 'processing' until stale recovery.
   private readonly inFlightJobIds = new Set<string>();
   private readonly maxConcurrency = env.workerConcurrency;
+  // Whether a search for the next job is under way, and whether another was asked for meanwhile.
+  private isSearching = false;
+  private searchAgain = false;
   private isRunning = false;
   // Instance field (not a const reference at the callsite) so tests can shorten the wait.
   private shutdownDrainDeadlineMs = SHUTDOWN_DRAIN_DEADLINE_MS;
@@ -192,27 +195,40 @@ export class BackgroundJobWorker {
   }
 
   /**
-   * Fill every free slot in the worker pool with a claimer. Each claimer runs one job (or finds the
-   * queue empty) and, on completion, schedules the next drain — so the pool stays topped up to
-   * `maxConcurrency` while there is work, and backs off when there isn't. Slot bookkeeping
-   * (`activeJobsCount++`) happens synchronously here so we never launch past the cap.
+   * Look for the next job, if a slot is free. One search runs at a time. It starts the next one when it
+   * has found a job, so the slots fill one after another within milliseconds, and a search that finds
+   * nothing ends the round. The search holds the slot its job will run in (`activeJobsCount++`), so
+   * there are never more than `maxConcurrency` jobs, and stop() waits for it.
    */
   private drain(): void {
     if (!this.isRunning) return;
-    while (this.activeJobsCount < this.maxConcurrency) {
-      this.activeJobsCount++;
-      void this.processSlot();
+    if (this.isSearching) {
+      // That search may have read the queue before the new job was stored, or before the finished job
+      // gave its workspace room for another.
+      this.searchAgain = true;
+      return;
     }
+    if (this.activeJobsCount >= this.maxConcurrency) return;
+    this.isSearching = true;
+    this.searchAgain = false;
+    this.activeJobsCount++;
+    void this.processSlot();
   }
 
   private async processSlot(): Promise<void> {
-    let processedAJob = false;
+    let foundAJob = false;
+    const onFound = (): void => {
+      foundAJob = true;
+      this.isSearching = false;
+      this.drain();
+    };
     try {
-      processedAJob = await runAcrossTenants(() => this.processNextJob());
+      await runAcrossTenants(() => this.processNextJob(onFound));
     } catch (err) {
       logger.error({ err }, 'Error in background job worker poll cycle');
     } finally {
       this.activeJobsCount--;
+      if (!foundAJob) this.isSearching = false;
 
       // If shutdown was requested and no active jobs remain, resolve the stop() promise.
       if (!this.isRunning && this.activeJobsCount === 0 && this.shutdownResolver) {
@@ -220,7 +236,7 @@ export class BackgroundJobWorker {
       } else {
         // Look for more work immediately if we just processed a job (keep the pool full to drain the
         // queue), or back off if the queue was empty.
-        this.scheduleDrain(processedAJob ? 0 : IDLE_POLL_MS);
+        this.scheduleDrain(foundAJob || this.searchAgain ? 0 : IDLE_POLL_MS);
       }
     }
   }
@@ -242,7 +258,8 @@ export class BackgroundJobWorker {
     }, ms);
   }
 
-  private async processNextJob(): Promise<boolean> {
+  /** Claims one job and runs it to its end. `onFound` is called between the two. False: nothing to run. */
+  private async processNextJob(onFound?: () => void): Promise<boolean> {
     const workerId = `worker-${process.pid}-${Math.random().toString(36).slice(2, 9)}`;
 
     // Per-tenant in-flight fairness: a tenant may hold at most (pool − RESERVED_SLOTS) jobs in flight,
@@ -251,6 +268,7 @@ export class BackgroundJobWorker {
     const job = await claimNextPendingJob(this.db, workerId, inFlightCap);
 
     if (!job) return false;
+    onFound?.();
 
     // Registered before the handler starts so a shutdown at any point mid-execution can find and
     // release this row; removed in the finally below once the job has settled either way.

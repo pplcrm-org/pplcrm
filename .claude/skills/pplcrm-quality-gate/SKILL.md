@@ -155,8 +155,9 @@ adding a new target, reproduce it at least three times (this failure mode is fla
 
 ## CI runs this gate now (2026-07-25)
 
-`.github/workflows/verify.yml` runs **lint / test / build / e2e** on every PR, and `deploy.yml`
-declares `needs: verify`, so a red gate blocks the production deploy. Before this, `deploy.yml` went
+`.github/workflows/verify.yml` runs **lint / test-backend / test-frontend / coverage-frontend /
+test-others / build / e2e** on every PR. In `deploy.yml` the build and the image run beside that gate,
+and `migrate` (and so `deploy`) waits for it: a red gate blocks the production deploy. Before this, `deploy.yml` went
 from `npm ci` straight to a rollout with no verification at all — which is exactly how the
 `frontend-e2e` suite reached **45/55 failing** without anyone noticing.
 
@@ -175,11 +176,14 @@ Things worth knowing about that workflow:
   against the target branch: a new migration that sorts before one already on main, or an applied
   one that is gone or renamed, fails the job. The other jobs start from an empty database and see
   neither. Details in **`pplcrm-migrations`**.
-- **The `test` job provisions a real Postgres** and reuses `apps/backend/scripts/setup-test-db.sh`,
+- **The `test-backend` job runs in three parts** (`--shard`), each on its own runner with its own real
+  Postgres, and reuses `apps/backend/scripts/setup-test-db.sh`,
   so it follows automatically if the role model changes. It also sets `ALLOW_MOCK_PAYMENTS` and
   `ALLOW_MOCK_DOMAIN_VERIFICATION` — both fail closed, and `settings/controller.spec.ts` asserts
-  against the latter. Backend, website and edge-workers run plain; frontend, common, uxcommon and
-  companion run with `--coverage`, which enforces the thresholds in each project's vite config.
+  against the latter.
+- **The `test-frontend` job runs in three parts too**, with the coverage limits off, because one part
+  covers a third of the code. `coverage-frontend` joins the parts and enforces the limits. Projects with
+  short tests are in `test-others`; common, uxcommon and companion enforce their limits there.
 - **The `build` job** builds backend, frontend, companion and website with the production
   configuration, then runs `tools/deploy/check-no-help-text.ts`.
 - **The `e2e` job runs the whole suite**, eleven tests in four files, none of them stubbed:

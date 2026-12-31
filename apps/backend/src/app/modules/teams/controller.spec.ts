@@ -365,6 +365,22 @@ describe('TeamsController', () => {
     expect(updated.volunteers.map((v) => v.id)).toEqual([memberTwo]);
   });
 
+  it('stores who left a team and who stayed, and leaves the members of another team alone', async () => {
+    const [leaving, staying, joining] = [
+      String(await createPerson(db, tenantId, campaignId, householdId, userId)),
+      String(await createPerson(db, tenantId, campaignId, householdId, userId)),
+      String(await createPerson(db, tenantId, campaignId, householdId, userId)),
+    ];
+    const team = await controller.addTeam(auth, { name: 'Changed Team', volunteer_ids: [leaving, staying] });
+    const otherTeam = await controller.addTeam(auth, { name: 'Other Team', volunteer_ids: [leaving, staying] });
+
+    await controller.updateTeam(auth, team.id, { volunteer_ids: [staying, joining] });
+
+    const storedMembers = async (id: string) => (await controller.getById(auth, id)).volunteers.map((v) => v.id).sort();
+    expect(await storedMembers(team.id)).toEqual([staying, joining].sort());
+    expect(await storedMembers(otherTeam.id)).toEqual([leaving, staying].sort());
+  });
+
   it('should reject updating a team with a volunteer that does not belong to the tenant', async () => {
     const created = await controller.addTeam(auth, { name: 'Reject Update Team' });
     const { foreignTenantId, personId } = await createForeignTenantPerson(db);

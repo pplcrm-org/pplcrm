@@ -14,6 +14,7 @@ import { StorageService } from '../../lib/storage.service';
 import { CRON_JOBS } from '../../lib/jobs/cron-registry';
 import { GEOCODE_PRIORITY } from '../../lib/jobs/job-claim';
 import type { JobPayloadOf } from '../../lib/jobs/job-payloads';
+import { describeMissedEvents } from '../../lib/jobs/missed-event-checks';
 import { scheduleNextRun } from '../../lib/jobs/reschedule';
 
 const mailService = new TransactionalEmailService({ defaultAudience: 'account' });
@@ -50,7 +51,7 @@ interface FailureGroup {
  *
  * Every cycle it:
  *   1. digests NEW failures since the last cycle (failed background_jobs / webhook_events, a
- *      backlogged queue, newly sending-paused tenants) and emails them to OPS_ALERT_EMAIL;
+ *      backlogged queue, newly sending-paused tenants, missed Stripe or SendGrid events) and emails them to OPS_ALERT_EMAIL;
  *   2. updates the `ops_heartbeats` row that `GET /healthz/worker` reads — the dead-man beat.
  *      The beat happens ONLY when a full claim→execute→complete cycle works, which is exactly
  *      what makes the external probe catch a wedged worker while the API stays healthy.
@@ -118,6 +119,9 @@ export async function handleOpsWatchdog(db: Kysely<Models>): Promise<void> {
     .where('sending_paused_at', '>', watermark)
     .execute();
 
+  // What the daily check for missed Stripe and SendGrid events found, or could not check.
+  const missedEvents = await describeMissedEvents(db, watermark);
+
   const sections: string[] = [];
   if (failedJobs.length > 0) {
     sections.push(formatFailureSection('Failed background jobs', failedJobs));
@@ -134,6 +138,7 @@ export async function handleOpsWatchdog(db: Kysely<Models>): Promise<void> {
     const lines = newlyPausedTenants.map((t) => `  - ${t.name} (tenant ${t.id})`);
     sections.push(`Tenants newly paused from sending:\n${lines.join('\n')}`);
   }
+  if (missedEvents) sections.push(missedEvents.section);
 
   let alertFingerprint = details.last_alert_fingerprint;
   let alertedAt = details.last_alerted_at;
@@ -143,14 +148,15 @@ export async function handleOpsWatchdog(db: Kysely<Models>): Promise<void> {
   let mailFailure: { error: unknown } | undefined;
   if (sections.length > 0) {
     // Two kinds of finding, suppressed differently:
-    //  - Window findings (failed jobs, failed webhooks, newly paused tenants) are events that
+    //  - Window findings (failed jobs, failed webhooks, newly paused tenants, missed events) are events that
     //    happened since the watermark. The watermark moves on after this cycle, so a later cycle
     //    never sees them again — suppressing one means it is never reported at all. They always
     //    alert.
     //  - State findings (the queue backlog) describe a condition that is still true on the next
     //    cycle. Only these are fingerprinted and suppressed for ALERT_SUPPRESSION_MS, so a
     //    persistent backlog does not re-alert every 5 minutes.
-    const hasNewEvents = failedJobs.length > 0 || failedWebhooks.length > 0 || newlyPausedTenants.length > 0;
+    const hasNewEvents =
+      failedJobs.length > 0 || failedWebhooks.length > 0 || newlyPausedTenants.length > 0 || missedEvents !== null;
     const stateFingerprint = backlogged ? STATE_FINGERPRINT_BACKLOG : '';
     const suppressed =
       !hasNewEvents &&
@@ -171,7 +177,7 @@ export async function handleOpsWatchdog(db: Kysely<Models>): Promise<void> {
         await sendOperatorReport({
           to: env.opsAlertEmail,
           ...operationsReport({
-            subject: `pplCRM ops: ${summarize(failedJobs, failedWebhooks, backlogged, newlyPausedTenants.length)}`,
+            subject: `pplCRM ops: ${summarize(failedJobs, failedWebhooks, backlogged, newlyPausedTenants.length, missedEvents?.summary)}`,
             body,
           }),
         });
@@ -344,6 +350,7 @@ function summarize(
   failedWebhooks: FailureGroup[],
   backlogged: boolean,
   pausedCount: number,
+  missedEvents: string | undefined,
 ): string {
   const parts: string[] = [];
   const jobCount = failedJobs.reduce((sum, g) => sum + g.count, 0);
@@ -352,5 +359,6 @@ function summarize(
   if (webhookCount > 0) parts.push(`${webhookCount} failed webhook${webhookCount === 1 ? '' : 's'}`);
   if (backlogged) parts.push('queue backlog');
   if (pausedCount > 0) parts.push(`${pausedCount} tenant${pausedCount === 1 ? '' : 's'} paused`);
+  if (missedEvents) parts.push(missedEvents);
   return parts.join(', ');
 }
