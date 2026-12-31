@@ -381,8 +381,8 @@ live separately):
      version until then.
 
   This does not undo database migrations; they are additive, so an earlier build normally runs on the
-  newer schema, but read the migrations added since that commit first. The next push to `main` deploys
-  the newest code again, so revert the faulty commit too.
+  newer schema, but read the migrations added since that commit first. The next release
+  publishes everything on `main` again, so revert the faulty commit before it.
 
 - **Revert a faulty commit, but keep its migration files.** Production records every migration it has run
   by its file name. When a release has no file with that name, the `migrate` job stops with
@@ -473,7 +473,7 @@ echo "$STOPPED_AT $RESTORE_TO"              # write both down
 ```
 
 After about 20 minutes an SMS says that the job worker does not run. That is expected until step 8. Do not
-merge anything to `main` until then.
+start a release until step 5. That release also publishes what was merged to `main` since the last one.
 
 **2. Restore to a new server.** This takes minutes to a few hours.
 
@@ -648,7 +648,7 @@ again, perhaps with another receipt number. Staff can get one daily summary twic
   - The other two: at once if they are not in `automations-since.csv`. If they are, those people would get
     the automation again, so ask the customer first.
 - Set `pgServerName` in `infra/azure/canadacentral-monitoring.bicepparam` to the new name and merge it, or
-  the database alerts keep watching the old server. Change the name in `canadacentral.bicepparam` too.
+  the database alerts keep watching the old server. This merge changes the alerts at once, without a release. Change the name in `canadacentral.bicepparam` too.
 - Remove your own access and the files with personal details:
 
   ```bash
