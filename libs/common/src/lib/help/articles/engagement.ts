@@ -552,6 +552,30 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'p',
         text: 'To stop automated abuse, your public forms together accept up to 10,000 responses a day, and up to 30 an hour from one internet address. Visitors past a limit see a message asking them to try again later. Responses sent with your API key have their own limit.',
       },
+      { kind: 'h2', id: 'zapier', text: 'Connect pplCRM in Zapier' },
+      {
+        kind: 'steps',
+        items: [
+          {
+            title: 'Create an API key in pplCRM',
+            detail:
+              'Open Workspace settings → **API keys** and create a key. Copy it before you leave the page, because it is shown only once.',
+          },
+          { title: 'Choose pplCRM in Zapier', detail: 'Create a Zap and choose **pplCRM** as the app.' },
+          {
+            title: 'Connect your workspace',
+            detail: 'When Zapier asks you to connect your account, paste the key into **Workspace API key**.',
+          },
+          {
+            title: 'Set up and turn on the Zap',
+            detail: 'Choose what starts the Zap, or what it does in pplCRM. Test it, then turn it on.',
+          },
+        ],
+      },
+      {
+        kind: 'p',
+        text: 'A Zap can start with **New Person**, **Updated Person**, **Deleted Person**, **Tag Added to Person** or **Tag Removed from Person**. It can also use **Create or Update Person**, **Add Tag to Person**, **Remove Tag from Person** and **Find Person**, which all identify the person by email address. You need a Zapier account, and pplCRM on **Grassroots** or above.',
+      },
       { kind: 'h2', id: 'api-endpoints', text: 'API endpoints' },
       {
         kind: 'list',
