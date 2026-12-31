@@ -7,7 +7,7 @@ function mockAuthDb() {
   const mockQB: any = {
     select: vi.fn().mockReturnThis(),
     where: vi.fn().mockReturnThis(),
-    executeTakeFirst: vi.fn().mockResolvedValue({ role: 'owner', verified: true }),
+    executeTakeFirst: vi.fn().mockResolvedValue({ role: 'owner', verified: true, subscription_plan: 'grassroots' }),
   };
   vi.spyOn(BaseRepository, 'dbInstance', 'get').mockReturnValue({
     selectFrom: vi.fn().mockReturnValue(mockQB),

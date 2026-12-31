@@ -311,7 +311,12 @@ describe('event check-in for a door volunteer', () => {
       const [ack] = await send([op('walk_in', { first_name: 'Wendy', last_name: 'Walker' })]);
 
       expect(ack).toMatchObject({ status: 'rejected', refusal: 'event_full' });
-      const people = await db.selectFrom('persons').select('id').where('first_name', '=', 'Wendy').execute();
+      const people = await db
+        .selectFrom('persons')
+        .select('id')
+        .where('tenant_id', '=', w.tenantId)
+        .where('first_name', '=', 'Wendy')
+        .execute();
       expect(people).toHaveLength(0);
     });
   });

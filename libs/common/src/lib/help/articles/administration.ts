@@ -286,7 +286,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'When the downgrade takes effect, you keep your contacts. With more than **10,000 contacts** you can still view, edit and export all of them, but you can’t add or import more people until you are under the limit or upgrade. Published forms stop accepting responses, API keys, webhooks and automations stop working, and the shared inbox locks if you had Movement. If you have more than **1,000 email subscribers**, unsubscribe people to get down to the Free limit or upgrade before sending newsletters.',
+        text: 'When the downgrade takes effect, you keep your contacts. With more than **10,000 contacts** you can still view, edit and export all of them, but you can’t add or import more people until you are under the limit or upgrade. Published forms stop accepting responses, API keys, webhooks and automations stop working, and the shared inbox locks if you had Movement. You can still view your teams, shifts and events, but you can’t change them or check anyone in. If you have more than **1,000 email subscribers**, unsubscribe people to get down to the Free limit or upgrade before sending newsletters.',
       },
       {
         kind: 'p',
