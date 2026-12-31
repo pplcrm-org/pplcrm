@@ -121,7 +121,10 @@ describe('the dashboard of an Admin with more than one campaign', () => {
 
   beforeEach(async () => {
     tenantId = rand();
-    await db.insertInto('tenants').values({ id: tenantId, name: 'Dashboard', subscription_plan: 'movement' }).execute();
+    await db
+      .insertInto('tenants')
+      .values({ id: tenantId, name: 'Dashboard', subscription_plan: 'movement', campaign_addon_status: 'active' })
+      .execute();
     ({ id: adminId, ctx: admin } = await seedUser('admin', null));
     await db
       .insertInto('profiles')

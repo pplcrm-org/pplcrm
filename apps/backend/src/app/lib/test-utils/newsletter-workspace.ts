@@ -55,7 +55,7 @@ export async function seedNewsletterWorkspace(): Promise<NewsletterWorkspace> {
   };
   await db
     .insertInto('tenants')
-    .values({ id: tenantId, name: 'Newsletter spec', subscription_plan: 'movement' })
+    .values({ id: tenantId, name: 'Newsletter spec', subscription_plan: 'movement', campaign_addon_status: 'active' })
     .execute();
   await db
     .insertInto('authusers')

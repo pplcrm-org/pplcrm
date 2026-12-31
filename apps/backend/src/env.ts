@@ -67,6 +67,10 @@ export const envSchema = z.object({
   // ("2 months free"; see libs/common/src/lib/billing/plans.ts → Stripe ops).
   STRIPE_PLAN_GRASSROOTS_ANNUAL_PRICE_ID: z.string().optional(),
   STRIPE_PLAN_MOVEMENT_ANNUAL_PRICE_ID: z.string().optional(),
+  // The Campaign add-on (monthly only), and one extra staff seat on Movement.
+  STRIPE_CAMPAIGN_ADDON_PRICE_ID: z.string().optional(),
+  STRIPE_EXTRA_SEAT_PRICE_ID: z.string().optional(),
+  STRIPE_EXTRA_SEAT_ANNUAL_PRICE_ID: z.string().optional(),
   // Signing secret of the platform's CONNECT webhook endpoint ("Listen to events on connected
   // accounts") — routes donation events for every tenant's connected account; tenants no longer
   // hold webhook secrets of their own.
@@ -361,6 +365,9 @@ export const env = {
   stripePlanMovementPriceId: parsedEnv.STRIPE_PLAN_MOVEMENT_PRICE_ID,
   stripePlanGrassrootsAnnualPriceId: parsedEnv.STRIPE_PLAN_GRASSROOTS_ANNUAL_PRICE_ID,
   stripePlanMovementAnnualPriceId: parsedEnv.STRIPE_PLAN_MOVEMENT_ANNUAL_PRICE_ID,
+  stripeCampaignAddonPriceId: parsedEnv.STRIPE_CAMPAIGN_ADDON_PRICE_ID,
+  stripeExtraSeatPriceId: parsedEnv.STRIPE_EXTRA_SEAT_PRICE_ID,
+  stripeExtraSeatAnnualPriceId: parsedEnv.STRIPE_EXTRA_SEAT_ANNUAL_PRICE_ID,
   stripeConnectWebhookSecret: parsedEnv.STRIPE_CONNECT_WEBHOOK_SECRET,
   donationsPlatformFeePercent: parsedEnv.DONATIONS_PLATFORM_FEE_PERCENT,
   postmarkServerToken: parsedEnv.POSTMARK_SERVER_TOKEN,

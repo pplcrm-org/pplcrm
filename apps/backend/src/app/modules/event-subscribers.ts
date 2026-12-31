@@ -85,6 +85,21 @@ function installWorkflowSubscribers(): void {
   onDomainEvent('sign.delivered', (event, db) => triggerWorkflow(event, 'sign_delivered', null, db));
 }
 
+/**
+ * The subscriber count sets the price and the allowance, so new subscribers may move the workspace up.
+ * Fewer can wait for the daily check.
+ */
+function installBillingSubscribers(): void {
+  const recount = async (tenantId: string, db?: DomainEventDb): Promise<void> => {
+    const { queueUsageLimitCheck } = await import('./billing/usage-limits');
+    await queueUsageLimitCheck(tenantId, db ?? (await defaultDb()));
+  };
+  onDomainEvent('person.subscription_changed', async (event, db) => {
+    if (event.status === 'subscribed') await recount(event.tenantId, db);
+  });
+  onDomainEvent('people.subscribed', (event, db) => recount(event.tenantId, db));
+}
+
 function isTransaction(db: DomainEventDb | undefined): db is Transaction<Models> {
   return db?.isTransaction === true;
 }
@@ -213,5 +228,6 @@ export function installDomainEventSubscribers(): void {
   installed = true;
   installHouseholdSubscribers();
   installWorkflowSubscribers();
+  installBillingSubscribers();
   installZapierSubscribers();
 }

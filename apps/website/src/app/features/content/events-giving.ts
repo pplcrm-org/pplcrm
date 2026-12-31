@@ -1,7 +1,7 @@
 import type { FeatureGuide } from '../feature-types';
 
 export const EVENTS_GUIDE: FeatureGuide = {
-  plan: 'Grassroots and above · Phone check-in on Movement',
+  plan: 'Grassroots and above · Phone check-in with the Campaign add-on',
   summary:
     'Make a registration page, share the link and watch the guest list fill up. On the day, check people in from your phone.',
   sections: [
@@ -152,7 +152,7 @@ export const EVENTS_GUIDE: FeatureGuide = {
     {
       icon: 'banknotes',
       title: 'Plans',
-      body: 'Event pages, guest lists and check-in from a computer need Grassroots. The check-in link for phones needs Movement.',
+      body: 'Event pages, guest lists and check-in from a computer need Grassroots. The check-in link for phones also needs the Campaign add-on.',
     },
     {
       icon: 'credit-card',
@@ -351,7 +351,7 @@ export const VOLUNTEERS_GUIDE: FeatureGuide = {
     {
       icon: 'map',
       title: 'Going door to door',
-      body: 'Canvassing, sign deliveries and checking guests in from a phone need Movement.',
+      body: 'Canvassing, sign deliveries and checking guests in from a phone need the Campaign add-on.',
     },
     {
       icon: 'user-plus',

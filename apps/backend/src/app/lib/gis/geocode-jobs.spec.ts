@@ -7,7 +7,7 @@ import { JobPostponedError } from '../jobs/job-errors';
 import { handleGeocodeHousehold } from '../../jobs/handlers/maintenance.handlers';
 import { BackgroundJobWorker } from '../jobs/worker';
 import { DB_TEST_LOCKS, useExclusiveDbLock } from '../test-utils/exclusive-db-lock';
-import { geocodeDayStart, nextGeocodeDayStart } from './geocode-limits';
+import { geocodeDayStart, nextGeocodeDayStart, nextGeocodeMonthStart } from './geocode-limits';
 import { geocodeProviderStatus } from './geocode-provider-state';
 import { enqueueGeocodeJobs, moveGeocodeJobsToLaterDays, queueSkippedHouseholds } from './geocode-queue';
 
@@ -60,7 +60,7 @@ describe('address lookup jobs', () => {
     const id = rand();
     await db
       .insertInto('tenants')
-      .values({ id, name: 'Lookup Jobs', subscription_plan: 'movement', ...values })
+      .values({ id, name: 'Lookup Jobs', subscription_plan: 'movement', campaign_addon_status: 'active', ...values })
       .execute();
     await db
       .insertInto('authusers')
@@ -227,9 +227,9 @@ describe('address lookup jobs', () => {
     expect(bigTimes.map((time) => Math.floor((time - nextDay.getTime()) / DAY_MS))).toEqual([0, 0, 0, 1, 1, 1]);
   });
 
-  it('looks up "Not geocoded" addresses once the workspace is on Movement, and queues each one once', async () => {
-    const tenantId = await addTenant({ subscription_plan: 'grassroots' });
-    const other = await addTenant({ subscription_plan: 'grassroots' });
+  it('looks up "Not geocoded" addresses once the plan has lookups, and queues each one once', async () => {
+    const tenantId = await addTenant({ subscription_plan: 'grassroots', campaign_addon_status: null });
+    const other = await addTenant({ subscription_plan: 'grassroots', campaign_addon_status: null });
     for (const id of [tenantId, other]) {
       await addWaiting(id, 2);
       await db.deleteFrom('background_jobs').where('tenant_id', '=', id).execute();
@@ -252,6 +252,35 @@ describe('address lookup jobs', () => {
       .execute();
     for (let i = 0; i < 2; i++) expect(await worker.processNextJob()).toBe(true);
     expect(await statusesOf(tenantId)).toEqual(['success', 'success']);
+  });
+
+  it('waits for the next month after the lookups of Movement, and goes on at once with the add-on', async () => {
+    const tenantId = await addTenant({ subscription_plan: 'movement', campaign_addon_status: null });
+    await addWaiting(tenantId, 3);
+    const now = new Date();
+    const thisMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString().slice(0, 10);
+    await db
+      .updateTable('tenants')
+      .set({ address_lookup_month: thisMonth, address_lookup_count: 499 })
+      .where('id', '=', tenantId)
+      .execute();
+
+    for (let i = 0; i < 2; i++) expect(await worker.processNextJob()).toBe(true);
+    expect(google).toHaveBeenCalledTimes(1);
+    const waitingTimes = async (): Promise<number[]> =>
+      (await jobsOf(tenantId)).filter((job) => job.status === 'pending').map((job) => new Date(job.run_at).getTime());
+    const nextMonth = nextGeocodeMonthStart(now).getTime();
+    expect((await waitingTimes()).map((time) => time >= nextMonth)).toEqual([true, true]);
+
+    // Any other billing change leaves them where they are.
+    await queueSkippedHouseholds(db, tenantId);
+    expect((await waitingTimes()).map((time) => time >= nextMonth)).toEqual([true, true]);
+
+    await db.updateTable('tenants').set({ campaign_addon_status: 'active' }).where('id', '=', tenantId).execute();
+    await queueSkippedHouseholds(db, tenantId);
+    for (let i = 0; i < 2; i++) expect(await worker.processNextJob()).toBe(true);
+    expect(google).toHaveBeenCalledTimes(3);
+    expect(await statusesOf(tenantId)).toEqual(['success', 'success', 'success']);
   });
 
   it('fills later days within the limit for all workspaces', async () => {
@@ -297,7 +326,7 @@ describe('address lookup jobs', () => {
   });
 
   it('skips the lookup when the workspace has moved to a plan without geocoding', async () => {
-    const tenantId = await addTenant({ subscription_plan: 'grassroots' });
+    const tenantId = await addTenant({ subscription_plan: 'grassroots', campaign_addon_status: null });
     const [id] = await addWaiting(tenantId, 1);
 
     await run(tenantId, id ?? '');

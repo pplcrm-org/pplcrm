@@ -6,6 +6,7 @@ import { TenantsRepo } from '../auth/repositories/tenants.repo';
 import { logger } from '../../logger';
 import { isPaymentFailure } from '../../lib/stripe-errors';
 import { getStripe, isMockMode } from '../../lib/stripe-platform-client';
+import { planItem } from './services/billing-shared';
 import { paidColumnsAfterChange, paidQuantity, type StoredSubscription } from './paid-quantity';
 
 const tenantsRepo = new TenantsRepo();
@@ -29,9 +30,14 @@ function readSubscription(
     .executeTakeFirst();
 }
 
-/** The tenant's stored live Stripe subscription id, or null when it has never subscribed. */
-async function storedSubscriptionId(tenantId: string): Promise<string | null> {
-  return (await readSubscription(tenantId))?.stripe_subscription_id ?? null;
+/** The workspace's Stripe subscriptions: the plan's and the Campaign add-on's. Empty when it has none. */
+async function storedSubscriptionIds(tenantId: string): Promise<string[]> {
+  const row = await BaseRepository.dbInstance
+    .selectFrom('tenants')
+    .select(['stripe_subscription_id', 'campaign_addon_subscription_id'])
+    .where('id', '=', tenantId)
+    .executeTakeFirst();
+  return [row?.stripe_subscription_id, row?.campaign_addon_subscription_id].filter((id) => id != null);
 }
 
 /** Tries of the job that stops or restarts invoices. The wait grows by 30 seconds each time, so these
@@ -85,14 +91,16 @@ async function shouldStopInvoices(tenantId: string): Promise<boolean | null> {
 export async function syncSubscriptionCollection(tenantId: string): Promise<void> {
   if (isMockMode) return;
 
-  const subscriptionId = await storedSubscriptionId(tenantId);
-  if (!subscriptionId) return;
+  const subscriptionIds = await storedSubscriptionIds(tenantId);
+  if (subscriptionIds.length === 0) return;
 
   let stop = await shouldStopInvoices(tenantId);
   for (let pass = 0; pass < MAX_COLLECTION_PASSES && stop != null; pass++) {
-    await getStripe().subscriptions.update(subscriptionId, {
-      pause_collection: stop ? { behavior: 'void' } : '',
-    });
+    for (const subscriptionId of subscriptionIds) {
+      await getStripe().subscriptions.update(subscriptionId, {
+        pause_collection: stop ? { behavior: 'void' } : '',
+      });
+    }
     logger.info(`[syncSubscriptionCollection] Tenant ${tenantId}: Stripe collection ${stop ? 'paused' : 'resumed'}`);
 
     // Two of these jobs can run at once (deletion scheduled, then cancelled straight away). Reading
@@ -130,6 +138,11 @@ function itemPeriodEnd(item: Stripe.SubscriptionItem | undefined): Date | null {
  * `invoice.paid` event only arrives after the charge.
  */
 export async function lowerQuantityBeforeRenewal(tenantId: string, quantity: number): Promise<boolean> {
+  return (await renewsWithinAWeek(tenantId)) && (await syncSubscriptionQuantity(tenantId, quantity));
+}
+
+/** Whether the plan's subscription renews within a week, so that what it bills may be lowered now. */
+export async function renewsWithinAWeek(tenantId: string): Promise<boolean> {
   const stored = await readSubscription(tenantId);
   if (!stored) return false;
   const now = new Date();
@@ -143,10 +156,10 @@ export async function lowerQuantityBeforeRenewal(tenantId: string, quantity: num
   } else {
     if (!stored.stripe_subscription_id) return false;
     const subscription = await getStripe().subscriptions.retrieve(stored.stripe_subscription_id);
-    const renewal = itemPeriodEnd(subscription.items.data[0]);
+    const renewal = itemPeriodEnd(planItem(subscription.items.data));
     if (renewal == null || !isShortlyBefore(renewal, now)) return false;
   }
-  return syncSubscriptionQuantity(tenantId, quantity);
+  return true;
 }
 
 /**
@@ -171,7 +184,7 @@ export async function restorePaidQuantity(tenantId: string, item: Stripe.Subscri
  *
  * - **Mock mode:** no live Stripe subscription exists, so this just writes
  *   `tenants.subscription_quantity` directly.
- * - **Live mode:** fetches the live subscription; if its single item's quantity already equals
+ * - **Live mode:** fetches the live subscription; if its plan item's quantity already equals
  *   `quantity`, this is an idempotent no-op. Otherwise it calls `stripe.subscriptions.update`
  *   and writes the column optimistically — the `customer.subscription.updated` webhook
  *   re-syncs it authoritatively afterward. Proration depends on the direction of the change:
@@ -211,7 +224,7 @@ export async function syncSubscriptionQuantity(tenantId: string, quantity: numbe
   }
 
   const subscription = await getStripe().subscriptions.retrieve(subscriptionId);
-  const item = subscription.items.data[0];
+  const item = planItem(subscription.items.data);
   if (!item) {
     logger.warn(`[syncSubscriptionQuantity] Tenant ${tenantId}'s subscription has no line items — skipping sync`);
     return false;

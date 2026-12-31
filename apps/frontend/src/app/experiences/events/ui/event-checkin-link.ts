@@ -1,6 +1,6 @@
 import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterModule } from '@angular/router';
-import { effectivePlanKey, planAllowsFeature, type EventCheckinLink } from '@common';
+import type { EventCheckinLink } from '@common';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Qr } from '@uxcommon/components/qr/qr';
 import { Section } from '@uxcommon/components/section/section';
@@ -14,6 +14,7 @@ import { AuthService } from '../../../auth/auth-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { PcDateTimePipe } from '../../../shared/pipes/pc-date-time.pipe';
 import { JoinCodesService } from '../../volunteer-access/services/join-codes-service';
+import { workspaceHasFeature } from '../../../auth/workspace-access';
 
 type LinkState =
   { status: 'loading' } | { status: 'failed' } | { status: 'none' } | { status: 'ready'; link: EventCheckinLink };
@@ -48,16 +49,16 @@ export class EventCheckinLinkPanel {
     return state.status === 'ready' ? state.link : null;
   });
 
-  /** Volunteer links are part of the Movement plan. Below it the panel says so and offers nothing. */
+  /** Volunteer links are part of the Campaign add-on. Without it the panel says so and offers nothing. */
   protected readonly planAllows = computed(() => {
     const user = this.auth.getUserSignal()();
-    return planAllowsFeature(effectivePlanKey(user?.tenant_plan, user?.tenant_demo_mode_at), 'companions');
+    return workspaceHasFeature(user, 'companions');
   });
 
   constructor() {
     effect(() => {
       const id = this.eventId();
-      // Below the Movement plan the panel offers nothing, so it asks for nothing.
+      // Without the Campaign add-on the panel offers nothing, so it asks for nothing.
       if (!this.planAllows()) return;
       untracked(() => void this.load(id));
     });

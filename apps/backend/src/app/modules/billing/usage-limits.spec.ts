@@ -3,6 +3,7 @@ import { bracketIndexForSubscribers } from '@common';
 import { BaseRepository } from '../../lib/base.repo';
 import { checkTenantUsage, countEmailableSubscribers, getPlanLimits, queueUsageLimitCheck } from './usage-limits';
 import { syncSubscriptionQuantity } from './subscription-sync';
+import { subscribeEveryone } from '../../lib/test-utils/subscribe-everyone';
 
 vi.mock('@common', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@common')>();
@@ -83,6 +84,7 @@ async function insertEmailablePersons(
     updatedby_id: userId,
   }));
   await db.insertInto('persons').values(rows).execute();
+  await subscribeEveryone(db, tenantId, userId);
 }
 
 async function cleanTenant(db: any, tenantId: string) {
@@ -91,6 +93,7 @@ async function cleanTenant(db: any, tenantId: string) {
   await db.deleteFrom('background_jobs').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('persons').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('households').where('tenant_id', '=', tenantId).execute();
+  await db.deleteFrom('campaigns').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('emails').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('files').where('tenant_id', '=', tenantId).execute();
   await db.deleteFrom('authusers').where('tenant_id', '=', tenantId).execute();
@@ -127,12 +130,12 @@ describe('Usage Limits System', () => {
     it('resolves Grassroots limits at quantity 1 vs 2', () => {
       const g1 = getPlanLimits('grassroots', 1);
       expect(g1.subscribers).toBe(1_000);
-      expect(g1.emails).toBe(8_000); // 8x on Grassroots
+      expect(g1.emails).toBe(6_000); // 6x on Grassroots
       expect(g1.price).toBe('$29/month');
 
       const g2 = getPlanLimits('grassroots', 2);
       expect(g2.subscribers).toBe(2_500);
-      expect(g2.emails).toBe(20_000);
+      expect(g2.emails).toBe(15_000);
       expect(g2.price).toBe('$49/month');
 
       // Seats/storage are flat per tier, independent of quantity.
@@ -143,15 +146,15 @@ describe('Usage Limits System', () => {
     it('resolves the Movement piecewise step change across quantity 7 -> 8', () => {
       const m7 = getPlanLimits('movement', 7);
       expect(m7.subscribers).toBe(25_000);
-      expect(m7.price).toBe('$265/month');
+      expect(m7.price).toBe('$269/month');
 
       const m8 = getPlanLimits('movement', 8);
       expect(m8.subscribers).toBe(50_000);
-      expect(m8.price).toBe('$365/month');
-      expect(m8.seats).toBe(Number.POSITIVE_INFINITY); // unlimited seats
+      expect(m8.price).toBe('$399/month');
+      expect(m8.seats).toBe(5);
     });
 
-    it('applies the Free plan 2x email multiplier (vs 8x/12x on paid tiers)', () => {
+    it('applies the Free plan 2x email multiplier (vs 6x/8x on paid tiers)', () => {
       const free = getPlanLimits('free');
       expect(free.subscribers).toBe(1_000);
       expect(free.emails).toBe(2_000);
@@ -172,9 +175,9 @@ describe('Usage Limits System', () => {
       const g1 = getPlanLimits('grassroots', 1, 'year');
       expect(g1.price).toBe('$290/year');
       expect(g1.subscribers).toBe(1_000);
-      expect(g1.emails).toBe(8_000); // email caps stay monthly regardless of billing interval
+      expect(g1.emails).toBe(6_000); // email caps stay monthly regardless of billing interval
 
-      expect(getPlanLimits('movement', 8, 'year').price).toBe('$3650/year');
+      expect(getPlanLimits('movement', 8, 'year').price).toBe('$3990/year');
       expect(getPlanLimits('free', 1, 'year').price).toBe('$0/month');
     });
   });
@@ -247,8 +250,8 @@ describe('Usage Limits System', () => {
     const settingsVal = typeof settingsRow.value === 'string' ? JSON.parse(settingsRow.value) : settingsRow.value;
     expect(settingsVal.seats_100).toBe(true);
 
-    // 2. Now let's change plan to grassroots, which has a seats limit of 5.
-    // Since 2 seats < 90% of 5 seats (90% of 5 is 4.5), it should reset the flags!
+    // 2. Now let's change plan to grassroots, which has a seats limit of 3.
+    // Since 2 seats < 90% of 3 seats (90% of 3 is 2.7), it should reset the flags!
     await db.updateTable('tenants').set({ subscription_plan: 'grassroots' }).where('id', '=', tenantId).execute();
 
     // Run check again

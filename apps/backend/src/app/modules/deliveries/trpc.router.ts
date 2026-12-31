@@ -19,7 +19,7 @@ const controller = new DeliveriesController();
 /** Which campaign's requests to count; every campaign the caller can see when absent. */
 const CampaignScopeObj = z.object({ campaignId: idSchema.optional() }).optional();
 
-// FEATURE_MATRIX plan gate: deliveries are Movement-only; mutations below are blocked on lower plans.
+// Plan gate: deliveries need the Campaign add-on; mutations below are blocked without it.
 const authProcedure = baseAuthProcedure.use(planFeatureGate('deliveries'));
 
 export const DeliveriesRouter = router({

@@ -76,7 +76,10 @@ describe('the Events page of an Admin who selected a campaign', () => {
 
   beforeAll(async () => {
     tenantId = rand();
-    await db.insertInto('tenants').values({ id: tenantId, name: 'Events', subscription_plan: 'movement' }).execute();
+    await db
+      .insertInto('tenants')
+      .values({ id: tenantId, name: 'Events', subscription_plan: 'movement', campaign_addon_status: 'active' })
+      .execute();
     ({ id: adminId, ctx: admin } = await seedUser('admin', null));
     await db
       .insertInto('profiles')

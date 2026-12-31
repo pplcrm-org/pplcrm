@@ -63,7 +63,7 @@ describe('DeliveriesRequests readiness', () => {
     fixture.detectChanges();
     await vi.waitFor(() => {
       fixture.detectChanges();
-      expect(root.textContent).toContain('Waiting: daily limit');
+      expect(root.textContent).toContain('Waiting: lookup limit');
     });
     expect(root.textContent).toContain('Address problem');
     expect(root.textContent).not.toContain('Locating…');

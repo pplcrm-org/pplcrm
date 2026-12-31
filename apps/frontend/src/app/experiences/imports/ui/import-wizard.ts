@@ -11,10 +11,10 @@ import {
   PersonsImportMappingObj,
   TasksImportMappingObj,
   decodeCsvBytes,
-  effectivePlanKey,
   emailSchema,
+  contactLimitFor,
   importRowLimitFor,
-  planAllowsGeocoding,
+  planDisplayName,
   withoutByteOrderMark,
   withoutFormulaGuard,
 } from '@common';
@@ -52,9 +52,18 @@ import { ImportsService } from '../services/imports-service';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
 import { Stepper } from '@uxcommon/components/stepper/stepper';
+import { subscriberPriceNote, type SubscriberPriceNote } from './subscriber-price-note';
+import { workspaceLooksUpAddresses } from '../../../auth/workspace-access';
 
 /** The four steps of the CSV import wizard (spec §17), in order. */
 type WizardStep = 'upload' | 'map' | 'review' | 'confirm';
+
+/** What the import would do to the subscriber count and the price, once everyone in the file is subscribed. */
+type SubscriberCheck =
+  | { status: 'not_run' }
+  | { status: 'running' }
+  | { status: 'failed' }
+  | { status: 'complete'; note: SubscriberPriceNote };
 
 type DuplicateDecision = 'merge' | 'skip' | 'import_new';
 
@@ -95,6 +104,8 @@ const POLL_TIMEOUT_MS = 120_000;
 const SLOW_POLL_INTERVAL_MS = 5000;
 /** The backend's `checkDuplicateEmails` input cap (persons/trpc.router.ts) — chunk requests to stay under it. */
 const DUPLICATE_CHECK_BATCH_SIZE = 2000;
+/** The same for `countNewSubscribers`. */
+const SUBSCRIBER_CHECK_BATCH_SIZE = 5000;
 /**
  * Files at or under this size are parsed in full in the browser, exactly as before the upload
  * transport: full row counts, the duplicate pre-check, and per-row email review all still run.
@@ -289,6 +300,30 @@ export class ImportWizard {
 
   // --- Review ---
   protected readonly duplicateDecision = signal<DuplicateDecision>('merge');
+  /** Whether the user said that everyone in the file agreed to get email. */
+  protected readonly emailConsent = signal(false);
+  /** The tick under that answer: the statement that is recorded with their name. */
+  protected readonly emailConsentConfirmed = signal(false);
+  private readonly subscriberCheck = signal<SubscriberCheck>({ status: 'not_run' });
+  private readonly subscriberCheckGuard = createRequestGuard(this.destroyRef);
+  protected readonly checkingSubscribers = computed(() => this.subscriberCheck().status === 'running');
+  protected readonly subscriberCheckFailed = computed(() => this.subscriberCheck().status === 'failed');
+  protected readonly subscriberNote = computed(() => {
+    const check = this.subscriberCheck();
+    return check.status === 'complete' ? check.note : null;
+  });
+  /** Only a file with email addresses can subscribe anyone. */
+  protected readonly asksForConsent = computed(
+    () => this.config().supportsEmailReview && this.mapping().includes('email'),
+  );
+  /** The import subscribes people. */
+  protected readonly subscribes = computed(() => this.asksForConsent() && this.emailConsent());
+  /** Nobody is subscribed before the user confirmed it and saw what it costs. */
+  protected readonly consentIncomplete = computed(() => {
+    if (!this.subscribes()) return false;
+    const note = this.subscriberNote();
+    return !this.emailConsentConfirmed() || note === null || note.kind === 'refused';
+  });
   protected readonly tagsText = signal('');
   protected readonly listName = signal('');
   protected readonly existingListNames = signal<string[]>([]);
@@ -358,6 +393,28 @@ export class ImportWizard {
    */
   protected readonly finalRowCount = computed(() => this.importableRowCount() - this.missingRequiredRowCount());
 
+  /** People on file, read for a plan with a contact limit. Undefined while unknown. */
+  private readonly contactsOnFile = signal<number | undefined>(undefined);
+
+  /**
+   * Why this file does not fit the plan's contact limit, or null when it does or when that is not known
+   * here (a large file, or a check that failed). The import job applies the same limit.
+   */
+  protected readonly contactLimitMessage = computed<string | null>(() => {
+    const limit = contactLimitFor(this.user()?.tenant_plan);
+    const onFile = this.contactsOnFile();
+    if (limit === null || onFile === undefined || this.entity() !== 'people' || this.previewMode()) return null;
+    const matching = this.duplicateDecision() === 'import_new' ? 0 : this.duplicateChoiceRowCount();
+    if (matching === null) return null;
+    const added = this.finalRowCount() - matching;
+    if (added <= 0 || onFile + added <= limit) return null;
+    return (
+      `This file would bring you to ${formatNumber(onFile + added)} contacts, and the ` +
+      `${planDisplayName(this.user()?.tenant_plan)} plan includes ${formatNumber(limit)}. Upgrade to ` +
+      `${PLANS_BY_KEY.grassroots.name} for unlimited contacts, or import a smaller file.`
+    );
+  });
+
   /** Mapped field keys that put an address on a record — the ones that queue geocoding. */
   private static readonly ADDRESS_FIELDS = new Set([
     'street_num',
@@ -373,10 +430,8 @@ export class ImportWizard {
   /**
    * Whether the completion screen mentions address locating (Task J disclosure). Shown only
    * when this import actually mapped an address column (people/households create households
-   * from addresses) AND the workspace's plan includes address locating (Movement+, mirroring
-   * GEOCODING_MIN_PLAN via the shared planAllowsGeocoding; demo workspaces gate as the top
-   * tier via effectivePlanKey, matching the backend's geocode queue). Below-Movement
-   * workspaces get no note at all — their imports skip geocoding by design, and we don't
+   * from addresses) AND the workspace has address locating, which comes with Movement and the Campaign add-on
+   * (and is on in a demo workspace, matching the backend's geocode queue). Other workspaces get no note at all — their imports skip geocoding by design, and we don't
    * advertise the absence. Deliberately number-free: no user-facing copy states the daily
    * lookup budget's size.
    */
@@ -384,7 +439,7 @@ export class ImportWizard {
     const entity = this.entity();
     if (entity !== 'people' && entity !== 'households') return false;
     const user = this.user();
-    if (!planAllowsGeocoding(effectivePlanKey(user?.tenant_plan, user?.tenant_demo_mode_at))) return false;
+    if (!workspaceLooksUpAddresses(user)) return false;
     return this.mapping().some((field) => ImportWizard.ADDRESS_FIELDS.has(field));
   });
 
@@ -446,6 +501,7 @@ export class ImportWizard {
     this.duplicateDecision.set('merge');
     this.tagsText.set('');
     this.listName.set('');
+    this.forgetConsent();
     this.forgetResults();
     // Keep the URL shareable/bookmarkable — grids deep-link here with ?type=.
     void this.router.navigate([], {
@@ -626,6 +682,7 @@ export class ImportWizard {
     this.headers.set([]);
     this.rawRows.set([]);
     this.mapping.set([]);
+    this.forgetConsent();
     this.forgetResults();
   }
 
@@ -653,7 +710,18 @@ export class ImportWizard {
     else this.step.set(target);
   }
 
+  private async loadContactsOnFile(): Promise<void> {
+    if (this.entity() !== 'people' || contactLimitFor(this.user()?.tenant_plan) === null) return;
+    try {
+      this.contactsOnFile.set(await this.personsService.count());
+    } catch {
+      this.contactsOnFile.set(undefined); // The import job checks the limit too.
+    }
+  }
+
   protected async goToReview(): Promise<void> {
+    void this.loadContactsOnFile();
+    void this.checkSubscribers();
     const isCurrent = this.duplicateCheckGuard.begin();
     this.step.set('review');
     this.duplicateMatches.set([]);
@@ -688,6 +756,67 @@ export class ImportWizard {
     this.duplicateCheck.set(failed ? 'failed' : 'complete');
   }
 
+  protected setDuplicateDecision(decision: DuplicateDecision): void {
+    this.duplicateDecision.set(decision);
+    void this.checkSubscribers(); // Rows that are skipped or imported as new subscribe nobody.
+  }
+
+  protected setEmailConsent(agreed: boolean): void {
+    this.emailConsent.set(agreed);
+    if (!agreed) this.emailConsentConfirmed.set(false);
+    void this.checkSubscribers();
+  }
+
+  /** The answer is about the people of one file, so another file must be asked about again. */
+  private forgetConsent(): void {
+    this.emailConsent.set(false);
+    this.emailConsentConfirmed.set(false);
+    this.subscriberCheckGuard.begin();
+    this.subscriberCheck.set({ status: 'not_run' });
+  }
+
+  /** Works out what subscribing everyone in the file does to the price. */
+  protected async checkSubscribers(): Promise<void> {
+    const isCurrent = this.subscriberCheckGuard.begin();
+    if (!this.subscribes()) {
+      this.subscriberCheck.set({ status: 'not_run' });
+      return;
+    }
+    this.subscriberCheck.set({ status: 'running' });
+    try {
+      const emails = await this.emailsInFile();
+      const allowance = await this.personsService.getSubscriberAllowance();
+      let added = 0;
+      for (let i = 0; i < emails.length && isCurrent(); i += SUBSCRIBER_CHECK_BATCH_SIZE) {
+        const batch = emails.slice(i, i + SUBSCRIBER_CHECK_BATCH_SIZE);
+        added += await this.personsService.countNewSubscribers(batch, this.duplicateDecision());
+      }
+      if (isCurrent()) this.subscriberCheck.set({ status: 'complete', note: subscriberPriceNote(allowance, added) });
+    } catch {
+      if (isCurrent()) this.subscriberCheck.set({ status: 'failed' });
+    }
+  }
+
+  /**
+   * The different valid addresses in the whole file. A large file is read in full for this, although its
+   * other checks are left to the server: it is the one that can raise the price the most.
+   */
+  private async emailsInFile(): Promise<string[]> {
+    const file = this.sourceFile;
+    if (!this.previewMode() || !file) {
+      return [...new Set(this.validEmailRows().map((row) => row.email.toLowerCase()))];
+    }
+    const columns = this.mapping().flatMap((field, idx) => (field === 'email' ? [idx] : []));
+    const { rows } = await this.parseCsv(await this.readFileAsText(file, false));
+    const emails = new Set<string>();
+    for (const row of rows) {
+      // The first column with a value wins, as in `mappedRows`.
+      const value = columns.map((idx) => withoutFormulaGuard((row[idx] ?? '').trim()).trim()).find((cell) => !!cell);
+      if (value && emailSchema.safeParse(value).success) emails.add(value.toLowerCase());
+    }
+    return [...emails];
+  }
+
   protected setMapping(headerIdx: number, field: string): void {
     const next = [...this.mapping()];
     next[headerIdx] = field;
@@ -697,7 +826,7 @@ export class ImportWizard {
   // --- Confirm & run ---
 
   protected async runImport(): Promise<void> {
-    if (this.importActive()) return;
+    if (this.importActive() || this.contactLimitMessage() || this.consentIncomplete()) return;
     const file = this.sourceFile;
     if (!file) {
       this.run.set({ status: 'error', message: 'The file is no longer available. Start over and pick it again.' });
@@ -803,6 +932,7 @@ export class ImportWizard {
       file_name: this.fileName() ?? undefined,
       duplicate_decision: this.duplicateDecision(),
       list_name: this.listName().trim() || undefined,
+      email_consent_confirmed: this.subscribes() && this.emailConsentConfirmed(),
     });
     return {
       import_id: result?.import_id ?? null,

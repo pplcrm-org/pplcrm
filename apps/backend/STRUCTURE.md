@@ -67,6 +67,7 @@ apps/
           2026-12-28-donation-returns.ts
           2026-12-30-a-active-jobs-index.ts
           2026-12-30-b-workspace-scoped-file-keys.ts
+          2026-12-30-campaign-addon-and-extra-seats.ts
           schema.sql
         config/
           email-folders.config.ts
@@ -204,6 +205,7 @@ apps/
             query-counter.ts
             rows-read.ts
             stripe-invoice-fixtures.ts
+            subscribe-everyone.ts
           address-normalize.ts
           all-tenants-connection.ts
           api-access.ts
@@ -338,7 +340,11 @@ apps/
             services/
               billing-shared.ts
               billing-webhook.service.ts
+            campaign-addon.ts
+            contact-limit.ts
             controller.ts
+            extra-seats.ts
+            import-subscribers.ts
             inbox-purge.ts
             paid-quantity.ts
             staff-seats.ts

@@ -15,7 +15,6 @@ import { EmailList } from '../email-list/email-list';
 import { MailboxReconnectBanner } from '../mailbox-reconnect-banner/mailbox-reconnect-banner';
 import { EmailPersonRail } from '../email-person-rail/email-person-rail';
 import { ALL_FOLDERS, EMAIL_FOLDERS } from '../../../../../../../../libs/common/src/lib/emails';
-import { effectivePlanKey, planAllowsFeature } from '@common';
 import type { EmailFolderType, EmailType } from '../../../../../../../../libs/common/src/lib/models';
 import { AuthService } from '@frontend/auth/auth-service';
 import { PlanNotice } from '@frontend/shared/components/plan-notice';
@@ -34,6 +33,7 @@ import { answerFieldsOf } from '../../services/answer-marker';
 import { Router } from '@angular/router';
 import { CAN_WRITE } from '@uxcommon/write-access';
 import { DateFormatService } from '../../../../shared/services/date-format.service';
+import { workspaceHasFeature } from '../../../../auth/workspace-access';
 
 /** The single keys that write, reply to or change an email. */
 const WRITE_KEYS: ReadonlySet<string> = new Set(['c', 'r', 'a', 'f', 'e', 's', 'x', '#']);
@@ -102,16 +102,16 @@ export class EmailClient {
   protected mobileView = this.stateStore.mobilePanelView;
 
   /**
-   * The shared inbox is Grassroots+ (demo workspaces gate as the top tier via
+   * The shared inbox is Movement+ (demo workspaces gate as the top tier via
    * `effectivePlanKey` — the seeded demo inbox is part of the test drive). Mirrors the
-   * server's `inboxAccessGate`, which blocks the emails endpoints outright on Free: rendering
-   * the client would only produce a wall of "requires Grassroots" toasts, so the page swaps to
+   * server's `inboxAccessGate`, which blocks the emails endpoints outright below it: rendering
+   * the client would only produce a wall of "requires Movement" toasts, so the page swaps to
    * an upgrade panel instead. The `g i` chord and the dimmed sidebar entry keep the module
    * discoverable.
    */
   protected readonly inboxPlanLocked = computed(() => {
     const user = this.authService.getUserSignal()();
-    return !planAllowsFeature(effectivePlanKey(user?.tenant_plan, user?.tenant_demo_mode_at), 'inbox');
+    return !workspaceHasFeature(user, 'inbox');
   });
 
   protected folderPanelClass = computed(() =>

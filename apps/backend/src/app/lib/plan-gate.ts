@@ -2,11 +2,14 @@ import type { Kysely, Transaction } from 'kysely';
 import { TRPCError } from '@trpc/server';
 
 import {
+  CAMPAIGN_ADDON,
   GATED_FEATURES,
   PLANS_BY_KEY,
+  campaignAddonIsOn,
   effectivePlanKey,
-  effectivePlanKeyForFeature,
+  isCampaignAddonFeature,
   planAllowsFeature,
+  workspaceAllowsFeature,
   type GatedFeature,
 } from '@common';
 import type { Models } from '../../../../../libs/common/src/lib/kysely.models';
@@ -15,9 +18,8 @@ import { BaseRepository } from './base.repo';
 import { middleware } from '../../trpc';
 
 /**
- * Server-side enforcement of the FEATURE_MATRIX plan split (GATED_FEATURES in
- * libs/common/src/lib/billing/plans.ts). The matrix data alone is only marketing copy — this
- * gate is the contract: tenants below a feature's minimum plan cannot mutate through the
+ * Server-side enforcement of the plan split and the Campaign add-on (GATED_FEATURES in
+ * libs/common/src/lib/billing/plans.ts). This gate is the contract: tenants below a feature's minimum plan cannot mutate through the
  * feature's module. Reads intentionally stay open so a downgraded tenant can still see (and
  * export) data it created while entitled — disclosure over suppression.
  *
@@ -30,6 +32,9 @@ import { middleware } from '../../trpc';
  */
 export function planGateMessage(feature: GatedFeature): string {
   const { label, minPlan } = GATED_FEATURES[feature];
+  if (isCampaignAddonFeature(feature)) {
+    return `${label} is part of the ${CAMPAIGN_ADDON.name}. Add it on the Billing page to use it.`;
+  }
   return `${label} requires the ${PLANS_BY_KEY[minPlan].name} plan or higher. Upgrade on the Billing page to unlock it.`;
 }
 
@@ -42,15 +47,25 @@ export async function hasPlanFeature(
 ): Promise<boolean> {
   const tenant = await db
     .selectFrom('tenants')
-    .select(['subscription_plan', 'demo_mode_at'])
+    .select(['subscription_plan', 'demo_mode_at', 'campaign_addon_status'])
     .where('id', '=', tenant_id)
     .executeTakeFirst();
-  // Feature-aware: DEMO_EXCLUDED_FEATURES (currently the scriptable API) gate on the stored
-  // plan even during the demo — data loaded through a key would outlive the demo (REVIEW7 C2).
-  return planAllowsFeature(
-    effectivePlanKeyForFeature(tenant?.subscription_plan, tenant?.demo_mode_at, feature),
+  return workspaceAllowsFeature(
+    {
+      plan: tenant?.subscription_plan,
+      demoModeAt: tenant?.demo_mode_at,
+      campaignAddon: campaignAddonIsOn(tenant?.campaign_addon_status),
+    },
     feature,
   );
+}
+
+/**
+ * Whether volunteers may use the companion app of a workspace. For the public endpoints, which have no
+ * signed-in user. Results that a phone already recorded are still taken when this is false.
+ */
+export function volunteerAppIsOn(tenant_id: string): Promise<boolean> {
+  return hasPlanFeature(BaseRepository.dbInstance, tenant_id, 'companions');
 }
 
 /** Throws FORBIDDEN when the tenant's plan does not include the gated feature. */

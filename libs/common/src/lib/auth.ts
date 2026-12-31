@@ -79,11 +79,14 @@ export interface IAuthUser {
 
   /**
    * Resolved plan key ('free' when unknown/absent — fails closed). Rides on the session so the
-   * sidebar and plan-gated pages (the shared inbox is Grassroots+) can present a lock honestly
+   * sidebar and plan-gated pages (the shared inbox is Movement+) can present a lock honestly
    * before any billing query resolves. Refreshed the same way as `tenant_plan_selected` after a
    * plan change.
    */
   tenant_plan?: PlanKey;
+
+  /** Whether the workspace has the Campaign add-on now. Refreshed the same way as `tenant_plan`. */
+  tenant_campaign_addon?: boolean;
 
   /** The tenant's public subdomain label — used to build public form URLs (`<slug>.<baseDomain>`). */
   tenant_slug?: string | null;

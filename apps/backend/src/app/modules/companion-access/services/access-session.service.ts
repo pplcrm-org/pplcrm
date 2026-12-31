@@ -19,6 +19,7 @@ import type {
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../../../errors/app-errors';
 import { JOIN_LINK_MAX_LIMIT, joinLinkWarnAt, raisedJoinLinkLimit } from '../../../../../../../libs/common/src';
 import { notificationEnabled } from '../../../lib/profile-preferences';
+import { volunteerAppIsOn } from '../../../lib/plan-gate';
 import { publicOrgName } from '../../../lib/public-tenant';
 import { maskEmail, maskPhone, normalizeE164 } from '../../../lib/sms/phone';
 import { smsSafeName } from '../../../lib/sms/sms-safe-name';
@@ -381,13 +382,14 @@ export class AccessSessionService extends CompanionAccessService {
     return this.sessionService.resolveSession(sessionToken);
   }
 
-  /** Resolve either kind of capability token to its tenant + volunteer. */
+  /** Resolve either kind of capability token to its tenant + volunteer. Null without the Campaign add-on. */
   public async resolveLink(kind: CompanionLinkKind, token: string): Promise<ResolvedLink | null> {
     if (kind === 'turf') {
       const assignment = await this.turfAssignmentsRepo.resolveByToken(token);
       if (!assignment) return null;
       if (assignment.expires_at && assignment.expires_at < new Date()) return null;
       bindRequestTenant(assignment.tenant_id);
+      if (!(await volunteerAppIsOn(assignment.tenant_id))) return null;
       return {
         tenant_id: assignment.tenant_id,
         volunteer_person_id: assignment.volunteer_person_id,
@@ -413,6 +415,7 @@ export class AccessSessionService extends CompanionAccessService {
     if (!resolved) return { state: 'dead' };
     const { tenant_id, volunteer } = resolved;
     bindRequestTenant(tenant_id);
+    if (!(await volunteerAppIsOn(tenant_id))) return { state: 'dead' };
     const person = await this.lookups.personContacts(tenant_id, volunteer.person_id);
     const base = {
       volunteerName: person?.first_name ?? undefined,
@@ -457,6 +460,8 @@ export class AccessSessionService extends CompanionAccessService {
       };
     }
 
+    // After the session check: a phone that is signed in may still hold entries to upload.
+    if (!(await volunteerAppIsOn(joinCode.tenant_id))) return { state: 'dead' };
     if (!this.lookups.joinCodeTakesRequests(joinCode)) return { state: 'dead' };
     if (await this.lookups.campaignClosed(joinCode.tenant_id, joinCode.campaign_id)) {
       return { ...shared, state: 'need_identity', closed: true };

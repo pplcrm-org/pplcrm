@@ -275,7 +275,7 @@ describe('BillingController.processWebhookEvent — subscription_quantity persis
     // check lowers the size shortly before the next renewal instead (renewal-size.spec.ts).
     ({ tenantId, customerId } = await seedBillingTenant(db, { subscription_quantity: 5 }));
     stripeSubscriptionsRetrieve.mockResolvedValue({
-      items: { data: [{ id: 'si_1', quantity: 5 }] },
+      items: { data: [{ id: 'si_1', quantity: 5, price: { id: 'price_test_grassroots' } }] },
     });
 
     await controller.processWebhookEvent({
@@ -427,7 +427,7 @@ describe('syncSubscriptionQuantity (live mode) — idempotency + proration_behav
 
   it('is a no-op (does not call subscriptions.update) when the live quantity already matches', async () => {
     stripeSubscriptionsRetrieve.mockResolvedValue({
-      items: { data: [{ id: 'si_1', quantity: 3 }] },
+      items: { data: [{ id: 'si_1', quantity: 3, price: { id: 'price_test_grassroots' } }] },
     });
 
     await syncSubscriptionQuantity(tenantId, 3);
@@ -437,7 +437,9 @@ describe('syncSubscriptionQuantity (live mode) — idempotency + proration_behav
 
   // money2-4: callers tell the workspace it was charged only when this is true.
   it('reports whether the subscription is now at the requested quantity', async () => {
-    stripeSubscriptionsRetrieve.mockResolvedValue({ items: { data: [{ id: 'si_1', quantity: 3 }] } });
+    stripeSubscriptionsRetrieve.mockResolvedValue({
+      items: { data: [{ id: 'si_1', quantity: 3, price: { id: 'price_test_grassroots' } }] },
+    });
     expect(await syncSubscriptionQuantity(tenantId, 3)).toBe(true);
     expect(await syncSubscriptionQuantity(tenantId, 6)).toBe(true);
 
@@ -451,7 +453,7 @@ describe('syncSubscriptionQuantity (live mode) — idempotency + proration_behav
 
   it('calls subscriptions.update when the quantity differs, and writes the column optimistically', async () => {
     stripeSubscriptionsRetrieve.mockResolvedValue({
-      items: { data: [{ id: 'si_1', quantity: 2 }] },
+      items: { data: [{ id: 'si_1', quantity: 2, price: { id: 'price_test_grassroots' } }] },
     });
 
     await syncSubscriptionQuantity(tenantId, 6);
@@ -467,7 +469,9 @@ describe('syncSubscriptionQuantity (live mode) — idempotency + proration_behav
 
   // Q3: the larger size is the larger email allowance, so it is stored only when it was paid for.
   it('keeps the stored size and reports false when the payment for a larger size fails', async () => {
-    stripeSubscriptionsRetrieve.mockResolvedValue({ items: { data: [{ id: 'si_1', quantity: 2 }] } });
+    stripeSubscriptionsRetrieve.mockResolvedValue({
+      items: { data: [{ id: 'si_1', quantity: 2, price: { id: 'price_test_grassroots' } }] },
+    });
     stripeSubscriptionsUpdate.mockRejectedValue(
       Object.assign(new Error('Your card was declined.'), { type: 'StripeCardError', statusCode: 402 }),
     );
@@ -480,19 +484,25 @@ describe('syncSubscriptionQuantity (live mode) — idempotency + proration_behav
   });
 
   it('calling it twice in a row with the same target quantity only updates Stripe once (idempotent)', async () => {
-    stripeSubscriptionsRetrieve.mockResolvedValueOnce({ items: { data: [{ id: 'si_1', quantity: 1 }] } });
+    stripeSubscriptionsRetrieve.mockResolvedValueOnce({
+      items: { data: [{ id: 'si_1', quantity: 1, price: { id: 'price_test_grassroots' } }] },
+    });
     await syncSubscriptionQuantity(tenantId, 8);
     expect(stripeSubscriptionsUpdate).toHaveBeenCalledTimes(1);
 
     // Second call: the "live" retrieve now reflects the already-applied quantity.
-    stripeSubscriptionsRetrieve.mockResolvedValueOnce({ items: { data: [{ id: 'si_1', quantity: 8 }] } });
+    stripeSubscriptionsRetrieve.mockResolvedValueOnce({
+      items: { data: [{ id: 'si_1', quantity: 8, price: { id: 'price_test_grassroots' } }] },
+    });
     await syncSubscriptionQuantity(tenantId, 8);
     expect(stripeSubscriptionsUpdate).toHaveBeenCalledTimes(1);
   });
 
   it('invoices a quantity INCREASE on an annual subscription immediately (proration always_invoice)', async () => {
     stripeSubscriptionsRetrieve.mockResolvedValue({
-      items: { data: [{ id: 'si_1', quantity: 2, price: { recurring: { interval: 'year' } } }] },
+      items: {
+        data: [{ id: 'si_1', quantity: 2, price: { id: 'price_test_grassroots', recurring: { interval: 'year' } } }],
+      },
     });
 
     await syncSubscriptionQuantity(tenantId, 6);
@@ -506,7 +516,9 @@ describe('syncSubscriptionQuantity (live mode) — idempotency + proration_behav
 
   it('keeps proration "none" for a quantity DECREASE on an annual subscription', async () => {
     stripeSubscriptionsRetrieve.mockResolvedValue({
-      items: { data: [{ id: 'si_1', quantity: 6, price: { recurring: { interval: 'year' } } }] },
+      items: {
+        data: [{ id: 'si_1', quantity: 6, price: { id: 'price_test_grassroots', recurring: { interval: 'year' } } }],
+      },
     });
 
     await syncSubscriptionQuantity(tenantId, 2);
@@ -519,7 +531,9 @@ describe('syncSubscriptionQuantity (live mode) — idempotency + proration_behav
 
   it('invoices a quantity INCREASE on a monthly subscription immediately too (proration always_invoice)', async () => {
     stripeSubscriptionsRetrieve.mockResolvedValue({
-      items: { data: [{ id: 'si_1', quantity: 2, price: { recurring: { interval: 'month' } } }] },
+      items: {
+        data: [{ id: 'si_1', quantity: 2, price: { id: 'price_test_grassroots', recurring: { interval: 'month' } } }],
+      },
     });
 
     await syncSubscriptionQuantity(tenantId, 6);
@@ -626,12 +640,12 @@ describe('BillingController.switchPlan — in-place subscription change', () => 
   it('updates the existing subscription in place — never a second Checkout', async () => {
     stripeSubscriptionsRetrieve.mockResolvedValue({
       id: `sub_${tenantId}`,
-      items: { data: [{ id: 'si_switch', current_period_end: 1_900_000_000 }] },
+      items: { data: [{ id: 'si_switch', price: { id: 'price_test_grassroots' }, current_period_end: 1_900_000_000 }] },
     });
     stripeSubscriptionsUpdate.mockResolvedValue({
       id: `sub_${tenantId}`,
       status: 'active',
-      items: { data: [{ id: 'si_switch', current_period_end: 1_900_000_000 }] },
+      items: { data: [{ id: 'si_switch', price: { id: 'price_test_grassroots' }, current_period_end: 1_900_000_000 }] },
     });
 
     const result = await controller.switchPlan({ tenant_id: tenantId, user_id: tenantId }, 'movement');
@@ -654,12 +668,12 @@ describe('BillingController.switchPlan — in-place subscription change', () => 
   it('switches the billing interval of the same plan using the annual price id', async () => {
     stripeSubscriptionsRetrieve.mockResolvedValue({
       id: `sub_${tenantId}`,
-      items: { data: [{ id: 'si_switch', current_period_end: 1_900_000_000 }] },
+      items: { data: [{ id: 'si_switch', price: { id: 'price_test_grassroots' }, current_period_end: 1_900_000_000 }] },
     });
     stripeSubscriptionsUpdate.mockResolvedValue({
       id: `sub_${tenantId}`,
       status: 'active',
-      items: { data: [{ id: 'si_switch', current_period_end: 1_900_000_000 }] },
+      items: { data: [{ id: 'si_switch', price: { id: 'price_test_grassroots' }, current_period_end: 1_900_000_000 }] },
     });
 
     await controller.switchPlan({ tenant_id: tenantId, user_id: tenantId }, 'grassroots', 'year');
@@ -679,7 +693,7 @@ describe('BillingController.switchPlan — in-place subscription change', () => 
   it('stores nothing and says why when the card is declined', async () => {
     stripeSubscriptionsRetrieve.mockResolvedValue({
       id: `sub_${tenantId}`,
-      items: { data: [{ id: 'si_switch', current_period_end: 1_900_000_000 }] },
+      items: { data: [{ id: 'si_switch', price: { id: 'price_test_grassroots' }, current_period_end: 1_900_000_000 }] },
     });
     stripeSubscriptionsUpdate.mockRejectedValue(
       Object.assign(new Error('Your card was declined.'), { type: 'StripeCardError', statusCode: 402 }),
@@ -700,7 +714,7 @@ describe('BillingController.switchPlan — in-place subscription change', () => 
   it('passes on a Stripe failure that is not about the payment', async () => {
     stripeSubscriptionsRetrieve.mockResolvedValue({
       id: `sub_${tenantId}`,
-      items: { data: [{ id: 'si_switch', current_period_end: 1_900_000_000 }] },
+      items: { data: [{ id: 'si_switch', price: { id: 'price_test_grassroots' }, current_period_end: 1_900_000_000 }] },
     });
     stripeSubscriptionsUpdate.mockRejectedValue(Object.assign(new Error('Stripe is down'), { statusCode: 503 }));
     await expect(controller.switchPlan({ tenant_id: tenantId, user_id: tenantId }, 'movement')).rejects.toThrow(
@@ -1206,7 +1220,11 @@ describe('BillingController — the size a plan is bought at', () => {
     const live = {
       id: `sub_${tenantId}`,
       status: 'active',
-      items: { data: [{ id: 'si_size', quantity: 1, current_period_end: 1_900_000_000 }] },
+      items: {
+        data: [
+          { id: 'si_size', price: { id: 'price_test_grassroots' }, quantity: 1, current_period_end: 1_900_000_000 },
+        ],
+      },
     };
     stripeSubscriptionsRetrieve.mockResolvedValue(live);
     stripeSubscriptionsUpdate.mockResolvedValue(live);

@@ -17,6 +17,8 @@ export const InviteAuthUserObj = z.object({
   role: authRoleSchema.nullable().optional(),
   /** Campaigns §15 — assign the invitee to a campaign; null/absent = the office context. */
   campaign_id: idSchema.nullable().optional(),
+  /** The inviter was shown the price of an extra staff seat and agreed to it. */
+  confirm_extra_seat: z.boolean().optional(),
 });
 
 export const NotificationPreferencesObj = z.object({

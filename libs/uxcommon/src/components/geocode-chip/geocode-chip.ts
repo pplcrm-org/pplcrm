@@ -12,16 +12,16 @@ interface GeocodeChipSpec {
 
 /**
  * The single, binding surface for a household's geocode state (§6 consumers):
- * "Located / Locating… / Waiting: daily limit / Address problem / Not geocoded" — never a hidden row.
+ * "Located / Locating… / Waiting: lookup limit / Address problem / Not geocoded" — never a hidden row.
  * Wave 2 (canvassing readiness, delivery coverage) reads the same states.
  *
  * DB status → chip:
  *  - `success`            → **Located** (success — done)
  *  - `pending` / `null`   → **Locating…** (info — in progress)
- *                           With `overLimit`: **Waiting: daily limit** — today's paid lookups are
- *                           used up, so this address is looked up on a later day.
+ *                           With `overLimit`: **Waiting: lookup limit** — the paid lookups of
+ *                           today or this month are used up, so this address is looked up on a later day.
  *  - `failed`             → **Address problem** (warning — needs attention)
- *  - `skipped`            → **Not geocoded** (neutral — geocoding is a Movement feature; the
+ *  - `skipped`            → **Not geocoded** (neutral — lookups need Movement or the Campaign add-on; the
  *                           address is fine, it just wasn't sent to the geocoder on this plan)
  */
 export function geocodeChipSpec(status: PcGeocodeStatus | string, overLimit = false): GeocodeChipSpec {
@@ -33,7 +33,7 @@ export function geocodeChipSpec(status: PcGeocodeStatus | string, overLimit = fa
     case 'skipped':
       return { label: 'Not geocoded', type: 'neutral' };
     default:
-      return { label: overLimit ? 'Waiting: daily limit' : 'Locating…', type: 'info' };
+      return { label: overLimit ? 'Waiting: lookup limit' : 'Locating…', type: 'info' };
   }
 }
 
@@ -44,7 +44,7 @@ export function geocodeChipSpec(status: PcGeocodeStatus | string, overLimit = fa
 })
 export class GeocodeChip {
   public readonly status = input<PcGeocodeStatus | string>(null);
-  /** Whether a daily limit on address lookups is used up. Only matters while the address waits. */
+  /** Whether a limit on address lookups is used up. Only matters while the address waits. */
   public readonly overLimit = input(false);
   public readonly size = input<'sm' | 'md' | 'lg'>('sm');
 

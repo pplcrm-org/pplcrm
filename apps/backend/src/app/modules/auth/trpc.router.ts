@@ -245,8 +245,8 @@ function deactivateUser() {
 
 function reactivateUser() {
   return adminOrOwnerProcedure
-    .input(z.object({ id: idSchema }))
-    .mutation(({ input, ctx }) => controller.adminReactivateUser(ctx.auth, input.id));
+    .input(z.object({ id: idSchema, confirm_extra_seat: z.boolean().optional() }))
+    .mutation(({ input, ctx }) => controller.adminReactivateUser(ctx.auth, input.id, input.confirm_extra_seat));
 }
 
 function resendInvite() {

@@ -64,7 +64,11 @@ const svc = {
 };
 const alerts = { showError: vi.fn(), showSuccess: vi.fn() };
 const dialog = { confirm: vi.fn() };
-const user = signal<{ role: string; tenant_plan: string } | null>({ role: 'admin', tenant_plan: 'movement' });
+const user = signal<{ role: string; tenant_plan: string; tenant_campaign_addon: boolean } | null>({
+  role: 'admin',
+  tenant_plan: 'movement',
+  tenant_campaign_addon: true,
+});
 const canWrite = signal(true);
 
 /** A request the server answered with a refusal in its own words. */
@@ -76,7 +80,7 @@ const textOf = (el: Element | null): string => (el?.textContent ?? '').replace(/
 
 function configure(component: typeof FormStallLinks | typeof FormStallReview): void {
   vi.resetAllMocks();
-  user.set({ role: 'admin', tenant_plan: 'movement' });
+  user.set({ role: 'admin', tenant_plan: 'movement', tenant_campaign_addon: true });
   canWrite.set(true);
   TestBed.configureTestingModule({
     providers: [
@@ -168,7 +172,7 @@ describe('FormStallLinks', () => {
   });
 
   it('lets an editor create a link but not turn one off, and a viewer do neither', async () => {
-    user.set({ role: 'editor', tenant_plan: 'movement' });
+    user.set({ role: 'editor', tenant_plan: 'movement', tenant_campaign_addon: true });
     await render([link()]);
     expect(() => buttonIn(host(), 'Create link')).not.toThrow();
     expect(() => buttonIn(host(), 'Turn off link')).toThrow();
@@ -179,11 +183,11 @@ describe('FormStallLinks', () => {
     expect(host().querySelector('input[readonly]')).not.toBeNull();
   });
 
-  it('offers nothing and asks for nothing below the Movement plan', async () => {
-    user.set({ role: 'admin', tenant_plan: 'grassroots' });
+  it('offers nothing and asks for nothing without the Campaign add-on', async () => {
+    user.set({ role: 'admin', tenant_plan: 'movement', tenant_campaign_addon: false });
     await render([]);
 
-    expect(textOf(host())).toContain('part of the Movement plan');
+    expect(textOf(host())).toContain('part of the Campaign add-on');
     expect(svc.forForm).not.toHaveBeenCalled();
     expect(() => buttonIn(host(), 'Create link')).toThrow();
   });

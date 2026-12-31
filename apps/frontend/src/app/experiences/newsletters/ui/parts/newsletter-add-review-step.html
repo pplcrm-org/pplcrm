@@ -43,9 +43,8 @@
     </dl>
     @if (subscriberCapBlock(); as capBlock) {
     <pc-notice class="mt-3" tone="error" heading="Your list is larger than the Free plan allows">
-      You have {{ formatCount(capBlock.emailableCount) }} people who can be emailed, and the Free plan includes {{
-      formatCount(capBlock.cap) }}. Nothing can be sent until the list is smaller. Remove email addresses, mark people
-      as do not contact, or upgrade your plan.
+      You have {{ formatCount(capBlock.emailableCount) }} email subscribers, and the Free plan includes {{
+      formatCount(capBlock.cap) }}. Nothing can be sent until you have fewer. Unsubscribe people, or upgrade your plan.
       <a pcNoticeAction routerLink="/workspace/billing">Upgrade your plan</a>
     </pc-notice>
     } @else if (quotaShortfall()) {

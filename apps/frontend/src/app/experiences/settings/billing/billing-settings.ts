@@ -9,25 +9,30 @@ import { Icon } from '@icons/icon';
 import {
   ANNUAL_MONTHS_FREE,
   ANNUAL_PRICE_MULTIPLIER,
+  annualPriceForQuantity,
+  type BillingInterval,
+  bracketIndexForSubscribers,
+  CAMPAIGN_ADDON,
+  extraSeatPriceLabel,
   GATED_FEATURES,
+  type GatedFeature,
+  getPlanDef,
   INBOX_PURGE_DELAY_DAYS,
+  isCampaignAddonFeature,
+  maxQuantity,
+  planAllowsFeature,
+  type PlanDef,
+  planDisplayName,
+  type PlanFeature,
+  type PlanKey,
   PLANS,
   PLANS_BY_KEY,
-  PURCHASABLE_PLAN_KEYS,
-  annualPriceForQuantity,
-  bracketIndexForSubscribers,
-  getPlanDef,
-  maxQuantity,
   priceForQuantity,
-  planAllowsFeature,
-  planDisplayName,
   priceLabelAt,
-  subscriberCapForQuantity,
-  type BillingInterval,
-  type GatedFeature,
-  type PlanDef,
-  type PlanKey,
+  PURCHASABLE_PLAN_KEYS,
   type PurchasablePlanKey,
+  staffSeatLimit,
+  subscriberCapForQuantity,
 } from '@common';
 import { AuthService } from '../../../auth/auth-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
@@ -62,10 +67,19 @@ export interface BillingDetailsSnapshot {
   canModifySubscription: boolean;
   /** A period-end cancellation is scheduled: the plan runs until `endsAt`, then drops to Free. */
   cancelAtPeriodEnd: boolean;
+  /** The Campaign add-on, or null without it. */
+  campaignAddon: {
+    /** The next charge, or the last day when `cancelled`. */
+    endsAt: Date | null;
+    cancelled: boolean;
+    paymentFailed: boolean;
+  } | null;
+  /** Staff seats bought beyond the included ones. */
+  extraSeats: number;
   isMockMode: boolean;
 }
 
-/** Shape returned by `billing.getUsage` — the tenant's live emailable-subscriber count against
+/** Shape returned by `billing.getUsage` — the tenant's live email-subscriber count against
  * its current plan's bracket ladder. */
 export interface BillingUsageSnapshot {
   subscribers: number;
@@ -77,6 +91,10 @@ export interface BillingUsageSnapshot {
   tierMax: number;
   /** Users who take a staff seat, pending invitations included. */
   staffSeats: number;
+  /** The plan's staff seats with those of the add-on and the extra ones. Infinity = no limit. */
+  seatLimit: number;
+  /** People on file, with or without an email address. */
+  contacts: number;
 }
 
 /** Discrete slider stops for "how many subscribers do you have" — mirrors the website pricing
@@ -127,11 +145,18 @@ export class BillingSettingsComponent extends TRPCService implements OnInit {
   protected readonly pendingPlan = signal<PlanKey | null>(null);
   protected readonly portalPending = signal(false);
   protected readonly cancelPending = signal(false);
+  /** The add-on is being bought, removed or kept. */
+  protected readonly addonPending = signal(false);
   /** True while a click waits for the list of what Free would switch off, before the dialog opens. */
   private readonly impactPending = signal(false);
   /** One billing action at a time: every action button on the page is disabled while this is true. */
   protected readonly busy = computed(
-    () => this.pendingPlan() !== null || this.portalPending() || this.cancelPending() || this.impactPending(),
+    () =>
+      this.pendingPlan() !== null ||
+      this.portalPending() ||
+      this.cancelPending() ||
+      this.addonPending() ||
+      this.impactPending(),
   );
 
   /** All three priced tiers, side by side: Free, Grassroots, Movement. Free sat in a separate
@@ -190,7 +215,7 @@ export class BillingSettingsComponent extends TRPCService implements OnInit {
   protected readonly sliderValue = computed(() => this.sliderStops[this.sliderIndex()] ?? this.sliderStops[0]);
   protected readonly maxSliderStop = computed(() => this.sliderStops.at(-1) ?? this.sliderStops[0]);
 
-  /** "12,340 emailable subscribers · billed for up to 15,000 at $89/mo" (or "at $890/yr" on
+  /** "12,340 email subscribers · billed for up to 15,000 at $89/mo" (or "at $890/yr" on
    * annual billing) — omits the billed clause for plans with no meaningful bracket (free,
    * enterprise). */
   protected readonly usageSummary = computed<string | null>(() => {
@@ -198,16 +223,123 @@ export class BillingSettingsComponent extends TRPCService implements OnInit {
     const planKey = this.details()?.plan;
     if (!snapshot || !planKey) return null;
 
-    const subscribers = `${this.formatCount(snapshot.subscribers)} emailable subscribers`;
-    if (planKey === 'free' || planKey === 'enterprise') return subscribers;
+    const subscribers = `${this.formatCount(snapshot.subscribers)} email subscribers`;
+    if (planKey === 'enterprise') return subscribers;
+    if (planKey === 'free') {
+      const limit = PLANS_BY_KEY.free.contacts;
+      return limit === null
+        ? subscribers
+        : `${this.formatCount(snapshot.contacts)} of ${this.formatCount(limit)} contacts · ${subscribers}`;
+    }
 
     const cap = this.formatCount(snapshot.subscriberCap);
     const price =
       snapshot.interval === 'year'
-        ? `$${snapshot.monthlyPrice * ANNUAL_PRICE_MULTIPLIER}/yr`
-        : `$${snapshot.monthlyPrice}/mo`;
-    return `${subscribers} · billed for up to ${cap} at ${price}`;
+        ? `$${this.formatCount(snapshot.monthlyPrice * ANNUAL_PRICE_MULTIPLIER)}/yr`
+        : `$${this.formatCount(snapshot.monthlyPrice)}/mo`;
+    const extraSeats = this.details()?.extraSeats ?? 0;
+    const seats = extraSeats > 0 ? ` · ${this.extraUsersAt(extraSeats, snapshot.interval)}` : '';
+    return `${subscribers} · billed for up to ${cap} at ${price}${seats}`;
   });
+
+  /** "8 of 10 staff users", for a plan with a limit. */
+  protected readonly seatSummary = computed<string | null>(() => {
+    const usage = this.usage();
+    if (!usage || !Number.isFinite(usage.seatLimit)) return null;
+    return `${this.formatCount(usage.staffSeats)} of ${countOf(usage.seatLimit, 'staff user')}`;
+  });
+
+  protected readonly addonDef = CAMPAIGN_ADDON;
+  protected readonly addon = computed(() => this.details()?.campaignAddon ?? null);
+
+  /** Why the add-on cannot be bought or removed now, in the user's terms. Null when it can. */
+  protected readonly addonBlockedReason = computed<string | null>(() => {
+    const details = this.details();
+    if (!details) return null;
+    const plan = getPlanDef(details.plan) ?? PLANS_BY_KEY.free;
+    if (this.addon()) {
+      if (this.addon()?.cancelled || plan.sellsExtraSeats) return null;
+      return this.tooManyUsersFor(plan, false);
+    }
+    if (!plan.purchasable || !details.canModifySubscription) return 'Choose Grassroots or Movement first.';
+    if (this.paymentRetrying()) return 'Update your payment method first. Your last payment did not go through.';
+    if (details.cancelAtPeriodEnd) return 'Resume your subscription first. It is set to end.';
+    return null;
+  });
+
+  private extraUsersAt(count: number, interval: BillingInterval): string {
+    return `${countOf(count, 'extra user')} at ${extraSeatPriceLabel(count, interval)}`;
+  }
+
+  /** How many extra users a plan has to be billed for, with the users the workspace has now. */
+  private extraSeatsOn(plan: PlanDef, campaignAddon: boolean): number {
+    const included = staffSeatLimit(plan.key, { campaignAddon, extraSeats: 0 });
+    if (!plan.sellsExtraSeats || included === null) return 0;
+    return Math.max(0, (this.usage()?.staffSeats ?? 0) - included);
+  }
+
+  /** Buy the add-on, remove it, or keep it after all, depending on what the workspace has now. */
+  protected async changeAddon(): Promise<void> {
+    if (this.busy() || this.addonBlockedReason() !== null) return;
+    const addon = this.addon();
+    if (!addon) return this.buyAddon();
+    if (!addon.cancelled && !(await this.confirmAddonRemoval())) return;
+
+    this.addonPending.set(true);
+    try {
+      if (addon.cancelled) {
+        await this.api.billing.resumeCampaignAddon.mutate(undefined, { context: { skipErrorHandler: true } });
+        this.alerts.showSuccess('You’re keeping the Campaign add-on. It renews every month.');
+      } else {
+        await this.api.billing.cancelCampaignAddon.mutate(undefined, { context: { skipErrorHandler: true } });
+        this.alerts.showSuccess(
+          'The Campaign add-on won’t renew. You can use it until the end of the month you paid for.',
+        );
+      }
+      await this.loadBilling();
+    } catch (err) {
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t change the Campaign add-on. Try again.'));
+    } finally {
+      this.addonPending.set(false);
+    }
+  }
+
+  private async buyAddon(): Promise<void> {
+    this.addonPending.set(true);
+    try {
+      const { url } = await this.api.billing.startCampaignAddon.mutate(undefined, {
+        context: { skipErrorHandler: true },
+      });
+      this.redirectTo(url);
+    } catch (err) {
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t open the Stripe payment page. Try again.'));
+      this.addonPending.set(false);
+    }
+  }
+
+  private confirmAddonRemoval(): Promise<boolean> {
+    const endsAt = this.addon()?.endsAt;
+    const plan = getPlanDef(this.details()?.plan) ?? PLANS_BY_KEY.free;
+    const extraSeats = this.extraSeatsOn(plan, false);
+    const lines = [
+      `You keep it until ${endsAt ? this.dates.format(endsAt, 'compact') : 'the end of the month you paid for'}, and you won’t be charged for it again.`,
+      'After that, canvassing, deliveries and the volunteer app turn off. Everything your team collected stays, and you can view and export it.',
+    ];
+    if (extraSeats > (this.details()?.extraSeats ?? 0)) {
+      const users = this.usage()?.staffSeats ?? 0;
+      lines.push(
+        `You have ${countOf(users, 'user')} and ${plan.name} includes ${this.formatCount(plan.seats ?? 0)}. ` +
+          `From that day you pay for ${this.extraUsersAt(extraSeats, this.details()?.interval ?? 'month')}, unless you deactivate them first.`,
+      );
+    }
+    return this.dialogs.confirm({
+      title: 'Remove the Campaign add-on?',
+      message: lines.join(' '),
+      variant: 'warning',
+      confirmText: 'Remove add-on',
+      cancelText: 'Keep it',
+    });
+  }
 
   protected planLabel(plan: string | null | undefined): string {
     return planDisplayName(plan);
@@ -255,13 +387,21 @@ export class BillingSettingsComponent extends TRPCService implements OnInit {
    * What to do when the workspace has more users than a plan includes. The server refuses the move
    * too. `null` when they fit.
    */
-  private tooManyUsersFor(plan: PlanDef): string | null {
+  private tooManyUsersFor(plan: PlanDef, campaignAddon = this.addonStays()): string | null {
+    if (plan.sellsExtraSeats) return null;
     const used = this.usage()?.staffSeats ?? 0;
-    if (plan.seats === null || used <= plan.seats) return null;
+    const included = staffSeatLimit(plan.key, { campaignAddon, extraSeats: 0 });
+    if (included === null || used <= included) return null;
     return (
       `You have ${countOf(used, 'user')}, including pending invitations, and ${plan.name} includes ` +
-      `${this.formatCount(plan.seats)}. Deactivate or delete ${countOf(used - plan.seats, 'user')} on the Users page first.`
+      `${this.formatCount(included)}. Deactivate or delete ${countOf(used - included, 'user')} on the Users page first.`
     );
+  }
+
+  /** The add-on is on and renews, so its seats count for a plan the workspace moves to. */
+  private addonStays(): boolean {
+    const addon = this.addon();
+    return addon !== null && !addon.cancelled;
   }
 
   protected ctaLabel(plan: PlanDef): string {
@@ -440,6 +580,8 @@ export class BillingSettingsComponent extends TRPCService implements OnInit {
     } else if (params['checkout_success']) {
       // After a failed sync the parameter stays, so the reload the message asks for checks again.
       if (await this.syncAfterCheckout()) this.clearQueryParams();
+    } else if (params['addon_success']) {
+      if (await this.syncAfterAddon()) this.clearQueryParams();
     } else if (params['portal_return']) {
       if (await this.syncAfterPortal()) this.clearQueryParams();
     } else if (params['mock_portal_success']) {
@@ -484,6 +626,14 @@ export class BillingSettingsComponent extends TRPCService implements OnInit {
     return true;
   }
 
+  private async syncAfterAddon(): Promise<boolean> {
+    await this.syncFromStripe();
+    await this.loadBilling();
+    if (this.addon()) this.alerts.showSuccess('The Campaign add-on is on. You can start canvassing.');
+    else this.alerts.showWarn('We couldn’t confirm your payment yet. Reload Billing in a minute.');
+    return this.addon() !== null;
+  }
+
   private async syncAfterPortal(): Promise<boolean> {
     const res = await this.syncFromStripe();
     if (res?.synced) this.alerts.showSuccess('Your billing details are up to date.');
@@ -510,10 +660,11 @@ export class BillingSettingsComponent extends TRPCService implements OnInit {
   }
 
   /** Gated features the current plan includes and the target plan does not, as user-facing
-   * labels. Empty on an upgrade or a same-rank move. */
+   * labels. The Campaign add-on is left out: it stays with either paid plan. Empty on an upgrade or a same-rank move. */
   private featuresLostOn(target: PurchasablePlanKey): string[] {
     const current = this.details()?.plan;
     return (Object.keys(GATED_FEATURES) as GatedFeature[])
+      .filter((feature): feature is PlanFeature => !isCampaignAddonFeature(feature))
       .filter((feature) => planAllowsFeature(current, feature) && !planAllowsFeature(target, feature))
       .map((feature) => GATED_FEATURES[feature].label);
   }
@@ -532,7 +683,7 @@ export class BillingSettingsComponent extends TRPCService implements OnInit {
         : 'The unused part of your annual payment becomes a credit that covers future monthly invoices.';
     const lines: string[] = [];
 
-    // switchPlan bills by the REAL emailable-subscriber count, not the slider — so the dialog
+    // switchPlan bills by the REAL email-subscriber count, not the slider — so the dialog
     // must state the amount that will actually be charged (T2-9).
     const subscribers = this.usage()?.subscribers;
     const bracket = subscribers == null ? null : bracketIndexForSubscribers(plan.key, subscribers);
@@ -540,11 +691,14 @@ export class BillingSettingsComponent extends TRPCService implements OnInit {
       const amount =
         interval === 'year'
           ? `$${this.formatCount(annualPriceForQuantity(plan.key, bracket))}/year`
-          : `$${priceForQuantity(plan.key, bracket)}/month`;
+          : `$${this.formatCount(priceForQuantity(plan.key, bracket))}/month`;
       lines.push(
-        `With ${this.formatCount(subscribers)} emailable subscribers, ${plan.name} costs ${amount}. The slider only changes the estimate.`,
+        `With ${this.formatCount(subscribers)} email subscribers, ${plan.name} costs ${amount}. The slider only changes the estimate.`,
       );
     }
+
+    const extraSeats = this.extraSeatsOn(plan, this.addon() !== null);
+    if (extraSeats > 0) lines.push(`You also pay for ${this.extraUsersAt(extraSeats, interval)}.`);
 
     if (intervalOnly) {
       lines.push(interval === 'year' ? intervalCharge : `Your billing changes to monthly. ${intervalCharge}`);
@@ -552,6 +706,12 @@ export class BillingSettingsComponent extends TRPCService implements OnInit {
       const lost = this.featuresLostOn(plan.key as PurchasablePlanKey);
       if (lost.length) {
         lines.push(`These features turn off immediately: ${lost.join(', ')}.`);
+      }
+      if (lost.includes(GATED_FEATURES.inbox.label)) {
+        lines.push(
+          `Email synced from a connected mailbox will be permanently deleted ${INBOX_PURGE_DELAY_DAYS} days after the ` +
+            `switch. Upgrading again after that will not bring it back.`,
+        );
       }
       const fromMultiplier = getPlanDef(this.details()?.plan)?.pricing?.emailsPerSubscriber;
       const toMultiplier = plan.pricing?.emailsPerSubscriber;
@@ -661,24 +821,43 @@ export class BillingSettingsComponent extends TRPCService implements OnInit {
       losses.push(`${countOf(impact.activeAutomations, 'active automation')} will stop sending`);
     }
 
-    // The shared inbox is Grassroots+, and — unlike everything else on this list — its synced
+    // The shared inbox is Movement only, and — unlike everything else on this list — its synced
     // mail does not merely pause: it is permanently deleted after the grace window, and
     // re-syncing later can never rebuild history. Say so here, in the last place a warning can
-    // still change the decision.
-    losses.push(
-      `the shared inbox will close, mailbox sync will stop, and any email synced from a connected mailbox will be ` +
-        `permanently deleted ${INBOX_PURGE_DELAY_DAYS} days after the downgrade (subscribing again later will ` +
-        `not bring it back)`,
-    );
+    // still change the decision. Only Grassroots is known not to have it: an unpaid subscription
+    // is stored as Free, whichever plan it was for.
+    if (this.details()?.plan !== 'grassroots') {
+      losses.push(
+        `the shared inbox will close, mailbox sync will stop, and any email synced from a connected mailbox will be ` +
+          `permanently deleted ${INBOX_PURGE_DELAY_DAYS} days after the downgrade (subscribing again later will ` +
+          `not bring it back)`,
+      );
+    }
+
+    if (this.addon()) {
+      losses.push('the Campaign add-on will end, so canvassing, deliveries and the volunteer app will turn off');
+    }
 
     const subscribers = this.usage()?.subscribers ?? 0;
     if (subscribers > this.freeSubscriberCap) {
       losses.push(
-        `newsletter sending will be blocked: you have ${this.formatCount(subscribers)} emailable subscribers and ` +
+        `newsletter sending will be blocked: you have ${this.formatCount(subscribers)} email subscribers and ` +
           `the Free plan includes up to ${this.formatCount(this.freeSubscriberCap)}, so you would need to reduce ` +
           `the list or upgrade again to send`,
       );
     }
+
+    const contacts = this.usage()?.contacts ?? 0;
+    const contactLimit = PLANS_BY_KEY.free.contacts;
+    if (contactLimit !== null && contacts > contactLimit) {
+      losses.push(
+        `you will not be able to add people: you have ${this.formatCount(contacts)} contacts and the Free plan ` +
+          `includes up to ${this.formatCount(contactLimit)}`,
+      );
+    }
+
+    if (losses.length === 0)
+      losses.push('forms, donations, automations, lists, volunteer tools and API access turn off');
 
     return (
       `On the Free plan, ${losses.join('; ')}. Your contacts, households and other data are not deleted, and ` +

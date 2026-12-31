@@ -14,7 +14,7 @@ import { planFeatureGate } from '../../lib/plan-gate';
 
 const lists = new ListsController();
 
-// FEATURE_MATRIX plan gate: lists (segments) are Grassroots-and-up; mutations below are blocked on Free.
+// Plan gate: lists (segments) are Grassroots-and-up; mutations below are blocked on Free.
 const authProcedure = baseAuthProcedure.use(planFeatureGate('lists'));
 
 const crud = createCrudRouter(lists, AddListObj, UpdateListObj, authProcedure);

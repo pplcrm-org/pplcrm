@@ -180,3 +180,11 @@ If that exits 0, the pre-commit hook will pass. Green `nx lint` alone does not g
 - **Multi-tenant query scoping** (`local/no-unscoped-db-query`): owned by `pplcrm-tenant-safety`. Note that rule ignores `**/*.spec.ts`, so tenant scoping is not lint-enforced in tests — scope test cleanup yourself.
 - **What to build** (schemas, routers, components you're writing tests _for_): `pplcrm-schemas-validation`, `pplcrm-trpc-backend`, `pplcrm-angular-components`.
 - **Running/verifying the app end-to-end**: use the `/verify` and `/run` commands.
+
+## A frontend spec times out only when the output is in colour
+
+Node 22 has a bug: printing an error in colour never ends when a line of its stack has a path like
+`/node_modules/name` with no slash after the name. `nx` turns colour on, so specs that reach
+`console.error(err)` timed out through `nx test frontend` (or the worker ran out of memory) and passed with plain
+`vitest run`. Node 24 and 26 do not have it. The repo runs on Node 26 (`.nvmrc`, CI, the backend image), so check
+`node -v` first. The frontend `test` target also turns colour off, for machines still on Node 22.

@@ -101,7 +101,8 @@
       "outputs": ["{workspaceRoot}/coverage/apps/frontend"],
       "options": {
         "cwd": "apps/frontend",
-        "command": "vitest run"
+        "command": "vitest run",
+        "env": { "FORCE_COLOR": "0", "NO_COLOR": "1" }
       }
     },
     "extract-i18n": {

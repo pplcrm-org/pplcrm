@@ -188,7 +188,7 @@ export class EmailIngesterService {
    * Permanently delete the tenant's ENTIRE shared inbox — every campaign, every provider,
    * including locally saved outbound copies — plus drafts, read states, and the attachment files
    * and body blobs behind it all. This is the 30-day post-downgrade purge (the shared inbox is
-   * Grassroots+; scheduling lives in modules/billing/inbox-purge.ts): access was already cut off
+   * Movement+; scheduling lives in modules/billing/inbox-purge.ts): access was already cut off
    * at downgrade time, and this destruction runs only once the grace window has passed.
    *
    * Deliberately NOT prefix-scoped like `removeAllLocalEmails` — the emails module is the inbox,
