@@ -21,8 +21,8 @@ import type { Limit } from '../districts/districts-content';
  *    here", offline queue with a visible blocked list, survey side-effects) → `apps/companion`
  *  - the volunteer trust model (one-time code, one admin approval per volunteer, QR join
  *    codes, approve-by-text, revoke-all-devices) → `modules/companion-access`
- *  - plan gating (canvassing, companions and geocoding are Movement; a demo workspace gates
- *    as Movement) → `libs/common/src/lib/billing/plans.ts`
+ *  - plan gating (canvassing, companions and geocoding need the Campaign add-on; a demo workspace
+ *    has it) → `libs/common/src/lib/billing/plans.ts`
  *
  * If any of those change, this file changes in the same commit. Do not add a number here
  * that is not read off the code.
@@ -226,12 +226,12 @@ export const LIMITS: readonly Limit[] = [
   {
     icon: 'map-pin',
     title: 'Address lookups',
-    body: 'Cutting turf requires coordinates. Movement processes address lookups within a daily budget. A district name alone won’t locate a door.',
+    body: 'Cutting turf requires coordinates. The Campaign add-on includes 10,000 address lookups a month. A district name alone won’t locate a door.',
   },
   {
     icon: 'banknotes',
-    title: 'Movement plan',
-    body: 'Use Movement for field reports, walk sheets and mobile canvassing with your own data.',
+    title: 'Campaign add-on',
+    body: 'You need the Campaign add-on for field reports, walk sheets and mobile canvassing with your own data. It works with Grassroots or Movement.',
   },
   {
     icon: 'shield-exclamation',

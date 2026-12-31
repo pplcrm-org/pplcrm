@@ -7,11 +7,11 @@ import { AudienceBar } from '../story/audience-bar';
 import { ChatBand } from '../story/chat-band';
 import { ClosingBand } from '../story/closing-band';
 import { DataBand } from '../story/data-band';
-import { FeatureTiles } from '../story/feature-tiles';
 import { FieldBand } from '../story/field-band';
 import { NetworkHero } from '../story/network-hero';
-import { PersonMap } from '../story/person-map';
 import { PlansBand } from '../story/plans-band';
+import { QuestionsBand } from '../story/questions-band';
+import { RecordStory } from '../story/record-story';
 import { AUDIENCE_STORIES, HOME_STORY } from '../story/stories';
 import { BrowserFrame } from '../ui/browser-frame';
 import { SeoService, SITE_DESCRIPTION } from '../ui/seo';
@@ -22,7 +22,7 @@ import { environment } from '../../environments/environment';
 
 const GENERAL_HERO: Hero = {
   h1: 'A CRM for community organizations',
-  sub: 'When someone calls, see their emails, notes and open tasks on their contact record. You can also track donations, register guests and schedule volunteers.',
+  sub: 'Each email, donation, event and volunteer shift is added to the person’s record, so you know them better every time they take part.',
   url: 'app.pplcrm.com/households',
   img: 'assets/site-shots/04-shot.webp',
   alt: 'Households in a sample workspace, showing the members at each address, their ward and the date of last contact.',
@@ -36,10 +36,10 @@ const GENERAL_HERO: Hero = {
     BrowserFrame,
     AudienceBar,
     NetworkHero,
-    PersonMap,
+    RecordStory,
+    QuestionsBand,
     ChatBand,
     FieldBand,
-    FeatureTiles,
     PlansBand,
     DataBand,
     ClosingBand,

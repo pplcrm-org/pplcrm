@@ -15,6 +15,7 @@ import type {
 import { BadRequestError, ForbiddenError, NotFoundError, UnauthorizedError } from '../../../errors/app-errors';
 import { emitDomainEvent } from '../../../lib/domain-events';
 import { insertPersonWithPublicId } from '../../../lib/person-public-id';
+import { volunteerAppIsOn } from '../../../lib/plan-gate';
 import { publicOrgName } from '../../../lib/public-tenant';
 import { maskEmail, maskPhone, normalizeE164 } from '../../../lib/sms/phone';
 import { bindRequestTenant } from '../../../lib/tenant-context';
@@ -97,6 +98,7 @@ export class JoinService extends CompanionAccessService {
     const joinCode = await this.joinCodesRepo.resolveByCode(input.code);
     if (!joinCode || !this.lookups.joinCodeTakesRequests(joinCode)) throw new NotFoundError(JOIN_REFUSAL);
     bindRequestTenant(joinCode.tenant_id);
+    if (!(await volunteerAppIsOn(joinCode.tenant_id))) throw new NotFoundError(JOIN_REFUSAL);
 
     await checkDurableRateLimit(
       `companionJoin:day:${joinCode.tenant_id}:${joinCode.id}`,
@@ -214,6 +216,7 @@ export class JoinService extends CompanionAccessService {
     const joinCode = await this.joinCodesRepo.resolveByCode(codeValue);
     if (!joinCode || !this.lookups.joinCodeLive(joinCode)) throw new NotFoundError(JOIN_REFUSAL);
     bindRequestTenant(joinCode.tenant_id);
+    if (!(await volunteerAppIsOn(joinCode.tenant_id))) throw new NotFoundError(JOIN_REFUSAL);
 
     const resolved = await this.lookups.sessionVolunteer(sessionToken);
     if (!resolved || resolved.tenant_id !== joinCode.tenant_id) {

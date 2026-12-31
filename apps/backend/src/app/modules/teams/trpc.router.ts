@@ -8,7 +8,7 @@ import { TeamsController } from './controller';
 
 const controller = new TeamsController();
 
-// FEATURE_MATRIX plan gate: volunteer management is Grassroots-and-up; mutations below are blocked on Free.
+// Plan gate: volunteer management is Grassroots-and-up; mutations below are blocked on Free.
 const authProcedure = baseAuthProcedure.use(planFeatureGate('volunteers'));
 
 function getAll() {

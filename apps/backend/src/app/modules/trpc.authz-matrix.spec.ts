@@ -3,7 +3,12 @@ import { join } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { GATED_FEATURES, planAllowsFeature, type GatedFeature } from '../../../../../libs/common/src';
+import {
+  GATED_FEATURES,
+  isCampaignAddonFeature,
+  planAllowsFeature,
+  type GatedFeature,
+} from '../../../../../libs/common/src';
 import { adminOrOwnerProcedure, authProcedure, publicProcedure } from '../../trpc';
 import { BaseRepository } from '../lib/base.repo';
 import { hashToken } from '../lib/token-hash';
@@ -91,6 +96,7 @@ const ADMIN_OR_OWNER_PROCEDURES: readonly string[] = [
   'authusers.resendInvite',
   'authusers.resumeTenant',
   'billing.activateMockPlan',
+  'billing.cancelCampaignAddon',
   'billing.cancelMockPlan',
   'billing.cancelSubscription',
   'billing.createCheckout',
@@ -98,8 +104,10 @@ const ADMIN_OR_OWNER_PROCEDURES: readonly string[] = [
   'billing.getDetails',
   'billing.getDowngradeImpact',
   'billing.getUsage',
+  'billing.resumeCampaignAddon',
   'billing.resumeSubscription',
   'billing.selectFree',
+  'billing.startCampaignAddon',
   'billing.switchPlan',
   'billing.syncSubscription',
   'boundaries.addFeature',
@@ -355,6 +363,8 @@ const SIGNED_IN_MUTATIONS: readonly string[] = [
   'persons.add',
   'persons.attachTag',
   'persons.attachTagToMany',
+  'persons.checkDuplicateEmails',
+  'persons.countNewSubscribers',
   'persons.delete',
   'persons.deleteMany',
   'persons.detachTag',
@@ -888,7 +898,9 @@ describe('trpcRouter permission matrix', () => {
               (error: unknown) => String((error as Error).message),
             );
             const feature = featureOf(path);
-            return feature && message.startsWith(`${GATED_FEATURES[feature].label} requires the `)
+            const needs =
+              feature && isCampaignAddonFeature(feature) ? 'is part of the Campaign add-on' : 'requires the ';
+            return feature && message.startsWith(`${GATED_FEATURES[feature].label} ${needs}`)
               ? null
               : `${path}: ${message}`;
           },

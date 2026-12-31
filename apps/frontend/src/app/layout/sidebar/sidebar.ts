@@ -15,7 +15,7 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NgTemplateOutlet } from '@angular/common';
 import { NavigationCancel, NavigationEnd, NavigationError, NavigationStart, Router, RouterLink } from '@angular/router';
 import { filter, map } from 'rxjs';
-import { effectivePlanKey, isPrivilegedRole, planAllowsFeature } from '@common';
+import { isPrivilegedRole } from '@common';
 import { Icon } from '@icons/icon';
 import { Swap } from '@uxcommon/components/swap/swap';
 import { createModalDialog } from '@uxcommon/components/modal-shell/modal-dialog';
@@ -35,6 +35,7 @@ import { DeliveriesRequestsService } from '@experiences/deliveries/services/deli
 import { VolunteerAccessService } from '@experiences/volunteer-access/services/volunteer-access-service';
 import { EmailsService } from '@experiences/emails/services/emails-service';
 import { EmailFoldersStore } from '@experiences/emails/services/store/email-folders.store';
+import { workspaceHasFeature } from '../../auth/workspace-access';
 
 /** Below Tailwind's `sm`: the sidebar is a menu that slides in over the page. */
 const PHONE_QUERY = '(width < 40rem)';
@@ -91,7 +92,7 @@ export class Sidebar {
   protected readonly volunteerAccessPending = this.volunteerAccessSvc.pendingApprovals;
 
   /**
-   * Whether the signed-in workspace's plan includes the shared inbox (Grassroots+; demo
+   * Whether the signed-in workspace's plan includes the shared inbox (Movement+; demo
    * workspaces gate as the top tier via `effectivePlanKey`). False until the signed-in user is
    * known, because an absent plan resolves to Free — the same fail-closed answer the server
    * gives. The one answer behind both the Inbox entry's plan lock (`applyPlanGates`) and
@@ -99,7 +100,7 @@ export class Sidebar {
    */
   private readonly inboxAllowed = computed(() => {
     const user = this.auth.getUser();
-    return planAllowsFeature(effectivePlanKey(user?.tenant_plan, user?.tenant_demo_mode_at), 'inbox');
+    return workspaceHasFeature(user, 'inbox');
   });
 
   /** Fetched fallback for the Inbox badge — covers sessions where the Inbox page (and thus its
@@ -213,7 +214,7 @@ export class Sidebar {
   }
 
   /**
-   * Plan-gate the shared inbox (Grassroots+; demo workspaces gate as the top tier via
+   * Plan-gate the shared inbox (Movement+; demo workspaces gate as the top tier via
    * `effectivePlanKey` — their seeded inbox is part of the test drive). Same dimmed rendering
    * as an off module so there is one visual idiom for "present but not available", but the
    * explanation points at Billing.

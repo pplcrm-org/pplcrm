@@ -708,7 +708,7 @@ async function authorizeAttachmentRead(
 }
 
 const emailsApiRoute: FastifyPluginCallback = (fastify, _, done) => {
-  /** REST mirror of the tRPC `inboxAccessGate`: the shared inbox is Grassroots+ (demo exempt). */
+  /** REST mirror of the tRPC `inboxAccessGate`: the shared inbox is Movement+ (demo exempt). */
   async function inboxLocked(tenantId: string): Promise<boolean> {
     try {
       await assertInboxAccess(BaseRepository.dbInstance, tenantId);

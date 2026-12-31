@@ -527,6 +527,28 @@ describe('event check-in for a door volunteer', () => {
       expect((await service.getGuestList(code, session)).guests).toHaveLength(1);
     });
 
+    it('stops working when the Campaign add-on ends, and works again once it is bought again', async () => {
+      const guest = await addGuest(eventId, 'Amira', 'Hassan');
+      const setPlan = (subscription_plan: string, campaign_addon_status: string | null) =>
+        db
+          .updateTable('tenants')
+          .set({ subscription_plan, campaign_addon_status, demo_mode_at: null })
+          .where('id', '=', w.tenantId)
+          .execute();
+
+      await setPlan('movement', null);
+
+      await expect(service.getGuestList(code, session)).rejects.toMatchObject({
+        status: 404,
+        message: 'This check-in link is not active. Ask your organizer for a new one.',
+      });
+      await expect(send([op('check_in', { registration_id: guest })])).rejects.toMatchObject({ status: 404 });
+      expect((await registration(guest)).status).toBe('registered');
+
+      await setPlan('movement', 'active');
+      expect((await service.getGuestList(code, session)).guests).toHaveLength(1);
+    });
+
     it('is one per event, and a new one replaces a link that was turned off', async () => {
       const again = await access.createEventCheckinLink(auth(), eventId);
       expect(again.code).toBe(code);

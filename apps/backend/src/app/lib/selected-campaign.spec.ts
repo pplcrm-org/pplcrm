@@ -90,7 +90,7 @@ async function seed(): Promise<void> {
   tenantId = rand();
   await db
     .insertInto('tenants')
-    .values({ id: tenantId, name: 'Selected campaign', subscription_plan: 'movement' })
+    .values({ id: tenantId, name: 'Selected campaign', subscription_plan: 'movement', campaign_addon_status: 'active' })
     .execute();
   const adminUser = await seedUser('admin', null);
   adminId = adminUser.id;

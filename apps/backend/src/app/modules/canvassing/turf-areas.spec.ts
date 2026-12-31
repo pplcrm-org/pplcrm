@@ -94,7 +94,7 @@ describe('turfs and the areas of a map', () => {
     auth = { tenant_id: tenantId, user_id: userId, name: 'Test User', session_id: 'sess', role: 'owner' };
     await db
       .insertInto('tenants')
-      .values({ id: tenantId, name: 'Turf areas', subscription_plan: 'movement' })
+      .values({ id: tenantId, name: 'Turf areas', subscription_plan: 'movement', campaign_addon_status: 'active' })
       .execute();
     await db
       .insertInto('authusers')

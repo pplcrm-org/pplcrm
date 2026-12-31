@@ -311,7 +311,7 @@ the non-obvious traps below explain the mechanics.
 ## Sign-up sheet mode (a form on a volunteer's tablet, 2026-12-26)
 
 A published non-donation form can be shown on a volunteer's tablet at a stall (`/s/:code` in
-`apps/companion`), one member of the public after another, also with no connection. Movement plan
+`apps/companion`), one member of the public after another, also with no connection. Campaign add-on
 (`planFeatureGate('forms')` + `planFeatureGate('companions')`).
 
 - **Backend** — `apps/backend/src/app/modules/stall/`: `StallLinksService` (staff tRPC router

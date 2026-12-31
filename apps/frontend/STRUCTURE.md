@@ -57,6 +57,7 @@ apps/
           auth-service.ts
           auth-utils.ts
           role-guard.ts
+          workspace-access.ts
           write-guard.ts
         experiences/
           activity/
@@ -307,6 +308,7 @@ apps/
               import-wizard.ts
               imports-page.html
               imports-page.ts
+              subscriber-price-note.ts
             import-entity-config.ts
           lists/
             services/

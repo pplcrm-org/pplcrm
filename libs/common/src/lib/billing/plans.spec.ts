@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { HELP_ARTICLES } from '../help/help-content';
-import type { GatedFeature } from './plans';
+import type { GatedFeature, PlanFeature } from './plans';
 import {
   annualPriceForQuantity,
   bracketForQuantity,
@@ -21,7 +21,13 @@ import {
   priceForQuantity,
   priceLabelAt,
   subscriberCapForQuantity,
-  FEATURE_MATRIX,
+  CAMPAIGN_ADDON,
+  campaignAddonIsOn,
+  EXTRA_SEAT_MONTHLY_PRICE,
+  extraSeatPriceLabel,
+  isCampaignAddonFeature,
+  staffSeatLimit,
+  workspaceAllowsFeature,
   GB,
   GATED_FEATURES,
   PLANS_BY_KEY,
@@ -67,15 +73,16 @@ describe('priceForQuantity', () => {
     expect(priceForQuantity('grassroots', 1)).toBe(29);
     expect(priceForQuantity('grassroots', 2)).toBe(49);
     expect(priceForQuantity('grassroots', 7)).toBe(149); // last +$20 bracket
-    expect(priceForQuantity('grassroots', 8)).toBe(219); // first +$70 bracket
-    expect(priceForQuantity('grassroots', 10)).toBe(359);
+    expect(priceForQuantity('grassroots', 8)).toBe(239); // first +$90 bracket
+    expect(priceForQuantity('grassroots', 10)).toBe(419);
   });
 
   it('movement spot checks, including the piecewise step change', () => {
-    expect(priceForQuantity('movement', 1)).toBe(55);
-    expect(priceForQuantity('movement', 7)).toBe(265); // last +$35 bracket
-    expect(priceForQuantity('movement', 8)).toBe(365); // first +$100 bracket
-    expect(priceForQuantity('movement', 11)).toBe(665);
+    expect(priceForQuantity('movement', 1)).toBe(89);
+    expect(priceForQuantity('movement', 7)).toBe(269); // last +$30 bracket
+    expect(priceForQuantity('movement', 8)).toBe(399); // first +$130 bracket
+    expect(priceForQuantity('movement', 10)).toBe(659);
+    expect(priceForQuantity('movement', 11)).toBe(1_099);
   });
 });
 
@@ -91,10 +98,10 @@ describe('annual pricing', () => {
     }
   });
 
-  it('annual spot checks: Grassroots $290/yr and Movement $550/yr at the first bracket', () => {
+  it('annual spot checks: Grassroots $290/yr and Movement $890/yr at the first bracket', () => {
     expect(annualPriceForQuantity('grassroots', 1)).toBe(290);
-    expect(annualPriceForQuantity('movement', 1)).toBe(550);
-    expect(annualPriceForQuantity('movement', 11)).toBe(6_650);
+    expect(annualPriceForQuantity('movement', 1)).toBe(890);
+    expect(annualPriceForQuantity('movement', 11)).toBe(10_990);
   });
 
   it('monthlyEquivalentUsd rounds the annual total to the nearest whole dollar', () => {
@@ -120,9 +127,9 @@ describe('cadenceLabel', () => {
 });
 
 describe('emailCapForQuantity', () => {
-  it('is 8x the subscriber cap on Grassroots and 12x on Movement', () => {
-    expect(emailCapForQuantity('grassroots', 1)).toBe(1_000 * 8);
-    expect(emailCapForQuantity('movement', 6)).toBe(20_000 * 12);
+  it('is 6x the subscriber cap on Grassroots and 8x on Movement', () => {
+    expect(emailCapForQuantity('grassroots', 1)).toBe(1_000 * 6);
+    expect(emailCapForQuantity('movement', 6)).toBe(20_000 * 8);
   });
 
   it('is 2x the subscriber cap on free', () => {
@@ -134,13 +141,13 @@ describe('startingPriceLabel', () => {
   it('labels each displayed plan', () => {
     expect(startingPriceLabel(PLANS_BY_KEY.free)).toBe('$0');
     expect(startingPriceLabel(PLANS_BY_KEY.grassroots)).toBe('From $29');
-    expect(startingPriceLabel(PLANS_BY_KEY.movement)).toBe('From $55');
+    expect(startingPriceLabel(PLANS_BY_KEY.movement)).toBe('From $89');
     expect(startingPriceLabel(PLANS_BY_KEY.enterprise)).toBe('Custom');
   });
 
   it('shows the rounded monthly-equivalent of the annual price on the year interval', () => {
     expect(startingPriceLabel(PLANS_BY_KEY.grassroots, 'year')).toBe('From $24');
-    expect(startingPriceLabel(PLANS_BY_KEY.movement, 'year')).toBe('From $46');
+    expect(startingPriceLabel(PLANS_BY_KEY.movement, 'year')).toBe('From $74');
     expect(startingPriceLabel(PLANS_BY_KEY.free, 'year')).toBe('$0');
     expect(startingPriceLabel(PLANS_BY_KEY.enterprise, 'year')).toBe('Custom');
   });
@@ -149,7 +156,8 @@ describe('startingPriceLabel', () => {
 describe('priceLabelAt', () => {
   it('returns the live price within the ladder', () => {
     expect(priceLabelAt(PLANS_BY_KEY.grassroots, 10_000)).toBe('$89');
-    expect(priceLabelAt(PLANS_BY_KEY.movement, 100_000)).toBe('$565');
+    expect(priceLabelAt(PLANS_BY_KEY.movement, 100_000)).toBe('$659');
+    expect(priceLabelAt(PLANS_BY_KEY.movement, 200_000)).toBe('$1,099');
   });
 
   it('returns "Contact us" past the tier max', () => {
@@ -164,7 +172,7 @@ describe('priceLabelAt', () => {
   it('year interval shows the rounded monthly-equivalent of the annual price', () => {
     expect(priceLabelAt(PLANS_BY_KEY.grassroots, 10_000, 'year')).toBe('$74'); // $890/yr
     expect(priceLabelAt(PLANS_BY_KEY.grassroots, 5_000, 'year')).toBe('$58'); // $690/yr
-    expect(priceLabelAt(PLANS_BY_KEY.movement, 100_000, 'year')).toBe('$471'); // $5,650/yr
+    expect(priceLabelAt(PLANS_BY_KEY.movement, 100_000, 'year')).toBe('$549'); // $5,650/yr
     expect(priceLabelAt(PLANS_BY_KEY.grassroots, 100_001, 'year')).toBe('Contact us');
   });
 });
@@ -186,6 +194,65 @@ describe('getPlanDef legacy alias resolution', () => {
   });
 });
 
+const ALL_FEATURES = Object.keys(GATED_FEATURES) as GatedFeature[];
+const PLAN_FEATURES = ALL_FEATURES.filter((feature): feature is PlanFeature => !isCampaignAddonFeature(feature));
+
+describe('the Campaign add-on', () => {
+  const allows = (plan: string, campaignAddon: boolean, feature: GatedFeature): boolean =>
+    workspaceAllowsFeature({ plan, demoModeAt: null, campaignAddon }, feature);
+
+  it('opens the field tools on either paid plan, and only there', () => {
+    const fieldTools = ALL_FEATURES.filter(isCampaignAddonFeature);
+    expect(fieldTools.sort()).toEqual(['canvassing', 'companions', 'deliveries']);
+    for (const feature of fieldTools) {
+      expect(['free', 'grassroots', 'movement'].map((plan) => allows(plan, true, feature))).toEqual([
+        false,
+        true,
+        true,
+      ]);
+      expect(['free', 'grassroots', 'movement'].map((plan) => allows(plan, false, feature))).toEqual([
+        false,
+        false,
+        false,
+      ]);
+      expect(allows('enterprise', false, feature)).toBe(true);
+    }
+  });
+
+  it('opens nothing else', () => {
+    expect(allows('grassroots', true, 'inbox')).toBe(false);
+  });
+
+  it('is on while Stripe retries a payment, and off once it has ended', () => {
+    expect(['active', 'trialing', 'past_due'].map(campaignAddonIsOn)).toEqual([true, true, true]);
+    expect(['canceled', 'unpaid', 'incomplete', null, undefined].map(campaignAddonIsOn)).toEqual(Array(5).fill(false));
+  });
+});
+
+describe('staffSeatLimit', () => {
+  const limit = (plan: string | null, campaignAddon = false, extraSeats = 0) =>
+    staffSeatLimit(plan, { campaignAddon, extraSeats });
+
+  it('adds the seats of the add-on and the bought ones to those of the plan', () => {
+    expect(limit('grassroots')).toBe(3);
+    expect(limit('grassroots', true)).toBe(3 + CAMPAIGN_ADDON.seats);
+    expect(limit('movement')).toBe(5);
+    expect(limit('movement', true, 2)).toBe(12);
+    expect(limit('enterprise')).toBeNull();
+  });
+
+  it('ignores both where they cannot be bought', () => {
+    expect(limit('grassroots', false, 4)).toBe(3);
+    expect(limit('free', true, 4)).toBe(PLANS_BY_KEY.free.seats);
+    expect(limit(null, true, 4)).toBe(PLANS_BY_KEY.free.seats);
+  });
+
+  it('prices extra seats like the plan: ten months for a year', () => {
+    expect(extraSeatPriceLabel(1, 'month')).toBe(`$${EXTRA_SEAT_MONTHLY_PRICE} a month`);
+    expect(extraSeatPriceLabel(3, 'year')).toBe('$600 a year');
+  });
+});
+
 describe('planAllowsFeature', () => {
   it('gates Grassroots-tier features off the free plan', () => {
     expect(planAllowsFeature('free', 'forms')).toBe(false);
@@ -193,11 +260,11 @@ describe('planAllowsFeature', () => {
     expect(planAllowsFeature('movement', 'lists')).toBe(true);
   });
 
-  it('gates Movement-only features off free and grassroots', () => {
-    expect(planAllowsFeature('free', 'canvassing')).toBe(false);
-    expect(planAllowsFeature('grassroots', 'deliveries')).toBe(false);
-    expect(planAllowsFeature('movement', 'canvassing')).toBe(true);
-    expect(planAllowsFeature('enterprise', 'deliveries')).toBe(true);
+  it('gates the shared inbox off free and grassroots', () => {
+    expect(planAllowsFeature('free', 'inbox')).toBe(false);
+    expect(planAllowsFeature('grassroots', 'inbox')).toBe(false);
+    expect(planAllowsFeature('movement', 'inbox')).toBe(true);
+    expect(planAllowsFeature('enterprise', 'inbox')).toBe(true);
   });
 
   it('treats unknown/missing plan values as free (fail closed)', () => {
@@ -206,12 +273,12 @@ describe('planAllowsFeature', () => {
   });
 
   it('resolves legacy aliases before gating', () => {
-    expect(planAllowsFeature('representative', 'canvassing')).toBe(true); // retired key → movement
+    expect(planAllowsFeature('representative', 'inbox')).toBe(true); // retired key → movement
     expect(planAllowsFeature('starter', 'forms')).toBe(false); // renamed key → free
   });
 
   it('is self-consistent: every gated feature unlocks at its own minPlan and not on free', () => {
-    for (const feature of Object.keys(GATED_FEATURES) as GatedFeature[]) {
+    for (const feature of PLAN_FEATURES) {
       const { minPlan } = GATED_FEATURES[feature];
       expect(planAllowsFeature(minPlan, feature)).toBe(true);
       expect(planAllowsFeature('free', feature)).toBe(false); // nothing gated is free-tier
@@ -228,7 +295,10 @@ describe('effectivePlanKey', () => {
 
   it('the demo gating tier unlocks every gated feature — that is the point of the override', () => {
     for (const feature of Object.keys(GATED_FEATURES) as GatedFeature[]) {
-      expect(planAllowsFeature(DEMO_MODE_EFFECTIVE_PLAN, feature)).toBe(true);
+      if (feature === 'api') continue; // DEMO_EXCLUDED_FEATURES
+      expect(workspaceAllowsFeature({ plan: 'free', demoModeAt: new Date(), campaignAddon: false }, feature)).toBe(
+        true,
+      );
     }
   });
 
@@ -245,89 +315,10 @@ describe('effectivePlanKey', () => {
   });
 });
 
-/**
- * FEATURE_MATRIX drives the marketing site's comparison table; GATED_FEATURES is what the backend
- * actually enforces. They are two hand-synced lists (see the comment on FEATURE_MATRIX), and when
- * they drift the site makes a promise the code refuses to keep.
- *
- * That is not hypothetical. Until 2026-07-27 the matrix advertised "300+ integrations" as
- * `free: true` while the API had no gate at all, and Forms was enforced at `grassroots` — the site
- * and the server disagreed in both directions at once. The test that was supposed to catch this
- * ("mirrors the FEATURE_MATRIX split for every gated feature") never read FEATURE_MATRIX: it
- * compared `planAllowsFeature` to GATED_FEATURES, which is that function's own definition, so it
- * was tautologically green. Worse than no test — the row looked covered.
- *
- * This is the real check. The label map is hand-written (matrix rows are marketing prose, not
- * feature keys), but it is exhaustively verified in both directions below, so a new gated feature
- * or a renamed row fails here rather than silently going unchecked.
- */
-describe('FEATURE_MATRIX ↔ GATED_FEATURES', () => {
-  /** Every matrix row that describes a gated feature, by the feature that gates it. */
-  const ROWS_BY_FEATURE: Record<GatedFeature, readonly string[]> = {
-    inbox: ['Shared inbox (Gmail & Microsoft mailbox sync)'],
-    forms: ['Forms'],
-    donations: ['Donations'],
-    api: ['API access and integrations'],
-    automations: ['Automations'],
-    lists: ['Lists (segments)'],
-    volunteers: ['Volunteer management (teams & events)'],
-    canvassing: ['Canvassing companion app', 'Turf cutting', 'Walk lists & routes', 'Field reports'],
-    deliveries: ['Deliveries companion app', 'Yard sign requests', 'Route optimization', 'Delivery monitoring'],
-    companions: ['Companion volunteer access & monitoring'],
-  };
-
-  const allRows = FEATURE_MATRIX.flatMap((group) => group.rows);
-  const rowByLabel = new Map(allRows.map((row) => [row.label, row]));
-
-  it('maps every gated feature to at least one matrix row', () => {
-    // Adding a GATED_FEATURES entry without a matrix row means the site never mentions a
-    // restriction the server enforces — a customer discovers it by hitting a 403.
-    for (const feature of Object.keys(GATED_FEATURES) as GatedFeature[]) {
-      expect(ROWS_BY_FEATURE[feature]?.length ?? 0).toBeGreaterThan(0);
-    }
-  });
-
-  it('references only labels that actually exist in the matrix', () => {
-    // Catches a renamed row, which would otherwise make the check below silently vacuous.
-    for (const labels of Object.values(ROWS_BY_FEATURE)) {
-      for (const label of labels) {
-        expect(rowByLabel.has(label), `no FEATURE_MATRIX row labelled "${label}"`).toBe(true);
-      }
-    }
-  });
-
-  it('advertises exactly what the backend enforces, per plan', () => {
-    for (const [feature, labels] of Object.entries(ROWS_BY_FEATURE) as [GatedFeature, readonly string[]][]) {
-      for (const label of labels) {
-        const row = rowByLabel.get(label);
-        if (!row) throw new Error(`no FEATURE_MATRIX row labelled "${label}"`);
-
-        for (const plan of ['free', 'grassroots', 'movement'] as const) {
-          expect(row.values[plan], `"${label}" on ${plan}`).toBe(planAllowsFeature(plan, feature));
-        }
-      }
-    }
-  });
-
-  it('does not claim any ungated row is unavailable on a plan it is actually on', () => {
-    // The inverse drift: a row showing ✗ for a feature nothing gates. Boolean-valued rows only —
-    // string cells ("Up to 1,000", "2 seats") are quantities, not availability.
-    const gatedLabels = new Set(Object.values(ROWS_BY_FEATURE).flat());
-    for (const row of allRows) {
-      if (gatedLabels.has(row.label)) continue;
-      if (typeof row.values.free !== 'boolean') continue;
-      expect(row.values.free, `"${row.label}" is shown as paid-only but nothing gates it`).toBe(true);
-    }
-  });
-});
-
 // G5-11: the billing page prints these labels unchanged, and nothing in the product backs a number.
 describe('plan labels', () => {
   it('state no number of integrations', () => {
-    const labels = [
-      ...Object.values(PLANS_BY_KEY).flatMap((plan) => plan.features),
-      ...FEATURE_MATRIX.flatMap((group) => group.rows.map((row) => row.label)),
-    ];
+    const labels = [...Object.values(PLANS_BY_KEY).flatMap((plan) => plan.features), ...CAMPAIGN_ADDON.features];
     expect(labels.filter((label) => /\d.*integration/i.test(label))).toEqual([]);
   });
 });
@@ -418,14 +409,19 @@ describe('planAllowsCompanyLookup', () => {
 });
 
 describe('the limits that are enforced', () => {
-  it('are the file storage and the staff seats that the plan comparison states', () => {
-    const rows = FEATURE_MATRIX.flatMap((group) => group.rows);
-    const stated = (label: string) => rows.find((row) => row.label === label)?.values;
+  it('are the ones the plan cards state', () => {
     for (const key of ['free', 'grassroots', 'movement'] as const) {
       const plan = PLANS_BY_KEY[key];
-      expect(`${Number(plan.storageBytes) / GB} GB`, key).toBe(stated('File storage')?.[key]);
-      expect(plan.seats === null ? 'Unlimited' : String(plan.seats), key).toBe(stated('Staff seats')?.[key]);
+      const bullets = plan.features.join('\n');
+      expect(bullets, key).toContain(`${Number(plan.storageBytes) / GB} GB`);
+      expect(bullets, key).toMatch(new RegExp(`\\b${plan.seats} staff seats`));
     }
+    expect(PLANS_BY_KEY.movement.features.join('\n')).toContain(
+      `${PLANS_BY_KEY.movement.addressLookups} address lookups a month`,
+    );
+    const addon = CAMPAIGN_ADDON.features.join('\n');
+    expect(addon).toContain(`${CAMPAIGN_ADDON.seats} more staff seats`);
+    expect(addon).toContain(CAMPAIGN_ADDON.addressLookups.toLocaleString('en-US'));
   });
 
   it('keep synced mail after a downgrade for as long as the Help Center states', () => {

@@ -87,8 +87,8 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
     return this.userAdminService.adminDeactivateUser(auth, userId);
   }
 
-  public adminReactivateUser(auth: IAuthKeyPayload, userId: string) {
-    return this.userAdminService.adminReactivateUser(auth, userId);
+  public adminReactivateUser(auth: IAuthKeyPayload, userId: string, confirmExtraSeat?: boolean) {
+    return this.userAdminService.adminReactivateUser(auth, userId, confirmExtraSeat);
   }
 
   public adminResendInvite(auth: IAuthKeyPayload, userId: string) {

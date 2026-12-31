@@ -493,11 +493,14 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
 
   public async unarchive(id: string, auth: IAuthKeyPayload) {
     await this.getCampaignOrThrow(auth.tenant_id, id);
-    return this.update({
+    const restored = await this.update({
       tenant_id: auth.tenant_id,
       id,
       row: { status: 'active', updatedby_id: auth.user_id } as OperationDataType<'campaigns', 'update'>,
     });
+    // Its subscribers count towards the plan again.
+    await emitDomainEvent({ type: 'people.subscribed', tenantId: auth.tenant_id });
+    return restored;
   }
 
   public async getSwitcherList(auth: IAuthKeyPayload) {
@@ -722,6 +725,10 @@ export class CampaignsController extends BaseController<'campaigns', CampaignsRe
             },
             trx,
           );
+          // Subscribers of an archived campaign are not counted until another campaign has them.
+          if (subscriptionsCopied > 0) {
+            await emitDomainEvent({ type: 'people.subscribed', tenantId: auth.tenant_id }, trx);
+          }
         }
 
         try {

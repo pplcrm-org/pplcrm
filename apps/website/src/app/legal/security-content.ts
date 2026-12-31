@@ -7,7 +7,7 @@ export const SECURITY_DOC: LegalDoc = {
   title: 'Security',
   intro:
     'Your workspace database and backups are hosted in Canada. You decide who can sign in, what staff can change and which assignments volunteers can access.',
-  updated: 'December 26, 2026',
+  updated: 'December 30, 2026',
   blocks: [
     {
       kind: 'h2',
@@ -112,7 +112,7 @@ export const SECURITY_DOC: LegalDoc = {
       kind: 'list',
       items: [
         'For incoming events, pplCRM checks Stripe signatures, SendGrid ECDSA signatures and a shared Postmark token. The Postmark check uses a timing-safe comparison.',
-        `You authorize mailbox sync through OAuth and can disconnect a mailbox. After a downgrade to Free, sync stops and the CRM schedules synced mail for deletion after ${INBOX_PURGE_DELAY_DAYS} days.`,
+        `You authorize mailbox sync through OAuth and can disconnect a mailbox. After a downgrade to a plan without the shared inbox, sync stops and the CRM schedules synced mail for deletion after ${INBOX_PURGE_DELAY_DAYS} days.`,
         'Each workspace can have two integration API keys, so you can replace a key before revoking it. Each key is shown once and stored as a SHA-256 hash. The next request checks whether the key is still valid. API access requires Grassroots or above. After a downgrade to Free, stored keys stop working.',
       ],
     },

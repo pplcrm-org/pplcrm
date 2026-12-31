@@ -777,7 +777,7 @@ describe('NewsletterAddComponent', () => {
     it('is off for a workspace with too many subscribers for its plan, but it can still schedule', async () => {
       const button = await sendButton(address, null, capBlock, 'now');
       expect(button.disabled).toBe(true);
-      expect(reason(button)).toContain('700 emailable subscribers');
+      expect(reason(button)).toContain('700 email subscribers');
       patchPayload({ timingMode: 'schedule' });
       fixture.detectChanges();
       expect(button.disabled).toBe(false);

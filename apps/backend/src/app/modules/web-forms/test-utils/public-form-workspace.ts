@@ -42,7 +42,13 @@ export async function seedFormWorkspace(): Promise<FormWorkspace> {
   const by = { tenant_id: tenantId, createdby_id: w.userId, updatedby_id: w.userId };
   await db
     .insertInto('tenants')
-    .values({ id: tenantId, name: 'Public forms', slug: w.slug, subscription_plan: 'movement' })
+    .values({
+      id: tenantId,
+      name: 'Public forms',
+      slug: w.slug,
+      subscription_plan: 'movement',
+      campaign_addon_status: 'active',
+    })
     .execute();
   await db
     .insertInto('authusers')

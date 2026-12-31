@@ -15,6 +15,7 @@ import {
   SENDING_PAYMENT_HOLD_MESSAGE,
   SENDING_SUSPENDED_MESSAGE,
 } from './send-guards';
+import { subscribeEveryone } from '../../lib/test-utils/subscribe-everyone';
 
 /**
  * The check before a newsletter is queued, and the allowance the send job works with, on real rows.
@@ -104,6 +105,7 @@ describe('the check before a newsletter is sent', () => {
       INSERT INTO persons (tenant_id, campaign_id, household_id, first_name, email, createdby_id, updatedby_id)
       SELECT ${tenantId}, ${campaign}, ${household}, 'P', 'p' || g || '@example.com', ${user}, ${user}
       FROM generate_series(1, ${count}::int) g`.execute(ctx.trx);
+    await subscribeEveryone(ctx.trx, tenantId, user);
   }
 
   it('control: lets a workspace send that has a verified domain, an address and a phone number', async () => {
@@ -168,7 +170,10 @@ describe('the check before a newsletter is sent', () => {
         updatedby_id: one.updatedby_id,
       })
       .execute();
-    await expect(send()).rejects.toThrow(/has 1,001 emailable subscribers.*up to 1,000/);
+    // A contact who is not subscribed counts for nothing.
+    await expect(send()).resolves.toBeUndefined();
+    await subscribeEveryone(ctx.trx, tenantId, one.createdby_id);
+    await expect(send()).rejects.toThrow(/has 1,001 email subscribers.*up to 1,000/);
   });
 
   describe('in the first seven days of a Free workspace', () => {

@@ -271,7 +271,12 @@ async function seed(): Promise<void> {
   tenantId = rand();
   await db
     .insertInto('tenants')
-    .values({ id: tenantId, name: 'Campaign restriction', subscription_plan: 'movement' })
+    .values({
+      id: tenantId,
+      name: 'Campaign restriction',
+      subscription_plan: 'movement',
+      campaign_addon_status: 'active',
+    })
     .execute();
   admin = await seedCaller('Admin', 'admin', null, SIDES);
   await db.updateTable('tenants').set({ admin_id: admin.userId }).where('id', '=', tenantId).execute();

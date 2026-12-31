@@ -21,7 +21,7 @@ export async function handleScheduleSyncJobs(db: Kysely<Models>): Promise<void> 
 }
 
 /**
- * The shared inbox is Grassroots+ (plans.ts GATED_FEATURES). Checked at processing time — not
+ * The shared inbox is Movement+ (plans.ts GATED_FEATURES). Checked at processing time — not
  * just at the enqueue chokepoints — so a downgrade actually stops syncing even for a job that
  * was already queued when the plan changed. The connection (tokens) is left in place: on
  * upgrade the next `schedule_sync_jobs` cron tick resumes syncing with no user action.
@@ -113,7 +113,7 @@ async function queueUserSyncJobs(db: Kysely<Models>): Promise<void> {
     .where('last_sync_error', 'is distinct from', RECONNECT_REQUIRED)
     .execute();
 
-  // Shared inbox is Grassroots+: connected mailboxes on tenants below that (downgrades keep
+  // Shared inbox is Movement+: connected mailboxes on tenants below that (downgrades keep
   // their tokens) are skipped here, so no sync job is even enqueued. An upgrade needs no user
   // action — the next tick of this cron sees the plan and resumes.
   const tokenTenantIds = [...new Set([...googleTokens, ...msTokens].map((t) => String(t.tenant_id)))];

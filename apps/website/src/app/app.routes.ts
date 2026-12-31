@@ -236,7 +236,7 @@ export const appRoutes: Route[] = [
     title: 'Plans and pricing | pplCRM',
     data: {
       description:
-        'Compare Free, Grassroots and Movement. Estimate monthly or annual costs by email subscriber count and review plan limits. Billing is in USD.',
+        'Choose Grassroots or Movement and add campaign tools when you need them. See your monthly or annual price by number of email subscribers. Billing is in USD.',
     },
     loadComponent: () => import('./pricing/pricing-page').then((m) => m.PricingPage),
   },

@@ -16,7 +16,7 @@ export const COMPARISONS: readonly Comparison[] = [
     question: 'Can it keep track of families?',
     name: 'Spreadsheets',
     alternative: 'You can add any column you like. If your list is small, a row for each family may be all you need.',
-    crm: 'Yes. Everyone at an address is in one household, and each person has their own email preferences and history. You can add as many people and households as you like, even on Free.',
+    crm: 'Yes. Everyone at an address is in one household, and each person has their own email preferences and history. Free holds up to 10,000 people, and paid plans have no limit.',
     path: '/docs/households',
     link: 'How households work',
   },
@@ -26,7 +26,7 @@ export const COMPARISONS: readonly Comparison[] = [
     source: 'https://mailchimp.com/help/about-your-contacts/',
     alternative:
       'Yes. Subscribed, unsubscribed and non-subscribed contacts all count towards your monthly limit. Archived and cleaned contacts don’t. Older plans may work differently.',
-    crm: 'No, as long as they’ve unsubscribed from all your emails. Suppressed addresses and people marked “Do not contact” don’t count either. Everyone else with a primary email address does, even if they haven’t opted in.',
+    crm: 'No. You pay for people who are subscribed to your newsletters, each counted once. People who unsubscribed, contacts who never subscribed, suppressed addresses and people marked “Do not contact” don’t count.',
     path: '/pricing',
     link: 'Calculate your price',
   },
@@ -46,7 +46,7 @@ export const COMPARISONS: readonly Comparison[] = [
     source: 'https://support.nationbuilder.com/en/articles/2306507-how-to-use-map-view-and-turf-cut',
     alternative:
       'You draw an area on the map and save the people inside it to a list. You can also start from a cluster on the map.',
-    crm: 'Choose a list and how many doors you want in each area. On Movement, pplCRM divides up the mapped households, following electoral boundaries where we have them. Volunteers can use their phone offline or take a printed sheet.',
+    crm: 'Choose a list and how many doors you want in each area. With the Campaign add-on, pplCRM divides up the mapped households, following electoral boundaries where we have them. Volunteers can use their phone offline or take a printed sheet.',
     path: '/canvassing',
     link: 'See canvassing',
   },
@@ -56,7 +56,7 @@ export const COMPARISONS: readonly Comparison[] = [
     source: 'https://www.planningcenter.com/people',
     alternative:
       'Members can update their own profiles and find each other in the directory. Staff can set up a workflow for visitors who want to join a ministry.',
-    crm: 'On Free, you can keep a family directory and assign someone to call. Grassroots adds volunteer shifts and giving. Movement adds home visits and flyer drop-offs.',
+    crm: 'On Free, you can keep a family directory and assign someone to call. Grassroots adds volunteer shifts and giving. The Campaign add-on adds home visits and flyer drop-offs.',
     path: '/for/churches',
     link: 'See pplCRM for churches',
   },

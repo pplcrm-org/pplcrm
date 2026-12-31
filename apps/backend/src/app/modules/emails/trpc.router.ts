@@ -12,7 +12,7 @@ import { authProcedure as baseAuthProcedure, router } from '../../../trpc';
 import { inboxAccessGate } from '../../lib/plan-gate';
 import { EmailsController } from './controller';
 
-// Shared-inbox access requires Grassroots+ (demo mode exempt) — reads included, see
+// Shared-inbox access requires Movement+ (demo mode exempt) — reads included, see
 // `inboxAccessGate`. Every procedure in this router goes through the gate.
 const authProcedure = baseAuthProcedure.use(inboxAccessGate());
 

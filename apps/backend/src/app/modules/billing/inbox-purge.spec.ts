@@ -176,7 +176,7 @@ describe('inbox purge scheduling', () => {
   it('clears the deadline when the tenant regains a plan that includes the inbox', async () => {
     await seedEmail();
     await setSchedule(new Date(Date.now() + 5 * DAY_MS));
-    await setPlan('grassroots');
+    await setPlan('movement');
 
     await syncInboxPurgeSchedule(ctx.trx, tenantId);
 
@@ -215,13 +215,15 @@ describe('inboxPurgeStillDue', () => {
   const future = new Date(Date.now() + 60 * 60 * 1000);
 
   it('is true only for a non-demo, inbox-less plan whose deadline has passed', () => {
-    expect(inboxPurgeStillDue({ subscription_plan: 'free', demo_mode_at: null, inbox_purge_scheduled_at: past })).toBe(
-      true,
-    );
+    for (const plan of ['free', 'grassroots']) {
+      expect(inboxPurgeStillDue({ subscription_plan: plan, demo_mode_at: null, inbox_purge_scheduled_at: past })).toBe(
+        true,
+      );
+    }
   });
 
   it('is false for every plan that includes the inbox, even with a deadline in the past', () => {
-    for (const plan of ['grassroots', 'movement', 'enterprise']) {
+    for (const plan of ['movement', 'enterprise']) {
       expect(inboxPurgeStillDue({ subscription_plan: plan, demo_mode_at: null, inbox_purge_scheduled_at: past })).toBe(
         false,
       );

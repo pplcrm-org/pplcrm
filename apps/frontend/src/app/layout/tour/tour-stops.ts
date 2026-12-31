@@ -1,7 +1,7 @@
 import type { ModuleId } from '@common';
 
-/** Plan a stop needs, shown as a chip so the ceiling is honest rather than discovered later. */
-export type TourPlanChip = 'Grassroots' | 'Movement' | null;
+/** Plan or add-on a stop needs, shown as a chip so the ceiling is honest rather than discovered later. */
+export type TourPlanChip = 'Grassroots' | 'Campaign add-on' | null;
 
 export interface TourStop {
   id: string;
@@ -88,7 +88,7 @@ export const TOUR_STOPS: readonly TourStop[] = [
     title: 'Plan a canvass',
     body: 'Divide a neighbourhood into turfs. Assign volunteers to each turf and follow their progress on the map.',
     viewerBody: 'Open a turf to see which doors volunteers have visited.',
-    planChip: 'Movement',
+    planChip: 'Campaign add-on',
   },
   {
     id: 'finding',
