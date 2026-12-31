@@ -130,6 +130,14 @@ cron chain can't silently die), and handlers pull their `scheduleNextRun` interv
    external probe catches a wedged worker loop, a lost LISTEN connection, or a poison-job jam
    while HTTP stays healthy. Stale threshold: 20 min (`WORKER_HEARTBEAT_STALE_MS`, health-routes.ts).
 
+It also reports the result of **`recover_missed_events`** (daily, `jobs/handlers/missed-events.handlers.ts`):
+Stripe events and SendGrid bounces that never reached the webhook routes. `lib/jobs/missed-event-checks.ts`
+keeps one `ops_heartbeats` row per account (`missed_events:<provider>:<account>`; `details.checked_until` is
+how far it was read) and writes the report lines (`describeMissedEvents`). The accounts and what is done with
+a missing event are in `jobs/missed-stripe-events.ts` and
+`jobs/missed-sendgrid-events.ts`. When a webhook route starts to handle another Stripe event
+type, add it to the list in the first file. To have an account read again from 30 days back, delete its row.
+
 **New background jobs are covered automatically** — the watchdog watches `background_jobs`
 generically. No per-job wiring needed.
 

@@ -445,3 +445,29 @@ export async function resolveStripeAccountTenant(accountId: string): Promise<str
   }
   return tenantIds[0];
 }
+
+/**
+ * Every Stripe account that a workspace has connected now, or had before, over all workspaces. For the
+ * daily check for missed events, so cross-tenant like `resolveStripeAccountTenant`, which says whose it is.
+ */
+export async function listStripeAccounts(): Promise<Array<{ id: string; current: boolean }>> {
+  const rows = await runAcrossTenants(() =>
+    // eslint-disable-next-line local/no-unscoped-db-query -- the job asks Stripe about the accounts of all workspaces
+    settingsRepo.db
+      .selectFrom('settings')
+      .select(['key', 'value'])
+      .where('key', 'in', [STRIPE_ACCOUNT_ID_KEY, STRIPE_PREVIOUS_ACCOUNT_IDS_KEY])
+      .execute(),
+  );
+  const current = new Set<string>();
+  const previous = new Set<string>();
+  for (const row of rows) {
+    const value = parseSettingValue(row.value);
+    if (row.key === STRIPE_PREVIOUS_ACCOUNT_IDS_KEY) asAccountIdList(value).forEach((id) => previous.add(id));
+    else if (typeof value === 'string' && value.length > 0) current.add(value);
+  }
+  return [
+    ...[...current].map((id) => ({ id, current: true })),
+    ...[...previous].filter((id) => !current.has(id)).map((id) => ({ id, current: false })),
+  ].filter(({ id }) => !id.startsWith('acct_mock_'));
+}

@@ -29,6 +29,8 @@ export const CRON_JOBS = {
   prune_newsletter_events: DAY_MS,
   purge_downgraded_inboxes: DAY_MS,
   prune_retention: DAY_MS,
+  // Fetches the Stripe events and SendGrid bounces that no webhook delivery brought.
+  recover_missed_events: DAY_MS,
   recompute_address_fingerprints: DAY_MS,
   recompute_all_duplicates: DAY_MS,
   // One dashboard-statistics snapshot per tenant per day; the dashboard's Refresh button covers
