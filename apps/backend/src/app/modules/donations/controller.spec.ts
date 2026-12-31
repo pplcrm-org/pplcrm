@@ -5,6 +5,7 @@ import { UserActivityRepo } from '../../lib/user-activity.repo';
 import { torontoDateString } from '../../lib/pdf/pdf-common';
 import { runWithTenant } from '../../lib/tenant-context';
 import { DonationsController, parseGiftDate } from './controller';
+import { torontoYear } from './donation-time';
 
 /** "YYYY-MM-DD" shifted by whole calendar days, without dragging in a timezone library. */
 function shiftDays(isoDate: string, days: number): string {
@@ -641,7 +642,7 @@ describe('DonationsController Unit & Integration', () => {
   });
 
   describe('Refunds & chargebacks', () => {
-    const year = new Date().getFullYear();
+    const year = torontoYear(new Date());
 
     async function seedSucceededDonation(paymentIntentId: string, amount = 50000): Promise<string> {
       const row = await db

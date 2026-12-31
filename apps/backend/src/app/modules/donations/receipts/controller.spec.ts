@@ -420,9 +420,9 @@ describe('DonationReceiptsController', () => {
     const cad = await insertDonation(db, seed, 10000, { currency: 'CAD' });
     await insertDonation(db, seed, 5000, { currency: 'USD' });
 
-    await expect(
-      controller.issueCumulativeReceipt(auth(), seed.personId, new Date().getFullYear(), {}),
-    ).rejects.toThrow(/more than one currency/);
+    await expect(controller.issueCumulativeReceipt(auth(), seed.personId, torontoYear(new Date()), {})).rejects.toThrow(
+      /more than one currency/,
+    );
     expect((await controller.issueReceipt(auth(), cad, {})).serial).toBe(1);
   });
 
@@ -432,7 +432,7 @@ describe('DonationReceiptsController', () => {
     await insertDonation(db, seed, 7000, { status: 'refunded' });
     await controller.issueReceipt(auth(), d1, {});
 
-    const year = new Date().getFullYear();
+    const year = torontoYear(new Date());
     const cumulative = await controller.issueCumulativeReceipt(auth(), seed.personId, year, {});
     expect(cumulative.kind).toBe('cumulative');
     expect(cumulative.amount_cents).toBe(5000); // only d2 — d1 receipted, d3 refunded
@@ -482,7 +482,7 @@ describe('DonationReceiptsController', () => {
     const paymentIntentId = `pi_cumul_${seed.tenantId}`;
     await insertDonation(db, seed, 10000);
     await insertDonation(db, seed, 5000, { stripe_payment_intent_id: paymentIntentId });
-    const cumulative = await controller.issueCumulativeReceipt(auth(), seed.personId, new Date().getFullYear(), {});
+    const cumulative = await controller.issueCumulativeReceipt(auth(), seed.personId, torontoYear(new Date()), {});
     expect(cumulative.amount_cents).toBe(15000);
 
     await new DonationsController().reverseDonation(seed.tenantId, seed.userId, {
@@ -622,7 +622,7 @@ describe('DonationReceiptsController', () => {
 
   it('generateStatementForDonor is idempotent per donor-year and statements carry no serial', async () => {
     await insertDonation(db, seed, 10000);
-    const year = new Date().getFullYear();
+    const year = torontoYear(new Date());
 
     const statement = await controller.generateStatementForDonor(seed.tenantId, seed.personId, year, seed.userId);
     expect(statement).not.toBeNull();
@@ -850,7 +850,7 @@ describe('DonationReceiptsController', () => {
     const donationId = await insertDonation(db, seed, 12000);
     await controller.issueAcknowledgement(seed.tenantId, donationId, seed.userId);
 
-    const cumulative = await controller.issueCumulativeReceipt(auth(), seed.personId, new Date().getFullYear(), {});
+    const cumulative = await controller.issueCumulativeReceipt(auth(), seed.personId, torontoYear(new Date()), {});
     expect(cumulative.amount_cents).toBe(12000);
   });
 
@@ -883,7 +883,7 @@ describe('DonationReceiptsController', () => {
    * A workspace-level decision would give them both the same document, which is the bug this guards.
    */
   it('gives an addressed donor a tax receipt and an unaddressed one a summary, in the same run', async () => {
-    const year = new Date().getFullYear();
+    const year = torontoYear(new Date());
     await insertDonation(db, seed, 15000);
 
     // persons.household_id is NOT NULL, so "no address" means a household with no street or city.
@@ -954,7 +954,7 @@ describe('DonationReceiptsController', () => {
 
   /** money2-1: an existing contact's household is never filled in from a gift, so it is often blank. */
   describe('the address on a year-end receipt', () => {
-    const year = new Date().getFullYear();
+    const year = torontoYear(new Date());
     const yearEndDocument = async () =>
       controller.generateYearEndDocumentForDonor(
         seed.tenantId,
@@ -1189,7 +1189,7 @@ describe('DonationReceiptsController', () => {
   it('sends summaries from a workspace with no receipting regime', async () => {
     await db.deleteFrom('settings').where('tenant_id', '=', seed.tenantId).where('key', 'like', 'receipts.%').execute();
     await insertDonation(db, seed, 6000);
-    const year = new Date().getFullYear();
+    const year = torontoYear(new Date());
 
     expect(await controller.cumulativeIssuanceSettings(seed.tenantId)).toBeNull();
     const doc = await controller.generateYearEndDocumentForDonor(seed.tenantId, seed.personId, year, seed.userId, null);
