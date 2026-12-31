@@ -21,7 +21,7 @@
   <!-- The map itself -->
   <div class="space-y-2 lg:col-span-2">
     <div class="flex flex-wrap items-center gap-2">
-      @if (!drawing()) { @if (set.editable) {
+      @if (!drawing()) { @if (set.editable && mapsIncluded()) {
       <button type="button" class="btn btn-primary btn-sm" [disabled]="!canEdit()" (click)="toggleDrawing()">
         Edit map
       </button>
@@ -137,6 +137,7 @@
           <pc-icon name="x-mark" [size]="4"></pc-icon>
         </button>
       </div>
+      @if (mapsIncluded()) {
       <pc-input label="Area name" [formField]="areaForm.name"></pc-input>
       <pc-input label="Code (optional)" [formField]="areaForm.code"></pc-input>
       <p class="text-xs leading-relaxed text-base-content/70">
@@ -146,6 +147,9 @@
         reshape it. } @else if (drawing()) { Drag its corners on the map to reshape it. Changes save on their own a
         moment after you stop. } @else { Turn on Edit map to reshape this area on the map. }
       </p>
+      } @else if (feature.code) {
+      <p class="text-xs text-muted">Code {{ feature.code }}</p>
+      }
       <div class="flex justify-end gap-2">
         <button
           type="button"
@@ -155,6 +159,7 @@
         >
           Delete area
         </button>
+        @if (mapsIncluded()) {
         <button
           type="button"
           class="btn btn-primary btn-sm"
@@ -163,6 +168,7 @@
         >
           Save name
         </button>
+        }
       </div>
     </div>
     }
@@ -193,7 +199,8 @@
       <pc-load-failed message="We couldn’t load the areas in this map." [compact]="true" (retry)="reloadFeatures()" />
       } @else if (features().length === 0) {
       <p class="text-xs leading-relaxed text-base-content/70">
-        This map has no areas yet. Press Edit map, then click on the map to trace your first one.
+        This map has no areas yet. @if (mapsIncluded()) { Press Edit map, then click on the map to trace your first one.
+        }
       </p>
       } @else {
       <ul class="max-h-72 space-y-1 overflow-y-auto">

@@ -268,8 +268,10 @@
           <!-- Not an error. Most municipalities publish no ward map, so typing is the normal path. -->
           @if (!loadingAreaSuggestions() && areaSuggestions().length === 0) {
           <span class="text-xs text-muted">
-            No map covers this office yet, so type the name. You can add a map later under
-            <a routerLink="/workspace/boundaries" class="link text-primary">Boundaries</a>.
+            No map covers this office yet, so type the name. @if (mapsIncluded()) { You can add a map later under
+            <a routerLink="/workspace/boundaries" class="link text-primary">Boundaries</a>. } @else { Maps come with the
+            Movement plan or the Campaign add-on.
+            <a routerLink="/workspace/billing" class="link text-primary">See plans</a> }
           </span>
           }
         </div>

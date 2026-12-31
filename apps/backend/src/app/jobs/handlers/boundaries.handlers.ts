@@ -4,6 +4,7 @@ import { sql } from 'kysely';
 
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { logger } from '../../logger';
+import { mapReadSlots } from '../../lib/gis/boundary-areas';
 import type { BoundaryMatchScope } from '../../lib/gis/boundary-jobs';
 import {
   BOUNDARY_MATCH_BATCH_SIZE,
@@ -15,8 +16,7 @@ import type { HouseholdBoundaryMatches } from '../../lib/gis/boundary-match';
 import {
   applyHouseholdMatchesBatch,
   asCoordinate,
-  loadBoundarySets,
-  matchPointToLoadedSets,
+  matchPointsToSets,
   requiredSetIdsForTenant,
 } from '../../lib/gis/boundary-match';
 import { CRON_JOBS } from '../../lib/jobs/cron-registry';
@@ -176,21 +176,12 @@ export async function handleMatchBoundaries(
     }
   }
 
-  // Which layers this pass replaces. A named set is checked against the workspace first, so a stale
-  // job for a deleted set does nothing rather than matching against somebody else's map.
-  let setIds: string[];
-  if (targetSetId) {
-    const owned = await db
-      .selectFrom('boundary_sets')
-      .select('id')
-      .where('tenant_id', '=', tenantId)
-      .where('id', '=', targetSetId)
-      .where('source', '<>', 'import')
-      .executeTakeFirst();
-    setIds = owned ? [String(owned.id)] : [];
-  } else {
-    setIds = await requiredSetIdsForTenant(db, tenantId);
-  }
+  // Which layers this pass replaces, and the ones it does not test. A named set has to be one of the
+  // workspace's, so a stale job for a deleted set does nothing rather than matching against somebody
+  // else's map. There are none when the plan does not include maps, for example after a downgrade.
+  const requiredSetIds = await requiredSetIdsForTenant(db, tenantId);
+  const setIds = targetSetId ? requiredSetIds.filter((id) => id === targetSetId) : requiredSetIds;
+  const otherSetIds = requiredSetIds.filter((id) => !setIds.includes(id));
 
   if (setIds.length === 0) {
     logger.info(
@@ -200,29 +191,26 @@ export async function handleMatchBoundaries(
     return;
   }
 
-  const sets = await loadBoundarySets(db, tenantId, setIds);
+  const startedAt = new Date();
   const newestSetChange = await newestSetChangeAt(db, tenantId, setIds);
-  // The maps this pass does not test. Only a pass over one named map has any.
-  const otherSetIds = targetSetId
-    ? (await requiredSetIdsForTenant(db, tenantId)).filter((id) => !setIds.includes(id))
-    : [];
   const newestOtherChange = otherSetIds.length > 0 ? await newestSetChangeAt(db, tenantId, otherSetIds) : null;
   const households = await fetchHouseholdPage(db, tenantId, scope, newestSetChange, cursor);
 
+  // The layers that could be consulted. With no households there was nothing to consult them for.
+  let consultedSetIds = setIds;
   if (households.length > 0) {
-    const entries: HouseholdBoundaryMatches[] = households.map((household) => ({
-      householdId: household.id,
-      matches: matchPointToLoadedSets(household.lat, household.lng, sets),
-    }));
-    // Scoped to the layers that actually loaded, not to the ones this pass asked for. A published
-    // layer whose file could not be read is missing from `sets`, so this pass leaves its existing
+    consultedSetIds = [];
+    const entries: HouseholdBoundaryMatches[] = households.map(({ id }) => ({ householdId: id, matches: [] }));
+    // One map at a time, so that the outlines of one are released before the next is read.
+    for (const setId of setIds) {
+      const consulted = await mapReadSlots.run(() => matchPointsToSets(db, tenantId, households, [setId]));
+      consultedSetIds.push(...consulted.setIds);
+      for (const [i, matches] of consulted.matches.entries()) entries[i]?.matches.push(...matches);
+    }
+    // Scoped to the layers that were consulted, not to the ones this pass asked for. A published
+    // layer whose file could not be read is not among them, so this pass leaves its existing
     // rows alone instead of clearing every household's area for a map it never managed to open.
-    await applyHouseholdMatchesBatch(
-      db,
-      tenantId,
-      entries,
-      sets.map((set) => set.id),
-    );
+    await applyHouseholdMatchesBatch(db, tenantId, entries, consultedSetIds);
 
     // Stamp every household this pass examined, matched or not, in one batch. The stamp — not the
     // presence of a district row — is what the 'unmatched' scope reads, so a household outside
@@ -232,7 +220,7 @@ export async function handleMatchBoundaries(
     // household, so a pass over one named map may renew it only where the stamp says that the
     // household was already tested against the current version of all the other maps.
     //
-    // And only when every requested layer actually loaded. The stamp means "tested against the current
+    // And only when every requested layer could be consulted. The stamp means "tested against the current
     // maps"; writing it while a layer's file was unreadable would make households never tested
     // against that map read as `outside` instead of `unknown` until the set next changes
     // (REVIEW6 T2-19). Skipping it leaves them in the 'unmatched' scope, so the next pass retries
@@ -248,10 +236,17 @@ export async function handleMatchBoundaries(
         : households.filter(
             ({ checkedAt }) => checkedAt !== null && (newestOtherChange === null || checkedAt >= newestOtherChange),
           );
-    if (sets.length === setIds.length && tested.length > 0) {
+    if (consultedSetIds.length === setIds.length && tested.length > 0) {
+      // The time before the first map was read, not the time now. A map changed since then may have been
+      // read in its old version, and a later time would say that these households were tested against
+      // the new one. The changes seen above are covered even when the clocks differ a little.
+      const testedAt = [newestSetChange, newestOtherChange].reduce<Date>(
+        (latest, change) => (change !== null && change > latest ? change : latest),
+        startedAt,
+      );
       let stampQuery = db
         .updateTable('households')
-        .set({ boundary_checked_at: new Date() })
+        .set({ boundary_checked_at: testedAt })
         .where('tenant_id', '=', tenantId)
         .where(
           'id',
@@ -265,9 +260,9 @@ export async function handleMatchBoundaries(
         );
       }
       await stampQuery.execute();
-    } else if (sets.length !== setIds.length) {
+    } else if (consultedSetIds.length !== setIds.length) {
       logger.warn(
-        { correlationId, tenantId, requested: setIds.length, loaded: sets.length },
+        { correlationId, tenantId, requested: setIds.length, loaded: consultedSetIds.length },
         'Boundary match: a requested layer failed to load — freshness stamp skipped so these households are retried',
       );
       // With the stamp skipped, these households stay 'unmatched' and the nightly sweep re-walks
@@ -278,7 +273,12 @@ export async function handleMatchBoundaries(
       if (cursor === null) {
         Sentry.captureException(new Error('Boundary layer failed to load — households will be re-scanned nightly'), {
           tags: { jobType: 'boundary_match' },
-          extra: { tenantId, requestedLayerCount: setIds.length, loadedLayerCount: sets.length, targetSetId },
+          extra: {
+            tenantId,
+            requestedLayerCount: setIds.length,
+            loadedLayerCount: consultedSetIds.length,
+            targetSetId,
+          },
         });
       }
     }
@@ -300,7 +300,7 @@ export async function handleMatchBoundaries(
   // A pass over one map leaves unstamped the households that were not tested against the others:
   // another map was added at the same time, or its own job failed. They are tested now rather than in
   // the coming night. That pass covers every map, so it queues nothing itself.
-  if (otherSetIds.length > 0 && sets.length === setIds.length) {
+  if (otherSetIds.length > 0 && consultedSetIds.length === setIds.length) {
     const newest = await newestSetChangeAt(db, tenantId, [...setIds, ...otherSetIds]);
     if (await hasUntestedHousehold(db, tenantId, newest)) await enqueueBoundaryMatch(db, tenantId, null, 'unmatched');
   }

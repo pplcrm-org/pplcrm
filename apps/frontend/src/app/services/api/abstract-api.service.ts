@@ -11,7 +11,7 @@ import {
 import { PartialBulkError } from './api-error';
 import { TRPCService } from './trpc-service';
 import { TRPCClient } from '@trpc/client';
-import { TRPCRouter } from '../../../../../backend/src/app/modules/trpc';
+import type { TRPCRouter } from '../../../../../backend/src/app/modules/trpc';
 
 import { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 

@@ -8,6 +8,7 @@ import {
   campaignAddonIsOn,
   effectivePlanKey,
   isCampaignAddonFeature,
+  isPlanOrAddonFeature,
   planAllowsFeature,
   workspaceAllowsFeature,
   type GatedFeature,
@@ -34,6 +35,9 @@ export function planGateMessage(feature: GatedFeature): string {
   const { label, minPlan } = GATED_FEATURES[feature];
   if (isCampaignAddonFeature(feature)) {
     return `${label} is part of the ${CAMPAIGN_ADDON.name}. Add it on the Billing page to use it.`;
+  }
+  if (isPlanOrAddonFeature(feature)) {
+    return `${label} need the ${PLANS_BY_KEY[minPlan].name} plan or the ${CAMPAIGN_ADDON.name}. Get either one on the Billing page to use them.`;
   }
   return `${label} requires the ${PLANS_BY_KEY[minPlan].name} plan or higher. Upgrade on the Billing page to unlock it.`;
 }

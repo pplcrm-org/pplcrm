@@ -124,6 +124,7 @@ export class CampaignCalculator {
     'Canvassing that works offline',
     'Printed walk sheets and turfs',
     'Lawn sign requests and deliveries',
+    'Riding and district maps',
     'Volunteer app for unlimited users',
     `${CAMPAIGN_ADDON.seats} more staff accounts`,
     'Past results to view and export after you cancel',

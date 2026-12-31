@@ -83,6 +83,20 @@ describe('assertPlanFeature / assertInboxAccess demo-mode gating', () => {
     await expect(canvass()).rejects.toThrow(/Campaign add-on/);
   });
 
+  it('opens boundary maps with Movement or with the Campaign add-on, and names both when it refuses', async () => {
+    const maps = (): Promise<void> => assertPlanFeature(BaseRepository.dbInstance, tenantId, 'boundaryMaps');
+    const refused = /need the Movement plan or the Campaign add-on/;
+    await expect(maps()).rejects.toThrow(refused);
+    await setTenant({ subscription_plan: 'grassroots' });
+    await expect(maps()).rejects.toThrow(refused);
+    await setTenant({ campaign_addon_status: 'active' });
+    await expect(maps()).resolves.toBeUndefined();
+    await setTenant({ campaign_addon_status: 'canceled' });
+    await expect(maps()).rejects.toThrow(refused);
+    await setTenant({ subscription_plan: 'movement' });
+    await expect(maps()).resolves.toBeUndefined();
+  });
+
   it('re-locks gated features the moment demo mode ends', async () => {
     await setTenant({ demo_mode_at: new Date() });
     await expect(assertPlanFeature(BaseRepository.dbInstance, tenantId, 'deliveries')).resolves.toBeUndefined();

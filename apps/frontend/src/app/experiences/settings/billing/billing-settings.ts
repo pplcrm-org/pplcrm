@@ -18,12 +18,9 @@ import {
   type GatedFeature,
   getPlanDef,
   INBOX_PURGE_DELAY_DAYS,
-  isCampaignAddonFeature,
   maxQuantity,
-  planAllowsFeature,
   type PlanDef,
   planDisplayName,
-  type PlanFeature,
   type PlanKey,
   PLANS,
   PLANS_BY_KEY,
@@ -33,6 +30,7 @@ import {
   type PurchasablePlanKey,
   staffSeatLimit,
   subscriberCapForQuantity,
+  workspaceAllowsFeature,
 } from '@common';
 import { AuthService } from '../../../auth/auth-service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
@@ -325,6 +323,9 @@ export class BillingSettingsComponent extends TRPCService implements OnInit {
       `You keep it until ${endsAt ? this.dates.format(endsAt, 'compact') : 'the end of the month you paid for'}, and you won’t be charged for it again.`,
       'After that, canvassing, deliveries and the volunteer app turn off. Everything your team collected stays, and you can view and export it.',
     ];
+    if (!this.hasFeatureOn(plan.key, 'boundaryMaps', false)) {
+      lines.push('New addresses will not be matched to boundary maps. The maps and the areas already found stay.');
+    }
     if (extraSeats > (this.details()?.extraSeats ?? 0)) {
       const users = this.usage()?.staffSeats ?? 0;
       lines.push(
@@ -660,13 +661,22 @@ export class BillingSettingsComponent extends TRPCService implements OnInit {
   }
 
   /** Gated features the current plan includes and the target plan does not, as user-facing
-   * labels. The Campaign add-on is left out: it stays with either paid plan. Empty on an upgrade or a same-rank move. */
+   * labels. The Campaign add-on stays with either paid plan, and so does what comes with it. Empty on an
+   * upgrade or a same-rank move. */
   private featuresLostOn(target: PurchasablePlanKey): string[] {
     const current = this.details()?.plan;
     return (Object.keys(GATED_FEATURES) as GatedFeature[])
-      .filter((feature): feature is PlanFeature => !isCampaignAddonFeature(feature))
-      .filter((feature) => planAllowsFeature(current, feature) && !planAllowsFeature(target, feature))
+      .filter((feature) => this.hasFeatureOn(current, feature) && !this.hasFeatureOn(target, feature))
       .map((feature) => GATED_FEATURES[feature].label);
+  }
+
+  /** Whether a feature is included on a plan, with the add-on the workspace has now unless told otherwise. */
+  private hasFeatureOn(
+    plan: string | null | undefined,
+    feature: GatedFeature,
+    campaignAddon = this.addon() !== null,
+  ): boolean {
+    return workspaceAllowsFeature({ plan, demoModeAt: null, campaignAddon }, feature);
   }
 
   /** The education dialog before an in-place plan/interval switch. Downgrades name every gated
@@ -796,6 +806,7 @@ export class BillingSettingsComponent extends TRPCService implements OnInit {
     let impact: {
       activeAutomations: number;
       apiKeys: number;
+      boundaryMaps: number;
       openEvents: number;
       openShifts: number;
       publishedForms: number;
@@ -831,6 +842,10 @@ export class BillingSettingsComponent extends TRPCService implements OnInit {
     }
     if (impact.activeAutomations > 0) {
       losses.push(`${countOf(impact.activeAutomations, 'active automation')} will stop sending`);
+    }
+
+    if (impact.boundaryMaps > 0 && this.hasFeatureOn(this.details()?.plan, 'boundaryMaps')) {
+      losses.push(`new addresses will not be matched to your ${countOf(impact.boundaryMaps, 'boundary map')}`);
     }
 
     // The shared inbox is Movement only, and — unlike everything else on this list — its synced

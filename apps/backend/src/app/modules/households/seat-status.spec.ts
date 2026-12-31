@@ -82,7 +82,6 @@ describe('seat status after changes', () => {
       })
       .returning('id')
       .executeTakeFirstOrThrow();
-    invalidateBoundarySetCache(setId);
     return String(row.id);
   }
 
@@ -148,7 +147,10 @@ describe('seat status after changes', () => {
     userId = rand();
     campaignId = rand();
     auth = { tenant_id: tenantId, user_id: userId, name: 'Test User', session_id: 'sess' };
-    await db.insertInto('tenants').values({ id: tenantId, name: 'Seat status' }).execute();
+    await db
+      .insertInto('tenants')
+      .values({ id: tenantId, name: 'Seat status', subscription_plan: 'movement' })
+      .execute();
     await db
       .insertInto('authusers')
       .values({

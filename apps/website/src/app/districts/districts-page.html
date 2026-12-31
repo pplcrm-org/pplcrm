@@ -3,7 +3,7 @@
   <pc-feature-hero
     heading="Ridings and districts"
     summary="Match households to electoral areas in Canada and the US. Use those areas to filter your voter list or plan where volunteers will canvass."
-    plan="Address lookup with Movement or the Campaign add-on"
+    plan="Maps and address lookup with Movement or the Campaign add-on"
   />
 
   <!-- ============ 2. ONE PRODUCT, EVERY NORTH AMERICAN RACE ============ -->
@@ -253,6 +253,10 @@
           If your municipality provides only a PDF, draw approximate areas around your mapped households. The
           illustration shows two saved neighbourhoods and a third in progress.
         </p>
+        <p class="mt-3 text-[15px] leading-relaxed text-base-content/70">
+          Importing district columns works on every plan. Selecting, uploading or drawing a map needs Movement or the
+          Campaign add-on.
+        </p>
         <div class="mt-5 flex flex-wrap items-center justify-center gap-2">
           @for (way of mapSources; track way.n) {
           <span class="inline-flex items-center gap-2 rounded-full border border-line bg-base-50 px-3.5 py-1.5">
@@ -361,9 +365,9 @@
             <pc-site-icon name="banknotes" [size]="20" />
           </span>
           <div>
-            <div class="text-[14.5px] font-semibold">Free boundary matching</div>
+            <div class="text-[14.5px] font-semibold">No lookups for map changes</div>
             <p class="mt-1 text-[13px] leading-snug text-base-content/70">
-              Editing a boundary reuses existing coordinates.
+              Editing a boundary reuses the coordinates you already have.
               <a routerLink="/docs/geocoding-and-costs" class="font-semibold text-primary hover:text-secondary"
                 >Address lookup costs</a
               >.
@@ -446,7 +450,7 @@
           <div class="rounded-xl border border-line bg-base-100 p-5">
             <div class="text-[14.5px] font-semibold">District names</div>
             <p class="mt-1.5 text-[13px] leading-relaxed text-base-content/70">
-              Filter, count and export by district without an address lookup.
+              Import, filter, count and export by district on every plan, without an address lookup.
               <a routerLink="/docs/importing-districts" class="font-semibold text-primary hover:text-secondary"
                 >Supported column names</a
               >.
@@ -455,7 +459,8 @@
           <div class="rounded-xl border border-line bg-base-100 p-5">
             <div class="text-[14.5px] font-semibold">GeoJSON files</div>
             <p class="mt-1.5 text-[13px] leading-relaxed text-base-content/70">
-              Upload up to 20 MB and 5,000 areas per set. Select the property that names each area.
+              Upload up to 20 MB and 5,000 areas per set, on Movement or with the Campaign add-on. Select the property
+              that names each area.
               <a routerLink="/docs/district-boundaries" class="font-semibold text-primary hover:text-secondary"
                 >Boundary guide</a
               >.
@@ -472,8 +477,8 @@
           <div class="rounded-xl border border-line bg-base-100 p-5">
             <div class="text-[14.5px] font-semibold">Household matching</div>
             <p class="mt-1.5 text-[13px] leading-relaxed text-base-content/70">
-              pplCRM compares each mapped address with your boundaries. If your seat covers multiple wards, a household
-              in any of them counts as inside.
+              On Movement or with the Campaign add-on, pplCRM compares each mapped address with your boundaries. If your
+              seat covers multiple wards, a household in any of them counts as inside.
             </p>
           </div>
         </div>

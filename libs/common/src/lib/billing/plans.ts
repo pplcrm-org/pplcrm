@@ -325,7 +325,8 @@ export const PLANS: readonly PlanDef[] = [
       'Save 2 months with annual billing',
       'Up to 200,000 email subscribers · 8× emails/month',
       '5 staff seats, then $20/month each · 200 GB storage',
-      '500 address lookups a month, to find ridings and districts',
+      'Boundary maps of ridings, wards and districts',
+      '500 address lookups a month, to place addresses on them',
       'Priority support & onboarding',
     ],
   },
@@ -371,6 +372,7 @@ export const CAMPAIGN_ADDON = {
     'Door-to-door canvassing',
     'Yard signs and deliveries',
     'App for unlimited volunteers',
+    'Boundary maps of ridings, wards and districts',
     '10,000 address lookups a month',
     '5 more staff seats',
   ],
@@ -571,17 +573,31 @@ export const GATED_FEATURES = {
   canvassing: { minPlan: 'grassroots', label: 'Canvassing', campaignAddon: true },
   deliveries: { minPlan: 'grassroots', label: 'Deliveries', campaignAddon: true },
   companions: { minPlan: 'grassroots', label: 'Companion volunteer access', campaignAddon: true },
-} as const satisfies Record<string, { minPlan: PlanKey; label: string; campaignAddon?: true }>;
+  // Adding, uploading, drawing and changing maps of ridings, wards and districts, and finding the areas of an
+  // address in them. The same workspaces as address lookups (`workspaceAllowsGeocoding`), because an
+  // address needs a position first (owner decision 2026-12-31). Looking at a map, checking it and deleting
+  // it stays open to every plan, and so do area names that a CSV file brings.
+  boundaryMaps: { minPlan: 'movement', label: 'Boundary maps', orCampaignAddon: true },
+} as const satisfies Record<
+  string,
+  { minPlan: PlanKey; label: string; campaignAddon?: true; /** Comes with the add-on too. */ orCampaignAddon?: true }
+>;
 
 export type GatedFeature = keyof typeof GATED_FEATURES;
 
 /** The gated features the plan alone does not decide. */
 export type CampaignAddonFeature = 'canvassing' | 'deliveries' | 'companions';
+/** The gated features that come with their plan and with the Campaign add-on. */
+export type PlanOrAddonFeature = 'boundaryMaps';
 /** The gated features the plan alone decides. */
-export type PlanFeature = Exclude<GatedFeature, CampaignAddonFeature>;
+export type PlanFeature = Exclude<GatedFeature, CampaignAddonFeature | PlanOrAddonFeature>;
 
 export function isCampaignAddonFeature(feature: GatedFeature): feature is CampaignAddonFeature {
   return 'campaignAddon' in GATED_FEATURES[feature];
+}
+
+export function isPlanOrAddonFeature(feature: GatedFeature): feature is PlanOrAddonFeature {
+  return 'orCampaignAddon' in GATED_FEATURES[feature];
 }
 
 /**
@@ -683,6 +699,12 @@ export function hasCampaignTools({ plan, demoModeAt, campaignAddon }: WorkspaceA
 /** Whether the workspace has a gated feature. Use it wherever a feature is allowed or refused. */
 export function workspaceAllowsFeature(access: WorkspaceAccess, feature: GatedFeature): boolean {
   if (isCampaignAddonFeature(feature)) return hasCampaignTools(access);
+  if (isPlanOrAddonFeature(feature)) {
+    return (
+      planReaches(effectivePlanKey(access.plan, access.demoModeAt), GATED_FEATURES[feature].minPlan) ||
+      hasCampaignTools(access)
+    );
+  }
   return planAllowsFeature(effectivePlanKeyForFeature(access.plan, access.demoModeAt, feature), feature);
 }
 

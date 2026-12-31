@@ -14,6 +14,7 @@ import {
   isIncompleteAddress,
 } from '../../../lib/address-normalize';
 import { enqueueGeocodeJobs, isWaitingForGeocodeLimit } from '../../../lib/gis/geocode-queue';
+import { hasPlanFeature } from '../../../lib/plan-gate';
 import { uniqueSlug } from '../../../lib/slug';
 import { HouseholdRelatedRecordsRepo } from '../repositories/household-related-records.repo';
 import { HouseholdRepo } from '../repositories/households.repo';
@@ -296,11 +297,17 @@ export class HouseholdsService {
         // point-in-polygon is pure processor work with no external call and nothing billed, so it
         // is safe on the request path the moment coordinates exist. The paid half — turning an
         // address into coordinates — is only ever queued, below.
+        // Without boundary maps in the plan nothing is matched, and the areas of the old position go.
         if (location.kind === 'located') {
           const { lat, lng } = location;
+          const { db } = this.getRepo();
           geocoding_status = 'success';
           try {
-            await matchHouseholdBoundaries(this.getRepo().db, input.tenant_id, input.id, lat, lng);
+            if (await hasPlanFeature(db, input.tenant_id, 'boundaryMaps')) {
+              await matchHouseholdBoundaries(db, input.tenant_id, input.id, lat, lng);
+            } else {
+              await applyHouseholdMatches(db, input.tenant_id, input.id, []);
+            }
           } catch (err) {
             logger.error({ err }, 'Failed to match household coordinates to boundary sets during update');
           }

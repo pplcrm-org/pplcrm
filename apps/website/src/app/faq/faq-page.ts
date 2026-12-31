@@ -175,11 +175,11 @@ export class FaqPage {
         },
         {
           q: 'Which maps are included?',
-          a: 'Choose Canadian federal ridings, Ontario or Alberta provincial ridings, or US congressional, state senate and state house districts. For municipal wards, precincts and other boundaries, upload GeoJSON or draw approximate areas on the map.',
+          a: 'Choose Canadian federal ridings, Ontario or Alberta provincial ridings, or US congressional, state senate and state house districts. For municipal wards, precincts and other boundaries, upload GeoJSON or draw approximate areas on the map. Boundary maps come with Movement or the Campaign add-on.',
         },
         {
           q: 'Can I import district columns without geocoding?',
-          a: 'Yes. Import riding, ward, district or poll values directly from your CSV. You still need household coordinates to create canvassing turfs.',
+          a: 'Yes, on every plan. Import riding, ward, district or poll values directly from your CSV. You still need household coordinates to create canvassing turfs.',
         },
         {
           q: 'Does pplCRM issue US tax receipts or file campaign reports?',

@@ -187,14 +187,16 @@
             </dl>
             } @else {
             <p class="text-xs leading-snug text-muted">
-              No boundaries recorded for this address yet. Boundaries are matched from the address coordinates, and your
-              workspace needs a map before there is anything to match against.
+              No boundaries recorded for this address yet. @if (mapsIncluded()) { Boundaries are matched from the
+              address coordinates, and your workspace needs a map before there is anything to match against. }
             </p>
             }
 
             <p class="mt-3 text-xs leading-snug text-faint">
-              Boundaries can be imported from a spreadsheet, uploaded as a map file, or drawn by hand; they are also
-              matched automatically once an address has coordinates. Matching runs in the background after you save.
+              @if (mapsIncluded()) { Boundaries can be imported from a spreadsheet, uploaded as a map file, or drawn by
+              hand; they are also matched automatically once an address has coordinates. Matching runs in the background
+              after you save. } @else { Boundaries can be imported from a spreadsheet. Matching addresses to a map comes
+              with the Movement plan or the Campaign add-on. }
               <a class="link link-primary" pcHelpLink="district-boundaries">How to get a boundary map</a>
             </p>
           </div>

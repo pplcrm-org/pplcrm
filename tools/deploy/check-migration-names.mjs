@@ -4,11 +4,11 @@
  *
  *   node tools/deploy/check-migration-names.mjs [branch]
  *
- * verify.yml runs this on every pull request, and on a push to main with the commit that main had before
- * it. Run it yourself before a push straight to main (after `git fetch`), and after a `git revert`, to
- * find out earlier. Files that are not committed yet are checked too.
+ * verify.yml runs this on every pull request, and in a release with the commit of the last release. Run it
+ * yourself before a push straight to main (after `git fetch`), and after a `git revert`, to find out
+ * earlier. Files that are not committed yet are checked too.
  *
- * Main is what production has run. The migration runner stops a release in two cases, and the other
+ * Main is what production has run, or will run with the next release. The migration runner stops a release in two cases, and the other
  * checks see neither of them, because they start from an empty database:
  *
  * - a new migration sorts before one that has already run (a file brought back after it was removed from

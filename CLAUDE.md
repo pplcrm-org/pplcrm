@@ -22,7 +22,7 @@ tools/quiet.sh npx nx build frontend
 
 - **Other sessions may be editing this worktree.** Never `git stash`. Leave changes you did not make alone. Commit with explicit paths: `git commit -- <paths>`.
 - **Commit or push only when asked.** Work on a branch and merge to `main` by pull request.
-- **A push to `main` deploys to production**, including database migrations, unless it changes only `.md` files.
+- **A merge to `main` publishes nothing.** A release does: `gh workflow run deploy.yml --ref main`, or "Run workflow" under Actions → Deploy. It runs every test, then the migrations, and publishes everything merged since the last release. Start one only when asked. Exception: a merge that changes the monitoring files (`infra/uptime-edge/`, `infra/azure/*monitoring*`) publishes those at once.
 - **The repository is public.** Never commit secrets, personal details or descriptions of unfixed security holes.
 
 ---
@@ -113,7 +113,7 @@ Read `pplcrm-angular-components` for component code and `pplcrm-design-principle
 Read `pplcrm-migrations` first.
 
 - Put every schema change in a new `apps/backend/src/app/_migrations/YYYY-MM-DD-description.ts`. Its name must sort after every migration on `main`.
-- Never edit, rename or delete an applied migration. Production has run the ones on `main`.
+- Never edit, rename or delete an applied migration. Treat every migration on `main` as applied.
 - `schema.sql` is the 2026-08-20 baseline, **not** the current schema. Read the later migrations too. Regenerate it only when the owner asks for a re-squash.
 
 ---
@@ -135,4 +135,4 @@ npx nx build <project>    # backend, frontend, companion, website
 - Run both lint commands. For `frontend`, `companion` and `uxcommon`, `nx lint` does not check promises, `any` or raw error text; only the root-config `eslint` command does. The tenant-scoping rule runs only in `nx lint backend`. Details: `pplcrm-quality-gate`.
 - After changing `libs/`, also test and build the apps that use it.
 - Before pushing, run `npx prettier --check .`, as CI does. Do not run `prettier --write .`: it can rewrite another session's files.
-- CI also runs every project's tests, the production builds and the Playwright suite.
+- A pull request runs the tests and builds that its files can break (`tools/deploy/changed-parts.mjs`); a release runs all of them, and the Playwright suite.

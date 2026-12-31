@@ -58,10 +58,11 @@ or delivery outing), `/r/:token` the retired delivery-route links (shows "this l
   provincial (Elections Ontario 2022, 124), Alberta provincial (Elections Alberta 2019, 87),
   US congressional (441), US state senate (1,960), US state house (4,874). **No municipal
   wards/precincts, no other provinces.** Four ways to a map: select published / import CSV
-  district columns / upload GeoJSON (20 MB, 5,000 areas, 50,000 pts/area, 50 sets) / hand-draw
+  district columns / upload GeoJSON (20 MB and 1,000,000 points a file, 5,000 areas, 50,000 pts/area, 50 sets, 100 MB of outlines together) / hand-draw
   with vertex snapping over your own geocoded pins. Meaning lives in a declared role
   (seat_area/subdivision/locality), never the name. Drawn maps are organizing-grade, never
-  compliance-grade.
+  compliance-grade. Select, upload, draw, change and match need Movement or the Campaign add-on
+  (`GATED_FEATURES.boundaryMaps`); importing names, and viewing or deleting a map, work on every plan.
 - **Turf cutting** (`apps/backend/src/app/modules/canvassing/lib/cutting-engine.ts`, `turf-boundary.ts`):
   cuts along the finest voting-subdivision map for the campaign's office, else the seat map,
   else proximity-only turfs labelled "unbounded". A turf never crosses a line. Snake walk
@@ -96,7 +97,7 @@ or delivery outing), `/r/:token` the retired delivery-route links (shows "this l
 - **Geocoding**: Google, background job in the write's transaction, per-tenant cache incl.
   negative results, two daily limits (per workspace and for all workspaces together; rows over a
   limit wait and show "Waiting: daily limit", never fail); boundary matching is
-  free point-in-polygon on our servers; statuses Located / Locating… / Address problem /
+  point-in-polygon on our servers, uses no lookups, and needs the same Movement or add-on; statuses Located / Locating… / Address problem /
   Not geocoded (= plan-gated, not broken).
 
 ## Plan gating (`libs/common/src/lib/billing/plans.ts`: GATED_FEATURES, CAMPAIGN_ADDON; `apps/backend/src/app/lib/plan-gate.ts`)
@@ -120,7 +121,7 @@ Metering is **email subscribers (people subscribed in a campaign), not contacts*
 
 1. Turf cutting bounded by electoral lines by construction; "unbounded" honesty when no map.
 2. Built-in checksummed catalog of six official boundary maps (Elections Canada / Ontario /
-   Alberta / US Census) — selectable free; scope honestly stated.
+   Alberta / US Census), with Movement or the Campaign add-on; scope honestly stated.
 3. Hand-drawn boundaries over your own pins with snapping + no-area/multi-area quality counts.
 4. A household holds every electoral area at once (old + new redistricting side by side).
 5. Vocabulary from a per-jurisdiction registry (Ontario ward = seat; Massachusetts ward =
@@ -133,7 +134,7 @@ Metering is **email subscribers (people subscribed in a campaign), not contacts*
    a canvasser planting a sign marks the household's delivery request delivered.
 9. Gap-free per-year receipt numbering in-transaction; cancel-and-replace corrections; CRA +
    federal/BC/AB/ON political regimes with Elections Ontario / Élections Québec carve-outs.
-10. Geo cost honesty: geocoding metered/cached/gated; boundary matching free and re-runs freely.
+10. Geo cost honesty: geocoding metered/cached/gated; boundary matching gated the same way but unmetered.
 11. Offline canvassing that never silently loses a knock (visible blocked list with reasons).
 12. Walk sheet with a QR back into the app; mid-campaign prints skip finished doors.
 13. One workspace, several levels of government (office context + campaigns, own vocab each).

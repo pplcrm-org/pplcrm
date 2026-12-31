@@ -20,19 +20,16 @@ name: Deploy
 # Required repo variables (vars.*):
 #   AZURE_RESOURCE_GROUP, AZURE_API_APP, CF_PAGES_PROJECT
 
+# Started by hand: Actions, Deploy, "Run workflow" on GitHub, or `gh workflow run deploy.yml --ref main`.
+# A merge to main publishes nothing. This run tests all of main and publishes everything that was merged
+# since the last release.
 on:
-  push:
-    branches: [main]
-    # Skip deploys for docs-only pushes (a push touching any non-.md file still deploys).
-    # Use workflow_dispatch to force a deploy regardless.
-    paths-ignore:
-      - '**/*.md'
   workflow_dispatch:
 
-# One group for every run, whatever branch it was started on: a run started by hand on another
-# branch waits for a release from main instead of running beside it. Only main reaches production
-# (see the `if` on the image, migrate and deploy jobs); on another branch the run verifies and
-# builds, and the rest is skipped.
+# One group for every run, whatever branch it was started on: a run started on another branch waits
+# for a release from main instead of running beside it. Only main reaches production (see the `if` on
+# the image, migrate and deploy jobs); on another branch the run verifies and builds, and the rest is
+# skipped.
 concurrency:
   group: deploy-production
   cancel-in-progress: false

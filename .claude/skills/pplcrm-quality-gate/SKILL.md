@@ -156,13 +156,18 @@ adding a new target, reproduce it at least three times (this failure mode is fla
 ## CI runs this gate now (2026-07-25)
 
 `.github/workflows/verify.yml` runs **lint / test-backend / test-frontend / coverage-frontend /
-test-others / build / e2e** on every PR. In `deploy.yml` the build and the image run beside that gate,
+test-others / build / e2e**. A pull request runs only the jobs that its files can break (see `changes`
+below); a release runs all of them. In `deploy.yml` the build and the image run beside that gate,
 and `migrate` (and so `deploy`) waits for it: a red gate blocks the production deploy. Before this, `deploy.yml` went
 from `npm ci` straight to a rollout with no verification at all — which is exactly how the
 `frontend-e2e` suite reached **45/55 failing** without anyone noticing.
 
 Things worth knowing about that workflow:
 
+- **The `changes` job decides what a pull request runs**, with the rules in `tools/deploy/changed-parts.mjs`.
+  A file without a rule runs everything, as does anything in `libs/common`. `changed-parts.spec.ts` (backend)
+  fails when code imports from a part whose change would not test it. It cannot see a test that _reads_ files of another
+  part: add those to the rules by hand. A skipped job is normal; a release never skips one.
 - **The `lint` job runs both lint paths**, for the disjoint-rule-set reason this whole skill is
   about. The project-config step is `nx run-many -t lint -p frontend backend common uxcommon companion website`.
   The root-config step is scoped to **changed files** (same as the hook) because, by the count in
@@ -184,8 +189,8 @@ Things worth knowing about that workflow:
 - **The `test-frontend` job runs in three parts too**, with the coverage limits off, because one part
   covers a third of the code. `coverage-frontend` joins the parts and enforces the limits. Projects with
   short tests are in `test-others`; common, uxcommon and companion enforce their limits there.
-- **The `build` job** builds backend, frontend, companion and website with the production
-  configuration, then runs `tools/deploy/check-no-help-text.ts`.
+- **The `build` job** builds backend, frontend, companion and website (or the ones that the change can
+  break) with the production configuration, then runs `tools/deploy/check-no-help-text.ts`.
 - **The `e2e` job runs the whole suite**, eleven tests in four files, none of them stubbed:
   `signin.spec.ts` (sign-in and session life), `authenticated-journey.spec.ts` (sign-up to first use),
   `core-journeys.spec.ts` and `companion-offline.spec.ts` (the phone app without a signal, against a production

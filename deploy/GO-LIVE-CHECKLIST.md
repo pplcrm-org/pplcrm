@@ -71,9 +71,12 @@ The tasks only the owner can do, or must decide, in the suggested order. The sec
 | Object storage                  | Azure Blob               | account `pplcrmcadstorage`, container `uploads`                                      |
 | Cloudflare account              | —                        | one account owns both zones + all Workers/Pages (id: `CLOUDFLARE_ACCOUNT_ID` secret) |
 
-**CI/CD:** `.github/workflows/deploy.yml`. Every push to `main` runs: build 4 apps → backend image to
+**CI/CD:** `.github/workflows/deploy.yml`, started by hand: Actions → Deploy → "Run workflow" on `main`, or
+`gh workflow run deploy.yml --ref main`. A merge to `main` publishes nothing. A release takes about 15
+minutes and contains everything merged since the last one, so a release every day or two keeps the cause
+of a fault easy to find. It runs all tests, then: build 4 apps → migrations → backend image to
 GHCR (`ghcr.io/pplcrm-org/pplcrm/backend`, **private**, pulled via PAT registry secret) → `az containerapp
-update` → deploy 2 Pages + 2 Workers. It is green and hands-off.
+update` → deploy 2 Pages + 2 Workers.
 
 **Backend runs one process** that also runs the in-process job worker + cron (transactional outbox in
 `background_jobs`). Scale is currently **min 1 / max 1**, 0.5 CPU / 1 GiB.

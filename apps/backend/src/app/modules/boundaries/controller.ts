@@ -1,4 +1,5 @@
 import type { Transaction } from 'kysely';
+import { sql } from 'kysely';
 
 import { boundaryPropertyText, slugifyRecordName, type IAuthKeyPayload } from '../../../../../../libs/common/src';
 import type { Models, OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
@@ -28,21 +29,35 @@ import {
   BOUNDARY_MAX_SETS_PER_TENANT,
   BOUNDARY_MAX_VERTICES_PER_FEATURE,
   BOUNDARY_PIN_GRID_COLUMNS,
+  BOUNDARY_TOTAL_MAX_BYTES,
+  BOUNDARY_TOTAL_MAX_LABEL,
   BOUNDARY_UPLOAD_MAX_BYTES,
   BOUNDARY_UPLOAD_MAX_LABEL,
+  BOUNDARY_UPLOAD_MAX_POINTS,
   boundaryBBoxOf,
   boundaryGeometrySchema,
-  countBoundaryVertices,
+  isBoundaryGeometry,
 } from '../../../../../../libs/common/src/lib/schemas/boundaries.schema';
-import { BadRequestError, NotFoundError } from '../../errors/app-errors';
+import { BadRequestError, NotFoundError, TooManyRequestsError } from '../../errors/app-errors';
 import { listAreaSetColumns } from '../households/electoral-areas';
 import { BaseController } from '../../lib/base.controller';
 import { BOUNDARY_FEATURE_EDIT_SETTLE_MS, enqueueBoundaryMatch } from '../../lib/gis/boundary-jobs';
-import { asCoordinate, countContainingFeatures, loadBoundarySets } from '../../lib/gis/boundary-match';
-import { invalidateBoundarySetCache } from '../../lib/gis/boundary-store';
+import {
+  findAreasAt,
+  findBoundarySets,
+  listAreaNames,
+  listStoredAreas,
+  mapReadSlots,
+  readOutlines,
+} from '../../lib/gis/boundary-areas';
+import { asCoordinate } from '../../lib/gis/boundary-match';
+import { loadPublishedFeatures } from '../../lib/gis/boundary-store';
+import { countPositions, measureGeoJson } from '../../lib/gis/geojson-size';
 import { logger } from '../../logger';
+import { hasPlanFeature } from '../../lib/plan-gate';
 import { LONG_STATEMENT_TIMEOUT_MS, withStatementTimeout } from '../../lib/statement-timeout';
 import { StorageService } from '../../lib/storage.service';
+import { NoFreeSlotError, WorkSlots } from '../../lib/work-slots';
 import { BoundaryFeaturesRepo } from './repositories/boundary-features.repo';
 import { BoundaryHouseholdsRepo } from './repositories/boundary-households.repo';
 import { BoundarySetsRepo } from './repositories/boundary-sets.repo';
@@ -54,10 +69,9 @@ import { BoundarySetsRepo } from './repositories/boundary-sets.repo';
  * paid service.** Creating, drawing, uploading, editing or deleting a map re-reads coordinates that
  * are already stored on the household and runs a point-in-polygon test in this process. Geocoding —
  * turning an address into coordinates — is the part that costs money, it happens elsewhere
- * (`lib/gis/geocode-queue.ts`), and it is plan-gated and metered. So this module is deliberately
- * NOT plan-gated: refusing a free operation on a cheap plan would be a restriction with no cost
- * behind it. Every mutation is admin-or-owner, which is the appropriate control for a workspace-wide
- * setting.
+ * (`lib/gis/geocode-queue.ts`), and it is metered. Both need the Movement plan or the Campaign add-on. The
+ * router checks that for every change except deleting (`GATED_FEATURES.boundaryMaps`), and also that the
+ * caller is an admin or the owner, because a map is a setting of the whole workspace.
  *
  * The caps in `boundaries.schema.ts` are the other side of that: matching is free per household but
  * not free per vertex, and one carelessly-exported coastline can carry millions of them.
@@ -69,8 +83,19 @@ const VALIDATION_HOUSEHOLD_CEILING = 50_000;
 /** Households read per query while validating. */
 const VALIDATION_PAGE_SIZE = 1_000;
 
-/** Areas read per query while walking a large uploaded layer. */
+/** Most areas, and most outline text, that one INSERT of an uploaded layer carries. */
 const UPLOAD_INSERT_CHUNK = 500;
+const UPLOAD_INSERT_BYTES = 2 * 1024 * 1024;
+
+/** How long an upload waits for the ones before it, so that the browser still gets an answer. */
+const UPLOAD_MAX_WAIT_MS = 30_000;
+const uploadSlot = new WorkSlots(1);
+
+/**
+ * Most values one uploaded file may hold (`measureGeoJson`). Each point of an outline has three or four,
+ * so a file that is within the limit on points stays below this unless most of it is something else.
+ */
+const UPLOAD_MAX_VALUES = 4_500_000;
 
 /**
  * Smallest density-grid square, in degrees — roughly eleven metres.
@@ -85,16 +110,34 @@ const MIN_GRID_CELL_DEGREES = 0.0001;
 const NOT_IN_DEGREES_MESSAGE =
   'The coordinates in that file are not in degrees, so its areas cannot be placed on the map. A GeoJSON file needs longitude (-180 to 180) and latitude (-90 to 90). Export the file again with the coordinate system WGS 84 (EPSG:4326), then upload it.';
 
+/** One area of an uploaded file. */
+interface UploadedArea {
+  name: string;
+  code: string | null;
+  geometry: BoundaryGeometryType;
+}
+
+interface UploadedAreas {
+  areas: UploadedArea[];
+  /** Areas left out because their outline is broken. */
+  unreadableCount: number;
+}
+
+function megabytes(bytes: number): string {
+  return (bytes / (1024 * 1024)).toFixed(1);
+}
+
 /** True for a Polygon or MultiPolygon that carries coordinates, whether or not they can be read. */
-function isAreaGeometry(geometry: unknown): boolean {
+function isAreaGeometry(geometry: unknown): geometry is { type: string; coordinates: unknown[] } {
   if (typeof geometry !== 'object' || geometry === null) return false;
   const { type, coordinates } = geometry as { type?: unknown; coordinates?: unknown };
   return (type === 'Polygon' || type === 'MultiPolygon') && Array.isArray(coordinates) && coordinates.length > 0;
 }
 
 /** True when the geometry schema refused a number for its size. Only coordinates have such a limit. */
-function isCoordinateOutOfRange(issue: { readonly code?: string; readonly origin?: unknown }): boolean {
-  return (issue.code === 'too_big' || issue.code === 'too_small') && issue.origin === 'number';
+function hasCoordinateOutOfRange(geometry: unknown): boolean {
+  const issues = boundaryGeometrySchema.safeParse(geometry).error?.issues ?? [];
+  return issues.some((issue) => (issue.code === 'too_big' || issue.code === 'too_small') && issue.origin === 'number');
 }
 
 /**
@@ -178,11 +221,9 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
   public async listFeatures(auth: IAuthKeyPayload, setId: string): Promise<BoundaryFeatureListType> {
     const set = await this.requireSet(auth.tenant_id, setId);
 
-    const all =
-      set.source === 'bundled'
-        ? await this.publishedFeatures(auth.tenant_id, setId)
-        : await this.storedFeatures(auth.tenant_id, setId);
+    if (set.source !== 'bundled') return mapReadSlots.run(() => this.storedFeatures(auth.tenant_id, setId));
 
+    const all = await this.publishedFeatures(set.slug, setId);
     const features: BoundaryFeatureRowType[] = [];
     let bytes = 0;
     for (const feature of all) {
@@ -199,35 +240,29 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
     };
   }
 
-  /** Areas of an editable layer, read from the rows that hold them. */
-  private async storedFeatures(tenantId: string, setId: string): Promise<BoundaryFeatureRowType[]> {
-    const rows = await this.featuresRepo.listForSet(tenantId, setId);
+  /** Areas of an editable layer, read from the rows that hold them. Only the outlines it returns are read. */
+  private async storedFeatures(tenantId: string, setId: string): Promise<BoundaryFeatureListType> {
+    const db = this.getRepo().db;
+    const areas = await listStoredAreas(db, tenantId, setId);
+    let bytes = 0;
+    const wanted = areas.filter((area, i) => {
+      bytes += area.bytes;
+      return i === 0 || bytes <= BOUNDARY_FEATURES_MAX_RESPONSE_BYTES;
+    });
+    const outlines = await readOutlines(db, tenantId, wanted);
 
-    const features: BoundaryFeatureRowType[] = [];
-    for (const row of rows) {
-      const geometry = boundaryGeometrySchema.safeParse(row.geometry);
-      if (!geometry.success) {
-        logger.warn({ featureId: String(row.id) }, 'Boundary feature has unreadable geometry and was not listed');
-        continue;
-      }
-      features.push({
-        id: String(row.id),
-        set_id: String(row.set_id),
-        name: row.name,
-        code: row.code,
-        geometry: geometry.data,
-        bbox: boundaryBBoxOf(geometry.data),
-      });
-    }
-    return features;
+    const features = wanted.flatMap(({ id, name, code }): BoundaryFeatureRowType[] => {
+      const geometry = outlines.get(id);
+      return geometry ? [{ id, set_id: setId, name, code, geometry, bbox: boundaryBBoxOf(geometry) }] : [];
+    });
+    const total = areas.length - (wanted.length - features.length);
+    return { set_id: setId, features, total, truncated: features.length < total };
   }
 
   /** Areas of a published layer, read through the same loader the matcher uses. */
-  private async publishedFeatures(tenantId: string, setId: string): Promise<BoundaryFeatureRowType[]> {
-    const loaded = await loadBoundarySets(this.getRepo().db, tenantId, [setId]);
-    const layer = loaded[0];
-    if (!layer) return [];
-    return layer.features.map((feature, index) => ({
+  private async publishedFeatures(slug: string, setId: string): Promise<BoundaryFeatureRowType[]> {
+    const loaded = await loadPublishedFeatures(slug);
+    return (loaded ?? []).map((feature, index) => ({
       id: `${setId}:${index}`,
       set_id: setId,
       name: feature.name,
@@ -463,15 +498,23 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
    * original file stays in `files`, so a bad parse can be re-run against the source.
    */
   public async uploadSet(auth: IAuthKeyPayload, input: UploadBoundarySetType): Promise<UploadedBoundarySetType> {
-    const repo = this.getRepo();
     await this.assertSetBudget(auth.tenant_id);
+    return this.takeUploadTurn(() => this.storeUpload(auth, input));
+  }
 
-    const raw = input.file_id != null ? await this.readUploadedFile(auth.tenant_id, input.file_id) : input.geojson;
-    const { areas: parsed, unreadableCount } = this.parseFeatureCollection(
-      raw,
-      input.name_property,
-      input.code_property ?? null,
-    );
+  /** Runs one upload at a time in this process: each holds a whole file in memory. */
+  private async takeUploadTurn<R>(work: () => Promise<R>): Promise<R> {
+    try {
+      return await uploadSlot.run(work, UPLOAD_MAX_WAIT_MS);
+    } catch (err) {
+      if (!(err instanceof NoFreeSlotError)) throw err;
+      throw new TooManyRequestsError('Other map files are being read right now. Wait a minute, then upload again.');
+    }
+  }
+
+  private async storeUpload(auth: IAuthKeyPayload, input: UploadBoundarySetType): Promise<UploadedBoundarySetType> {
+    const repo = this.getRepo();
+    const { areas, unreadableCount } = await this.readUploadedAreas(auth.tenant_id, input);
 
     const created = await repo.transaction().execute(async (trx) => {
       const slug = await this.uniqueSlug(auth.tenant_id, input.slug ?? input.label, trx);
@@ -488,7 +531,7 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
         file_id: input.file_id ?? null,
         name_property: input.name_property,
         code_property: input.code_property ?? null,
-        feature_count: parsed.length,
+        feature_count: areas.length,
         createdby_id: auth.user_id,
       } as OperationDataType<'boundary_sets', 'insert'>;
 
@@ -496,22 +539,7 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
       if (!inserted) throw new NotFoundError('We couldn’t create the map. Try again.');
       const setId = String(inserted.id);
 
-      const featureRows = parsed.map(
-        (feature) =>
-          ({
-            tenant_id: auth.tenant_id,
-            set_id: setId,
-            name: feature.name,
-            code: feature.code,
-            geometry: JSON.stringify(feature.geometry),
-            bbox: JSON.stringify(boundaryBBoxOf(feature.geometry)),
-            createdby_id: auth.user_id,
-            updatedby_id: auth.user_id,
-          }) as OperationDataType<'boundary_features', 'insert'>,
-      );
-      for (let i = 0; i < featureRows.length; i += UPLOAD_INSERT_CHUNK) {
-        await this.featuresRepo.insertForSet(featureRows.slice(i, i + UPLOAD_INSERT_CHUNK), trx);
-      }
+      await this.insertAreas(auth, setId, areas, trx);
 
       // Transactional outbox: the match job is queued inside the same transaction that stored the
       // polygons, so a rolled-back upload leaves no job matching against areas that never existed.
@@ -520,8 +548,59 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
     });
 
     const setId = String(created.id);
-    invalidateBoundarySetCache(setId);
     return { ...(await this.setRowOf(auth.tenant_id, setId)), unreadable_count: unreadableCount };
+  }
+
+  /**
+   * Store a file's areas in parts. Each outline is written as text only for its own part, so the text of
+   * the whole map is never in memory. Refuses when the workspace's maps together become too large.
+   */
+  private async insertAreas(
+    auth: IAuthKeyPayload,
+    setId: string,
+    areas: readonly UploadedArea[],
+    trx: Transaction<Models>,
+  ): Promise<void> {
+    const held = await this.lockTotalSize(auth.tenant_id, trx);
+    let added = 0;
+    let rows: OperationDataType<'boundary_features', 'insert'>[] = [];
+    let rowBytes = 0;
+    for (const [index, area] of areas.entries()) {
+      const geometry = JSON.stringify(area.geometry);
+      added += geometry.length;
+      rowBytes += geometry.length;
+      this.assertTotalSize(held, added);
+      rows.push({
+        tenant_id: auth.tenant_id,
+        set_id: setId,
+        name: area.name,
+        code: area.code,
+        geometry,
+        bbox: JSON.stringify(boundaryBBoxOf(area.geometry)),
+        createdby_id: auth.user_id,
+        updatedby_id: auth.user_id,
+      } as OperationDataType<'boundary_features', 'insert'>);
+      if (rows.length < UPLOAD_INSERT_CHUNK && rowBytes < UPLOAD_INSERT_BYTES && index < areas.length - 1) continue;
+      await this.featuresRepo.insertForSet(rows, trx);
+      rows = [];
+      rowBytes = 0;
+    }
+  }
+
+  /**
+   * How much outline data the workspace's own maps hold now. The lock lasts until the transaction ends, so
+   * two changes at the same time are measured one after the other.
+   */
+  private async lockTotalSize(tenantId: string, trx: Transaction<Models>): Promise<number> {
+    await sql`SELECT pg_advisory_xact_lock(hashtext(${`boundary-size:${tenantId}`}))`.execute(trx);
+    return this.featuresRepo.totalBytes(tenantId, trx);
+  }
+
+  private assertTotalSize(heldBytes: number, addedBytes: number): void {
+    if (addedBytes <= 0 || heldBytes + addedBytes <= BOUNDARY_TOTAL_MAX_BYTES) return;
+    throw new BadRequestError(
+      `The maps you upload or draw can take at most ${BOUNDARY_TOTAL_MAX_LABEL} together, and yours take ${megabytes(heldBytes)} MB now. There is no room for this. Delete a map you no longer use, or simplify the outlines, then try again.`,
+    );
   }
 
   public async deleteSet(auth: IAuthKeyPayload, setId: string): Promise<boolean> {
@@ -534,7 +613,6 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
       this.getRepo().delete({ tenant_id: auth.tenant_id, id: String(set.id) }, trx),
     );
 
-    invalidateBoundarySetCache(String(set.id));
     return true;
   }
 
@@ -553,12 +631,15 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
         );
       }
 
+      const geometry = JSON.stringify(input.geometry);
+      this.assertTotalSize(await this.lockTotalSize(auth.tenant_id, trx), geometry.length);
+
       const row = {
         tenant_id: auth.tenant_id,
         set_id: setId,
         name: input.name,
         code: input.code ?? null,
-        geometry: JSON.stringify(input.geometry),
+        geometry,
         bbox: JSON.stringify(boundaryBBoxOf(input.geometry)),
         createdby_id: auth.user_id,
         updatedby_id: auth.user_id,
@@ -573,7 +654,6 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
       return inserted;
     });
 
-    invalidateBoundarySetCache(setId);
     return {
       id: String(created.id),
       set_id: setId,
@@ -603,6 +683,11 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
       const geometry = input.geometry ?? this.readStoredGeometry(before.geometry);
       const from = { name: before.name, code: before.code };
       const to = { name: input.name ?? from.name, code: input.code === undefined ? from.code : input.code };
+      if (input.geometry !== undefined) {
+        // Making an outline smaller is always possible, also when the maps are over the limit.
+        const growth = JSON.stringify(input.geometry).length - before.geometry_bytes;
+        this.assertTotalSize(await this.lockTotalSize(auth.tenant_id, trx), growth);
+      }
 
       await this.featuresRepo.update(
         {
@@ -642,7 +727,6 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
       return { ...to, geometry };
     });
 
-    invalidateBoundarySetCache(setId);
     return { id: featureId, set_id: setId, ...saved, bbox: boundaryBBoxOf(saved.geometry) };
   }
 
@@ -661,9 +745,13 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
       // whole layer is re-matched rather than left reporting an area that no longer exists.
       // Settle delay: deletes arrive in bursts during a redraw session too; see the constant.
       await enqueueBoundaryMatch(trx, auth.tenant_id, setId, 'all', BOUNDARY_FEATURE_EDIT_SETTLE_MS);
+      // That match does nothing without boundary maps in the plan, and deleting is allowed then too.
+      if (!(await hasPlanFeature(trx, auth.tenant_id, 'boundaryMaps'))) {
+        const area = { name: existing.name, code: existing.code };
+        await this.featuresRepo.removeAreaFromHouseholds({ tenant_id: auth.tenant_id, set_id: setId, area }, trx);
+      }
     });
 
-    invalidateBoundarySetCache(setId);
     return true;
   }
 
@@ -694,8 +782,9 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
    */
   public async validateSet(auth: IAuthKeyPayload, setId: string): Promise<BoundaryValidationType> {
     const set = await this.requireSet(auth.tenant_id, setId);
-    const loaded = await loadBoundarySets(this.getRepo().db, auth.tenant_id, [String(set.id)]);
-    const layer = loaded[0];
+    const db = this.getRepo().db;
+    const [layer] = await findBoundarySets(db, auth.tenant_id, [String(set.id)]);
+    const areas = layer ? await listAreaNames(db, auth.tenant_id, layer) : null;
 
     const totalRow = await this.householdsRepo.countLocated(auth.tenant_id);
     const totalGeocoded = Number(totalRow?.cnt ?? 0);
@@ -704,39 +793,34 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
     // whose asset is absent — examines nothing, and that is "not applicable", not "truncated".
     // Reporting `capped` from `examined < total` here would claim a ceiling was hit on a check
     // that never ran.
-    if (!layer || layer.features.length === 0) {
-      return {
-        set_id: String(set.id),
-        examined: 0,
-        total_geocoded: totalGeocoded,
-        unmatched: 0,
-        multiply_matched: 0,
-        capped: false,
-      };
-    }
+    const notApplicable: BoundaryValidationType = {
+      set_id: String(set.id),
+      examined: 0,
+      total_geocoded: totalGeocoded,
+      unmatched: 0,
+      multiply_matched: 0,
+      capped: false,
+    };
+    if (!layer || !areas || areas.length === 0) return notApplicable;
 
-    let examined = 0;
-    let unmatched = 0;
-    let multiplyMatched = 0;
+    const points: { lat: number; lng: number }[] = [];
     let cursor: string | null = null;
-
-    while (examined < VALIDATION_HOUSEHOLD_CEILING) {
+    while (points.length < VALIDATION_HOUSEHOLD_CEILING) {
       const page = await this.geocodedHouseholdPage(auth.tenant_id, cursor);
-      if (page.length === 0) break;
-
-      for (const household of page) {
-        if (examined >= VALIDATION_HOUSEHOLD_CEILING) break;
-        examined++;
-        const hits = countContainingFeatures(household.lat, household.lng, layer);
-        if (hits === 0) unmatched++;
-        else if (hits > 1) multiplyMatched++;
-      }
-
-      const lastRow = page.at(-1);
-      if (!lastRow) break;
-      cursor = lastRow.id;
-      if (page.length < VALIDATION_PAGE_SIZE) break;
+      for (const { lat, lng } of page) points.push({ lat, lng });
+      cursor = page.at(-1)?.id ?? null;
+      if (cursor === null || page.length < VALIDATION_PAGE_SIZE) break;
     }
+    points.splice(VALIDATION_HOUSEHOLD_CEILING);
+
+    // All households in one pass over the map, so that each outline is read once.
+    const answers = await mapReadSlots.run(() => findAreasAt(db, auth.tenant_id, [layer], points, 'all'));
+    const answer = answers.get(layer.id);
+    if (!answer) return notApplicable;
+    const counts = answer.map(({ count }) => count);
+    const examined = counts.length;
+    const unmatched = counts.filter((count) => count === 0).length;
+    const multiplyMatched = counts.filter((count) => count > 1).length;
 
     return {
       set_id: String(set.id),
@@ -820,13 +904,18 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
     return parsed.data;
   }
 
+  private async readUploadedAreas(tenantId: string, input: UploadBoundarySetType): Promise<UploadedAreas> {
+    const raw = input.file_id != null ? await this.readUploadedFile(tenantId, input.file_id) : input.geojson;
+    return this.parseFeatureCollection(raw, input.name_property, input.code_property ?? null);
+  }
+
   /**
-   * Fetch an already-uploaded GeoJSON file's bytes, refusing anything past the size cap.
+   * Fetch an already-uploaded GeoJSON file, refusing anything that would take too much memory.
    *
    * The recorded size is checked before the download, so an oversized file is refused without ever
-   * being pulled into memory. `files.size_bytes` is read back from storage at registration time and
-   * never declared by the client, so it is trustworthy; when it is absent the download happens and
-   * the byte length is checked instead.
+   * being pulled into memory. That size can be 0 or missing, so the download itself also stops one byte
+   * past the limit. The points are then counted on the bytes, because short coordinates take far more
+   * memory than their text.
    */
   private async readUploadedFile(tenantId: string, fileId: string): Promise<unknown> {
     const file = await this.getRepo().findUploadedFile(tenantId, fileId);
@@ -835,13 +924,13 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
     const sizeBytes = Number(file.size_bytes ?? 0);
     if (sizeBytes > BOUNDARY_UPLOAD_MAX_BYTES) {
       throw new BadRequestError(
-        `A map file can be at most ${BOUNDARY_UPLOAD_MAX_LABEL}. This one is ${(sizeBytes / (1024 * 1024)).toFixed(1)} MB. Simplify the outlines or split the file.`,
+        `A map file can be at most ${BOUNDARY_UPLOAD_MAX_LABEL}. This one is ${megabytes(sizeBytes)} MB. Simplify the outlines or split the file.`,
       );
     }
 
     let buffer: Buffer;
     try {
-      buffer = await this.storage.download(file.storage_key);
+      buffer = await this.storage.readHead(file.storage_key, BOUNDARY_UPLOAD_MAX_BYTES + 1);
     } catch (err) {
       logger.error({ err, fileId }, 'Failed to download boundary upload from storage');
       throw new BadRequestError('We couldn’t read the uploaded file. Upload it again.');
@@ -850,6 +939,18 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
     if (buffer.byteLength > BOUNDARY_UPLOAD_MAX_BYTES) {
       throw new BadRequestError(
         `A map file can be at most ${BOUNDARY_UPLOAD_MAX_LABEL}. Simplify the outlines or split the file.`,
+      );
+    }
+
+    const { points, values } = measureGeoJson(buffer);
+    if (points > BOUNDARY_UPLOAD_MAX_POINTS) {
+      throw new BadRequestError(
+        `A map file can have at most ${BOUNDARY_UPLOAD_MAX_POINTS.toLocaleString()} points, and this one has ${points.toLocaleString()}. Simplify the outlines or split the file.`,
+      );
+    }
+    if (values > UPLOAD_MAX_VALUES) {
+      throw new BadRequestError(
+        'That file holds too many separate values to read. Export it again with only the name and the code of each area, or split it.',
       );
     }
 
@@ -868,11 +969,7 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
    * Census Bureau writes NAMELSAD, a city portal writes whatever it likes — so the caller says
    * which property to read rather than the code guessing.
    */
-  private parseFeatureCollection(
-    raw: unknown,
-    nameProperty: string,
-    codeProperty: string | null,
-  ): { areas: { name: string; code: string | null; geometry: BoundaryGeometryType }[]; unreadableCount: number } {
+  private parseFeatureCollection(raw: unknown, nameProperty: string, codeProperty: string | null): UploadedAreas {
     if (typeof raw !== 'object' || raw === null) {
       throw new BadRequestError('That file is not a GeoJSON FeatureCollection.');
     }
@@ -889,7 +986,7 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
       );
     }
 
-    const parsed: { name: string; code: string | null; geometry: BoundaryGeometryType }[] = [];
+    const parsed: UploadedArea[] = [];
     const skipped: number[] = [];
     let brokenOutlines = 0;
 
@@ -899,25 +996,26 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
         continue;
       }
       const feature = entry as { properties?: unknown; geometry?: unknown };
-      const geometry = boundaryGeometrySchema.safeParse(feature.geometry);
-      if (!geometry.success) {
-        // Coordinates in metres are the ordinary export of many city portals. Nothing in such a file
-        // can be placed, and leaving out single areas would make a map with holes.
-        if (isAreaGeometry(feature.geometry) && geometry.error.issues.some(isCoordinateOutOfRange)) {
-          throw new BadRequestError(NOT_IN_DEGREES_MESSAGE);
-        }
-        // Points, lines and null geometries are legal GeoJSON and simply have no area, so they are
-        // skipped rather than treated as a broken file.
-        if (isAreaGeometry(feature.geometry)) brokenOutlines++;
-        skipped.push(index);
-        continue;
-      }
-
-      const vertices = countBoundaryVertices(geometry.data);
+      // Counted before the check of the outline, which makes a copy of it.
+      const vertices = isAreaGeometry(feature.geometry) ? countPositions(feature.geometry.coordinates) : 0;
       if (vertices > BOUNDARY_MAX_VERTICES_PER_FEATURE) {
         throw new BadRequestError(
           `One area in that file has ${vertices.toLocaleString()} points, and the limit is ${BOUNDARY_MAX_VERTICES_PER_FEATURE.toLocaleString()} for each area. Simplify the outlines before you upload the file. Many publishers offer a simplified version.`,
         );
+      }
+
+      const outline: unknown = feature.geometry;
+      if (!isBoundaryGeometry(outline)) {
+        // Coordinates in metres are the ordinary export of many city portals. Nothing in such a file
+        // can be placed, and leaving out single areas would make a map with holes.
+        if (isAreaGeometry(outline) && hasCoordinateOutOfRange(outline)) {
+          throw new BadRequestError(NOT_IN_DEGREES_MESSAGE);
+        }
+        // Points, lines and null geometries are legal GeoJSON and simply have no area, so they are
+        // skipped rather than treated as a broken file.
+        if (isAreaGeometry(outline)) brokenOutlines++;
+        skipped.push(index);
+        continue;
       }
 
       const properties = (
@@ -932,7 +1030,8 @@ export class BoundariesController extends BaseController<'boundary_sets', Bounda
       parsed.push({
         name: name === null ? `Area ${index + 1}` : name.slice(0, BOUNDARY_FEATURE_NAME_MAX).trimEnd(),
         code: code === null ? null : code.slice(0, BOUNDARY_FEATURE_CODE_MAX).trimEnd(),
-        geometry: geometry.data,
+        // The parsed values themselves, without any foreign member the file has beside them.
+        geometry: { type: outline.type, coordinates: outline.coordinates } as BoundaryGeometryType,
       });
     }
 

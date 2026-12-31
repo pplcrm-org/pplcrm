@@ -141,7 +141,7 @@ export class PlanCards {
       ],
       more: [
         `Up to ${this.subscriberLimit(movement)} subscribers.`,
-        `Riding or district for ${movement.addressLookups} new addresses a month.`,
+        `Riding and district maps, for ${movement.addressLookups} new addresses a month.`,
         'Response-time targets for email.',
         `${storage(movement)}, and priority support.`,
       ],
