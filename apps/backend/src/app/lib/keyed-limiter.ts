@@ -1,5 +1,3 @@
-import { TooManyRequestsError } from '../errors/app-errors';
-
 export interface KeyedLimits {
   /** Pieces of work of one key that run at the same time. */
   running: number;
@@ -7,8 +5,8 @@ export interface KeyedLimits {
   waiting: number;
   /** How long one may wait before it is refused. */
   waitMs: number;
-  /** What a refused caller is told. */
-  message: string;
+  /** The error a refused caller gets. */
+  refusal: () => Error;
 }
 
 interface Entry {
@@ -34,7 +32,7 @@ export class KeyedLimiter {
     signal?.throwIfAborted();
     const entry = this.entryOf(key);
     if (entry.running < this.limits.running) entry.running++;
-    else if (entry.waiting.size >= this.limits.waiting) throw new TooManyRequestsError(this.limits.message);
+    else if (entry.waiting.size >= this.limits.waiting) throw this.limits.refusal();
     else await this.waitForTurn(entry, signal);
     return this.placeOf(key, entry);
   }
@@ -73,7 +71,7 @@ export class KeyedLimiter {
       };
       const timer = setTimeout(() => {
         stopWaiting();
-        reject(new TooManyRequestsError(this.limits.message));
+        reject(this.limits.refusal());
       }, this.limits.waitMs);
       signal?.addEventListener('abort', onAbort);
       entry.waiting.add(start);

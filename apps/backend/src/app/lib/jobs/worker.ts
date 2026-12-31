@@ -64,6 +64,10 @@ const SHUTDOWN_RELEASE_RUN_DELAY_MS = 90_000;
 // or a brief database failover.
 const COMPLETION_RETRY_DELAYS_MS: readonly number[] = [1_000, 4_000, 15_000];
 
+// A search takes milliseconds. One that takes this long hangs on a connection that died without being
+// closed. The next search then starts without it; the hanging one keeps its slot until it ends.
+const HANGING_SEARCH_MS = 60_000;
+
 /**
  * Thrown when a handler outlives its wall-clock cap (see jobTimeoutMs). Distinct class because the
  * failure path treats it differently from an ordinary error: the timed-out promise keeps running.
@@ -97,6 +101,8 @@ export class BackgroundJobWorker {
   // Whether a search for the next job is under way, and whether another was asked for meanwhile.
   private isSearching = false;
   private searchAgain = false;
+  // Instance field so tests can shorten it.
+  private hangingSearchMs = HANGING_SEARCH_MS;
   private isRunning = false;
   // Instance field (not a const reference at the callsite) so tests can shorten the wait.
   private shutdownDrainDeadlineMs = SHUTDOWN_DRAIN_DEADLINE_MS;
@@ -217,9 +223,22 @@ export class BackgroundJobWorker {
 
   private async processSlot(): Promise<void> {
     let foundAJob = false;
+    // False once the search has ended or was given up, so it cannot end the next search by mistake.
+    let isTheSearch = true;
+    const endSearch = (): void => {
+      clearTimeout(hangTimer);
+      if (isTheSearch) this.isSearching = false;
+      isTheSearch = false;
+    };
+    const hangTimer = setTimeout(() => {
+      logger.error('The search for the next background job hangs. Starting another one.');
+      endSearch();
+      this.drain();
+    }, this.hangingSearchMs);
+    hangTimer.unref();
     const onFound = (): void => {
       foundAJob = true;
-      this.isSearching = false;
+      endSearch();
       this.drain();
     };
     try {
@@ -228,7 +247,7 @@ export class BackgroundJobWorker {
       logger.error({ err }, 'Error in background job worker poll cycle');
     } finally {
       this.activeJobsCount--;
-      if (!foundAJob) this.isSearching = false;
+      endSearch();
 
       // If shutdown was requested and no active jobs remain, resolve the stop() promise.
       if (!this.isRunning && this.activeJobsCount === 0 && this.shutdownResolver) {

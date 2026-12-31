@@ -247,12 +247,12 @@ await emitDomainEvent({ type: 'person.created', tenantId, personId, origin: 'web
 
 One process serves every workspace, so each shared resource has a limit per workspace:
 
-| Limit                                                                      | Where                                       | Above it                                    |
-| -------------------------------------------------------------------------- | ------------------------------------------- | ------------------------------------------- |
-| 4 signed-in tRPC calls running; 200 more wait in order, each at most 15 s  | `lib/request-slots.ts`, used by `isAuthed`  | `TooManyRequestsError`                      |
-| 8 of the 11 pool connections (requests, REST routes and jobs); 5 s waiting | `lib/base.repo.ts` (`workspaceConnections`) | `TooManyRequestsError`                      |
-| Jobs running at once                                                       | `lib/jobs/job-claim.ts`                     | the job waits; other workspaces' jobs go on |
-| People per automation run: 500, the workspaces take turns                  | `jobs/handlers/workflows.handlers.ts`       | the next run starts at once                 |
+| Limit                                                                      | Where                                       | Above it                                        |
+| -------------------------------------------------------------------------- | ------------------------------------------- | ----------------------------------------------- |
+| 4 signed-in tRPC calls running; 200 more wait in order, each at most 15 s  | `lib/request-slots.ts`, used by `isAuthed`  | `TooManyRequestsError`                          |
+| 8 of the 11 pool connections (requests, REST routes and jobs); 5 s waiting | `lib/base.repo.ts` (`workspaceConnections`) | an ordinary error, so that jobs are tried again |
+| Jobs running at once                                                       | `lib/jobs/job-claim.ts`                     | the job waits; other workspaces' jobs go on     |
+| People per automation run: 500, the workspaces take turns                  | `jobs/handlers/workflows.handlers.ts`       | the next run starts at once                     |
 
 - A call made from inside a call keeps the place it already has.
 - A procedure that waits long for an outside service and needs no database meanwhile gives its place

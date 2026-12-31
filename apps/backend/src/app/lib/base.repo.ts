@@ -111,7 +111,9 @@ const workspaceConnections = new KeyedLimiter({
   running: Math.max(Math.ceil(env.dbPoolMax / 2), env.dbPoolMax - CONNECTIONS_LEFT_TO_OTHERS),
   waiting: Number.POSITIVE_INFINITY,
   waitMs: CONNECTION_WAIT_MS,
-  message: 'Your workspace has too much running at the same time. Wait a few seconds and try again.',
+  // An ordinary error, like the one of a full pool. Callers take an AppError as a final answer: a job
+  // would be dropped, and a volunteer's phone would stop sending a door result.
+  refusal: () => new Error('Timeout: this workspace already uses its share of the database connections'),
 });
 
 /** A connection for the current scope, once its workspace may have one more. */

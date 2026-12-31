@@ -61,6 +61,8 @@ interface SendGridAccount {
   subuser?: string;
   /** One workspace with a key or a subuser of its own; null for the accounts that the others share. */
   tenantId: string | null;
+  /** Of the accounts that workspaces share: only the Free plan, or only the others. Not set: every plan. */
+  plan?: 'free' | 'paid';
 }
 
 /**
@@ -73,9 +75,13 @@ export async function missedSendGridEventSources(db: Kysely<Models>): Promise<Ev
   const sources: EventSource[] = [];
   if (isValidSendgridKey(env.sendgridApiKey)) {
     const apiKey = env.sendgridApiKey;
-    sources.push(source(db, 'platform', { apiKey, tenantId: null }, others));
     const subuser = env.sendgridFreeTierSubuser;
-    if (subuser) sources.push(source(db, 'free plan subuser', { apiKey, subuser, tenantId: null }, others));
+    // Without the subuser the Free plan sends through the platform's own account too.
+    const plan = subuser ? 'paid' : undefined;
+    sources.push(source(db, 'platform', { apiKey, tenantId: null, plan }, others));
+    if (subuser) {
+      sources.push(source(db, 'free plan subuser', { apiKey, subuser, tenantId: null, plan: 'free' }, others));
+    }
   }
   for (const [tenantId, { key, subuser }] of own) {
     const apiKey = key ?? env.sendgridApiKey;
@@ -211,10 +217,18 @@ async function findSenders(
   sent: { account: SendGridAccount; exceptTenantIds: readonly string[]; sentSince: Date },
 ): Promise<{ tenant_id: string; email: string }[]> {
   const { account, exceptTenantIds, sentSince } = sent;
+  const free = sql<boolean>`t.subscription_plan = 'free'`;
+  const ofPlan = (column: string) =>
+    account.plan === undefined
+      ? sql<boolean>`true`
+      : sql<boolean>`EXISTS (
+          SELECT 1 FROM tenants t
+          WHERE t.id = ${sql.ref(column)} AND ${account.plan === 'free' ? free : sql<boolean>`NOT (${free})`}
+        )`;
   const ofAccount = (column: string) =>
     account.tenantId !== null
       ? sql<boolean>`${sql.ref(column)} = ${account.tenantId}`
-      : sql<boolean>`${sql.ref(column)} <> all(${[...exceptTenantIds]}::bigint[])`;
+      : sql<boolean>`${sql.ref(column)} <> all(${[...exceptTenantIds]}::bigint[]) AND ${ofPlan(column)}`;
   // A resend keeps no addresses of its own: they are those of the newsletter it repeats.
   const result = await sql<{ tenant_id: string; email: string }>`
     SELECT r.tenant_id, r.email
