@@ -9,7 +9,7 @@ import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { SettingsService } from '../services/settings-service';
 import { CustomDomain } from './custom-domain';
 
-const NO_ADDON: CustomDomainDetail = { canBuy: true, price: '$10 a month', addon: null, domain: null };
+const NO_ADDON: CustomDomainDetail = { available: true, canBuy: true, price: '$10 a month', addon: null, domain: null };
 const ADDON: CustomDomainDetail = {
   ...NO_ADDON,
   addon: { endsAt: '2027-03-14T12:00:00.000Z', cancelled: false, paymentFailed: false },
@@ -247,6 +247,13 @@ describe('CustomDomain', () => {
       await open({ ...LIVE, addon: { endsAt: null, cancelled: false, paymentFailed: true } });
       expect(text()).toContain('The last payment for your custom domain did not go through');
     });
+  });
+
+  it('shows nothing where the server cannot sell or serve custom domains', async () => {
+    await open({ ...NO_ADDON, available: false });
+    expect(fixture.nativeElement.classList.contains('hidden')).toBe(true);
+    await open(NO_ADDON);
+    expect(fixture.nativeElement.classList.contains('hidden')).toBe(false);
   });
 
   it('offers to try again when the block cannot load', async () => {

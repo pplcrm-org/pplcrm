@@ -382,9 +382,8 @@
         <div class="border-t border-line pt-6">
           <pc-workspace-address />
         </div>
-        <div class="border-t border-line pt-6">
-          <pc-custom-domain />
-        </div>
+        <!-- Hides itself where custom domains are not set up on the server. -->
+        <pc-custom-domain class="border-t border-line pt-6" />
         }
       </section>
       } }
