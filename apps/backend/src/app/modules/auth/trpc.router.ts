@@ -1,5 +1,6 @@
 import {
   AVATAR_IMAGE_TYPES,
+  CheckWorkspaceAddressObj,
   InviteAuthUserObj,
   Verify2FAObj,
   getAllOptions,
@@ -298,6 +299,20 @@ function signUpBotCheck() {
   return publicProcedure.query(() => ({ site_key: turnstileSiteKey() ?? null }));
 }
 
+/** How many addresses one visitor can try while filling in the sign-up page. */
+const ADDRESS_CHECKS_PER_VISITOR = 60;
+
+/**
+ * Whether an address is free, for the sign-up page. It tells nobody anything new: an address in use
+ * is a public subdomain, and opening it shows the same.
+ */
+function checkWorkspaceAddressFree() {
+  return publicProcedure.input(CheckWorkspaceAddressObj).query(async ({ input, ctx }) => {
+    await checkSharedRateLimit(`${ctx.req?.ip ?? 'unknown'}:checkWorkspaceAddress`, ADDRESS_CHECKS_PER_VISITOR, MIN15);
+    return controller.checkWorkspaceAddress(input.slug);
+  });
+}
+
 function signUp() {
   return publicProcedure.input(signUpInputObj).mutation(async ({ input, ctx }) => {
     const ip = ctx.req?.ip ?? 'unknown';
@@ -472,6 +487,7 @@ function updatePasskeyName() {
 export const AuthRouter = router({
   signUpBotCheck: signUpBotCheck(),
   signUp: signUp(),
+  checkWorkspaceAddress: checkWorkspaceAddressFree(),
   signIn: signIn(),
   signOut: signOut(),
   listSessions: listSessions(),

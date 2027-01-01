@@ -1,5 +1,6 @@
 import type { Selectable, Transaction } from 'kysely';
 
+import type { FormerWorkspaceAddress } from '../../../../../../../libs/common/src';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { BaseRepository } from '../../../lib/base.repo';
 
@@ -28,6 +29,29 @@ export class SettingsTenantRepo extends BaseRepository<'tenants'> {
 
   public findIdentity(tenantId: string): Promise<Pick<TenantRow, 'slug' | 'name'> | undefined> {
     return this.db.selectFrom('tenants').select(['slug', 'name']).where('id', '=', tenantId).executeTakeFirst();
+  }
+
+  /** The workspace's address and the ones it used before. */
+  public findAddress(
+    tenantId: string,
+    trx?: Transaction<Models>,
+  ): Promise<Pick<TenantRow, 'slug' | 'former_slugs'> | undefined> {
+    return (trx ?? this.db)
+      .selectFrom('tenants')
+      .select(['slug', 'former_slugs'])
+      .where('id', '=', tenantId)
+      .executeTakeFirst();
+  }
+
+  public async setAddress(
+    input: { tenant_id: string; slug: string; former: FormerWorkspaceAddress[] },
+    trx: Transaction<Models>,
+  ): Promise<void> {
+    await trx
+      .updateTable('tenants')
+      .set({ slug: input.slug, former_slugs: JSON.stringify(input.former) })
+      .where('id', '=', input.tenant_id)
+      .execute();
   }
 
   public findPhoneStatus(tenantId: string): Promise<TenantPhoneStatusRow | undefined> {

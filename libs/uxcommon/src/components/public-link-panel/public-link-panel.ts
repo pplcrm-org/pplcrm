@@ -1,5 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, input, signal } from '@angular/core';
+import { HelpLink } from '../../directives/help-link.directive';
 import { AlertService } from '../alerts/alert-service';
 import { Icon } from '../icons/icon';
 import { Section } from '../section/section';
@@ -25,14 +26,15 @@ export interface EmbedCode {
  * - `unavailable`: why the page is not live, for example "Publish the form to get a live page." While it is
  *   set, the reason stands under the address and the buttons do nothing.
  * - `embed`: the codes for another website, each `{ label, code, hint? }`. With one or more, a button shows them
- *   under the address, with Copy code. With two or more, the reader chooses between them by `label`.
+ *   under the address, with Copy code and a link to the help article that says where to paste the code in
+ *   each website builder. With two or more, the reader chooses between them by `label`.
  * - `compact`: one row without a title above it, for the bar over a preview.
  *
  * Text between the tags stands below the address, for example a `pc-notice` about a draft.
  */
 @Component({
   selector: 'pc-public-link-panel',
-  imports: [Icon, NgTemplateOutlet, Section, SegmentedChoice],
+  imports: [HelpLink, Icon, NgTemplateOutlet, Section, SegmentedChoice],
   // The separating line and space of a pc-section: the one inside is an only child, so it has neither.
   host: {
     '[class]': "compact() ? 'block' : 'block border-b border-line py-5 first:pt-0 last:border-b-0 last:pb-0'",

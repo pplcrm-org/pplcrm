@@ -31,6 +31,8 @@ export type HelpArticleId =
   | 'donation-receipts'
   | 'events-shifts'
   | 'forms'
+  | 'website-embed'
+  | 'website'
   | 'sign-up-sheet'
   | 'event-check-in'
   | 'canvassing'
@@ -50,7 +52,8 @@ export type HelpArticleId =
   | 'campaigns-contexts'
   | 'campaign-jurisdictions'
   | 'district-boundaries'
-  | 'drawing-boundaries';
+  | 'drawing-boundaries'
+  | 'custom-domain';
 
 export const HELP_INDEX: readonly (HelpIndexEntry & { id: HelpArticleId })[] = [
   {
@@ -481,6 +484,53 @@ export const HELP_INDEX: readonly (HelpIndexEntry & { id: HelpArticleId })[] = [
     category: 'Donations, events & forms',
   },
   {
+    id: 'website-embed',
+    title: 'Put a form, event or shift on your website',
+    summary:
+      'Copy one piece of code from pplCRM and paste it into Squarespace, Wix, WordPress or another website builder.',
+    keywords: [
+      'embed',
+      'website',
+      'squarespace',
+      'wix',
+      'wordpress',
+      'godaddy',
+      'weebly',
+      'square online',
+      'google sites',
+      'webflow',
+      'iframe',
+      'html',
+      'code',
+      'paste',
+      'widget',
+      'custom code',
+    ],
+    category: 'Donations, events & forms',
+  },
+  {
+    id: 'website',
+    title: 'Build a one-page website',
+    summary:
+      'Choose a template, write a few lines and publish one page at your organization’s own address, with your forms, events, shifts and donation page on it.',
+    keywords: [
+      'website',
+      'site',
+      'web page',
+      'home page',
+      'landing page',
+      'template',
+      'church',
+      'congregation',
+      'candidate',
+      'campaign',
+      'constituency office',
+      'publish',
+      'pplforms',
+    ],
+    category: 'Donations, events & forms',
+  },
+  {
     id: 'sign-up-sheet',
     title: 'Sign-up sheet on a tablet',
     summary:
@@ -730,6 +780,10 @@ export const HELP_INDEX: readonly (HelpIndexEntry & { id: HelpArticleId })[] = [
       'sla settings',
       'workspace',
       'boundaries',
+      'web address',
+      'change address',
+      'subdomain',
+      'pplforms',
     ],
     category: 'Account & administration',
   },
@@ -854,6 +908,27 @@ export const HELP_INDEX: readonly (HelpIndexEntry & { id: HelpArticleId })[] = [
       'gap',
       'snap',
       'vertex',
+    ],
+    category: 'Account & administration',
+  },
+  {
+    id: 'custom-domain',
+    title: 'Use your own domain',
+    summary:
+      'Show your website, forms and event pages at a domain of your own, such as www.example.org, by adding one record where you manage the domain.',
+    keywords: [
+      'custom domain',
+      'own domain',
+      'domain name',
+      'dns',
+      'cname',
+      'www',
+      'godaddy',
+      'namecheap',
+      'cloudflare',
+      'squarespace domains',
+      'web address',
+      'add-on',
     ],
     category: 'Account & administration',
   },

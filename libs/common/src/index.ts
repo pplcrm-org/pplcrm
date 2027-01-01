@@ -506,6 +506,60 @@ export {
   UpdateCustomFieldObj,
 } from './lib/schemas/custom-fields.schema';
 
+export {
+  ChangeWorkspaceAddressObj,
+  CheckWorkspaceAddressObj,
+  WORKSPACE_ADDRESS_CHANGES_MAX,
+  WORKSPACE_ADDRESS_CHANGE_WINDOW_DAYS,
+  WORKSPACE_ADDRESS_LIMIT_MESSAGE,
+  WORKSPACE_ADDRESS_MAX,
+  WORKSPACE_ADDRESS_MIN,
+  WORKSPACE_ADDRESS_PROBLEM_MESSAGES,
+  WORKSPACE_ADDRESS_TAKEN_MESSAGE,
+  WorkspaceAddressSchema,
+  normFormerWorkspaceAddresses,
+  normWorkspaceAddress,
+  suggestWorkspaceAddress,
+  workspaceAddressChangesLeft,
+  workspaceAddressProblem,
+} from './lib/workspace-address';
+export type {
+  ChangeWorkspaceAddressType,
+  CheckWorkspaceAddressType,
+  FormerWorkspaceAddress,
+  WorkspaceAddressCheck,
+  WorkspaceAddressDetail,
+  WorkspaceAddressProblem,
+} from './lib/workspace-address';
+export type {
+  PublicSite,
+  SiteContent,
+  SiteDetail,
+  SiteEditorData,
+  SiteFact,
+  SiteFormChoice,
+  SiteListing,
+  SitePoint,
+  SiteStatus,
+  SiteTemplate,
+  SiteTemplateInfo,
+} from './lib/sites';
+export {
+  SITE_FACTS_MAX,
+  SITE_POINTS_MAX,
+  SITE_STATUSES,
+  SITE_TEMPLATES,
+  SITE_TEMPLATE_INFO,
+  SITE_TEXT_LIMITS,
+  SITE_TEXT_MAX,
+  defaultSiteContent,
+  isSiteTemplate,
+  normSiteContent,
+  siteAccent,
+} from './lib/sites';
+export type { SaveSiteType } from './lib/schemas/sites.schema';
+export { SaveSiteObj, SiteContentObj } from './lib/schemas/sites.schema';
+
 export type {
   GridFilterField,
   GridFilterFields,
@@ -1051,6 +1105,9 @@ export {
   contactLimitFor,
   DATA_RESIDENCY_MIN_PLAN,
   planAllowsDataResidency,
+  CUSTOM_DOMAIN_ADDON,
+  customDomainPriceLabel,
+  customDomainAddonIsOn,
 } from './lib/billing/plans';
 export type {
   PlanKey,
@@ -1142,3 +1199,14 @@ export { MFA_REQUIRED_SETTING_KEY } from './lib/schemas/settings.schema';
 export * from './lib/newsletter-files';
 export * from './lib/newsletter-images';
 export { findMentions, type Mention, type MentionableUser } from './lib/mentions';
+export {
+  CUSTOM_DOMAIN_MAX,
+  CUSTOM_DOMAIN_PROBLEM_MESSAGES,
+  CUSTOM_DOMAIN_TAKEN_MESSAGE,
+  ConnectCustomDomainObj,
+  CustomDomainSchema,
+  customDomainProblem,
+  customDomainRecordName,
+  normCustomDomain,
+} from './lib/custom-domain';
+export type { CustomDomainDetail, CustomDomainProblem, CustomDomainStatus } from './lib/custom-domain';

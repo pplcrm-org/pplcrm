@@ -398,6 +398,8 @@ apps/
             account/
               account-settings.html
               account-settings.ts
+            address/
+              workspace-address.ts
             api-keys/
               api-keys-settings.ts
             billing/
@@ -431,6 +433,8 @@ apps/
             custom-fields/
               custom-fields-settings.html
               custom-fields-settings.ts
+            domain/
+              custom-domain.ts
             domains/
               domains-settings.html
               domains-settings.ts
@@ -493,6 +497,24 @@ apps/
               shift-view.html
               shift-view.ts
               shifts-grid.ts
+          sites/
+            services/
+              sites-service.ts
+            ui/
+              public-site.ts
+              site-campaign.html
+              site-campaign.ts
+              site-church.html
+              site-church.ts
+              site-editor.html
+              site-editor.ts
+              site-form.ts
+              site-office.html
+              site-office.ts
+              site-template.ts
+              site-view.ts
+            site-editor-model.ts
+            site-templates.css
           summary/
             services/
               dashboard.service.ts
@@ -774,6 +796,7 @@ apps/
           csv-download.ts
           delete-title.ts
           dollars-to-cents.ts
+          embed-code.ts
           format-in-zone.ts
           help-doors.ts
           named-option.ts
@@ -785,6 +808,7 @@ apps/
           reload-while.ts
           saved-form.ts
           tab-in-address.ts
+          workspace-address-check.ts
           workspace-zone.ts
         testing/
           custom-fields.ts

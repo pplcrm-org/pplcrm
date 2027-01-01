@@ -1,4 +1,11 @@
-import { MAX_DNS_LABEL_LENGTH, UpsertSettingsInputObj, emailSchema } from '../../../../../../libs/common/src';
+import {
+  ChangeWorkspaceAddressObj,
+  ConnectCustomDomainObj,
+  CheckWorkspaceAddressObj,
+  MAX_DNS_LABEL_LENGTH,
+  UpsertSettingsInputObj,
+  emailSchema,
+} from '../../../../../../libs/common/src';
 import { z } from 'zod';
 
 import { authProcedure, adminOrOwnerProcedure, publicProcedure, router } from '../../../trpc';
@@ -37,6 +44,19 @@ export const SettingsRouter = router({
   deleteVerifiedDomain: adminOrOwnerProcedure
     .input(z.object({ domain: z.string().min(1) }))
     .mutation(({ ctx, input }) => settings.deleteVerifiedDomain(ctx.auth, input.domain)),
+  getWorkspaceAddress: authProcedure.query(({ ctx }) => settings.getWorkspaceAddress(ctx.auth)),
+  checkWorkspaceAddress: adminOrOwnerProcedure
+    .input(CheckWorkspaceAddressObj)
+    .query(({ ctx, input }) => settings.checkWorkspaceAddress(ctx.auth, input.slug)),
+  changeWorkspaceAddress: adminOrOwnerProcedure
+    .input(ChangeWorkspaceAddressObj)
+    .mutation(({ ctx, input }) => settings.changeWorkspaceAddress(ctx.auth, input.slug)),
+  /** The Custom domain add-on and the workspace's own domain. Asks Cloudflare about a pending one. */
+  getCustomDomain: adminOrOwnerProcedure.query(({ ctx }) => settings.getCustomDomain(ctx.auth)),
+  connectCustomDomain: adminOrOwnerProcedure
+    .input(ConnectCustomDomainObj)
+    .mutation(({ ctx, input }) => settings.connectCustomDomain(ctx.auth, input.domain)),
+  disconnectCustomDomain: adminOrOwnerProcedure.mutation(({ ctx }) => settings.disconnectCustomDomain(ctx.auth)),
   createApiKey: adminOrOwnerProcedure.mutation(({ ctx }) => settings.createApiKey(ctx.auth)),
   listApiKeys: authProcedure.query(({ ctx }) => settings.listApiKeys(ctx.auth)),
   revokeApiKey: adminOrOwnerProcedure

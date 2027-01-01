@@ -65,6 +65,15 @@ describe('PublicLinkPanel', () => {
     expect(writeText).toHaveBeenLastCalledWith(PLAIN.code);
   });
 
+  it('links the code to the steps for each website builder', async () => {
+    fixture.componentRef.setInput('embed', [FRAME]);
+    fixture.detectChanges();
+    await press('Put it on your website');
+    const steps = [...page().querySelectorAll('a')].find((a) => a.textContent?.includes('Where to paste it'));
+    expect(steps?.getAttribute('href')).toBe('https://pplcrm.com/docs/website-embed');
+    expect(steps?.target).toBe('_blank');
+  });
+
   it('says why a page is not live and offers nothing to open or copy', () => {
     fixture.componentRef.setInput('embed', [FRAME]);
     fixture.componentRef.setInput('unavailable', 'Publish the form to get a live page.');

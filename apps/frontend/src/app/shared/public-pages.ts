@@ -22,6 +22,15 @@ export function apiBase(): string {
 }
 
 /**
+ * Base for a public API call from a component that is shown to supporters and also inside the CRM, as a
+ * preview. The CRM's own address has no `/api`, so there the call goes to the backend's address, which
+ * accepts the CRM.
+ */
+export function publicApiBase(): string {
+  return isPublicDomain() ? apiBase() : environment.apiUrl.replace(/\/$/, '');
+}
+
+/**
  * The tenant subdomain the current page is being served on
  * (`riverton.mydomain.com` → `riverton`), or null on the bare app host.
  */
@@ -37,14 +46,28 @@ export function tenantFromHost(): string | null {
 }
 
 /**
- * True on the addresses given to supporters (`<org>.pplforms.com`, and `<org>.localhost` in
- * development). The staff app is never opened there.
+ * True on the addresses given to supporters (`<org>.pplforms.com`, an organization's own domain, and
+ * `<org>.localhost` in development). The staff app is never opened there.
  */
 export function isPublicDomain(): boolean {
   const host = window.location.hostname.toLowerCase();
   const base = environment.publicBaseDomain.toLowerCase();
   // In development the base is the host of the staff app itself.
-  return host.endsWith(`.${base}`) || (environment.production && host === base);
+  if (host.endsWith(`.${base}`) || (environment.production && host === base)) return true;
+  return environment.production && isOrganizationDomain(host);
+}
+
+/**
+ * Whether a host name is an organization's own domain (`www.example.org`, the Custom domain add-on):
+ * a real domain that is not one the staff app is served on. Cloudflare sends such a domain to the
+ * pplforms Worker, which serves this same app and names the organization to the API by the host name,
+ * so the pages need no `?t=`.
+ */
+export function isOrganizationDomain(host: string): boolean {
+  const name = host.toLowerCase();
+  // A local run of a production build, by name or by number.
+  if (!name.includes('.') || /^[\d.]+$/.test(name) || name === 'localhost' || name.endsWith('.localhost')) return false;
+  return !environment.staffDomains.some((staff) => name === staff || name.endsWith(`.${staff}`));
 }
 
 /** `?t=<tenant>` query suffix for public API calls made from a public page. */

@@ -4,9 +4,10 @@ export { answerErrors } from '@common';
 /** Starts the id of every control on a public page, so that a field called e.g. "root" is not that id. */
 const ID_PREFIX = 'answer-';
 
-export const answerId = (key: string): string => `${ID_PREFIX}${key}`;
-export const answerErrorId = (key: string): string => `${ID_PREFIX}${key}-error`;
-export const answerHelpId = (key: string): string => `${ID_PREFIX}${key}-help`;
+/** `scope` tells two forms on one page apart: both may ask for an email. */
+export const answerId = (key: string, scope = ''): string => `${ID_PREFIX}${scope ? `${scope}-` : ''}${key}`;
+export const answerErrorId = (key: string, scope = ''): string => `${answerId(key, scope)}-error`;
+export const answerHelpId = (key: string, scope = ''): string => `${answerId(key, scope)}-help`;
 
 /**
  * Puts the cursor in the first field with an error. A screen reader then reads the field together with

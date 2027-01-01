@@ -1,6 +1,12 @@
 import { signal, Service } from '@angular/core';
 
-import type { ReauthProofType, SettingsEntryType } from '../../../../../../../libs/common/src';
+import type {
+  CustomDomainDetail,
+  ReauthProofType,
+  SettingsEntryType,
+  WorkspaceAddressCheck,
+  WorkspaceAddressDetail,
+} from '../../../../../../../libs/common/src';
 
 import { TRPCService } from '../../../services/api/trpc-service';
 
@@ -102,6 +108,51 @@ export class SettingsService extends TRPCService {
 
   public async confirmPhoneVerification(code: string) {
     return this.api.settings.confirmPhoneVerification.mutate({ code });
+  }
+
+  /** The workspace's web address, its former ones and how many changes are left. */
+  public getWorkspaceAddress(context?: { skipErrorHandler: boolean }): Promise<WorkspaceAddressDetail> {
+    return this.api.settings.getWorkspaceAddress.query(undefined, { context });
+  }
+
+  /** Whether this workspace could change to the address. Asked while it is typed, so a failure is not reported. */
+  public checkWorkspaceAddress(slug: string): Promise<WorkspaceAddressCheck> {
+    return this.api.settings.checkWorkspaceAddress.query({ slug }, { context: { skipErrorHandler: true } });
+  }
+
+  public changeWorkspaceAddress(slug: string): Promise<WorkspaceAddressDetail> {
+    return this.api.settings.changeWorkspaceAddress.mutate({ slug }, { context: { skipErrorHandler: true } });
+  }
+
+  /** The Custom domain add-on and the workspace's own domain. */
+  public getCustomDomain(context?: { skipErrorHandler: boolean }): Promise<CustomDomainDetail> {
+    return this.api.settings.getCustomDomain.query(undefined, { context });
+  }
+
+  public connectCustomDomain(domain: string): Promise<CustomDomainDetail> {
+    return this.api.settings.connectCustomDomain.mutate({ domain }, { context: { skipErrorHandler: true } });
+  }
+
+  public disconnectCustomDomain(): Promise<CustomDomainDetail> {
+    return this.api.settings.disconnectCustomDomain.mutate(undefined, { context: { skipErrorHandler: true } });
+  }
+
+  /** Starts buying the add-on: the address of the Stripe page to pay on. */
+  public startCustomDomainAddon(): Promise<{ url: string }> {
+    return this.api.billing.startCustomDomainAddon.mutate(undefined, { context: { skipErrorHandler: true } });
+  }
+
+  public cancelCustomDomainAddon(): Promise<{ endsAt: string | null }> {
+    return this.api.billing.cancelCustomDomainAddon.mutate(undefined, { context: { skipErrorHandler: true } });
+  }
+
+  public resumeCustomDomainAddon(): Promise<void> {
+    return this.api.billing.resumeCustomDomainAddon.mutate(undefined, { context: { skipErrorHandler: true } });
+  }
+
+  /** Brings the plan and the add-ons in step with Stripe, for someone who has just paid. */
+  public async syncBilling(): Promise<void> {
+    await this.api.billing.syncSubscription.mutate(undefined, { context: { skipErrorHandler: true } });
   }
 
   public async verifySenderEmail(token: string) {

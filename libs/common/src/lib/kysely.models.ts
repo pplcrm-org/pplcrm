@@ -15,6 +15,8 @@ import type {
   Updateable,
 } from 'kysely';
 import type { CustomFieldType, CustomFieldValues } from './custom-fields';
+import type { SiteContent, SiteStatus, SiteTemplate } from './sites';
+import type { FormerWorkspaceAddress } from './workspace-address';
 import type { EmailStatus } from './emails';
 import type { WorkflowTriggerType } from './schemas/workflows.schema';
 import type { SystemListKey } from './system-lists';
@@ -48,6 +50,7 @@ export interface Models {
   campaign_subscriptions: CampaignSubscriptions;
   campaigns: Campaigns;
   custom_fields: CustomFieldRows;
+  sites: Sites;
   email_opt_outs: EmailOptOuts;
   email_suppressions: EmailSuppressions;
   households: Households;
@@ -281,6 +284,28 @@ interface AuthUsers extends Omit<RecordType, 'tenant_id' | 'createdby_id' | 'upd
    * permanent office context. Ignored for admins/owners (they see every campaign).
    */
   campaign_id: string | null;
+}
+
+/**
+ * The one-page website of an organization, at the root of its public address. One row per workspace.
+ * The forms it shows are the workspace's own; a form that is deleted clears its column.
+ */
+interface Sites extends Omit<RecordType, 'createdby_id' | 'updatedby_id'> {
+  template: SiteTemplate;
+  /** One of the colours the template offers, as #RRGGBB in capitals. */
+  accent: string;
+  status: Generated<SiteStatus>;
+  /** Every text of the site. Written as JSON text; read through `normSiteContent`. */
+  content: ColumnType<SiteContent, string, string>;
+  main_form_id: string | null;
+  updates_form_id: string | null;
+  donation_form_id: string | null;
+  show_events: Generated<boolean>;
+  show_shifts: Generated<boolean>;
+  /** When it was last made public. NULL for a site that never was. */
+  published_at: Timestamp | null;
+  createdby_id: string | null;
+  updatedby_id: string | null;
 }
 
 /** The fields an organization adds to its people. The values are in Persons.custom_fields. */
@@ -1411,6 +1436,8 @@ interface Tenants
   createdby_id: string | null;
   name: string;
   slug: string | null;
+  /** Addresses the workspace used before. Written as JSON text; read through `normFormerWorkspaceAddresses`. */
+  former_slugs: ColumnType<FormerWorkspaceAddress[], string | undefined, string>;
   admin_id: string | null;
   email: string | null;
   email2: string | null;
@@ -1441,6 +1468,21 @@ interface Tenants
   campaign_addon_ends_at: Timestamp | null;
   /** The add-on ends at `campaign_addon_ends_at` instead of renewing. */
   campaign_addon_cancelled: Generated<boolean>;
+  /** The Custom domain add-on's own Stripe subscription. */
+  domain_addon_subscription_id: string | null;
+  /** Its Stripe status; NULL without the add-on. Read it through `customDomainAddonIsOn`. */
+  domain_addon_status: string | null;
+  /** End of the period that is paid for. */
+  domain_addon_ends_at: Timestamp | null;
+  /** The add-on ends at `domain_addon_ends_at` instead of renewing. */
+  domain_addon_cancelled: Generated<boolean>;
+  /** The workspace's own host name for its public pages, in lower case. */
+  custom_domain: string | null;
+  /** The id of that custom hostname at Cloudflare. */
+  custom_domain_hostname_id: string | null;
+  /** 'pending' until Cloudflare has seen the DNS record. NULL exactly when `custom_domain` is. */
+  custom_domain_status: 'pending' | 'active' | null;
+  custom_domain_added_at: Timestamp | null;
   /** Staff seats bought beyond the included ones (`staffSeatLimit`). Follows Stripe. */
   extra_staff_seats: Generated<number>;
   /** First day of the month `address_lookup_count` counts Google lookups for. */

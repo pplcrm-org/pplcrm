@@ -1,6 +1,6 @@
 import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { form, submit, required, email, minLength, FormField } from '@angular/forms/signals';
+import { form, submit, required, email, minLength, validate, FormField } from '@angular/forms/signals';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import {
   CHAMBERS,
@@ -23,6 +23,8 @@ import {
   SEAT_TYPE_LABELS,
   SIGNUP_BOT_CHECK_ACTION,
   US_AT_LARGE_CONGRESSIONAL_STATES,
+  WORKSPACE_ADDRESS_PROBLEM_MESSAGES,
+  WORKSPACE_ADDRESS_TAKEN_MESSAGE,
   hasRegionPreference,
   hostingRegionFor,
   isChoicePendingRegion,
@@ -31,6 +33,8 @@ import {
   isOrgMode,
   regionsForCountry,
   seatLabelFor,
+  suggestWorkspaceAddress,
+  workspaceAddressProblem,
   type Chamber,
   type DataRegionChoice,
   type JurisdictionId,
@@ -51,6 +55,8 @@ import { AuthLayoutComponent } from 'apps/frontend/src/app/auth/auth-layout';
 import { AuthService } from 'apps/frontend/src/app/auth/auth-service';
 import { getUserErrorMessage } from 'apps/frontend/src/app/services/api/user-message';
 import { focusFirstInvalidField } from 'apps/frontend/src/app/services/focus-first-invalid-field';
+import { createWorkspaceAddressChecker } from 'apps/frontend/src/app/shared/workspace-address-check';
+import { environment } from 'apps/frontend/src/environments/environment';
 
 import { BOT_CHECK_UNAVAILABLE, BOT_CHECK_UNFINISHED, BotCheck } from './bot-check';
 
@@ -142,6 +148,11 @@ export class SignUpPage {
 
   protected readonly signUpData = signal({
     organization: '',
+    /**
+     * The workspace's address, `<slug>.pplforms.com`. It follows the organization name until the
+     * person writes one of their own.
+     */
+    slug: '',
     email: '',
     password: '',
     first_name: '',
@@ -163,6 +174,13 @@ export class SignUpPage {
      */
     data_region: DEFAULT_DATA_REGION_CHOICE as DataRegionChoice,
   });
+
+  /** What follows the address in the box: `.pplforms.com`. */
+  protected readonly addressSuffix = `.${environment.publicBaseDomain}`;
+  /** True once the person has written an address, which the organization name then leaves alone. */
+  private readonly addressEdited = signal(false);
+  private readonly addressCheck = createWorkspaceAddressChecker((slug) => this.authService.checkWorkspaceAddress(slug));
+  protected readonly addressState = this.addressCheck.state;
 
   /**
    * Which step is on screen. Nothing is created until the last one is submitted — the starter
@@ -324,6 +342,12 @@ export class SignUpPage {
 
   public readonly form = form(this.signUpData, (p) => {
     required(p.organization, { message: 'Enter your organization’s name, or “Self” if you work alone.' });
+    validate(p.slug, ({ value }) => {
+      const problem = workspaceAddressProblem(value());
+      if (problem !== null) return { kind: 'address', message: WORKSPACE_ADDRESS_PROBLEM_MESSAGES[problem] };
+      const state = this.addressCheck.state();
+      return state.kind === 'taken' ? { kind: 'address-taken', message: state.message } : undefined;
+    });
     required(p.email, { message: 'Enter your email address.' });
     email(p.email);
     required(p.password, { message: PASSWORD_MESSAGE });
@@ -352,6 +376,23 @@ export class SignUpPage {
    * `mode` key on its field tree, so `form.mode` is not a field and binding it throws while
    * rendering. `join()` gates on it instead.
    */
+  /** The address follows the name until the person has written an address of their own. */
+  protected onOrganizationTyped(): void {
+    if (this.addressEdited()) return;
+    const slug = suggestWorkspaceAddress(this.signUpData().organization);
+    this.signUpData.update((d) => ({ ...d, slug }));
+    // A suggestion that is taken has to say so under its box, as if the person had typed it.
+    if (slug) this.form.slug().markAsDirty();
+    this.addressCheck.look(slug);
+  }
+
+  protected onAddressTyped(): void {
+    const slug = this.signUpData().slug;
+    // An emptied box goes back to following the name.
+    this.addressEdited.set(slug.trim() !== '');
+    this.addressCheck.look(slug);
+  }
+
   protected onModeChange(event: Event): void {
     const target = event.target;
     if (!(target instanceof HTMLSelectElement)) return;
@@ -532,6 +573,11 @@ export class SignUpPage {
    */
   protected next(): void {
     if (this.step() === 1) {
+      // The answer about the address is still on its way: the step goes on when it is here.
+      if (this.addressState().kind === 'checking') {
+        void this.addressCheck.settle().then(() => this.next());
+        return;
+      }
       this.form().markAsTouched();
       if (this.form().invalid()) {
         focusFirstInvalidField(this.host.nativeElement);
@@ -691,7 +737,13 @@ export class SignUpPage {
             this.alertSvc.showError('We couldn’t create your account. Try again.');
           }
         } catch (err) {
-          this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t create your account. Try again.'));
+          const message = getUserErrorMessage(err, 'We couldn’t create your account. Try again.');
+          this.alertSvc.showError(message);
+          // Someone took the address while the other steps were filled in: back to the box that holds it.
+          if (message === WORKSPACE_ADDRESS_TAKEN_MESSAGE) {
+            this.addressCheck.look(this.signUpData().slug);
+            this.showStep(1);
+          }
           this.botCheck()?.reset();
           if (!this.botCheckKey()) void this.loadBotCheckKey();
         } finally {

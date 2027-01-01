@@ -27,6 +27,7 @@ import { FieldsSelector } from '@uxcommon/components/fields-selector/fields-sele
 import { PublicLinkPanel } from '@uxcommon/components/public-link-panel/public-link-panel';
 import { AuthService } from '../../../auth/auth-service';
 import { TimeZoneLabelPipe } from '../../../shared/pipes/time-zone-label.pipe';
+import { framedPageEmbed } from '../../../shared/embed-code';
 import { publicPageUrl } from '../../../shared/public-pages';
 import { WorkspaceCurrencyService } from '../../../shared/services/currency.service';
 
@@ -138,6 +139,10 @@ export class EventFormComponent implements OnInit {
     if (!slug || this.isNew()) return '';
     return publicPageUrl(this.auth.getUser()?.tenant_slug, `e/${slug}`);
   });
+  /** The code that puts the public page on another website. */
+  protected readonly embedCodes = computed(() =>
+    framedPageEmbed(this.publicUrl(), this.payload().name || 'Event', 'The RSVP page', 'the event'),
+  );
   protected readonly detail = signal<RouterOutputs['events']['getById'] | null>(null);
 
   protected readonly crumbs = computed<PcBreadcrumb[]>(() => {

@@ -1,0 +1,283 @@
+<div class="pc-page flex flex-col gap-5">
+  <pc-grid-header title="Website" helpArticle="website">
+    @if (loaded() && !failed()) { @if (status() === 'published') {
+    <pc-status-badge type="success" size="sm">Live</pc-status-badge>
+    <button type="button" class="btn btn-ghost btn-sm" [disabled]="saving()" (click)="unpublish()">Take down</button>
+    <button type="button" class="btn btn-primary btn-sm" [disabled]="saving() || !hasChanges()" (click)="save()">
+      @if (saving()) {
+      <span class="loading loading-spinner loading-xs"></span>
+      } Save changes
+    </button>
+    } @else {
+    <pc-status-badge type="neutral" size="sm">{{ status() === null ? 'Not saved yet' : 'Draft' }}</pc-status-badge>
+    <button type="button" class="btn btn-outline btn-sm" [disabled]="saving() || !canSave()" (click)="save()">
+      Save draft
+    </button>
+    <button type="button" class="btn btn-primary btn-sm" [disabled]="saving()" (click)="publish()">
+      @if (saving()) {
+      <span class="loading loading-spinner loading-xs"></span>
+      } Publish
+    </button>
+    } }
+  </pc-grid-header>
+
+  @if (failed()) {
+  <pc-load-failed
+    message="We couldn’t load your website."
+    [reason]="_loading.failedReason()"
+    [busy]="reading()"
+    (retry)="refresh()"
+  />
+  } @else if (!loaded()) {
+  <pc-loading-block shape="form" label="Loading your website" [count]="6" />
+  } @else {
+  <p class="max-w-prose text-sm text-muted">
+    One page at your organization’s own address, built from a template. Choose a look, write a few lines, and pick the
+    forms it shows. Your events, volunteer shifts and donation page appear on it by themselves.
+  </p>
+
+  @if (!onPlan()) {
+  <pc-notice tone="warning" heading="Websites need a plan with Forms">
+    Your plan does not include Forms, so a website cannot be saved or shown.
+    <a class="link" routerLink="/workspace/billing">See plans</a>
+  </pc-notice>
+  }
+
+  <div class="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+    <form class="flex min-w-0 flex-col" novalidate [attr.inert]="saving() ? '' : null" (submit)="save($event)">
+      <pc-section title="Template">
+        <div class="flex flex-col gap-2" role="group" aria-label="Template">
+          @for (template of templates; track template.id) {
+          <button
+            type="button"
+            class="rounded-box border p-3 text-left"
+            [class.border-primary]="payload().template === template.id"
+            [class.bg-base-200]="payload().template === template.id"
+            [class.border-line]="payload().template !== template.id"
+            [attr.aria-pressed]="payload().template === template.id"
+            (click)="chooseTemplate(template.id)"
+          >
+            <span class="block text-sm font-semibold text-base-content">{{ template.title }}</span>
+            <span class="block text-xs text-muted">{{ template.description }}</span>
+          </button>
+          }
+        </div>
+        <div class="mt-4 flex items-center gap-2" role="group" aria-label="Colour">
+          <span class="text-sm text-muted">Colour</span>
+          @for (accent of info().accents; track accent) {
+          <button
+            type="button"
+            class="size-7 rounded-full border-2"
+            [class.border-base-content]="payload().accent === accent"
+            [class.border-transparent]="payload().accent !== accent"
+            [style.background-color]="accent"
+            [attr.aria-label]="accentNames[accent] ?? accent"
+            [attr.title]="accentNames[accent] ?? accent"
+            [attr.aria-pressed]="payload().accent === accent"
+            (click)="chooseAccent(accent)"
+          ></button>
+          }
+        </div>
+      </pc-section>
+
+      <pc-section title="Top of the page">
+        <div class="flex flex-col gap-3">
+          <pc-input
+            label="Name"
+            [formField]="form.name"
+            [placeholder]="orgName()"
+            hint="Leave blank to show your organization’s name."
+          />
+          @if (info().uses.tagline) {
+          <pc-input label="Line under the name" [formField]="form.tagline" />
+          } @if (info().uses.notice) {
+          <pc-input
+            label="Notice"
+            [formField]="form.notice"
+            hint="One line across the top, for example holiday hours. Leave blank for none."
+          />
+          }
+          <pc-textarea label="Headline" [formField]="form.headline" [rows]="2" />
+          <pc-textarea label="Introduction" [formField]="form.intro" [rows]="4" />
+          @if (info().uses.photo) {
+          <div class="flex flex-col gap-1">
+            <span class="text-sm font-medium text-base-content">Picture</span>
+            <input
+              #photoFile
+              type="file"
+              class="hidden"
+              accept="image/jpeg,image/png,image/gif"
+              aria-label="Picture file"
+              data-testid="site-photo-file"
+              (change)="uploadPhoto($event)"
+            />
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                class="btn btn-outline btn-sm"
+                [disabled]="uploading() || !onPlan()"
+                (click)="photoFile.click()"
+              >
+                @if (uploading()) {
+                <span class="loading loading-spinner loading-xs"></span>
+                Uploading… } @else {
+                <pc-icon name="arrow-up-tray" [size]="4" />
+                {{ payload().photo_url ? 'Replace picture' : 'Upload picture' }} }
+              </button>
+              @if (payload().photo_url) {
+              <button type="button" class="btn btn-ghost btn-sm" (click)="removePhoto()">Remove</button>
+              }
+            </div>
+            <p class="text-xs text-muted">JPEG, PNG or GIF. Large photos are made smaller automatically.</p>
+          </div>
+          }
+        </div>
+      </pc-section>
+
+      @if (info().uses.facts) {
+      <pc-section title="At a glance">
+        <p class="mb-3 text-xs text-muted">Up to three short details, such as when and where you meet.</p>
+        <div class="flex flex-col gap-3">
+          @for (slot of factSlots; track slot; let n = $index) { @if (form.facts[slot]; as fact) {
+          <div class="grid grid-cols-[8rem_minmax(0,1fr)] gap-2">
+            <pc-input [ariaLabel]="'Detail ' + (n + 1) + ' label'" placeholder="Label" [formField]="fact.label" />
+            <pc-input [ariaLabel]="'Detail ' + (n + 1)" placeholder="Detail" [formField]="fact.value" />
+          </div>
+          } }
+        </div>
+      </pc-section>
+      }
+
+      <pc-section [title]="info().pointsLabel">
+        <div class="flex flex-col gap-3">
+          @if (info().uses.pointsTitle) {
+          <pc-input label="Heading" [formField]="form.points_title" />
+          } @for (slot of pointSlots; track slot; let n = $index) { @if (form.points[slot]; as point) {
+          <div class="flex flex-col gap-1">
+            <pc-input [ariaLabel]="'Item ' + (n + 1) + ' title'" placeholder="Title" [formField]="point.title" />
+            <pc-textarea
+              [ariaLabel]="'Item ' + (n + 1) + ' text'"
+              placeholder="A sentence or two"
+              [formField]="point.text"
+              [rows]="2"
+            />
+          </div>
+          } }
+          <p class="text-xs text-muted">An item left blank is not shown.</p>
+        </div>
+      </pc-section>
+
+      <pc-section title="Main form">
+        <div class="flex flex-col gap-3">
+          <pc-select
+            label="Form"
+            [formField]="form.main_form_id"
+            placeholder="No form"
+            [hint]="isDraft(payload().main_form_id) ? 'This form is a draft. It shows on the website once you publish it in Forms.' : ''"
+          >
+            @for (choice of pageForms(); track choice.id) {
+            <option [value]="choice.id">{{ formLabel(choice) }}</option>
+            }
+          </pc-select>
+          @if (pageForms().length === 0) {
+          <p class="text-xs text-muted">
+            You have no forms yet. <a class="link" routerLink="/forms/new">Create a form</a>, then choose it here.
+          </p>
+          }
+          <pc-input label="Heading" [formField]="form.form_title" />
+          <pc-textarea label="Text beside the form" [formField]="form.form_intro" [rows]="3" />
+        </div>
+      </pc-section>
+
+      <pc-section title="Events">
+        <div class="flex flex-col gap-3">
+          <pc-toggle
+            label="Show upcoming events"
+            hint="Your published events, soonest first. The section is left out when there are none."
+            [formField]="form.show_events"
+          />
+          <pc-input label="Heading" [formField]="form.events_title" />
+        </div>
+      </pc-section>
+
+      <pc-section title="Volunteer shifts">
+        <div class="flex flex-col gap-3">
+          <pc-toggle
+            label="Show open shifts"
+            hint="Your published shifts, soonest first. The section is left out when there are none."
+            [formField]="form.show_shifts"
+          />
+          <pc-input label="Heading" [formField]="form.shifts_title" />
+          <pc-textarea label="Text" [formField]="form.shifts_intro" [rows]="2" />
+        </div>
+      </pc-section>
+
+      <pc-section title="Giving">
+        <div class="flex flex-col gap-3">
+          <pc-select
+            label="Donation page"
+            [formField]="form.donation_form_id"
+            placeholder="No donation page"
+            [hint]="isDraft(payload().donation_form_id) ? 'This donation page is a draft. The section shows once you publish it in Donations.' : 'The section shows a button that opens this page.'"
+          >
+            @for (choice of donationPages(); track choice.id) {
+            <option [value]="choice.id">{{ formLabel(choice) }}</option>
+            }
+          </pc-select>
+          <pc-input label="Heading" [formField]="form.giving_title" />
+          <pc-textarea label="Text" [formField]="form.giving_text" [rows]="2" />
+          <pc-input label="Button" [formField]="form.giving_button" />
+        </div>
+      </pc-section>
+
+      <pc-section title="Email sign-up">
+        <div class="flex flex-col gap-3">
+          <pc-select
+            label="Form"
+            [formField]="form.updates_form_id"
+            placeholder="No form"
+            [hint]="isDraft(payload().updates_form_id) ? 'This form is a draft. It shows on the website once you publish it in Forms.' : 'A short second form near the end of the page, such as a newsletter sign-up.'"
+          >
+            @for (choice of pageForms(); track choice.id) {
+            <option [value]="choice.id">{{ formLabel(choice) }}</option>
+            }
+          </pc-select>
+          <pc-input label="Heading" [formField]="form.updates_title" />
+          <pc-textarea label="Text" [formField]="form.updates_intro" [rows]="2" />
+        </div>
+      </pc-section>
+
+      <pc-section title="Contact and footer">
+        <div class="flex flex-col gap-3">
+          <pc-textarea label="Address" [formField]="form.address" [rows]="2" autocomplete="off" />
+          @if (info().uses.hours) {
+          <pc-textarea label="Hours" [formField]="form.hours" [rows]="2" />
+          }
+          <pc-input label="Phone" type="tel" [formField]="form.phone" autocomplete="off" />
+          <pc-input label="Email" [formField]="form.email" autocomplete="off" />
+          <pc-textarea
+            label="Small print"
+            [formField]="form.footer_note"
+            [rows]="2"
+            hint="For example, who authorized the page, or your charity number."
+          />
+        </div>
+      </pc-section>
+    </form>
+
+    <!-- The page itself. It stays in view while the fields scroll; 13rem is what the bars around the page take. -->
+    <div class="flex min-w-0 flex-col xl:sticky xl:top-0 xl:max-h-[calc(100dvh-13rem)] xl:self-start">
+      <pc-public-link-panel
+        class="shrink-0 pb-4"
+        [compact]="true"
+        [url]="publicUrl()"
+        [unavailable]="linkUnavailable()"
+        label="Website address"
+      />
+      <div class="min-h-0 flex-1 overflow-y-auto rounded-box border border-line" data-testid="site-preview">
+        <pc-site-view [site]="preview()" [preview]="true" />
+      </div>
+    </div>
+  </div>
+  }
+</div>

@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { submitRefusalMessage, volunteerLinkDeliverySentence } from './public-pages';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { environment } from '../../environments/environment';
+import { isOrganizationDomain, submitRefusalMessage, volunteerLinkDeliverySentence } from './public-pages';
 
 describe('submitRefusalMessage', () => {
   const copy = { refused: 'Not submitted.', unconfirmed: 'We couldn’t confirm it.' };
@@ -28,5 +30,35 @@ describe('volunteerLinkDeliverySentence', () => {
     [{ email: false, sms: false, sms_limit_reached: true }, null],
   ])('%o', (sent, expected) => {
     expect(volunteerLinkDeliverySentence(sent)).toBe(expected);
+  });
+});
+
+describe('isOrganizationDomain', () => {
+  const staff = environment.staffDomains;
+  beforeEach(() => {
+    (environment as { staffDomains: readonly string[] }).staffDomains = ['pplcrm.com', 'pages.dev'];
+  });
+  afterEach(() => {
+    (environment as { staffDomains: readonly string[] }).staffDomains = staff;
+  });
+
+  it.each(['www.riversidechurch.org', 'give.riversidechurch.org', 'WWW.Example.CO.UK'])(
+    'takes %s for an organization’s own domain',
+    (host) => expect(isOrganizationDomain(host)).toBe(true),
+  );
+
+  it.each([
+    'app.pplcrm.com',
+    'pplcrm.com',
+    'pplcrm-app.pages.dev',
+    'preview.pplcrm-app.pages.dev',
+    'localhost',
+    'maple.localhost',
+    '127.0.0.1',
+    'intranet',
+  ])('does not take %s for one', (host) => expect(isOrganizationDomain(host)).toBe(false));
+
+  it('is not misled by a domain that only ends like ours', () => {
+    expect(isOrganizationDomain('notpplcrm.com')).toBe(true);
   });
 });

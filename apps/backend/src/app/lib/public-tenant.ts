@@ -3,8 +3,10 @@ import type { Kysely } from 'kysely';
 
 import type { Models } from '../../../../../libs/common/src/lib/kysely.models';
 import { BaseRepository } from './base.repo';
+import { findTenantByCustomDomain } from './custom-domain';
 import { loadTenantTimeZone } from './local-time';
 import { bindRequestTenant, runAcrossTenants } from './tenant-context';
+import { findWorkspaceAddressHolder } from './workspace-address';
 import { logger } from '../logger';
 import { env } from '../../env';
 
@@ -41,12 +43,13 @@ export interface PublicTenant {
 /**
  * Resolve a tenant from its public subdomain slug. The `tenants` table is tenant-safety
  * allow-listed (you look it up *by* its own key).
+ *
+ * An address the workspace used before resolves too, so that links shared before a change of
+ * address keep working. `slug` in the answer is always the address of the workspace now.
  */
 export async function resolveTenantBySlug(tenantSlug: string): Promise<PublicTenant | null> {
-  const row = await runAcrossTenants(() =>
-    BaseRepository.dbInstance.selectFrom('tenants').select('id').where('slug', '=', tenantSlug).executeTakeFirst(),
-  );
-  return row ? { id: String(row.id), slug: tenantSlug } : null;
+  const holder = await runAcrossTenants(() => findWorkspaceAddressHolder(BaseRepository.dbInstance, tenantSlug));
+  return holder ? { id: holder.tenantId, slug: holder.slug } : null;
 }
 
 /**
@@ -65,6 +68,18 @@ export function publicPageUrl(tenantSlug: string, path: string): string {
   const base = env.publicBaseDomain?.toLowerCase();
   if (base && base !== 'localhost') return `https://${tenantSlug}.${base}${path}`;
   return `${env.appUrl}${path}?t=${encodeURIComponent(tenantSlug)}`;
+}
+
+/**
+ * The address of one of the API's own public pages (`/api/...`, such as the unsubscribe page) under the
+ * organization's address, so that a link in its email names the organization and not pplCRM. The
+ * pplforms Worker forwards `/api/*` to the backend. Without an address, or in development, it is the
+ * API's own address.
+ */
+export function publicApiUrl(tenantSlug: string | null | undefined, path: string): string {
+  const base = env.publicBaseDomain?.toLowerCase();
+  if (tenantSlug && base && base !== 'localhost') return `https://${tenantSlug}.${base}${path}`;
+  return `${env.apiUrl}${path}`;
 }
 
 /**
@@ -118,7 +133,8 @@ export function publicWorkspaceTimeZone(tenantId: string): Promise<string> {
 }
 
 /**
- * Resolve the tenant for a public request: `?t=<tenantSlug>` first, then the Host subdomain.
+ * Resolve the tenant for a public request: the organization's own domain in `?h=` (see below), else
+ * `?t=<tenantSlug>`, then the Host subdomain.
  * The rest of the request is then limited to that tenant.
  * Returns null when neither identifies a known tenant — callers should 404 without revealing
  * whether the slug or the tenant was the miss.
@@ -128,6 +144,14 @@ export async function resolveTenantFromRequest(req: {
   hostname?: string;
 }): Promise<PublicTenant | null> {
   const query = req.query as Record<string, unknown> | undefined;
+  // A request that arrived on an organization's own domain: the pplforms Worker names that domain in
+  // `h`, and removes an `h` that a visitor wrote on any other address.
+  const h = typeof query?.['h'] === 'string' ? query['h'].trim() : '';
+  if (h) {
+    const owner = await runAcrossTenants(() => findTenantByCustomDomain(BaseRepository.dbInstance, h));
+    if (owner) bindRequestTenant(owner.id);
+    return owner;
+  }
   const t = typeof query?.['t'] === 'string' ? query['t'].trim() : '';
   const tenantSlug = t || tenantSlugFromHost(req.hostname);
   if (!tenantSlug) return null;

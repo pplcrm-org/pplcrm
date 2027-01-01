@@ -41,6 +41,7 @@ import { DemoRouter } from './demo/trpc.router';
 import { BugReportsRouter } from './bug-reports/trpc.router';
 import { BoundariesRouter } from './boundaries/trpc.router';
 import { CustomFieldsRouter } from './custom-fields/trpc.router';
+import { SitesRouter } from './sites/trpc.router';
 
 export type TRPCRouter = typeof trpcRouter;
 
@@ -88,6 +89,7 @@ export const trpcRouter = router({
   bugReports: BugReportsRouter,
   boundaries: BoundariesRouter,
   customFields: CustomFieldsRouter,
+  sites: SitesRouter,
 });
 
 // Re-export individual routers for convenience.

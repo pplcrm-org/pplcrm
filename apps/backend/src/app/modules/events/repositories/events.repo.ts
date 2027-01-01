@@ -146,6 +146,42 @@ export class EventsRepo extends BaseRepository<'events'> {
       .executeTakeFirst();
   }
 
+  /**
+   * The published events of the workspace that have not ended, soonest first, for a public listing.
+   * Those of an archived campaign are left out: their pages take no registrations.
+   */
+  public async findUpcomingPublishedEvents(
+    tenantId: string,
+    limit: number,
+  ): Promise<
+    Pick<
+      Selectable<Models['events']>,
+      'slug' | 'name' | 'description' | 'location_address' | 'start_time' | 'end_time'
+    >[]
+  > {
+    return this.db
+      .selectFrom('events')
+      .innerJoin('campaigns', (join) =>
+        join.onRef('campaigns.id', '=', 'events.campaign_id').onRef('campaigns.tenant_id', '=', 'events.tenant_id'),
+      )
+      .select([
+        'events.slug',
+        'events.name',
+        'events.description',
+        'events.location_address',
+        'events.start_time',
+        'events.end_time',
+      ])
+      .where('events.tenant_id', '=', tenantId)
+      .where('events.is_published', '=', true)
+      .where('events.end_time', '>=', new Date())
+      .where('campaigns.status', '<>', 'archived')
+      .orderBy('events.start_time')
+      .orderBy('events.id')
+      .limit(limit)
+      .execute();
+  }
+
   /** How many registrations of an event are not cancelled. The count comes back as the driver sends it. */
   public async countActiveRegistrations(
     eventId: string,

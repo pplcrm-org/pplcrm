@@ -28,6 +28,14 @@ import {
   syncCampaignAddon,
 } from './campaign-addon';
 import { catchUpAddresses } from './address-catch-up';
+import {
+  cancelCustomDomainAddon,
+  endCustomDomainAddonWithoutPlan,
+  isCustomDomainAddon,
+  resumeCustomDomainAddon,
+  startCustomDomainAddon,
+  syncCustomDomainAddon,
+} from './custom-domain-addon';
 import { currentSeatLimit, extraSeatChange, extraSeatsNeeded, readSeatColumns } from './extra-seats';
 import { restorePaidQuantity, syncSubscriptionQuantity } from './subscription-sync';
 import { queueFreeTierDomainAssociation } from '../settings/free-tier-domains';
@@ -362,6 +370,18 @@ export class BillingController {
     return resumeCampaignAddon(auth.tenant_id);
   }
 
+  public startCustomDomainAddon(auth: { tenant_id: string }): Promise<{ url: string }> {
+    return startCustomDomainAddon(auth.tenant_id);
+  }
+
+  public cancelCustomDomainAddon(auth: { tenant_id: string }): Promise<{ endsAt: string | null }> {
+    return cancelCustomDomainAddon(auth.tenant_id);
+  }
+
+  public resumeCustomDomainAddon(auth: { tenant_id: string }): Promise<void> {
+    return resumeCustomDomainAddon(auth.tenant_id);
+  }
+
   /**
    * Change the plan (or billing interval) of the EXISTING live subscription, in place. This is
    * the only correct switch path for a subscribed tenant: `createCheckoutSession` always creates
@@ -545,10 +565,11 @@ export class BillingController {
     });
     const result = await this.syncPlanFromStripe(
       tenant,
-      all.data.filter((s) => !isCampaignAddon(s)),
+      all.data.filter((s) => !isCampaignAddon(s) && !isCustomDomainAddon(s)),
     );
     // After the plan: without a paid one there is no add-on.
     await syncCampaignAddon(tenant.id, all.data);
+    await syncCustomDomainAddon(tenant.id, all.data);
     return result;
   }
 
@@ -564,6 +585,7 @@ export class BillingController {
       await tenantsRepo.update({ tenant_id: tenant.id, id: tenant.id, row: UNPAID_PLAN_COLUMNS });
       logger.info(`[syncSubscriptionFromStripe] Subscription is unpaid — tenant ${tenant.id} set to free`);
       await endCampaignAddonWithoutPlan(tenant.id);
+      await endCustomDomainAddonWithoutPlan(tenant.id);
       await syncInboxPurgeSchedule(tenantsRepo.db, tenant.id);
       await endSessionsHeldForOwners(tenant.id, tenantsRepo.db);
       await queueFreeTierDomainAssociation(tenantsRepo.db, tenant.id);
@@ -594,6 +616,7 @@ export class BillingController {
       });
       logger.info(`[syncSubscriptionFromStripe] No live subscription — tenant ${tenant.id} set to free`);
       await endCampaignAddonWithoutPlan(tenant.id);
+      await endCustomDomainAddonWithoutPlan(tenant.id);
       await syncInboxPurgeSchedule(tenantsRepo.db, tenant.id);
       await endSessionsHeldForOwners(tenant.id, tenantsRepo.db);
       await queueFreeTierDomainAssociation(tenantsRepo.db, tenant.id);
@@ -792,6 +815,7 @@ export class BillingController {
     });
     logger.info(`[selectFreePlan] Tenant ${auth.tenant_id} chose the Free plan`);
     await endCampaignAddonWithoutPlan(auth.tenant_id);
+    await endCustomDomainAddonWithoutPlan(auth.tenant_id);
     await syncInboxPurgeSchedule(tenantsRepo.db, auth.tenant_id);
     await queueFreeTierDomainAssociation(tenantsRepo.db, auth.tenant_id);
 

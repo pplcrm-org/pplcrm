@@ -68,7 +68,8 @@ grid + form-editor model is gone; `forms-grid.ts` and `form-editor.ts` were dele
   contract" below. `form-render.ts` (the preview card of the pane and the editor; it must look like `public-form.ts`, so it
   takes no clicks but nothing in it is `disabled`),
   `public-form.ts` (the unauthenticated `/f/:slug` page, registered in `app.routes.ts` — NOT the
-  dashboard shell). `services/forms-service.ts` carries both the legacy grid contract and the new
+  dashboard shell). The same component is the form inside the one-page website: with
+  `embeddedSlug` it renders the form alone and prefixes its field ids with the slug (see `pplcrm-website`). `services/forms-service.ts` carries both the legacy grid contract and the new
   lifecycle methods.
 
 ## The New form preview asks the server for its fields
@@ -90,6 +91,30 @@ draft starts with in `draftFields`, and the preview follows.
   (`paid-amount-link.ts`); without a valid signature the page names no amount.
 - **Any other address on the public domain** shows "Page not found" (`routing/public-domain-route.ts`, the first entry in
   `app.routes.ts`). Add a new supporter page there, in `PUBLIC_ROUTE_PREFIXES` (`routing/public-routes.ts`), and in the list in `index.html`.
+
+## Showing a public page inside another website
+
+`apps/frontend/src/app/shared/embed-code.ts` is the one place for this (2027-01-01).
+
+- `framedPageCode(url, title)` makes the code a customer pastes: an `<iframe data-pplcrm-embed>` and a
+  one-line `<script>`. `framedPageEmbed(...)` wraps it as the `embed` of `pc-public-link-panel` for a page
+  with one code. Forms offer it as **The form as it is** beside **Plain HTML**; events (`event-form`,
+  `event-view`) and shifts (`shift-form`, `shift-view`) offer only the frame. Donation pages keep their
+  own HTML form (`fundraising-form.ts`, `form-view.ts`): `/d/:slug` is sent by the API, which forbids framing.
+- **The frame fits itself.** The framed page and the customer's page are on different addresses, so
+  `pc-public-page` (every `/f`, `/e`, `/v` page) calls `reportFrameHeight`, which posts
+  `{ type: 'pplcrm:height', height }` to the page around it, and the pasted script sets the frame's
+  height. It measures `#content`, not the `min-h-screen` background around it: the background fills the
+  frame, so its height could never shrink again. The script only acts on a message whose `source` is
+  the window of a frame marked `data-pplcrm-embed`.
+- **Pasted code is out of our hands.** A customer's page keeps the code it was given. Keep the message
+  type and the attribute name; a change to either leaves every frame already pasted at its start height.
+- A builder that removes scripts (or puts the code in its own frame: Wix, GoDaddy, Google Sites) leaves
+  the frame at 640px with its own scroll bar. The help article `website-embed` says what to do in each
+  builder; `pc-public-link-panel` links to it under the code.
+- The Plain HTML form carries the hidden `_hp` field (`HONEYPOT_FIELD`), like the donation HTML.
+- Headless Chromium draws a frame from another site at half size when `deviceScaleFactor` is 2. Drive
+  this with `deviceScaleFactor: 1`.
 
 ## Fields on the public pages
 
@@ -181,8 +206,8 @@ draft starts with in `draftFields`, and the preview follows.
   via the shared **`apps/backend/src/app/lib/public-tenant.ts`** (`resolveTenantFromRequest`,
   `tenantSlugFromHost`, `publicOrgName`; the `tenants` table is tenant-safety allow-listed), then call
   the **tenant-scoped** `getBySlugPublic(tenantId, slug)`. There is no cross-tenant form query — do not
-  reintroduce one. Tenant slugs are DNS-safe, globally unique, generated at signup (`createTenant` →
-  `generateTenantSlug`, `@common/slugifyHandle` + `RESERVED_SUBDOMAINS`), exposed to the SPA via
+  reintroduce one. Tenant slugs are DNS-safe, globally unique, chosen at signup and changeable later
+  (see "The workspace's address" below), exposed to the SPA via
   `currentUser.tenant_slug`, and used to build public URLs via the shared frontend helper
   `apps/frontend/src/app/shared/public-pages.ts` (`publicPageUrl` → `https://<tenantSlug>.<base>/f/<formSlug>`;
   event pages use `/e/<slug>`, volunteer pages `/volunteer` + `/v/<slug>` — same model, see the
@@ -372,3 +397,32 @@ A published non-donation form can be shown on a volunteer's tablet at a stall (`
 Update the Forms Help Center article (`libs/common/src/lib/help/articles/engagement.ts`, id `forms`) and
 run `npx nx test common`. Then the `pplcrm-quality-gate` pipeline. Schema changes
 go through `pplcrm-migrations`; new queries through `pplcrm-tenant-safety`.
+
+## The workspace's address (`tenants.slug`, since 2027-01-02)
+
+One name per workspace, `<slug>.pplforms.com`, for every public page (site, `/f/`, `/e/`, `/v/`, `/d/`),
+the unsubscribe links in its email, and its sender address on the shared sending domain.
+
+- **Rules, shared by both ends:** `libs/common/src/lib/workspace-address.ts` — 3 to 40 characters,
+  lowercase letters, digits and single hyphens, not in `RESERVED_SUBDOMAINS` or the platform's own
+  names (`workspaceAddressProblem`, `WorkspaceAddressSchema`, the messages, `suggestWorkspaceAddress`).
+- **Sign-up:** step 1 of `auth/signup-page` has a box that follows the organization name until the person
+  writes their own; `signUpInputObj.slug` is optional, and `createTenant` falls back to
+  `generateTenantSlug` without one. Public query `auth.checkWorkspaceAddress` (rate-limited by IP).
+- **Change:** `<pc-workspace-address>` in the Organization section of Workspace settings
+  (`experiences/settings/address/`), over `settings.getWorkspaceAddress` / `checkWorkspaceAddress` /
+  `changeWorkspaceAddress` (admin or owner; `settings/services/workspace-address.service.ts`).
+- **Former addresses are kept, forever:** `tenants.former_slugs` (jsonb `[{slug, at}]`, migration
+  `2027-01-02-tenant-former-slugs`). `resolveTenantBySlug` finds a workspace by its current slug or a
+  former one (`findWorkspaceAddressHolder` in `lib/workspace-address.ts`), so shared links keep working;
+  no other workspace may take one, which is also what stops someone collecting another organization's
+  visitors or sending as its old sender address. A workspace may go back to its own former address freely.
+- **Limit:** 3 changes to a _new_ address in 30 days (`WORKSPACE_ADDRESS_CHANGES_MAX`,
+  `WORKSPACE_ADDRESS_CHANGE_WINDOW_DAYS`), counted from the `at` of the former entries.
+- **One lock for every claim:** sign-up and change both take `lockWorkspaceAddresses(trx)` before they
+  check, because the unique index covers `slug` only, not the former lists.
+- **What a change rewrites:** `communications.default_from_email` when it was the old shared address, and
+  `newsletters.from_email` of drafts and pending/scheduled/paused sends. It logs `workspace_address_changed`.
+- **Frontend:** the as-you-type check is `shared/workspace-address-check.ts`
+  (`createWorkspaceAddressChecker`), used by both screens. After a change the block reloads the signed-in
+  user, whose `tenant_slug` every copied link is built from.

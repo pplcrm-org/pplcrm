@@ -1,0 +1,581 @@
+/*
+ * The three templates of an organization's one-page website (experiences/sites). Imported by
+ * styles.css: a component style sheet may not be this long, and a visitor's browser fetches a
+ * typeface only when a template that uses it is on screen.
+ *
+ * Each template is its own small theme. It sets the DaisyUI colours on `.pc-site`, so that the live
+ * form inside it (fields, button) takes the template's look without knowing about it. The colours
+ * are the template's own on purpose: a site keeps its look whatever theme the CRM is in.
+ */
+@import '@fontsource-variable/newsreader';
+@import '@fontsource-variable/figtree';
+@import '@fontsource-variable/archivo/wdth.css';
+@import '@fontsource-variable/public-sans';
+
+.pc-site {
+  /* --site-accent comes from the element: the colour the organization chose. */
+  --site-ink: #16232b;
+  --site-soft: #33444d;
+  --site-ground: #ffffff;
+  --site-line: #c5cfd4;
+  --site-band: #16232b;
+  --site-band-text: #ffffff;
+  --site-band-soft: color-mix(in oklab, var(--site-band-text) 84%, var(--site-band));
+  --site-tint: color-mix(in oklab, var(--site-accent) 10%, #ffffff);
+  --site-wrap: 1120px;
+  --site-display: inherit;
+  --site-display-weight: 700;
+  --site-display-stretch: 100%;
+  --site-h2-size: 40px;
+  --site-h2-leading: 1.1;
+  --site-btn-radius: 8px;
+  --site-btn-weight: 700;
+  --site-card-radius: 16px;
+  --site-field-radius: 8px;
+  --site-field-line: #5c6e77;
+  --site-field-border: 1px;
+
+  --color-primary: var(--site-accent);
+  --color-primary-content: #ffffff;
+  --color-base-100: #ffffff;
+  --color-base-200: var(--site-ground);
+  --color-base-content: var(--site-ink);
+
+  /* Sizes follow the width of the site, not of the window: in the editor it is a panel beside the form. */
+  container-type: inline-size;
+  min-height: 100vh;
+  background: var(--site-ground);
+  color: var(--site-ink);
+  font-size: 17px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+/* Inside the editor the site is a panel, not a whole window. It is drawn smaller, so that the panel
+   shows the page as a wide screen does and not as a phone does. */
+.pc-site.site-in-preview {
+  min-height: 0;
+  zoom: 0.6;
+}
+
+.pc-site a {
+  color: var(--site-link, var(--site-accent));
+  font-weight: 600;
+}
+.pc-site a:hover {
+  text-decoration: underline;
+}
+.pc-site :focus-visible {
+  outline: 3px solid var(--site-focus, var(--site-accent));
+  outline-offset: 3px;
+}
+
+.site-wrap {
+  max-width: var(--site-wrap);
+  margin-inline: auto;
+  padding-inline: 32px;
+}
+.site-section {
+  padding-block: 80px;
+}
+.site-pre {
+  white-space: pre-line;
+}
+
+/* Header ---------------------------------------------------------------------------------------- */
+.site-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 24px;
+}
+.pc-site .site-brand {
+  color: inherit;
+  text-decoration: none;
+  font-family: var(--site-display);
+  font-weight: var(--site-brand-weight, 700);
+  font-stretch: var(--site-brand-stretch, 100%);
+  font-size: var(--site-brand-size, 22px);
+  line-height: 1.2;
+}
+.site-brand-line {
+  display: block;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 400;
+  color: var(--site-soft);
+}
+.site-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 28px;
+}
+.pc-site .site-nav a {
+  color: inherit;
+  font-weight: 500;
+  text-decoration: none;
+  /* A target a thumb can hit. */
+  padding-block: 10px;
+}
+.pc-site .site-nav a:hover {
+  text-decoration: underline;
+}
+
+/* Buttons ---------------------------------------------------------------------------------------- */
+.pc-site .site-btn,
+.pc-site .site-nav .site-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  padding: 0 28px;
+  border-radius: var(--site-btn-radius);
+  background: var(--site-accent);
+  color: #ffffff;
+  font-weight: var(--site-btn-weight);
+  font-size: 18px;
+  text-align: center;
+  text-decoration: none;
+}
+.pc-site .site-nav .site-btn {
+  min-height: 46px;
+  padding: 0 22px;
+  font-size: inherit;
+}
+.pc-site .site-btn-alt,
+.pc-site .site-nav .site-btn-alt {
+  background: var(--site-alt);
+  color: var(--site-alt-ink);
+}
+.pc-site .site-btn-dark {
+  background: var(--site-ink);
+  color: #ffffff;
+}
+.pc-site .site-btn-light {
+  background: #ffffff;
+  color: var(--site-band);
+}
+.pc-site .site-btn:hover {
+  text-decoration: none;
+  filter: brightness(0.93);
+}
+
+/* Type ------------------------------------------------------------------------------------------- */
+.site-display {
+  margin: 0;
+  font-family: var(--site-display);
+  font-weight: var(--site-display-weight);
+  font-stretch: var(--site-display-stretch);
+  font-size: var(--site-display-size);
+  line-height: var(--site-display-leading, 1.05);
+  letter-spacing: -0.02em;
+}
+.site-h2 {
+  margin: 0 0 16px;
+  font-family: var(--site-display);
+  font-weight: var(--site-display-weight);
+  font-stretch: var(--site-h2-stretch, 100%);
+  font-size: var(--site-h2-size);
+  line-height: var(--site-h2-leading);
+}
+.site-h3 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: var(--site-btn-weight);
+  line-height: 1.2;
+}
+.site-lead {
+  margin: 24px 0 0;
+  max-width: 32em;
+  font-size: 20px;
+  color: var(--site-soft);
+}
+.site-text {
+  margin: 0;
+  max-width: 34em;
+  color: var(--site-soft);
+}
+.site-when {
+  font-weight: var(--site-btn-weight);
+  color: var(--site-accent);
+}
+.site-note {
+  font-size: 15px;
+  color: var(--site-soft);
+}
+
+/* Layout ----------------------------------------------------------------------------------------- */
+.site-split {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 40px 56px;
+}
+.site-split > * {
+  flex: 1 1 360px;
+  min-width: 0;
+}
+.site-split-center {
+  align-items: center;
+}
+.site-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 24px;
+  margin-top: 36px;
+}
+.site-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 20px;
+}
+.site-grid-wide {
+  gap: 40px;
+}
+/* Short tiles: four stand in one row on a wide screen. */
+.site-grid-tight {
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+}
+.site-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.site-list {
+  margin: 0;
+  padding: 0 0 0 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  list-style: disc;
+}
+
+.site-card {
+  background: #ffffff;
+  color: var(--site-ink);
+  border: 1px solid var(--site-line);
+  border-radius: var(--site-card-radius);
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.site-card-end {
+  margin-top: auto;
+  padding-top: 8px;
+}
+.site-form {
+  gap: 18px;
+  padding: 32px;
+}
+
+.site-rows {
+  border-top: var(--site-rows-rule, 1px solid var(--site-line));
+}
+.site-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 32px;
+  padding-block: 22px;
+  border-bottom: 1px solid var(--site-line);
+}
+.site-row-when {
+  flex: 0 0 var(--site-row-when, 190px);
+}
+.site-row-body {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.site-row-title {
+  font-size: 21px;
+  font-weight: var(--site-btn-weight);
+}
+
+.site-band {
+  background: var(--site-band);
+  color: var(--site-band-text);
+}
+.site-band .site-text {
+  color: var(--site-band-soft);
+}
+.site-band-accent {
+  --site-band: var(--site-accent);
+}
+.site-band-tint {
+  --site-band: var(--site-tint);
+  --site-band-text: var(--site-ink);
+  --site-band-soft: var(--site-soft);
+}
+
+.site-photo {
+  width: 100%;
+  max-width: 420px;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  border-radius: var(--site-photo-radius, 10px 10px 0 0);
+  background: var(--site-photo-ground, var(--site-tint));
+}
+.site-photo-holder {
+  display: flex;
+  justify-content: center;
+}
+.site-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 20px;
+  border: 2px dashed var(--site-line);
+  border-radius: var(--site-card-radius);
+  color: var(--site-soft);
+  font-size: 15px;
+  text-align: center;
+}
+
+.site-foot {
+  padding-block: 56px;
+}
+.site-credit {
+  padding-block: 16px 28px;
+  font-size: 14px;
+  color: var(--site-soft);
+  text-align: center;
+}
+.pc-site .site-credit a {
+  color: inherit;
+  font-weight: 400;
+}
+
+/* The live form inside a site ------------------------------------------------------------------- */
+.pc-site .btn {
+  min-height: 52px;
+  border-radius: var(--site-btn-radius);
+  font-size: 18px;
+  font-weight: var(--site-btn-weight);
+}
+.pc-site .btn-primary {
+  --btn-color: var(--site-form-btn, var(--site-accent));
+  --btn-fg: var(--site-form-btn-ink, #ffffff);
+}
+.pc-site :is(.input, .select, .textarea) {
+  min-height: 48px;
+  border: var(--site-field-border) solid var(--site-field-line);
+  border-radius: var(--site-field-radius);
+  background: #ffffff;
+  font-size: 16px;
+}
+.pc-site pc-public-field :is(label, legend) {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* Congregation ----------------------------------------------------------------------------------- */
+.pc-site[data-site='church'] {
+  --site-ink: #1c2b25;
+  --site-soft: #33443c;
+  --site-ground: #f2f5f0;
+  --site-line: #c9d3c6;
+  --site-band: color-mix(in oklab, var(--site-accent) 66%, #0b120f);
+  --site-display: 'Newsreader Variable', Georgia, serif;
+  --site-display-weight: 500;
+  --site-display-size: clamp(44px, 7cqw, 92px);
+  --site-display-leading: 1.02;
+  --site-brand-weight: 600;
+  --site-brand-size: 26px;
+  --site-h2-size: clamp(34px, 4.4cqw, 44px);
+  --site-btn-radius: 999px;
+  --site-btn-weight: 600;
+  --site-card-radius: 20px;
+  --site-field-radius: 10px;
+  --site-field-line: #8a9a90;
+  --site-photo-radius: 999px 999px 0 0;
+  --site-photo-ground: #d5ded3;
+  font-family: 'Figtree Variable', system-ui, sans-serif;
+}
+.site-facts {
+  background: #ffffff;
+  border-block: 1px solid var(--site-line);
+  padding-block: 28px;
+}
+.site-fact-label {
+  font-size: 15px;
+  color: var(--site-soft);
+}
+.site-fact-value {
+  font-size: 20px;
+  font-weight: 600;
+}
+.site-foot-band {
+  background: #ffffff;
+  border-top: 1px solid var(--site-line);
+}
+
+/* Candidate -------------------------------------------------------------------------------------- */
+.pc-site[data-site='campaign'] {
+  --site-ink: #10183a;
+  --site-soft: #2a3358;
+  --site-line: #b9c0db;
+  --site-band: #10183a;
+  --site-alt: #ffc93c;
+  --site-alt-ink: #10183a;
+  --site-wrap: 1160px;
+  --site-display: 'Archivo Variable', system-ui, sans-serif;
+  --site-display-weight: 900;
+  --site-display-stretch: 62%;
+  --site-display-size: clamp(56px, 11.5cqw, 150px);
+  --site-display-leading: 0.88;
+  --site-brand-weight: 800;
+  --site-brand-stretch: 75%;
+  --site-h2-size: clamp(40px, 6cqw, 64px);
+  --site-h2-leading: 0.95;
+  --site-h2-stretch: 70%;
+  --site-btn-radius: 6px;
+  --site-btn-weight: 800;
+  --site-card-radius: 10px;
+  --site-field-radius: 6px;
+  --site-field-line: #10183a;
+  --site-field-border: 2px;
+  --site-form-btn: #ffc93c;
+  --site-form-btn-ink: #10183a;
+  --site-rows-rule: 3px solid #10183a;
+  --site-row-when: 130px;
+  --site-focus: #10183a;
+  font-family: 'Archivo Variable', system-ui, sans-serif;
+  line-height: 1.5;
+}
+.pc-site[data-site='campaign'] .site-card {
+  border: 0;
+}
+.site-hero-accent {
+  background: var(--site-accent);
+  color: #ffffff;
+  --site-link: #ffffff;
+  --site-focus: #ffffff;
+  --site-photo-ground: color-mix(in oklab, var(--site-accent) 78%, #ffffff);
+}
+.site-hero-accent .site-lead {
+  color: #ffffff;
+  font-weight: 500;
+}
+.site-hero-accent .site-split {
+  align-items: flex-end;
+}
+.site-hero-copy {
+  padding-bottom: 56px;
+}
+.site-hero-form {
+  margin-top: 32px;
+  max-width: 620px;
+  padding: 24px;
+  --site-focus: #10183a;
+}
+.site-plank {
+  border-top: 8px solid var(--site-alt);
+  padding-top: 20px;
+}
+.site-plank .site-h3 {
+  margin-bottom: 10px;
+  font-size: 26px;
+}
+.site-band-alt {
+  --site-band: var(--site-alt);
+  --site-band-text: var(--site-alt-ink);
+  --site-band-soft: var(--site-alt-ink);
+}
+.site-day {
+  font-family: var(--site-display);
+  font-weight: 900;
+  font-stretch: 70%;
+  font-size: 40px;
+  line-height: 1;
+  color: var(--site-accent);
+}
+.site-foot-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 16px 40px;
+  padding-block: 40px;
+  color: var(--site-soft);
+}
+
+/* Constituency office ---------------------------------------------------------------------------- */
+.pc-site[data-site='office'] {
+  --site-display-size: clamp(40px, 6cqw, 76px);
+  --site-h2-size: clamp(30px, 4cqw, 40px);
+  --site-field-border: 2px;
+  font-family: 'Public Sans Variable', system-ui, sans-serif;
+  font-size: 18px;
+}
+.site-notice {
+  background: var(--site-ink);
+  color: #ffffff;
+  font-size: 16px;
+  --site-link: #ffffff;
+  --site-focus: #ffffff;
+}
+.site-notice-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 32px;
+  padding-block: 10px;
+}
+.pc-site .site-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 96px;
+  padding: 24px 28px;
+  border: 2px solid transparent;
+  border-radius: 14px;
+  background: var(--site-tint);
+  color: var(--site-ink);
+  font-weight: 400;
+  text-decoration: none;
+}
+.pc-site .site-tile:last-child {
+  background: #ffffff;
+  border-color: var(--site-accent);
+}
+.pc-site .site-tile:hover {
+  border-color: var(--site-accent);
+  text-decoration: none;
+}
+.site-tile-title {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--site-accent);
+}
+.site-band-grey {
+  --site-band: #f1f4f5;
+  --site-band-text: var(--site-ink);
+  --site-band-soft: var(--site-soft);
+}
+.site-foot-title {
+  margin-bottom: 8px;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+@container (max-width: 640px) {
+  .site-wrap {
+    padding-inline: 20px;
+  }
+  .site-section {
+    padding-block: 56px;
+  }
+  .site-card,
+  .site-form {
+    padding: 22px;
+  }
+  .site-row-when {
+    flex-basis: 100%;
+  }
+  .site-hero-copy {
+    padding-bottom: 32px;
+  }
+}

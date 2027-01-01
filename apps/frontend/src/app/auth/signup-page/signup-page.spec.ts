@@ -2,6 +2,7 @@ import { Location } from '@angular/common';
 import { Component } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
+import { ADDRESS_CHECK_PAUSE_MS } from 'apps/frontend/src/app/shared/workspace-address-check';
 import { SignUpPage } from './signup-page';
 import { AuthService } from 'apps/frontend/src/app/auth/auth-service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -32,6 +33,7 @@ function changeEventFromSelect(value: string): Event {
 /** A complete, valid step 1. Everything after step 1 is optional by design. */
 const VALID_ACCOUNT = {
   organization: 'Acme Corp',
+  slug: 'acme-corp',
   email: 'test@example.com',
   password: 'validPassword123',
   first_name: 'John',
@@ -112,6 +114,7 @@ describe('SignUpPage', () => {
     mockAuthSvc = {
       signUp: vi.fn().mockResolvedValue({ user: { first_name: 'John' }, approvalPending: false }),
       signUpBotCheckKey: vi.fn().mockResolvedValue(null),
+      checkWorkspaceAddress: vi.fn((slug: string) => Promise.resolve({ available: true, slug })),
     };
 
     mockAlertSvc = {
@@ -204,6 +207,7 @@ describe('SignUpPage', () => {
     expect(messages()).toEqual([
       'Enter your first name.',
       'Enter your organization’s name, or “Self” if you work alone.',
+      'Enter an address.',
       'Enter your email address.',
       'Choose a password with at least 8 characters.',
     ]);
@@ -218,6 +222,117 @@ describe('SignUpPage', () => {
     expect(fieldLabelled('Organization name').getAttribute('autocomplete')).toBe('organization');
     expect(fieldLabelled('Email address').getAttribute('autocomplete')).toBe('email');
     expect(fieldLabelled('Password').getAttribute('autocomplete')).toBe('new-password');
+  });
+
+  describe('the web address', () => {
+    /** Types into a field the way a person does: the value, then the event the form listens for. */
+    function type(label: string, value: string): void {
+      const field = fieldLabelled(label);
+      field.value = value;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      fixture.detectChanges();
+    }
+    const status = (): string =>
+      fixture.nativeElement.querySelector('[data-testid="address-status"]')?.textContent?.trim() ?? '';
+    /** Long enough for the pause before the server is asked. */
+    const afterThePause = async (): Promise<void> => {
+      await new Promise((resolve) => setTimeout(resolve, ADDRESS_CHECK_PAUSE_MS + 50));
+      fixture.detectChanges();
+    };
+
+    it('follows the organization name and says that it is available', async () => {
+      showPage();
+      expect(fixture.nativeElement.textContent).toContain('You can change it later in Workspace settings.');
+      type('Organization name', 'Riverside Community Church');
+
+      expect(fieldLabelled('Your web address').value).toBe('riverside-community-church');
+      expect(fixture.nativeElement.textContent).toContain('.localhost');
+      expect(status()).toBe('Checking…');
+
+      await afterThePause();
+      expect(mockAuthSvc.checkWorkspaceAddress.mock.calls).toEqual([['riverside-community-church']]);
+      expect(status()).toBe('This address is available.');
+    });
+
+    it('says under the box that the suggested address is taken, before Continue is pressed', async () => {
+      mockAuthSvc.checkWorkspaceAddress.mockResolvedValue({
+        available: false,
+        slug: 'riverside',
+        message: 'That address is already in use. Try another.',
+      });
+      showPage();
+      type('Organization name', 'Riverside');
+      await afterThePause();
+
+      expect(messages()).toEqual(['That address is already in use. Try another.']);
+    });
+
+    it('keeps an address the person wrote when the name changes, until they empty it', async () => {
+      showPage();
+      type('Organization name', 'Riverside Community Church');
+      type('Your web address', 'riverside');
+      type('Organization name', 'Riverside Community Church of Ottawa');
+      expect(fieldLabelled('Your web address').value).toBe('riverside');
+
+      type('Your web address', '');
+      type('Organization name', 'Riverside');
+      expect(fieldLabelled('Your web address').value).toBe('riverside');
+    });
+
+    it('says what is wrong with the writing, and does not leave the step', async () => {
+      showPage();
+      fillAccount();
+      type('Your web address', 'riverside church');
+      clickButton('Continue');
+      await settle();
+
+      expect(messages()).toEqual(['Use only letters, numbers and hyphens, with no hyphen at the start or the end.']);
+      expect(component['step']()).toBe(1);
+      expect(mockAuthSvc.checkWorkspaceAddress).not.toHaveBeenCalled();
+    });
+
+    it('does not leave the step with an address that is taken', async () => {
+      mockAuthSvc.checkWorkspaceAddress.mockResolvedValue({
+        available: false,
+        slug: 'riverside',
+        message: 'That address is already in use. Try another.',
+      });
+      showPage();
+      fillAccount();
+      type('Your web address', 'riverside');
+      // Continue is pressed before the pause has passed: the step waits for the answer.
+      clickButton('Continue');
+      await settle();
+
+      expect(mockAuthSvc.checkWorkspaceAddress).toHaveBeenCalledTimes(1);
+      expect(messages()).toEqual(['That address is already in use. Try another.']);
+      expect(component['step']()).toBe(1);
+      expect(status()).toBe('');
+    });
+
+    it('goes on once the answer says the address is free', async () => {
+      showPage();
+      fillAccount();
+      type('Your web address', 'riverside');
+      clickButton('Continue');
+      await settle();
+      expect(component['step']()).toBe(2);
+    });
+
+    it('sends the address with the sign-up', async () => {
+      walkToLastStep();
+      await component.join();
+      expect(mockAuthSvc.signUp).toHaveBeenCalledWith(expect.objectContaining({ slug: 'acme-corp' }));
+    });
+
+    it('returns to the first step when the address was taken in the meantime', async () => {
+      mockAuthSvc.signUp.mockRejectedValue(new Error('That address is already in use. Try another.'));
+      walkToLastStep();
+      await component.join();
+
+      expect(mockAlertSvc.showError).toHaveBeenCalledWith('That address is already in use. Try another.');
+      expect(component['step']()).toBe(1);
+    });
   });
 
   it('should move to step 2 once the account fields are filled', () => {
@@ -657,6 +772,7 @@ describe('SignUpPage', () => {
 
     expect(mockAuthSvc.signUp).toHaveBeenCalledWith({
       organization: 'Acme Corp',
+      slug: 'acme-corp',
       email: 'test@example.com',
       password: 'validPassword123',
       first_name: 'John',

@@ -173,6 +173,10 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       'sla settings',
       'workspace',
       'boundaries',
+      'web address',
+      'change address',
+      'subdomain',
+      'pplforms',
     ],
     related: ['users-roles', 'district-boundaries', 'newsletters', 'dashboard', 'profile'],
     blocks: [
@@ -198,7 +202,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          '**Organization**: your name, contact details, and mailing address, plus the settings everyone sees the effect of — **time zone**, **currency**, **date format**, and the **default theme** for people who have not picked their own. Time zone is the one worth setting first: it decides what “9am” means for service levels and working hours, and which day a date belongs to across the app, and event and shift times are typed and shown in it. Date format decides whether dates across the app are written with the month or the day first, such as 01/10/2025 or 10/01/2025. In lists and charts the month is a short word, and a date in this year is written without the year. Currency is used for donations, pledges, and event pricing — both what a donor is charged and what you see. Each donation and tax receipt also records its own currency when it is created, and a receipt is always printed in that currency. A workspace accepts gifts in one currency, so choose it before you take your first gift. You cannot change it while the workspace has gifts or monthly gifts in that currency; the sample gifts of a new workspace do not prevent it. If Stripe has already taken a payment in another currency, the gift is recorded in that currency and is not converted. It is shown separately in totals, and it does not count toward the contribution limit or the **Donated this year** rule of a list.',
+          '**Organization**: your name, contact details, mailing address and web address (see **Your web address** below), plus the settings everyone sees the effect of — **time zone**, **currency**, **date format**, and the **default theme** for people who have not picked their own. Time zone is the one worth setting first: it decides what “9am” means for service levels and working hours, and which day a date belongs to across the app, and event and shift times are typed and shown in it. Date format decides whether dates across the app are written with the month or the day first, such as 01/10/2025 or 10/01/2025. In lists and charts the month is a short word, and a date in this year is written without the year. Currency is used for donations, pledges, and event pricing — both what a donor is charged and what you see. Each donation and tax receipt also records its own currency when it is created, and a receipt is always printed in that currency. A workspace accepts gifts in one currency, so choose it before you take your first gift. You cannot change it while the workspace has gifts or monthly gifts in that currency; the sample gifts of a new workspace do not prevent it. If Stripe has already taken a payment in another currency, the gift is recorded in that currency and is not converted. It is shown separately in totals, and it does not count toward the contribution limit or the **Donated this year** rule of a list.',
           '**Modules** lets administrators select Constituency office, Political campaign, Non-profit or Church. The type sets labels and defaults. Donations starts off for constituency offices. Hiding a module changes navigation, not user permissions. Keep constituency and campaign records in separate workspaces.',
           '**Campaigns** lets administrators manage campaign contexts and assignments. See [Campaigns and contexts](/help/campaigns-contexts) and [Campaign jurisdictions](/help/campaign-jurisdictions).',
           '**Boundaries** lets you select a published map, import district columns from CSV, upload GeoJSON or draw areas. Boundary maps need the **Movement** plan or the **Campaign add-on**, and importing names works on every plan. See [Boundary maps](/help/district-boundaries).',
@@ -216,6 +220,25 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
           '**Account** lets the workspace owner pause the workspace or schedule its deletion. Scheduling a deletion asks for the owner’s password or a passkey. A scheduled deletion can be cancelled for 30 days, then the data is removed. If you have a paid plan, its invoices are stopped while deletion is scheduled and start again if it is cancelled. Donors’ monthly gifts keep charging during those 30 days and are cancelled when the data is removed. pplCRM does not email the donors about it. Export the records you need first. Admins cannot pause or delete a workspace, but they can reactivate a paused one or cancel a scheduled deletion.',
         ],
       },
+      { kind: 'h2', id: 'web-address', text: 'Your web address' },
+      {
+        kind: 'p',
+        text: 'Every workspace has one web address, such as `yourname.pplforms.com`. You choose it when you sign up. Your website, forms, event and shift pages and donation pages are all at that address, and so are the unsubscribe links in your newsletters and automation emails.',
+      },
+      {
+        kind: 'p',
+        text: 'To change it, an Owner or Admin opens **Organization** in [Workspace settings](/workspace), types a new address under **Web address** and clicks **Change address**. A line under the box says whether the address is available. An address has 3 to 40 characters: letters, numbers and hyphens, with no hyphen at the start or the end.',
+      },
+      {
+        kind: 'list',
+        items: [
+          '**Links you have already shared keep working.** An address you used before still opens your pages, so posters, emails and code pasted into another website do not break. Nobody else can take an address you have used.',
+          '**You can go back.** Changing to an address you used before is always allowed.',
+          '**Three changes in 30 days.** You can change to a new address three times in any 30 days. Going back to an earlier address does not count.',
+          '**Your pplCRM sender address changes to match.** If you send email from your workspace’s pplCRM address, it becomes the new name at the same domain. Drafts and scheduled newsletters are updated. Replies go to your reply-to address, as before.',
+          '**Copy your links again when you can.** Links and embed code copied after the change use the new address.',
+        ],
+      },
       { kind: 'h2', id: 'billing', text: 'Plans and billing' },
       {
         kind: 'p',
@@ -228,6 +251,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
           '**Grassroots** adds a third staff seat, forms, donations, automations, lists, volunteer teams, events and API access.',
           '**Movement** adds the shared inbox and includes **5** staff seats. Each seat after that is **$20 a month**, or $200 a year with annual billing. It also has **boundary maps** and **500 address lookups a month**, which show the riding or district of a household.',
           '**Campaign add-on** adds canvassing, delivery outings, field reports, the volunteer app for unlimited volunteers, **boundary maps**, **10,000** more address lookups a month and **5** more staff seats. It costs **$99 a month** with either paid plan.',
+          '**Custom domain add-on** shows your public pages at a domain of your own, such as `www.example.org`. It costs **$10 a month**, or **$100 a year** on an annual plan, with either paid plan. See [Use your own domain](/help/custom-domain).',
           '**Enterprise**: for federations, parties, and multi-office operations with custom needs. Pricing is negotiated directly. Reach out from the [Billing](/workspace/billing) page.',
         ],
       },
@@ -886,6 +910,110 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
           'Work outward from the pins. The doors you actually have are the only part of the map that matters; empty ground can be sloppy without costing you anything.',
           'Trace a shared edge by snapping onto the neighbour’s corners rather than eyeballing a parallel line. It is faster and it removes the gap and the overlap in one go.',
           'Save after each area rather than after all of them. You find a seam problem when one shape is wrong, not when twelve are.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'custom-domain',
+    category: 'admin',
+    title: 'Use your own domain',
+    summary:
+      'Show your website, forms and event pages at a domain of your own, such as www.example.org, by adding one record where you manage the domain.',
+    keywords: [
+      'custom domain',
+      'own domain',
+      'domain name',
+      'dns',
+      'cname',
+      'www',
+      'godaddy',
+      'namecheap',
+      'cloudflare',
+      'squarespace domains',
+      'web address',
+      'add-on',
+    ],
+    related: ['settings', 'website'],
+    blocks: [
+      {
+        kind: 'p',
+        text: 'Your public pages are at your pplCRM address, such as `yourname.pplforms.com`. With the Custom domain add-on they also open at a domain you own, such as `www.example.org`: your [website](/help/website), your forms, and your event, shift and donation pages.',
+      },
+      {
+        kind: 'callout',
+        tone: 'info',
+        title: 'What it costs',
+        text: 'The add-on is $10 a month, or $100 a year if you pay for your plan by the year. It is available on the Grassroots and Movement plans and covers one domain. You buy the domain name itself separately, from a domain seller.',
+      },
+      { kind: 'h2', id: 'connect', text: 'Connect your domain' },
+      {
+        kind: 'steps',
+        items: [
+          {
+            title: 'Add the add-on',
+            detail:
+              'An owner or Admin opens [Workspace settings](/workspace), **Organization**, and finds **Your own domain** under the web address. Click **Add a custom domain** and pay on the page that opens.',
+          },
+          {
+            title: 'Enter your domain',
+            detail:
+              'Type the address you want, with its first part, such as `www.example.org` or `give.example.org`, and click **Connect domain**. pplCRM then shows one record to add.',
+          },
+          {
+            title: 'Add the record where you manage your domain',
+            detail:
+              'Sign in at the company you bought the domain from, open its DNS settings, and add a record with the three values pplCRM shows: type **CNAME**, the name (for example `www`), and the value (your pplCRM address, such as `yourname.pplforms.com`). Save it.',
+          },
+          {
+            title: 'Wait for “Live”',
+            detail:
+              'It usually takes a few minutes, and can take up to a day. Click **Check again** to look. When the page says **Live**, your domain works and has its own security certificate.',
+          },
+        ],
+      },
+      { kind: 'h2', id: 'where', text: 'Where to add the record' },
+      {
+        kind: 'p',
+        text: 'Every domain seller has a page for DNS records. The names differ a little:',
+      },
+      {
+        kind: 'list',
+        items: [
+          '**GoDaddy**: My Products, your domain, **DNS**, then **Add New Record**.',
+          '**Namecheap**: Domain List, **Manage**, **Advanced DNS**, then **Add New Record**.',
+          '**Squarespace Domains** (formerly Google Domains): Domains, your domain, **DNS**, **DNS Settings**, then **Add record**.',
+          '**Cloudflare**: your domain, **DNS**, **Records**, then **Add record**. Set **Proxy status** to **DNS only** (the grey cloud). With the orange cloud on, pplCRM cannot see the record.',
+        ],
+      },
+      {
+        kind: 'p',
+        text: 'If a record for the same name already exists (often an **A** or **CNAME** record for `www`), remove or replace it. A name can have only one.',
+      },
+      { kind: 'h2', id: 'bare', text: 'The address without www' },
+      {
+        kind: 'p',
+        text: 'A CNAME record cannot be added to a bare domain such as `example.org`, so pplCRM asks for a first part such as `www`. To make `example.org` work too, turn on **forwarding** (also called a redirect) at your domain seller, from `example.org` to `https://www.example.org`. Most sellers offer it free on the same page as the DNS records.',
+      },
+      { kind: 'h2', id: 'know', text: 'Good to know' },
+      {
+        kind: 'list',
+        items: [
+          'Your pplCRM address keeps working. Links you have already shared do not break, and the links pplCRM copies for you still use it.',
+          'The value of the record is your pplCRM address. If you later [change that address](/help/settings), the record keeps working.',
+          'One domain per workspace. To use a different one, click **Disconnect** and connect the new one.',
+          'To stop, click **End the add-on**. Your domain keeps working until the end of the period you paid for. If you move to the Free plan, the add-on ends with your plan.',
+        ],
+      },
+      { kind: 'h2', id: 'trouble', text: 'If it stays on “Waiting for DNS”' },
+      {
+        kind: 'list',
+        items: [
+          'Check the three values again. The value must be your pplCRM address exactly as shown.',
+          'Some sellers add your domain to the name by themselves. Enter only `www`, not `www.example.org`, if the result shows the domain twice.',
+          'Remove any other record for the same name.',
+          'On Cloudflare, set the record to **DNS only**.',
+          'If the page says another workspace has connected the domain, add the record first and then click **Connect domain** again. The record decides which workspace a domain belongs to.',
         ],
       },
     ],

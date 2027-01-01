@@ -1,6 +1,6 @@
 import type { Kysely, Transaction } from 'kysely';
 
-import { getPlanDef } from '@common';
+import { getPlanDef, normFormerWorkspaceAddresses } from '@common';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../env';
 import { isValidSendgridKey } from './sendgrid-whitelabel.service';
@@ -30,6 +30,11 @@ const VERIFIED_STATUS = 'verified';
  */
 export interface FromAddressPolicy {
   slug: string | null;
+  /**
+   * Addresses the workspace used before. They stay its own (nobody else can take them), so a
+   * newsletter that was being sent when the address changed is not refused halfway.
+   */
+  formerSlugs?: string[];
   verifiedDomains: VerifiedDomainRow[];
   /**
    * True when this workspace's mail goes out through the shared free-tier subuser. SendGrid signs that
@@ -74,7 +79,7 @@ export function isSendableFromAddress(email: string, policy: FromAddressPolicy):
   if (!address) return false;
 
   if (isSharedSendingAddress(address)) {
-    return isOwnSharedSendingAddress(address, policy.slug);
+    return [policy.slug, ...(policy.formerSlugs ?? [])].some((slug) => isOwnSharedSendingAddress(address, slug));
   }
 
   const verified = verifiedDomainOf(address, policy);
@@ -104,7 +109,11 @@ export function freeTierSetupMessage(email: string, policy: FromAddressPolicy): 
 /** Load the tenant slug and verified-domain list the rule needs, for callers holding only a db handle. */
 export async function loadFromAddressPolicy(db: Db, tenantId: string): Promise<FromAddressPolicy> {
   const [tenant, rows] = await Promise.all([
-    db.selectFrom('tenants').select(['slug', 'subscription_plan']).where('id', '=', tenantId).executeTakeFirst(),
+    db
+      .selectFrom('tenants')
+      .select(['slug', 'former_slugs', 'subscription_plan'])
+      .where('id', '=', tenantId)
+      .executeTakeFirst(),
     db
       .selectFrom('settings')
       .select(['key', 'value'])
@@ -120,6 +129,7 @@ export async function loadFromAddressPolicy(db: Db, tenantId: string): Promise<F
 
   return {
     slug: tenant?.slug ?? null,
+    formerSlugs: normFormerWorkspaceAddresses(tenant?.former_slugs).map((entry) => entry.slug),
     verifiedDomains: toVerifiedDomains(stored.get(VERIFIED_DOMAINS_KEY)),
     // The same choice the send jobs make (newsletter.handlers.ts, automation-mail.handlers.ts).
     usesFreeTierSubuser:

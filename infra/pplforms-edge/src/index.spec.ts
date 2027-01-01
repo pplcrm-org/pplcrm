@@ -81,6 +81,50 @@ describe('which organization a request belongs to', () => {
   );
 });
 
+describe('an organization on its own domain', () => {
+  const OWN = 'https://www.riversidechurch.org';
+
+  it('names the organization by the host name, not by a subdomain', async () => {
+    await visit(`${OWN}/api/site`);
+    expect(call().url.href).toBe(`${BACKEND}/api/site?h=www.riversidechurch.org`);
+  });
+
+  it('lets the visitor choose neither name', async () => {
+    await visit(`${OWN}/d/spring?t=attacker&h=attacker.org&a=1`);
+    const { url } = call();
+    expect(url.pathname).toBe('/api/forms/d/spring');
+    expect(url.searchParams.getAll('h')).toEqual(['www.riversidechurch.org']);
+    expect(url.searchParams.has('t')).toBe(false);
+    expect(url.searchParams.get('a')).toBe('1');
+  });
+
+  it('reads the host name without regard to capitals', async () => {
+    await visit('https://WWW.RiversideChurch.org/api/site');
+    expect(call().url.searchParams.get('h')).toBe('www.riversidechurch.org');
+  });
+
+  it('takes no domain name from the visitor on a subdomain of ours', async () => {
+    await visit(`${ORG}/api/site?h=www.riversidechurch.org`);
+    const { url } = call();
+    expect(url.searchParams.has('h')).toBe(false);
+    expect(url.searchParams.getAll('t')).toEqual(['maple']);
+  });
+
+  it('serves the page files there too', async () => {
+    const res = await visit(`${OWN}/f/join`);
+    expect(await res.text()).toBe('page file');
+    expect(backend).not.toHaveBeenCalled();
+  });
+
+  it.each(['https://pplforms-edge.example.workers.dev', 'http://localhost'])(
+    '%s is not an organization’s domain',
+    async (origin) => {
+      await visit(`${origin}/api/forms/x?a=1`);
+      expect(call().url.searchParams.has('h')).toBe(false);
+    },
+  );
+});
+
 describe('where a request goes', () => {
   it('sends a donation page to the backend address that renders it', async () => {
     const res = await visit(`${ORG}/d/spring`);
@@ -125,6 +169,8 @@ describe('what the visitor gets back', () => {
 
   it.each([
     ['/d/spring', 'text/html; charset=utf-8'],
+    // The link in an organization's email: a person opens it, so it gets a page too.
+    ['/api/unsubscribe/abc.def', 'text/html; charset=utf-8'],
     ['/api/forms/spring', 'application/json'],
   ])('when the backend cannot be reached, %s answers 503 as %s without the cause', async (path, type) => {
     backend.mockRejectedValue(new Error('connect ECONNREFUSED 10.0.0.4'));

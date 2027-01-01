@@ -10,6 +10,8 @@ import { TransactionalEmailService } from '../../lib/mail/transactional-mail.ser
 import { isReservedStorageKey } from '../../lib/storage-key';
 import { CRON_JOBS } from '../../lib/jobs/cron-registry';
 import { scheduleNextRun } from '../../lib/jobs/reschedule';
+import { deleteCustomHostnameQuietly } from '../../lib/cloudflare-custom-hostnames';
+import { readCustomDomain } from '../../lib/custom-domain';
 import { enqueueWipedTenantCleanup } from '../../lib/jobs/wiped-tenant-queue';
 import { getConnectedAccountId } from '../../modules/donations/stripe-connect';
 
@@ -121,6 +123,7 @@ export const TENANT_SCOPED_TABLES = [
   'persons',
   'potential_duplicates',
   'settings',
+  'sites',
   'tags',
   'task_attachments',
   'task_comments',
@@ -311,11 +314,12 @@ interface OwnerContact {
 async function wipeDueTenant(db: Kysely<Models>, tenantId: string, now: Date): Promise<OwnerContact[] | null> {
   // Reads on its own connection, so not inside the transaction.
   const accountId = (await getConnectedAccountId(tenantId)) ?? null;
+  const ownDomain = await readCustomDomain(db, tenantId);
 
-  return withStatementTimeout(db, WHOLE_WORKSPACE_STATEMENT_TIMEOUT_MS, async (trx) => {
+  const owners = await withStatementTimeout(db, WHOLE_WORKSPACE_STATEMENT_TIMEOUT_MS, async (trx) => {
     const tenant = await trx
       .selectFrom('tenants')
-      .select(['stripe_subscription_id', 'campaign_addon_subscription_id'])
+      .select(['stripe_subscription_id', 'campaign_addon_subscription_id', 'domain_addon_subscription_id'])
       .where('id', '=', tenantId)
       .where('deletion_scheduled_at', '<=', now)
       .forUpdate()
@@ -342,15 +346,21 @@ async function wipeDueTenant(db: Kysely<Models>, tenantId: string, now: Date): P
     await wipeTenant(trx, tenantId);
     await enqueueWipedTenantCleanup(trx, {
       tenantId,
-      subscriptionIds: [tenant.stripe_subscription_id, tenant.campaign_addon_subscription_id].filter(
-        (id) => id != null,
-      ),
+      subscriptionIds: [
+        tenant.stripe_subscription_id,
+        tenant.campaign_addon_subscription_id,
+        tenant.domain_addon_subscription_id,
+      ].filter((id) => id != null),
       accountId,
       giftSubscriptionIds: pledges.map((pledge) => pledge.stripe_subscription_id).filter((id) => id != null),
       fileKeys,
     });
     return owners;
   });
+  // The workspace is gone: its own domain must stop opening pplCRM. Not a job, because a hostname that
+  // stays behind at Cloudflare serves "Page not found" and is logged for removal by hand.
+  if (owners) await deleteCustomHostnameQuietly(ownDomain?.hostnameId ?? null, 'wipeDueTenant');
+  return owners;
 }
 
 /** Tombstone one user, unless the deletion was cancelled after the job listed it. Returns the avatar's blob key. */

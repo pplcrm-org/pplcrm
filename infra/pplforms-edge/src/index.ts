@@ -10,6 +10,8 @@
  *
  * On both proxied paths the request hostname decides the tenant: `?t=<org>` is set from the
  * subdomain, overwriting anything the caller sent (see `forwardedSearch`).
+ * On an organization's own domain (the Custom domain add-on, routed here by Cloudflare for SaaS) it is
+ * `?h=<host name>` instead, which the visitor cannot choose either.
  *
  * All of this makes every public call **same-origin** on `<org>.pplforms.com`, which is why backend
  * CORS stays locked to the CRM origin (do NOT widen it). See
@@ -32,6 +34,8 @@ interface Env {
    * below was written here. Unset = the address is not sent and the backend sees a Cloudflare one.
    */
   EDGE_PROXY_SECRET?: string;
+  /** The domain whose subdomains name organizations. Unset = `pplforms.com`. Any other host is a customer's own domain. */
+  PUBLIC_BASE_DOMAIN?: string;
 }
 
 /**
@@ -73,13 +77,40 @@ function orgFromHost(hostname: string): string | null {
  * Hosts that name no org (the apex, `www`, anything under three labels) keep the caller's query
  * byte-for-byte, exactly as before — they have no subdomain to assert.
  */
-function forwardedSearch(url: URL): string {
-  const org = orgFromHost(url.hostname);
-  if (!org) return url.search;
+function forwardedSearch(url: URL, env: Env): string {
+  const ownDomain = customDomainOf(url.hostname, env);
+  const org = ownDomain ? null : orgFromHost(url.hostname);
+  if (!ownDomain && !org) return url.search;
   const params = new URLSearchParams(url.search);
-  params.set('t', org);
-  // Non-empty by construction: `t` was just set.
+  // Exactly one of the two names the organization, and the visitor chooses neither.
+  if (ownDomain) {
+    params.delete('t');
+    params.set('h', ownDomain);
+  } else if (org) {
+    params.delete('h');
+    params.set('t', org);
+  }
+  // Non-empty by construction: one of the two was just set.
   return `?${params.toString()}`;
+}
+
+/** The domain of `*.pplforms.com` itself, where `PUBLIC_BASE_DOMAIN` is not set. */
+const DEFAULT_BASE_DOMAIN = 'pplforms.com';
+
+/**
+ * The host name when the request arrived on an organization's own domain (`www.example.org`, which
+ * Cloudflare for SaaS routes here), or null on our own domain. The backend finds the organization that
+ * connected it (`?h=`, apps/backend/src/app/lib/public-tenant.ts), as it finds one by `?t=` on a
+ * subdomain of ours. Cloudflare sends a domain here only after its owner pointed it at us, so the host
+ * name is as trustworthy as a subdomain.
+ */
+function customDomainOf(hostname: string, env: Env): string | null {
+  const host = hostname.toLowerCase();
+  const base = (env.PUBLIC_BASE_DOMAIN?.trim() || DEFAULT_BASE_DOMAIN).toLowerCase();
+  if (host === base || host.endsWith(`.${base}`)) return null;
+  // Previews of this Worker, and a local run.
+  if (host.endsWith('.workers.dev') || host === 'localhost' || !host.includes('.')) return null;
+  return host;
 }
 
 /**
@@ -91,7 +122,7 @@ function backendTarget(url: URL, env: Env): string | null {
   if (!isDonationPage && !url.pathname.startsWith('/api/')) return null;
   // Both proxied paths get the subdomain's `t`: on `<org>.pplforms.com` every legitimate API call
   // (form config, submit, event RSVP) originates from that org's own page.
-  const search = forwardedSearch(url);
+  const search = forwardedSearch(url, env);
   // Donation page: /d/:slug → /api/forms/d/:slug. Everything else under /api/* keeps its path.
   return isDonationPage
     ? `${env.BACKEND_ORIGIN}/api/forms/d/${url.pathname.slice('/d/'.length)}${search}`
@@ -130,7 +161,15 @@ const BACKEND_TIMEOUT_MS = 30_000;
 
 const UNAVAILABLE_MESSAGE = 'pplCRM is temporarily unreachable. Please try again in a minute.';
 
-/** The backend is down/unreachable — a browser navigation (donation page /d/*) gets a tiny page. */
+/**
+ * The proxied addresses that a person opens in a browser: the donation page, and the unsubscribe page
+ * that the links in an organization's email open.
+ */
+function isPageForPeople(url: URL): boolean {
+  return url.pathname.startsWith('/d/') || url.pathname.startsWith('/api/unsubscribe/');
+}
+
+/** The backend is down/unreachable — a browser navigation (see `isPageForPeople`) gets a tiny page. */
 function unavailableHtml(): Response {
   const html = `<!doctype html>
 <html lang="en">
@@ -179,7 +218,7 @@ export default {
     } catch {
       // fetch only *throws* on network-level failure (backend down, DNS, timeout) — backend 5xx
       // responses pass through above untouched.
-      return url.pathname.startsWith('/d/') ? unavailableHtml() : unavailableJson();
+      return isPageForPeople(url) ? unavailableHtml() : unavailableJson();
     }
   },
 };

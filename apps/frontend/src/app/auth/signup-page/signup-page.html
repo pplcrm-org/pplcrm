@@ -30,9 +30,31 @@
       hint="Joining an existing workspace? Ask an admin for an invitation."
       [formField]="form.organization"
       autocomplete="organization"
+      (input)="onOrganizationTyped()"
     >
       <pc-icon pc-prefix [size]="4" name="briefcase" />
     </pc-input>
+
+    <!-- Prefilled from the name above until the person writes their own. -->
+    <div class="flex flex-col gap-1">
+      <pc-input
+        label="Your web address"
+        hint="Your website, forms and sign-up pages will be at this address. You can change it later in Workspace settings."
+        [formField]="form.slug"
+        autocomplete="off"
+        (input)="onAddressTyped()"
+      >
+        <pc-icon pc-prefix [size]="4" name="globe-americas" />
+        <span pc-suffix class="text-base-content/70">{{ addressSuffix }}</span>
+      </pc-input>
+      <p class="min-h-4 text-xs" role="status" data-testid="address-status">
+        @switch (addressState().kind) { @case ('checking') {
+        <span class="text-base-content/70">Checking…</span>
+        } @case ('free') {
+        <span class="text-success">This address is available.</span>
+        } }
+      </p>
+    </div>
 
     <pc-input label="Email address" type="email" [formField]="form.email" autocomplete="email">
       <pc-icon pc-prefix [size]="4" name="at-symbol" />
@@ -54,8 +76,8 @@
       >By creating your workspace, you agree to the
       <a href="https://pplcrm.com/eula" target="_blank" rel="noopener" class="link">EULA</a>
       and
-      <a href="https://pplcrm.com/privacy" target="_blank" rel="noopener" class="link">Privacy Policy</a>. Your name and
-      organization name can be changed later in Workspace settings.</span
+      <a href="https://pplcrm.com/privacy" target="_blank" rel="noopener" class="link">Privacy Policy</a>. Your name,
+      organization name and web address can be changed later in Workspace settings.</span
     >
     }
 

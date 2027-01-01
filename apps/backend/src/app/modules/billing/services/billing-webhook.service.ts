@@ -17,6 +17,7 @@ import { queueFreeTierDomainAssociation } from '../../settings/free-tier-domains
 import { catchUpAddresses } from '../address-catch-up';
 import { syncInboxPurgeSchedule } from '../inbox-purge';
 import { applyCampaignAddon, endCampaignAddonWithoutPlan, isCampaignAddon } from '../campaign-addon';
+import { applyCustomDomainAddon, endCustomDomainAddonWithoutPlan, isCustomDomainAddon } from '../custom-domain-addon';
 import { currentSeatLimit, readSeatColumns } from '../extra-seats';
 import { NOTHING_PAID_BEYOND, paidColumnsAfterChange } from '../paid-quantity';
 import { countStaffSeats, countUsersBeyondFree, endSessionsHeldForOwners } from '../staff-seats';
@@ -136,6 +137,10 @@ export class BillingWebhookService {
     const bought = await getStripe().subscriptions.retrieve(subscriptionId);
     if (isCampaignAddon(session)) {
       await applyCampaignAddon(tenantId, bought);
+      return;
+    }
+    if (isCustomDomainAddon(session)) {
+      await applyCustomDomainAddon(tenantId, bought);
       return;
     }
     if (isEndedSubscriptionStatus(bought.status)) {
@@ -272,6 +277,10 @@ export class BillingWebhookService {
       if (isRecovered) subscription = await getStripe().subscriptions.retrieve(subscriptionId);
       if (isCampaignAddon(subscription)) {
         await applyCampaignAddon(dbTenant.id, subscription);
+        return;
+      }
+      if (isCustomDomainAddon(subscription)) {
+        await applyCustomDomainAddon(dbTenant.id, subscription);
         return;
       }
       // The tenant was matched by CUSTOMER id, but a customer can carry a stray second
@@ -454,6 +463,10 @@ export class BillingWebhookService {
     if (dbTenant) {
       if (isCampaignAddon(subscription)) {
         await applyCampaignAddon(dbTenant.id, subscription);
+        return;
+      }
+      if (isCustomDomainAddon(subscription)) {
+        await applyCustomDomainAddon(dbTenant.id, subscription);
         return;
       }
       // Matched by CUSTOMER id — cancelling a stray second subscription must not drop a
@@ -645,6 +658,7 @@ export class BillingWebhookService {
     if (!tenant) return;
 
     const campaignAddonEnded = await endCampaignAddonWithoutPlan(tenantId);
+    await endCustomDomainAddonWithoutPlan(tenantId);
 
     // 0. Keep the synced-inbox purge schedule in step with the plan: a downgrade below Movement
     // starts the 30-day deletion clock, an upgrade (including inside the window) cancels it. Runs

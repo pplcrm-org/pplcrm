@@ -376,6 +376,16 @@
           <!-- Save/Cancel live in the page header (§save-in-header); hidden submit keeps Enter-to-save working -->
           <button type="submit" class="hidden" aria-hidden="true" tabindex="-1"></button>
         </form>
+
+        @if (section.config.id === 'organization') {
+        <!-- Outside the form: the address is changed by its own button, not by the section's Save. -->
+        <div class="border-t border-line pt-6">
+          <pc-workspace-address />
+        </div>
+        <div class="border-t border-line pt-6">
+          <pc-custom-domain />
+        </div>
+        }
       </section>
       } }
 

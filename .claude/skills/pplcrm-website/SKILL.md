@@ -1,0 +1,125 @@
+---
+name: pplcrm-website
+description: "The one-page public website of a workspace (`<org>.pplforms.com/`): the `sites` table (one row per workspace), the three templates (church / campaign / office) and their scoped styles, the `/website` editor, the public `GET /api/site` route, and how the page shows live forms, events, shifts and the donation page. USE WHEN editing anything under experiences/sites or the sites backend module, adding a template or a section, changing what the front page of the public domain shows, or embedding the live form in another page. EXAMPLES: 'add a fourth template', 'why is the website preview different from the live page', 'add a text to the website', 'the root of pplforms.com says Page not found'."
+---
+
+# pplCRM one-page website
+
+One page per workspace, at the root of its public address. It is a template filled in with a few
+texts, not a page builder: there are no blocks to drag. Added 2027-01-01.
+
+## Where things are
+
+| Part                                                         | Path                                                                              |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| Shared model: templates, text limits, defaults, `PublicSite` | `libs/common/src/lib/sites.ts`                                                    |
+| Zod input `SaveSiteObj`                                      | `libs/common/src/lib/schemas/sites.schema.ts`                                     |
+| Table `sites` (UNIQUE `tenant_id`, RLS)                      | `apps/backend/src/app/_migrations/2027-01-01-sites.ts`                            |
+| Backend module (repo, controller, tRPC router, public route) | `apps/backend/src/app/modules/sites/`                                             |
+| Upcoming published events for a workspace                    | `GET /api/event-pages/org` in `modules/events/routes/events-public.route.ts`      |
+| Templates, container, public page, editor                    | `apps/frontend/src/app/experiences/sites/ui/`                                     |
+| Editor's form model (pure functions)                         | `apps/frontend/src/app/experiences/sites/site-editor-model.ts`                    |
+| Template styles (global)                                     | `apps/frontend/src/app/experiences/sites/site-templates.css`                      |
+| Front-page route on the public domain                        | `publicDomainSiteRoute` in `apps/frontend/src/app/routing/public-domain-route.ts` |
+| Help article                                                 | `website` in `libs/common/src/lib/help/articles/engagement.ts`                    |
+
+## Rules that are easy to break
+
+- **The site stores text and choices, never a copy of a form or an event.** `sites` holds the ids of
+  up to three `web_forms` rows (main form, email sign-up form, donation page) and two switches. The
+  page reads the forms, events and shifts each time it is opened, so they are never stale.
+- **A form shows only when it is published and of the right kind.** `SitesController.getPublic` gives
+  a slug only then; `previewSite()` in the editor model applies the same rule, so the preview and the
+  live page agree. Change one, change the other.
+- **Plan:** a site is on the plans with `forms`. `sites.save/publish/unpublish` are
+  `adminOrOwnerProcedure` + `planFeatureGate('forms')`; `sites.editor` (the read) has no plan gate,
+  so a workspace that moved to Free still sees what it made. `getPublic` returns null without the
+  feature, and the public route answers 404.
+- **Saving never changes the status.** `SitesRepo.save` upserts on `tenant_id` and leaves `status`
+  alone; only `publish`/`unpublish` set it. Saving a published site changes the live page at once.
+- **The picture** must be one of the workspace's own newsletter images (`refuseForeignPicture`
+  compares the address with `newsletterImageUrl(...)`). `newsletter-images.repo.ts`
+  `isUsedInContent` counts a site's `photo_url`, so the 30-day sweep of unused images leaves it.
+- **Text limits live in one table,** `SITE_TEXT_LIMITS` (per text) and `SITE_TEXT_MAX` (per kind).
+  The Zod schema, `normSiteContent` and the editor's validator all read it.
+- **A new text** needs: `SiteContent`, `SITE_TEXT_LIMITS`, `SiteContentObj`, `normSiteContent`,
+  `defaultSiteContent` (every template), `SITE_TEXT_KEYS` in the editor model, a field in
+  `site-editor.html`, and the template(s) that show it. `sites.spec.ts` (common) checks the limits
+  of every key in the table.
+
+## Templates and styles
+
+- Each template is a component extending `SiteTemplateView` (`site-template.ts`), which holds the
+  inputs and the "is there anything to show" computeds. A template shows a section only when it has
+  content; in the editor (`preview`) an empty place says what goes there.
+- The look is a **scoped DaisyUI theme**, not custom colour classes: `pc-site-view` renders
+  `.pc-site[data-site=<template>][data-theme=light]` with `--site-accent` set inline, and
+  `site-templates.css` maps `--color-primary` and friends from it. That is how the embedded DaisyUI
+  form controls take the template's look. The accent must be one of the template's four
+  (`SITE_TEMPLATE_INFO[template].accents`; the schema and the DB check both enforce a hex value).
+- The CSS is a **global file** imported from `apps/frontend/src/styles.css`, because a component's
+  styles may be 4 kB at most (`apps/frontend/project.json`). `styles.spec.ts` requires every class
+  used in a template to be ruled there or be a Tailwind/DaisyUI class.
+- Sizes use **container units** (`cqw`, `@container`), not the window's: in the editor the site is a
+  panel. The preview is also drawn at `zoom: 0.6` (`.site-in-preview`) so the panel shows the desktop
+  layout.
+- Fonts are self-hosted `@fontsource-variable/*` packages (Newsreader, Figtree, Archivo, Public
+  Sans). Do not load fonts from another host: the privacy page says public pages load nothing from
+  third parties.
+
+## The live form inside the page
+
+`PublicFormComponent` (`experiences/forms/ui/public-form.ts`) has an embedded mode: `embeddedSlug`,
+`tenant` and `inert`. Embedded, it renders the form alone (no `pc-public-page`, no heading, no page
+title), names the `<form>` with `aria-label`, and prefixes its field ids with the slug
+(`answerId(key, scope)`) so two forms on one page do not share ids. `inert` (the editor's preview)
+disables Send. `pc-site-form` wraps it. Use `publicApiBase()` (not `apiBase()`) in anything shown
+both to supporters and inside the CRM.
+
+## Routing
+
+`publicDomainSiteRoute` must stay first in `app.routes.ts`, before `publicDomainNotFoundRoute`: on
+the public domain the empty path is the site, every other non-supporter address is "Page not found".
+The page itself shows "Page not found" when `GET /api/site` answers 404. The pplforms Worker needs
+no change: it already serves the SPA for every path and proxies `/api/*`.
+
+## Seeing it locally
+
+The public page needs `<slug>.localhost:4200`, and the dev backend's CORS accepts only
+`localhost:4200`. Launch the test browser with `--disable-web-security` for the public page only;
+in production the page and its API share one address. The editor at `/website` needs no such step.
+
+## The workspace's own domain (Custom domain add-on, 2027-01-03)
+
+The site, and every other public page, also opens at one domain of the customer's (`www.example.org`).
+Help article `custom-domain`; the block is `<pc-custom-domain>` in Workspace settings → Organization
+(`experiences/settings/domain/custom-domain.ts`).
+
+- **Add-on:** `CUSTOM_DOMAIN_ADDON` in `libs/common/src/lib/billing/plans.ts`: $10 a month or $100 a
+  year (the plan's interval), on Grassroots and Movement, one domain. A Stripe subscription of its own
+  with metadata `kind: 'custom_domain_addon'`, like the Campaign add-on:
+  `modules/billing/custom-domain-addon.ts`, columns `tenants.domain_addon_*`. When it ends, or the plan
+  goes Free, or the workspace is deleted, the domain is disconnected.
+- **The domain:** `tenants.custom_domain*`; rules in `libs/common/src/lib/custom-domain.ts` (a first part
+  is required, since a bare domain cannot carry a CNAME); `modules/settings/services/custom-domain.service.ts`
+  and `lib/custom-domain.ts`.
+- **One DNS record, which names the workspace:** a CNAME from the domain to `<slug>.pplforms.com` (a
+  former slug counts). It routes visitors to Cloudflare and proves that the domain's owner chose this
+  workspace. A domain is `'active'` only when its record names the workspace **and** Cloudflare serves
+  it, and only an active domain resolves. A recorded domain that never went live can be taken by
+  another workspace; a live one moves only when its record names the workspace that asks.
+- **Cloudflare for SaaS:** `lib/cloudflare-custom-hostnames.ts` registers the hostname (HTTP-validated
+  DV certificate) with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ZONE_ID`. Without them (development,
+  tests) a domain is recorded and stays pending. Setup: `infra/pplforms-edge/README.md`.
+- **Routing:** the pplforms Worker sets `?h=<host>` (and drops `t`) on a host outside `pplforms.com`;
+  `resolveTenantFromRequest` finds the workspace by it. The SPA treats a production host outside
+  `environment.staffDomains` as a public domain (`isOrganizationDomain`, and the same test in the
+  loading script of `index.html`).
+- **Links pplCRM copies or emails** stay on the pplforms address. Both addresses work.
+
+## Not built
+
+- A redirect from the pplforms address to the custom domain, and Apple Pay on a custom domain.
+
+- Search engines: `index.html` carries `noindex` for every page of the shell, the site included.
+- More than one page, a blog, or free-form blocks.

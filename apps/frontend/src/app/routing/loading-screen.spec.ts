@@ -33,6 +33,21 @@ describe('the screen shown before the app has loaded', () => {
   it('is neutral at every address of a public domain', () => {
     expect(loadsAsPublicPage(environment.publicBaseDomain, '/')).toBe(true);
     expect(loadsAsPublicPage(`riverton.${environment.publicBaseDomain}`, '/dashboard')).toBe(true);
-    expect(loadsAsPublicPage(`not${environment.publicBaseDomain}`, '/dashboard')).toBe(false);
+  });
+
+  it('is neutral at every address of an organization’s own domain', () => {
+    expect(loadsAsPublicPage('www.riversidechurch.org', '/')).toBe(true);
+    expect(loadsAsPublicPage('give.riversidechurch.org', '/dashboard')).toBe(true);
+  });
+
+  it.each(['app.pplcrm.com', 'pplcrm-app.pages.dev', 'preview-1.pplcrm-app.pages.dev', 'localhost', '127.0.0.1'])(
+    'is the staff outline on %s, where the staff app is served',
+    (host) => expect(loadsAsPublicPage(host, '/dashboard')).toBe(false),
+  );
+
+  it('agrees with the app about which domains the staff app is served on', () => {
+    for (const staff of environment.staffDomains) {
+      expect(loadsAsPublicPage(`app.${staff}`, '/dashboard')).toBe(false);
+    }
   });
 });

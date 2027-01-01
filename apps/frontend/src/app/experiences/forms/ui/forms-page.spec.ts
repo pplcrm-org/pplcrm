@@ -741,6 +741,28 @@ describe('FormsPageComponent — field reorder', () => {
     }
   });
 
+  it('puts the field that catches spam programs in the pasted HTML, hidden and empty', () => {
+    const c = component as any;
+    c.forms.set([{ ...formDetail([field('email')]), status: 'published' }]);
+    c.selectedId.set('form-1');
+    const plain = c.embedCodes().find((embed: { label: string }) => embed.label === 'Plain HTML');
+    const page = new DOMParser().parseFromString(plain.code, 'text/html');
+    const trap = page.querySelector<HTMLInputElement>('form input[name="_hp"]');
+    expect(trap?.value).toBe('');
+    expect(trap?.style.display).toBe('none');
+    expect(trap?.tabIndex).toBe(-1);
+  });
+
+  it('offers a frame of the public page that fits itself to the form', () => {
+    const c = component as any;
+    c.forms.set([{ ...formDetail([field('email')]), status: 'published' }]);
+    c.selectedId.set('form-1');
+    const framed = c.embedCodes().find((embed: { label: string }) => embed.label === 'The form as it is');
+    const page = new DOMParser().parseFromString(framed.code, 'text/html');
+    expect(page.querySelector('iframe')?.getAttribute('src')).toBe(c.publicUrl());
+    expect(page.querySelector('script')?.textContent).toContain('pplcrm:height');
+  });
+
   // C5:FORMS-6. The names have to be the ones that a tag added on a person gets.
   it.each([
     [' Monthly  Donor ', 'monthly  donor'],

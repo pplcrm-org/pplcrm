@@ -10,6 +10,7 @@ import importsDownloadRoute from './modules/imports/routes/imports-download.rout
 import webFormsPublicRoute from './modules/web-forms/routes/web-forms-public.route';
 import volunteerEventsPublicRoute from './modules/volunteer-events/routes/volunteer-events-public.route';
 import eventsPublicRoute from './modules/events/routes/events-public.route';
+import sitesPublicRoute from './modules/sites/routes/sites-public.route';
 import checkinPublicRoute from './modules/events/routes/checkin-public.route';
 import billingWebhookRoute from './modules/billing/routes/billing-webhook.route';
 import newslettersWebhookRoute from './modules/newsletters/routes/newsletters-webhook.route';
@@ -40,6 +41,9 @@ export const routes: FastifyPluginCallback = (fastify, _opts, done) => {
 
   // Register public RSVP event pages REST routes
   fastify.register(eventsPublicRoute, { prefix: '/api/event-pages' });
+
+  // The one-page website at the root of an organization's public address
+  fastify.register(sitesPublicRoute, { prefix: '/api/site' });
 
   // Companion access layer: verify + approve gate for both volunteer companions
   fastify.register(companionPublicRoute, { prefix: '/api/companion' });

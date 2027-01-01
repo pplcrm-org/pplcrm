@@ -18,6 +18,9 @@
 /* Less motion for a reader who asked for it, shared with the companion app. */
 @import '../../../libs/uxcommon/src/styles/motion.css';
 
+/* The templates of an organization's one-page website. */
+@import './app/experiences/sites/site-templates.css';
+
 /* The text sizes of the CRM: 13px for text, 12px for column headings, counts and chips. The
    companion app keeps the sizes of Tailwind and themes.css. */
 @theme {

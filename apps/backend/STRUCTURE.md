@@ -74,6 +74,9 @@ apps/
           2026-12-31-i-team-lead-workspace.ts
           2026-12-31-k-boundary-set-size.ts
           2026-12-31-l-email-sender-name.ts
+          2027-01-01-sites.ts
+          2027-01-02-tenant-former-slugs.ts
+          2027-01-03-custom-domain.ts
           schema.sql
         config/
           email-folders.config.ts
@@ -237,10 +240,12 @@ apps/
           campaign-pin.ts
           canvass-roam-policy.ts
           chunk.ts
+          cloudflare-custom-hostnames.ts
           common-passwords.ts
           crud-router.ts
           csv-stream.ts
           csv.ts
+          custom-domain.ts
           custom-fields.repo.ts
           db-pool-errors.ts
           demo-guard.ts
@@ -327,6 +332,7 @@ apps/
           volunteer-link-resend-limit.ts
           webauthn-challenges.ts
           work-slots.ts
+          workspace-address.ts
           workspace-currency.ts
         migrations/
           run-migrations.ts
@@ -377,6 +383,7 @@ apps/
             campaign-addon.ts
             contact-limit.ts
             controller.ts
+            custom-domain-addon.ts
             extra-seats.ts
             import-subscribers.ts
             inbox-purge.ts
@@ -728,13 +735,22 @@ apps/
             services/
               api-keys.service.ts
               current-campaign.service.ts
+              custom-domain.service.ts
               sender-verification.service.ts
               settings-service.base.ts
               verification-throttles.ts
               verified-domains.service.ts
+              workspace-address.service.ts
             controller.ts
             free-tier-domains.ts
             sending-domain-claims.ts
+            trpc.router.ts
+          sites/
+            repositories/
+              sites.repo.ts
+            routes/
+              sites-public.route.ts
+            controller.ts
             trpc.router.ts
           stall/
             repositories/

@@ -341,6 +341,17 @@ describe('EventViewComponent', () => {
     expect(component['publicUrl']()).toBe('https://testorg.localhost/e/town-hall');
   });
 
+  it('offers the code that shows the RSVP page on another website', async () => {
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const [code] = component['embedCodes']();
+    expect(code?.code).toContain('<iframe src="https://testorg.localhost/e/town-hall"');
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('[aria-label="Put it on your website"]'),
+    ).not.toBeNull();
+  });
+
   it('should detect whether the event has already passed', async () => {
     await fixture.whenStable();
     fixture.detectChanges();
