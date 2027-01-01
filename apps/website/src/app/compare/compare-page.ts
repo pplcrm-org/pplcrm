@@ -3,7 +3,6 @@ import { RouterLink } from '@angular/router';
 import type { OrgMode } from '@common';
 
 import { PriceChoices } from '../pricing/price-choices';
-import { AudienceBar } from '../story/audience-bar';
 import { ClosingBand } from '../story/closing-band';
 import { ConnectedBand } from '../story/connected-band';
 import { NetworkHero } from '../story/network-hero';
@@ -58,7 +57,7 @@ const GROUPS: readonly { readonly id: string; readonly label: string; readonly r
 /** The products an organization is likely to consider: their prices, the features that matter to it, and the way to the page of each one. */
 @Component({
   selector: 'pc-compare-page',
-  imports: [SiteHeader, SiteFooter, RouterLink, AudienceBar, NetworkHero, ConnectedBand, ClosingBand, SupportMark],
+  imports: [SiteHeader, SiteFooter, RouterLink, NetworkHero, ConnectedBand, ClosingBand, SupportMark],
   templateUrl: './compare-page.html',
   styleUrl: './compare-page.css',
 })
@@ -84,7 +83,7 @@ export class ComparePage {
     return audience ? `Features for ${FOR_WHOM[audience]}` : 'Features at a glance';
   });
 
-  /** Starts again with the products of an organization when the visitor picks another one. */
+  /** Starts again with the products of an organization when the visitor’s organization changes. */
   private readonly chosen = linkedSignal<readonly CompareSlug[]>(() => this.view().tools);
   protected readonly tools = computed(() => COMPARE_TOOLS.filter((tool) => this.chosen().includes(tool.slug)));
   protected readonly showsAll = computed(() => this.tools().length === ALL_TOOLS.length);

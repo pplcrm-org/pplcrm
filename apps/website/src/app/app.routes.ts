@@ -94,7 +94,7 @@ export const appRoutes: Route[] = [
     title: 'Compare pplCRM with other tools',
     data: {
       description:
-        'Compare pplCRM with NationBuilder, Mailchimp, HubSpot, Planning Center, Tithely, Ecanvasser and Help Scout. Choose your organization to see the prices and features that matter to it.',
+        'Compare pplCRM with NationBuilder, Mailchimp, HubSpot, Planning Center, Tithely, Ecanvasser and Help Scout. See their prices and features side by side.',
     },
     loadComponent: () => import('./compare/compare-page').then((m) => m.ComparePage),
   },
