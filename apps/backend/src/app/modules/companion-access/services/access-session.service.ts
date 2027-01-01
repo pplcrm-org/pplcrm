@@ -15,6 +15,7 @@ import type {
   CompanionVerifyChannel,
   CompanionVerifyConfirmResult,
   CompanionVerifyKind,
+  CompanionVerifyStartResult,
 } from '../../../../../../../libs/common/src';
 import {
   BadRequestError,
@@ -31,6 +32,8 @@ import { maskEmail, maskPhone, textableNumber } from '../../../lib/sms/phone';
 import { smsSafeName } from '../../../lib/sms/sms-safe-name';
 import { bindRequestTenant } from '../../../lib/tenant-context';
 import { generateToken, hashToken } from '../../../lib/token-hash';
+import { isUnpaidDemo } from '../../../lib/unpaid-demo';
+import { DEMO_SESSION_TTL_MS, DEMO_VERIFY_CODE } from '../demo-code';
 import { env } from '../../../../env';
 import type { CompanionVolunteer } from '../repositories/companion-volunteers.repo';
 import type { ResolvedCompanionSession } from './companion-session.service';
@@ -137,7 +140,12 @@ export class AccessSessionService extends CompanionAccessService {
       return volunteer?.status === 'approved' ? { state: 'ready', ...base } : { state: 'pending_approval', ...base };
     }
 
-    return { state: 'need_verification', ...base, contacts: this.contactsOf(person) };
+    return {
+      state: 'need_verification',
+      ...base,
+      contacts: this.contactsOf(person),
+      ...(await this.demoCode(link.tenant_id)),
+    };
   }
 
   /**
@@ -150,7 +158,7 @@ export class AccessSessionService extends CompanionAccessService {
     kind: CompanionVerifyKind,
     token: string,
     channel: CompanionVerifyChannel,
-  ): Promise<{ masked: string }> {
+  ): Promise<CompanionVerifyStartResult> {
     // Durable (Postgres-backed), because each pass can cost a Twilio SMS: an in-memory counter
     // resets on deploy and multiplies by the replica count. Same reasoning as the per-day
     // ceiling further down.
@@ -167,10 +175,12 @@ export class AccessSessionService extends CompanionAccessService {
     // A suspended organization (under abuse review) must not be able to burn verification SMS/email
     // cost. Companion codes sit outside the newsletter send-guard chain, so this path needs its own
     // check — otherwise a suspended tenant keeps emitting outbound SMS/email here.
-    const org = await this.relatedRepo.findTenantSuspension(link.tenant_id);
+    const org = await this.relatedRepo.findTenantSendingState(link.tenant_id);
     if (org?.suspended_at) {
       throw new ForbiddenError('This organization is temporarily unavailable. Contact your organizer.');
     }
+
+    const demo = isUnpaidDemo(org);
 
     const person = await this.lookups.personContacts(link.tenant_id, link.volunteer_person_id);
     if (!person) throw new NotFoundError('This link is not active.');
@@ -200,9 +210,9 @@ export class AccessSessionService extends CompanionAccessService {
     if (!destination) throw new BadRequestError('That contact method is not on file for this link.');
     // "Resend" on the join path reaches a destination an anonymous caller typed. The staff-sent
     // links do not, and keep only the limits above.
-    if (kind === 'join') await assertJoinDestinationAllowed(destination);
+    if (kind === 'join' && !demo) await assertJoinDestinationAllowed(destination);
 
-    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    const code = demo ? DEMO_VERIFY_CODE : String(randomInt(0, 1_000_000)).padStart(6, '0');
     const orgName = await publicOrgName(link.tenant_id);
 
     await this.volunteersRepo.transaction().execute(async (trx) => {
@@ -221,6 +231,7 @@ export class AccessSessionService extends CompanionAccessService {
         },
         trx,
       );
+      if (demo) return;
       if (channel === 'email') {
         await this.mailService.enqueueMail(
           {
@@ -241,7 +252,7 @@ export class AccessSessionService extends CompanionAccessService {
           trx,
         );
         // Also undoes the new code, so a code that was sent earlier still works.
-        if (text.status === 'limit') {
+        if (text.status !== 'queued') {
           throw new TooManyRequestsError(
             kind === 'join' ? NO_TEXTS_JOIN : person.email ? NO_TEXTS_USE_EMAIL : NO_TEXTS_NO_EMAIL,
           );
@@ -249,7 +260,10 @@ export class AccessSessionService extends CompanionAccessService {
       }
     });
 
-    return { masked: channel === 'email' ? maskEmail(destination) : maskPhone(destination) };
+    return {
+      masked: channel === 'email' ? maskEmail(destination) : maskPhone(destination),
+      ...(demo ? { demo_code: DEMO_VERIFY_CODE } : {}),
+    };
   }
 
   /** POST /api/companion/verify/confirm — check the code, mint a device session. */
@@ -300,7 +314,8 @@ export class AccessSessionService extends CompanionAccessService {
 
     const wasApproved = volunteer.status === 'approved';
     const sessionToken = generateToken();
-    const expiresAt = new Date(Date.now() + SESSION_TTL_DAYS * 24 * 60 * 60 * 1000);
+    const demo = isUnpaidDemo(await this.relatedRepo.findTenantSendingState(link.tenant_id));
+    const expiresAt = new Date(Date.now() + (demo ? DEMO_SESSION_TTL_MS : SESSION_TTL_DAYS * DAY_MS));
 
     await this.volunteersRepo.transaction().execute(async (trx) => {
       if (kind === 'join') await this.takeJoinLinkPlace(volunteer, trx);
@@ -481,10 +496,17 @@ export class AccessSessionService extends CompanionAccessService {
     // After the session check: a phone that is signed in may still hold entries to upload.
     if (!(await volunteerAppIsOn(joinCode.tenant_id))) return { state: 'dead' };
     if (!this.lookups.joinCodeTakesRequests(joinCode)) return { state: 'dead' };
+    const demo = await this.demoCode(joinCode.tenant_id);
     if (await this.lookups.campaignClosed(joinCode.tenant_id, joinCode.campaign_id)) {
-      return { ...shared, state: 'need_identity', closed: true };
+      return { ...shared, ...demo, state: 'need_identity', closed: true };
     }
-    return { ...shared, state: 'need_identity', ...(joinLinkFull(joinCode) ? { full: true } : {}) };
+    return { ...shared, ...demo, state: 'need_identity', ...(joinLinkFull(joinCode) ? { full: true } : {}) };
+  }
+
+  /** The code to show before one is asked for, so that the page of a demo does not promise a message. */
+  private async demoCode(tenantId: string): Promise<{ demo_code?: string }> {
+    const demo = isUnpaidDemo(await this.relatedRepo.findTenantSendingState(tenantId));
+    return demo ? { demo_code: DEMO_VERIFY_CODE } : {};
   }
 
   private contactsOf(person: PersonContacts): CompanionContact[] {

@@ -1422,6 +1422,98 @@ describe('CompanionAccessController', () => {
     });
   });
 
+  describe('when the workspace is in an unpaid demo, which sends nothing', () => {
+    const startDemo = (subscription_plan: string): Promise<unknown> =>
+      db
+        .updateTable('tenants')
+        .set({ demo_mode_at: new Date(), subscription_plan })
+        .where('id', '=', s.tenantId)
+        .execute();
+    const join = (code: string, contact: { mobile?: string; email?: string }) =>
+      controller.joinStart({ code, first_name: 'Priya', ...contact }, `203.0.113.${rand().slice(0, 2)}`);
+
+    const sessionHours = async (): Promise<number> => {
+      const row = await db
+        .selectFrom('companion_sessions')
+        .select('expires_at')
+        .where('tenant_id', '=', s.tenantId)
+        .executeTakeFirstOrThrow();
+      return Math.round((new Date(String(row.expires_at)).getTime() - Date.now()) / 3_600_000);
+    };
+
+    it.each([{ mobile: '(613) 555-0142' }, { email: 'priya-demo@example.com' }])(
+      'someone at a join link signs up with %o and the demo code, and no code is sent',
+      async (contact) => {
+        await givePlaceholderHousehold();
+        const code = await makeJoinCode();
+        await startDemo('free');
+        expect(await controller.getAccess('join', code, null)).toMatchObject({ demo_code: '123456' });
+
+        const started = await join(code, contact);
+        expect(started.demo_code).toBe('123456');
+        expect(await controller.verifyStart('join', started.claim, started.channel)).toMatchObject({
+          demo_code: '123456',
+        });
+        expect(await outboxTypes(db, s.tenantId)).toEqual([]);
+
+        await expect(controller.verifyConfirm('join', started.claim, '654321', null)).rejects.toThrow('didn’t match');
+        // An admin still decides.
+        expect(await controller.verifyConfirm('join', started.claim, '123456', null)).toMatchObject({
+          status: 'pending_approval',
+        });
+        expect(await sessionHours()).toBe(24);
+      },
+    );
+
+    it.each(['email', 'sms'] as const)('a personal link takes the demo code for %s and sends none', async (channel) => {
+      await startDemo('free');
+      expect(await controller.getAccess('turf', s.token, null)).toMatchObject({ demo_code: '123456' });
+      expect(await controller.verifyStart('turf', s.token, channel)).toMatchObject({ demo_code: '123456' });
+      expect(await outboxTypes(db, s.tenantId)).toEqual([]);
+      expect(await controller.verifyConfirm('turf', s.token, '123456', null)).toMatchObject({
+        status: 'pending_approval',
+      });
+    });
+
+    it('"Send to my phone" says why no text goes, and makes no link', async () => {
+      await optInviterIntoSms();
+      const { id } = await controller.createJoinCode(adminAuth, {});
+      await startDemo('free');
+
+      await expect(controller.sendJoinCodeToPhone(adminAuth, id)).rejects.toThrow('Your workspace is in demo mode');
+
+      const links = await db
+        .selectFrom('companion_organizer_tokens')
+        .select('id')
+        .where('tenant_id', '=', s.tenantId)
+        .execute();
+      expect(links).toEqual([]);
+      expect(await outboxTypes(db, s.tenantId)).toEqual([]);
+    });
+
+    it.each([
+      { workspace: 'a paid workspace that still has its demo data', demo: true },
+      { workspace: 'a paid workspace without demo data', demo: false },
+    ])('$workspace sends a real code and refuses the demo code', async ({ demo }) => {
+      await db
+        .updateTable('tenants')
+        .set({ demo_mode_at: demo ? new Date() : null, subscription_plan: 'movement', campaign_addon_status: 'active' })
+        .where('id', '=', s.tenantId)
+        .execute();
+      expect((await controller.getAccess('turf', s.token, null)).demo_code).toBeUndefined();
+      expect((await controller.verifyStart('turf', s.token, 'sms')).demo_code).toBeUndefined();
+      expect(await outboxTypes(db, s.tenantId)).toEqual(['send-sms']);
+
+      const sent = await lastCodeFromOutbox(db, s.tenantId);
+      // One real code in a million is 123456.
+      if (sent !== '123456') {
+        await expect(controller.verifyConfirm('turf', s.token, '123456', null)).rejects.toThrow('didn’t match');
+      }
+      await controller.verifyConfirm('turf', s.token, sent, null);
+      expect(await sessionHours()).toBe(30 * 24);
+    });
+  });
+
   it('guides rather than errors when the admin has no mobile on file', async () => {
     const created = await controller.createJoinCode(adminAuth, {});
     // Nothing was minted and nothing was sent — the caller narrates "add a number".

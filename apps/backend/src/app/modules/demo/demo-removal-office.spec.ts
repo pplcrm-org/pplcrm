@@ -131,6 +131,52 @@ describe('the sample office on the workspace campaign, after the demo data is re
       .execute((trx: any) => deleteDemoData({ ...ids, manifest, placeholder_household_id: placeholderId }, trx));
   }
 
+  it('signs out every volunteer phone and ends a code that was asked for', async () => {
+    const personId = rand();
+    const audit = { tenant_id: tenantId, createdby_id: userId, updatedby_id: userId };
+    await db
+      .insertInto('persons')
+      .values({ ...audit, id: personId, campaign_id: campaignId, household_id: placeholderId, first_name: 'Real' })
+      .execute();
+    const { id: volunteerId } = await db
+      .insertInto('companion_volunteers')
+      .values({
+        ...audit,
+        person_id: personId,
+        status: 'approved',
+        verify_code_hash: 'x',
+        verify_code_expires_at: new Date(Date.now() + 60_000),
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await db
+      .insertInto('companion_sessions')
+      .values({
+        tenant_id: tenantId,
+        volunteer_id: volunteerId,
+        token_hash: `demo-${volunteerId}`,
+        expires_at: new Date(Date.now() + 60_000),
+      })
+      .execute();
+
+    await seedAndRemoveDemo('nonprofit');
+
+    const session = await db
+      .selectFrom('companion_sessions')
+      .select('revoked_at')
+      .where('tenant_id', '=', tenantId)
+      .where('volunteer_id', '=', volunteerId)
+      .executeTakeFirstOrThrow();
+    expect(session.revoked_at).not.toBeNull();
+    const volunteer = await db
+      .selectFrom('companion_volunteers')
+      .select(['status', 'verify_code_hash'])
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', volunteerId)
+      .executeTakeFirstOrThrow();
+    expect(volunteer).toEqual({ status: 'approved', verify_code_hash: null });
+  });
+
   async function issueReceiptForRealGift(): Promise<Record<string, unknown>> {
     const audit = { tenant_id: tenantId, createdby_id: userId, updatedby_id: userId };
     await db

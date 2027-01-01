@@ -360,6 +360,41 @@ describe('CompanionGate', () => {
     expect(verifyConfirm).toHaveBeenCalledWith('join', 'claim-1', '654321');
   });
 
+  describe('in an unpaid demo workspace', () => {
+    const NOTICE =
+      'This workspace is in demo mode, so use the demo code: 123456. No email or text will be sent to you.';
+    const text = (fixture: ComponentFixture<unknown>): string =>
+      (fixture.nativeElement.textContent as string).replace(/\s+/g, ' ');
+
+    it('a join link shows the demo code from the start and never says that a code was sent', async () => {
+      getAccess.mockResolvedValue({ state: 'need_identity', demo_code: '123456' });
+      joinStart.mockResolvedValue({ claim: 'c', channel: 'sms', masked: '•••0142', demo_code: '123456' });
+      const fixture = await createGate('join', 'JOINCODE1');
+      expect(text(fixture)).toContain(NOTICE);
+      expect(text(fixture)).not.toMatch(/send a|send me/i);
+
+      fixture.componentInstance['joinName'] = 'Dana';
+      fixture.componentInstance['joinContact'] = '613 555 0142';
+      await fixture.componentInstance['submitIdentity'](new Event('submit'));
+      await settle(fixture);
+
+      expect(text(fixture)).toContain(NOTICE);
+      expect(text(fixture)).not.toMatch(/code sent to|resend|use your email/i);
+    });
+
+    it('a personal link does not offer to email or text a code', async () => {
+      getAccess.mockResolvedValue({
+        state: 'need_verification',
+        demo_code: '123456',
+        contacts: [{ channel: 'email', masked: 'j•••@example.com' }],
+      });
+      const fixture = await createGate('turf', 'tok-1');
+      expect(text(fixture)).toContain(NOTICE);
+      expect(text(fixture)).not.toMatch(/email a code|text a code/i);
+      expect(buttonByText(fixture, 'Continue as j•••@example.com')).toBeTruthy();
+    });
+  });
+
   describe('when a code can’t go by text', () => {
     const NO_TEXTS = 'We can’t send codes by text right now. Use your email address instead.';
     const alert = (fixture: ComponentFixture<unknown>): string =>

@@ -1853,6 +1853,22 @@ export async function deleteDemoData(params: DeleteParams, trx: Transaction<Mode
     .where('tenant_id', '=', tenant_id)
     .where('key', '=', DEMO_MANIFEST_SETTINGS_KEY)
     .execute();
+  // In the demo, one known code signs in any volunteer (companion-access/demo-code.ts). Nobody keeps that
+  // access: every phone asks for a code again, and from now on it goes to the volunteer's own contact.
+  const now = new Date();
+  await trx
+    .updateTable('companion_sessions')
+    .set({ revoked_at: now, updated_at: now })
+    .where('tenant_id', '=', tenant_id)
+    .where('revoked_at', 'is', null)
+    .execute();
+  await trx
+    .updateTable('companion_volunteers')
+    .set({ verify_code_hash: null, verify_code_expires_at: null })
+    .where('tenant_id', '=', tenant_id)
+    .where('verify_code_hash', 'is not', null)
+    .execute();
+
   await trx.updateTable('tenants').set({ demo_mode_at: null }).where('id', '=', tenant_id).execute();
 
   return blobKeysToPurge;

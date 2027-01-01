@@ -11,6 +11,7 @@ import type {
   CompanionVerifyChannel,
   CompanionVerifyConfirmResult,
   CompanionVerifyKind,
+  CompanionVerifyStartResult,
 } from '@common/companion';
 
 import { SIGN_OFF_TIMEOUT_MS, request } from '../offline/request';
@@ -266,7 +267,7 @@ export class CompanionSessionService {
     kind: CompanionVerifyKind,
     token: string,
     channel: CompanionVerifyChannel,
-  ): Promise<{ masked: string }> {
-    return post<{ masked: string }>('/api/companion/verify/start', { kind, token, channel });
+  ): Promise<CompanionVerifyStartResult> {
+    return post<CompanionVerifyStartResult>('/api/companion/verify/start', { kind, token, channel });
   }
 }

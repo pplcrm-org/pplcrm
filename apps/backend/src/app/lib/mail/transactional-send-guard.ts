@@ -1,9 +1,9 @@
 import type { Kysely, Transaction } from 'kysely';
-import { getPlanDef } from '@common';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { BaseRepository } from '../base.repo';
 import { consumeRateLimit } from '../durable-rate-limiter';
 import { logger } from '../../logger';
+import { isUnpaidDemo } from '../unpaid-demo';
 
 /**
  * The pre-send gate for Postmark transactional mail (finding C5).
@@ -126,8 +126,7 @@ function standingBlock(
   // issued were never emailed (REVIEW7 C3). A paid tenant's real contacts are legitimate;
   // their seeded example.com contacts can only bounce into the suppression list, which is
   // harmless.
-  const storedPlanPaid = getPlanDef(tenant?.subscription_plan)?.purchasable === true;
-  if (audience === 'contact' && tenant?.demo_mode_at && !storedPlanPaid) {
+  if (audience === 'contact' && isUnpaidDemo(tenant)) {
     return new TransactionalSendBlockedError(
       `Tenant ${tenantId} is in demo mode — audience-facing transactional mail withheld until the demo data is removed.`,
       'demo_mode',

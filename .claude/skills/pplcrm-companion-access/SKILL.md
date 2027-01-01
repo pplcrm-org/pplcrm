@@ -366,7 +366,14 @@ overrides one workspace in `tenants.sms_daily_limit` / `sms_monthly_limit` (step
 `deploy/PROD-CHECKLIST.md` §9) and is emailed at 80% of the month and at each limit. `enqueueSms` never
 throws for a limit; it returns `{ status: 'limit' }` and each caller decides. A code (`joinStart`,
 `verifyStart`, phone verification) throws, which also undoes the new code, and says to use email. A turf
-assignment lands and reports `sms_limit_reached`. An approval text is skipped. Queue the text last in the
+assignment lands and reports `sms_limit_reached`. A suspended or unpaid demo workspace gets
+`{ status: 'withheld', reason }`, and "Send to my phone" throws and names the reason. An approval text is skipped.
+
+**Demo code** (owner decision 2027-01-01): in an unpaid demo (`isUnpaidDemo`, `lib/unpaid-demo.ts`) the code is always
+`123456` (`demo-code.ts`), nothing is sent by email or text, and `GET /access`, `verifyStart` and `joinStart` return it
+as `demo_code` for the gate to show. Admin approval still applies. Such a session lasts 24 hours, and `deleteDemoData`
+revokes every companion session of the workspace. A paid workspace with demo data gets real codes.
+Queue the text last in the
 transaction, because the counting rows stay locked until it ends. A test that mocks `enqueueSms` must
 return a status.
 
