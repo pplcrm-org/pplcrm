@@ -77,6 +77,14 @@ const NO_TEXTS_USE_EMAIL = 'We can’t send codes by text right now. Get the cod
 const NO_TEXTS_NO_EMAIL =
   'We can’t send codes by text right now, and we have no email address for you. Ask your organizer to add your email address, then open this link again.';
 
+/** An unpaid demo workspace sends no texts. Codes by email still go out. */
+const DEMO_NO_TEXTS = 'This organization’s workspace is in demo mode, so we can’t send codes by text.';
+const DEMO_NO_TEXTS_JOIN = `${DEMO_NO_TEXTS} Use your email address instead.`;
+const DEMO_NO_TEXTS_USE_EMAIL = `${DEMO_NO_TEXTS} Get the code by email instead.`;
+const DEMO_NO_TEXTS_NO_EMAIL = `${DEMO_NO_TEXTS} We have no email address for you. Ask your organizer to add your email address, then open this link again.`;
+
+const ORGANIZATION_UNAVAILABLE = 'This organization is temporarily unavailable. Contact your organizer.';
+
 /** Stands for "no campaign" in the Approvals page's `campaign` query parameter. */
 const NO_CAMPAIGN_PARAM = 'none';
 
@@ -169,7 +177,7 @@ export class AccessSessionService extends CompanionAccessService {
     // check — otherwise a suspended tenant keeps emitting outbound SMS/email here.
     const org = await this.relatedRepo.findTenantSuspension(link.tenant_id);
     if (org?.suspended_at) {
-      throw new ForbiddenError('This organization is temporarily unavailable. Contact your organizer.');
+      throw new ForbiddenError(ORGANIZATION_UNAVAILABLE);
     }
 
     const person = await this.lookups.personContacts(link.tenant_id, link.volunteer_person_id);
@@ -240,10 +248,16 @@ export class AccessSessionService extends CompanionAccessService {
           },
           trx,
         );
-        // Also undoes the new code, so a code that was sent earlier still works.
+        // Each refusal also undoes the new code, so a code that was sent earlier still works.
         if (text.status === 'limit') {
           throw new TooManyRequestsError(
             kind === 'join' ? NO_TEXTS_JOIN : person.email ? NO_TEXTS_USE_EMAIL : NO_TEXTS_NO_EMAIL,
+          );
+        }
+        if (text.status === 'withheld') {
+          if (text.reason === 'suspended') throw new ForbiddenError(ORGANIZATION_UNAVAILABLE);
+          throw new BadRequestError(
+            kind === 'join' ? DEMO_NO_TEXTS_JOIN : person.email ? DEMO_NO_TEXTS_USE_EMAIL : DEMO_NO_TEXTS_NO_EMAIL,
           );
         }
       }

@@ -20,9 +20,12 @@ export interface SendSmsOptions {
 
 /**
  * What became of a text. `withheld`: the workspace is suspended or in an unpaid demo. `limit`: a limit on
- * texts is reached and nothing was queued, so the caller must not say that a text is on its way.
+ * texts is reached. In both cases nothing was queued, so the caller must not say that a text is on its way.
  */
-export type EnqueueSmsResult = { status: 'queued' } | { status: 'withheld' } | ({ status: 'limit' } & SmsLimitReached);
+export type EnqueueSmsResult =
+  | { status: 'queued' }
+  | { status: 'withheld'; reason: 'suspended' | 'demo_mode' }
+  | ({ status: 'limit' } & SmsLimitReached);
 
 /**
  * Transactional SMS via the Twilio REST API. Mirrors TransactionalEmailService:
@@ -119,7 +122,7 @@ export class SmsService {
           },
           'SMS withheld — workspace is suspended or in demo mode',
         );
-        return { status: 'withheld' };
+        return { status: 'withheld', reason: tenant.suspended_at ? 'suspended' : 'demo_mode' };
       }
     }
 

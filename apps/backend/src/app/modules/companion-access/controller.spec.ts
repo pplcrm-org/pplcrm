@@ -1422,6 +1422,77 @@ describe('CompanionAccessController', () => {
     });
   });
 
+  describe('when the workspace is in an unpaid demo, which sends no texts', () => {
+    const DEMO = 'workspace is in demo mode, so we can’t send codes by text.';
+    const startDemo = (subscription_plan: string): Promise<unknown> =>
+      db
+        .updateTable('tenants')
+        .set({ demo_mode_at: new Date(), subscription_plan })
+        .where('id', '=', s.tenantId)
+        .execute();
+    const join = (code: string, contact: { mobile?: string; email?: string }) =>
+      controller.joinStart({ code, first_name: 'Priya', ...contact }, `203.0.113.${rand().slice(0, 2)}`);
+
+    it('someone at a join link is told why, is not signed up by the refused try, and can join by email', async () => {
+      await givePlaceholderHousehold();
+      const code = await makeJoinCode();
+      await startDemo('free');
+      const people = () => db.selectFrom('persons').select('id').where('tenant_id', '=', s.tenantId).execute();
+      const before = await people();
+
+      await expect(join(code, { mobile: '(613) 555-0142' })).rejects.toThrow(
+        `${DEMO} Enter your email address instead`,
+      );
+
+      expect(await people()).toEqual(before);
+      expect(await outboxTypes(db, s.tenantId)).toEqual([]);
+      expect(await join(code, { email: `priya-${rand()}@example.com` })).toMatchObject({ channel: 'email' });
+      expect(await outboxTypes(db, s.tenantId)).toEqual(['send-transactional-email']);
+    });
+
+    it('a resend at a join link is told why', async () => {
+      await givePlaceholderHousehold();
+      const { claim } = await join(await makeJoinCode(), { mobile: '(613) 555-0142' });
+      await startDemo('free');
+      await expect(controller.verifyStart('join', claim, 'sms')).rejects.toThrow(
+        `${DEMO} Use your email address instead.`,
+      );
+    });
+
+    it('a personal link says to get the code by email, or to ask the organizer when there is no email', async () => {
+      await startDemo('free');
+      await expect(controller.verifyStart('turf', s.token, 'sms')).rejects.toThrow(
+        `${DEMO} Get the code by email instead.`,
+      );
+      expect(await controller.verifyStart('turf', s.token, 'email')).toEqual({ masked: 'j•••@example.com' });
+
+      await db.updateTable('persons').set({ email: null }).where('id', '=', s.personId).execute();
+      await expect(controller.verifyStart('turf', s.token, 'sms')).rejects.toThrow('Ask your organizer');
+    });
+
+    it('"Send to my phone" says why no text goes, and makes no link', async () => {
+      await optInviterIntoSms();
+      const { id } = await controller.createJoinCode(adminAuth, {});
+      await startDemo('free');
+
+      await expect(controller.sendJoinCodeToPhone(adminAuth, id)).rejects.toThrow('Your workspace is in demo mode');
+
+      const links = await db
+        .selectFrom('companion_organizer_tokens')
+        .select('id')
+        .where('tenant_id', '=', s.tenantId)
+        .execute();
+      expect(links).toEqual([]);
+      expect(await outboxTypes(db, s.tenantId)).toEqual([]);
+    });
+
+    it('a paid workspace that still has its demo data sends the text', async () => {
+      await startDemo('movement');
+      await controller.verifyStart('turf', s.token, 'sms');
+      expect(await outboxTypes(db, s.tenantId)).toEqual(['send-sms']);
+    });
+  });
+
   it('guides rather than errors when the admin has no mobile on file', async () => {
     const created = await controller.createJoinCode(adminAuth, {});
     // Nothing was minted and nothing was sent — the caller narrates "add a number".

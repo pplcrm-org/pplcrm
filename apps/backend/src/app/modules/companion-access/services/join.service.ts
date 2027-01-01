@@ -61,6 +61,10 @@ const JOIN_CLOSED = 'This campaign is closed and takes no new volunteers. Ask yo
 const JOIN_NO_TEXTS =
   'We can’t send codes by text right now. Enter your email address instead, and we’ll send the code there.';
 
+/** An unpaid demo workspace sends no texts. Codes by email still go out. */
+const JOIN_DEMO_NO_TEXTS =
+  'This organization’s workspace is in demo mode, so we can’t send codes by text. Enter your email address instead, and we’ll send the code there.';
+
 const PERSON_CREATED_SAVEPOINT = 'join_person_created';
 
 /** The QR join path: scan, sign-up, and attaching an approved volunteer to the join code's turf. */
@@ -202,8 +206,13 @@ export class JoinService extends CompanionAccessService {
           },
           trx,
         );
-        // Undoes the sign-up too: this person joins with their email address instead.
+        // Each refusal undoes the sign-up too: this person joins with their email address instead.
         if (text.status === 'limit') throw new TooManyRequestsError(JOIN_NO_TEXTS);
+        if (text.status === 'withheld') {
+          // A suspended workspace was refused above; it gets here only when suspended since then.
+          if (text.reason === 'suspended') throw new NotFoundError(JOIN_REFUSAL);
+          throw new BadRequestError(JOIN_DEMO_NO_TEXTS);
+        }
       }
     });
 
