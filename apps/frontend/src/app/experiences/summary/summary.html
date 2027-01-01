@@ -1,4 +1,4 @@
-<div class="pc-page space-y-8">
+<div class="pc-page space-y-8 md:space-y-4">
   <!-- Header: date · greeting · briefing (numbers are inline links, §1 "where am I going") -->
   <div class="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
     <div class="min-w-0">
@@ -68,22 +68,33 @@
        nothing is outstanding, and hands each item back to the go-live wizard (§3) -->
   <pc-getting-started-card></pc-getting-started-card>
 
-  <!-- What needs somebody now. Every number on this page is a pc-stat-card; the ones that lead somewhere are a link
+  <!-- From `md` up every part below has an outline (`md:pc-panel`), as the lists have on a phone (`pc-phone-rows`).
+       What needs somebody now. Every number on this page is a pc-stat-card; the ones that lead somewhere are a link
        or a button round it. Colour only says that something waits. -->
   @if (statsState() !== 'failed') {
   <div>
     <h2 class="mb-3 text-sm font-semibold text-base-content md:hidden">Needs attention</h2>
-    <div class="pc-stat-strip pc-phone-rows grid-cols-1 md:grid-cols-3">
+    <div class="pc-phone-rows grid grid-cols-1 gap-4 md:grid-cols-3">
       @if (statsState() === 'loading') {
-      <pc-stat-card phoneRow="plain" title="Tasks past their target" [loading]="true" />
-      <pc-stat-card phoneRow="plain" title="Conversations without an owner" [loading]="true" />
-      <pc-stat-card phoneRow="plain" title="Draft newsletters" [loading]="true" />
+      <pc-stat-card
+        phoneRow="plain"
+        class="md:pc-panel md:px-4 md:py-3"
+        title="Tasks past their target"
+        [loading]="true"
+      />
+      <pc-stat-card
+        phoneRow="plain"
+        class="md:pc-panel md:px-4 md:py-3"
+        title="Conversations without an owner"
+        [loading]="true"
+      />
+      <pc-stat-card phoneRow="plain" class="md:pc-panel md:px-4 md:py-3" title="Draft newsletters" [loading]="true" />
       } @else {
       <!-- Tasks past their target -->
       @if (totalTaskSlaBreaches() > 0) {
       <button
         type="button"
-        class="cursor-pointer rounded-lg py-1 text-left hover:bg-base-200"
+        class="cursor-pointer text-left md:pc-panel hover:bg-base-200 md:px-1 md:py-2 md:hover:bg-base-200"
         (click)="toggleSlaDetails('tasks')"
       >
         <pc-stat-card
@@ -102,7 +113,12 @@
         </pc-stat-card>
       </button>
       } @else {
-      <pc-stat-card phoneRow="plain" class="py-2 max-md:order-1" title="Tasks open longer than your target" [value]="0">
+      <pc-stat-card
+        phoneRow="plain"
+        class="max-md:order-1 md:pc-panel md:px-4 md:py-3"
+        title="Tasks open longer than your target"
+        [value]="0"
+      >
         <ng-container pc-stat-desc>
           Target: closed within {{ taskSlaHours() }} working hours<span class="max-md:hidden">
             of being added. Due dates are not counted here.</span
@@ -115,7 +131,7 @@
       <a
         routerLink="/inbox"
         [queryParams]="{ folder: 'unassigned' }"
-        class="rounded-lg py-1 hover:bg-base-200"
+        class="md:pc-panel hover:bg-base-200 md:px-1 md:py-2 md:hover:bg-base-200"
         [class.max-md:order-1]="unassignedOpenCount() === 0"
       >
         <pc-stat-card
@@ -138,7 +154,10 @@
 
       <!-- Draft newsletter -->
       @if (draftNewsletter(); as draft) {
-      <a [routerLink]="['/newsletters', draft.id]" class="min-w-0 rounded-lg py-1 hover:bg-base-200">
+      <a
+        [routerLink]="['/newsletters', draft.id]"
+        class="min-w-0 md:pc-panel hover:bg-base-200 md:px-1 md:py-2 md:hover:bg-base-200"
+      >
         <pc-stat-card phoneRow="link" title="Newsletter not sent yet" [value]="1">
           <ng-container pc-stat-desc>
             <span class="block truncate"
@@ -152,7 +171,10 @@
         </pc-stat-card>
       </a>
       } @else {
-      <a routerLink="/newsletters" class="max-md:order-1 rounded-lg py-1 hover:bg-base-200">
+      <a
+        routerLink="/newsletters"
+        class="max-md:order-1 md:pc-panel hover:bg-base-200 md:px-1 md:py-2 md:hover:bg-base-200"
+      >
         <pc-stat-card phoneRow="link" title="Draft newsletters" [value]="0">
           <ng-container pc-stat-desc>
             No drafts waiting
@@ -191,12 +213,16 @@
   }
 
   <!-- What to do, and how the list of people grows. On a phone the tasks come first. -->
-  <div class="grid grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-3">
-    <pc-your-tasks-card class="min-w-0" [class.lg:col-span-3]="statsState() === 'failed'" #yourTasks />
+  <div class="grid grid-cols-1 gap-8 md:gap-4 lg:grid-cols-3">
+    <pc-your-tasks-card
+      class="min-w-0 md:pc-panel md:p-4"
+      [class.lg:col-span-3]="statsState() === 'failed'"
+      #yourTasks
+    />
 
     @if (statsState() !== 'failed') {
     <!-- New contacts line chart -->
-    <div class="min-w-0 lg:order-first lg:col-span-2">
+    <div class="min-w-0 md:pc-panel md:p-4 lg:order-first lg:col-span-2">
       <div class="mb-4 flex items-center justify-between">
         <h2 class="text-sm font-semibold text-base-content">New contacts</h2>
         <span class="text-xs text-faint"
@@ -207,89 +233,88 @@
       @if (isInitialLoading()) {
       <div class="skeleton aspect-[7/2] w-full rounded-lg"></div>
       } @else if (linePoints().length > 0) {
-      <div class="relative aspect-[7/2] w-full">
-        <svg viewBox="0 0 700 200" class="h-full w-full overflow-visible">
-          <defs>
-            <linearGradient id="contactsArea" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="var(--color-primary)" stop-opacity="0.18"></stop>
-              <stop offset="100%" stop-color="var(--color-primary)" stop-opacity="0"></stop>
-            </linearGradient>
-          </defs>
+      <!-- The labels are HTML over the drawing: text inside it would grow with the width of the chart. The padding
+           is the room for the numbers on the left. -->
+      <div class="md:pl-6">
+        <div class="relative aspect-[7/2] w-full">
+          <svg viewBox="0 0 700 200" class="h-full w-full overflow-visible">
+            <defs>
+              <linearGradient id="contactsArea" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="var(--color-primary)" stop-opacity="0.18"></stop>
+                <stop offset="100%" stop-color="var(--color-primary)" stop-opacity="0"></stop>
+              </linearGradient>
+            </defs>
+
+            @for (label of yAxisLabels(); track label.y) {
+            <line
+              x1="20"
+              [attr.y1]="label.y"
+              x2="680"
+              [attr.y2]="label.y"
+              stroke="currentColor"
+              class="text-base-content/10"
+              stroke-dasharray="4"
+            ></line>
+            }
+
+            <path [attr.d]="areaPath()" fill="url(#contactsArea)"></path>
+            <path
+              [attr.d]="linePath()"
+              fill="none"
+              stroke="var(--color-primary)"
+              stroke-width="2.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            ></path>
+
+            <!-- The latest day has a dot; another day gets one while it is pointed at. -->
+            @for (p of linePoints(); track p.date) { @if ($last || hoveredPoint()?.date === p.date) {
+            <circle
+              [attr.cx]="p.x"
+              [attr.cy]="p.y"
+              r="4"
+              fill="var(--color-base-100)"
+              stroke="var(--color-primary)"
+              stroke-width="2"
+            ></circle>
+            }
+            <circle
+              [attr.cx]="p.x"
+              [attr.cy]="p.y"
+              r="11"
+              fill="transparent"
+              (mouseenter)="hoveredPoint.set(p)"
+              (mouseleave)="hoveredPoint.set(null)"
+            ></circle>
+            }
+          </svg>
 
           @for (label of yAxisLabels(); track label.y) {
-          <line
-            x1="20"
-            [attr.y1]="label.y"
-            x2="680"
-            [attr.y2]="label.y"
-            stroke="currentColor"
-            class="text-base-content/10"
-            stroke-dasharray="4"
-          ></line>
-          <text
-            [attr.x]="12"
-            [attr.y]="label.y + 3"
-            text-anchor="end"
-            class="fill-current text-2xs tabular-nums text-faint max-sm:text-[1.25rem]"
+          <span
+            class="pointer-events-none absolute right-[98.3%] -translate-y-1/2 text-2xs tabular-nums text-faint"
+            [style.top.%]="(label.y / 200) * 100"
+            >{{ label.value }}</span
           >
-            {{ label.value }}
-          </text>
-          }
-
-          <path [attr.d]="areaPath()" fill="url(#contactsArea)"></path>
-          <path
-            [attr.d]="linePath()"
-            fill="none"
-            stroke="var(--color-primary)"
-            stroke-width="2.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          ></path>
-
-          <!-- The latest day has a dot; another day gets one while it is pointed at. -->
-          @for (p of linePoints(); track p.date) { @if ($last || hoveredPoint()?.date === p.date) {
-          <circle
-            [attr.cx]="p.x"
-            [attr.cy]="p.y"
-            r="4"
-            fill="var(--color-base-100)"
-            stroke="var(--color-primary)"
-            stroke-width="2"
-          ></circle>
-          }
-          <circle
-            [attr.cx]="p.x"
-            [attr.cy]="p.y"
-            r="11"
-            fill="transparent"
-            (mouseenter)="hoveredPoint.set(p)"
-            (mouseleave)="hoveredPoint.set(null)"
-          ></circle>
           } @for (label of xAxisLabels(); track label.x) {
-          <text
-            [attr.x]="label.x"
-            [attr.y]="195"
-            text-anchor="middle"
-            class="fill-current text-2xs text-faint max-sm:translate-y-2 max-sm:text-[1.25rem]"
+          <span
+            class="pointer-events-none absolute top-[92%] mt-1 -translate-x-1/2 whitespace-nowrap text-2xs text-faint"
+            [style.left.%]="(label.x / 700) * 100"
+            >{{ formatChartDay(label.date) }}</span
           >
-            {{ formatChartDay(label.date) }}
-          </text>
-          }
-        </svg>
-
-        @if (hoveredPoint(); as p) {
-        <div
-          class="pointer-events-none absolute z-10 -mt-3 -translate-x-1/2 -translate-y-full rounded-lg pc-overlay px-3 py-2"
-          [style.left.%]="(p.x / 700) * 100"
-          [style.top.%]="(p.y / 200) * 100"
-        >
-          <div class="pc-eyebrow">{{ formatDate(p.date) }}</div>
-          <div class="mt-0.5 flex items-center gap-1.5 whitespace-nowrap text-sm font-bold text-base-content">
-            <span class="status status-primary"></span>
-            +{{ countOf(p.count, "contact") }}
+          } @if (hoveredPoint(); as p) {
+          <div
+            class="pointer-events-none absolute z-10 -mt-3 -translate-x-1/2 -translate-y-full rounded-lg pc-overlay px-3 py-2"
+            [style.left.%]="(p.x / 700) * 100"
+            [style.top.%]="(p.y / 200) * 100"
+          >
+            <div class="pc-eyebrow">{{ formatDate(p.date) }}</div>
+            <div class="mt-0.5 flex items-center gap-1.5 whitespace-nowrap text-sm font-bold text-base-content">
+              <span class="status status-primary"></span>
+              +{{ countOf(p.count, "contact") }}
+            </div>
           </div>
+          }
         </div>
-        }
       </div>
       } @else {
       <div>
@@ -304,12 +329,12 @@
     }
   </div>
 
-  <div class="grid grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-3">
+  <div class="grid grid-cols-1 gap-8 md:gap-4 lg:grid-cols-3">
     <!-- Field operations: live knock/turf/sign/volunteer counts, each row a link.
        Rendered only when this workspace's modules and plan allow field ops. -->
     @if (showFieldCard()) {
     <section
-      class="min-w-0"
+      class="min-w-0 md:pc-panel md:p-4"
       [class]="statsState() === 'failed' ? 'lg:col-span-3' : 'lg:col-span-2'"
       aria-labelledby="field-operations-title"
     >
@@ -319,7 +344,7 @@
           >Open canvassing</a
         >
       </div>
-      <div class="pc-phone-rows -mx-2 grid grid-cols-2 gap-x-2 gap-y-1 lg:grid-cols-3">
+      <div class="pc-phone-rows -mx-3 grid grid-cols-2 gap-x-2 gap-y-1 lg:grid-cols-3">
         @if (showCanvassingRows() && statsState() !== 'failed') {
         <a routerLink="/canvassing" class="rounded-lg py-1 hover:bg-base-200">
           <pc-stat-card
@@ -390,7 +415,7 @@
     </section>
     } @if (statsState() !== 'failed') {
     <!-- Coming up -->
-    <div class="flex min-w-0 flex-col" [class.lg:col-span-3]="!showFieldCard()">
+    <div class="flex min-w-0 flex-col md:pc-panel md:p-4" [class.lg:col-span-3]="!showFieldCard()">
       <div class="mb-4 flex items-baseline justify-between gap-3">
         <h2 class="text-sm font-semibold text-base-content">Coming up</h2>
         <a routerLink="/shifts" class="text-xs font-medium text-primary hover:underline">See all shifts</a>
@@ -436,8 +461,12 @@
   @if (statsState() !== 'failed') {
   <div>
     <h2 class="mb-3 text-sm font-semibold text-base-content md:hidden">At a glance</h2>
-    <div class="pc-stat-strip pc-phone-rows grid-cols-2" [class.lg:grid-cols-3]="showDonationsTile()">
-      <a routerLink="/inbox" [queryParams]="{ folder: 'open' }" class="rounded-lg py-1 hover:bg-base-200">
+    <div class="pc-phone-rows grid grid-cols-2 gap-4" [class.lg:grid-cols-3]="showDonationsTile()">
+      <a
+        routerLink="/inbox"
+        [queryParams]="{ folder: 'open' }"
+        class="md:pc-panel hover:bg-base-200 md:px-1 md:py-2 md:hover:bg-base-200"
+      >
         <pc-stat-card
           phoneRow="link"
           title="Open emails"
@@ -446,7 +475,7 @@
           description="All open inbox conversations"
         />
       </a>
-      <a routerLink="/people" class="rounded-lg py-1 hover:bg-base-200">
+      <a routerLink="/people" class="md:pc-panel hover:bg-base-200 md:px-1 md:py-2 md:hover:bg-base-200">
         <pc-stat-card
           phoneRow="link"
           title="New contacts"
@@ -456,7 +485,7 @@
         />
       </a>
       @if (showDonationsTile()) {
-      <a routerLink="/donations" class="rounded-lg py-1 hover:bg-base-200">
+      <a routerLink="/donations" class="md:pc-panel hover:bg-base-200 md:px-1 md:py-2 md:hover:bg-base-200">
         <pc-stat-card
           phoneRow="link"
           title="Donated this month"
