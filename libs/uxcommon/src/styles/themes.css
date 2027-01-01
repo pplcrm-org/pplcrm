@@ -392,6 +392,13 @@
   --pc-ring: var(--color-error);
 }
 
+/* The open menu of a dropdown always has a solid surface. DaisyUI lets it inherit the background of the field, so a
+   field with a transparent background (`pc-prop-select`) would show the page through its menu. */
+.select::picker(select),
+.select select::picker(select) {
+  background-color: var(--color-base-100);
+}
+
 /* The one panel/card shell — THE house container recipe (rounded-xl, hairline
    panel-line border, base-100 surface, soft shadow). Pinned so the ~59 inlined
    `rounded-* border border-base-* bg-base-100 shadow-*` copies collapse to one
