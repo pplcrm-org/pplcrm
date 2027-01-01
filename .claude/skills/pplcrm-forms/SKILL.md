@@ -91,6 +91,30 @@ draft starts with in `draftFields`, and the preview follows.
 - **Any other address on the public domain** shows "Page not found" (`routing/public-domain-route.ts`, the first entry in
   `app.routes.ts`). Add a new supporter page there, in `PUBLIC_ROUTE_PREFIXES` (`routing/public-routes.ts`), and in the list in `index.html`.
 
+## Showing a public page inside another website
+
+`apps/frontend/src/app/shared/embed-code.ts` is the one place for this (2027-01-01).
+
+- `framedPageCode(url, title)` makes the code a customer pastes: an `<iframe data-pplcrm-embed>` and a
+  one-line `<script>`. `framedPageEmbed(...)` wraps it as the `embed` of `pc-public-link-panel` for a page
+  with one code. Forms offer it as **The form as it is** beside **Plain HTML**; events (`event-form`,
+  `event-view`) and shifts (`shift-form`, `shift-view`) offer only the frame. Donation pages keep their
+  own HTML form (`fundraising-form.ts`, `form-view.ts`): `/d/:slug` is sent by the API, which forbids framing.
+- **The frame fits itself.** The framed page and the customer's page are on different addresses, so
+  `pc-public-page` (every `/f`, `/e`, `/v` page) calls `reportFrameHeight`, which posts
+  `{ type: 'pplcrm:height', height }` to the page around it, and the pasted script sets the frame's
+  height. It measures `#content`, not the `min-h-screen` background around it: the background fills the
+  frame, so its height could never shrink again. The script only acts on a message whose `source` is
+  the window of a frame marked `data-pplcrm-embed`.
+- **Pasted code is out of our hands.** A customer's page keeps the code it was given. Keep the message
+  type and the attribute name; a change to either leaves every frame already pasted at its start height.
+- A builder that removes scripts (or puts the code in its own frame: Wix, GoDaddy, Google Sites) leaves
+  the frame at 640px with its own scroll bar. The help article `website-embed` says what to do in each
+  builder; `pc-public-link-panel` links to it under the code.
+- The Plain HTML form carries the hidden `_hp` field (`HONEYPOT_FIELD`), like the donation HTML.
+- Headless Chromium draws a frame from another site at half size when `deviceScaleFactor` is 2. Drive
+  this with `deviceScaleFactor: 1`.
+
 ## Fields on the public pages
 
 - **Input type and autofill** come from `contactFieldInput(key)` (`libs/common/src/lib/contact-field-input.ts`).

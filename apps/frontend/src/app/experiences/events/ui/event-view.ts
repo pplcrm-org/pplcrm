@@ -15,6 +15,7 @@ import { AuthService } from '../../../auth/auth-service';
 import { downloadCsv } from '../../../shared/csv-download';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
 import { PcDateTimePipe } from '../../../shared/pipes/pc-date-time.pipe';
+import { framedPageEmbed } from '../../../shared/embed-code';
 import { publicPageUrl } from '../../../shared/public-pages';
 import { WorkspaceCurrencyService } from '../../../shared/services/currency.service';
 import { DateFormatService } from '../../../shared/services/date-format.service';
@@ -207,6 +208,10 @@ export class EventViewComponent {
     if (!slug) return '';
     return publicPageUrl(this.auth.getUser()?.tenant_slug, `e/${slug}`);
   });
+  /** The code that puts the public page on another website. */
+  protected readonly embedCodes = computed(() =>
+    framedPageEmbed(this.publicUrl(), this.event()?.name || 'Event', 'The RSVP page', 'the event'),
+  );
 
   protected readonly remainingCapacity = computed(() => {
     const ev = this.event();

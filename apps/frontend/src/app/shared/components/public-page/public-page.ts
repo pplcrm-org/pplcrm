@@ -1,11 +1,16 @@
-import { Component, input } from '@angular/core';
+import { Component, DestroyRef, ElementRef, afterNextRender, inject, input, viewChild } from '@angular/core';
 
+import { isFramed, reportFrameHeight } from '../../embed-code';
 import { PublicOrgHeader } from '../public-org-header/public-org-header';
 
 /**
  * The frame of every page a supporter opens: the background, the width, the organization's name above
  * the panel, the loading state and the footer. It looks like the pages the server sends itself, such as
  * the donation page (`apps/backend/src/app/lib/public-page-shell.ts`); change both together.
+ *
+ * Inside a frame on somebody else's website it tells that website how tall it is, so that the frame
+ * fits (`shared/embed-code.ts`). The height is that of `#content`, not of the background around it:
+ * the background fills the frame, so it would never get shorter again.
  */
 @Component({
   selector: 'pc-public-page',
@@ -19,24 +24,26 @@ import { PublicOrgHeader } from '../public-org-header/public-org-header';
     }
   `,
   template: `
-    <div class="flex min-h-screen flex-col items-center bg-base-200 px-4 py-8 text-base-content">
-      <main class="w-full" [class]="wide() ? 'max-w-190' : 'max-w-120'">
-        @if (loading()) {
-          <div class="flex justify-center py-20" role="status">
-            <span class="loading loading-spinner loading-lg text-primary" aria-hidden="true"></span>
-            <span class="sr-only">Loading…</span>
-          </div>
-        } @else {
-          @if (orgName(); as name) {
-            <pc-public-org-header class="mb-5 block" [name]="name" />
+    <div class="min-h-screen bg-base-200 text-base-content">
+      <div #content class="flex flex-col items-center px-4 py-8">
+        <main class="w-full" [class]="wide() ? 'max-w-190' : 'max-w-120'">
+          @if (loading()) {
+            <div class="flex justify-center py-20" role="status">
+              <span class="loading loading-spinner loading-lg text-primary" aria-hidden="true"></span>
+              <span class="sr-only">Loading…</span>
+            </div>
+          } @else {
+            @if (orgName(); as name) {
+              <pc-public-org-header class="mb-5 block" [name]="name" />
+            }
+            <ng-content />
           }
-          <ng-content />
-        }
-      </main>
-      <footer class="mt-6 text-center text-xs text-base-content/65">
-        Powered by
-        <a class="link link-hover" href="https://pplcrm.com" target="_blank" rel="noopener">pplCRM</a>
-      </footer>
+        </main>
+        <footer class="mt-6 text-center text-xs text-base-content/65">
+          Powered by
+          <a class="link link-hover" href="https://pplcrm.com" target="_blank" rel="noopener">pplCRM</a>
+        </footer>
+      </div>
     </div>
   `,
 })
@@ -46,4 +53,12 @@ export class PublicPage {
   public readonly orgName = input('');
   /** For a page with more than one short form. */
   public readonly wide = input(false);
+
+  private readonly content = viewChild.required<ElementRef<HTMLElement>>('content');
+
+  constructor() {
+    if (!isFramed()) return;
+    const destroyRef = inject(DestroyRef);
+    afterNextRender(() => destroyRef.onDestroy(reportFrameHeight(this.content().nativeElement)));
+  }
 }

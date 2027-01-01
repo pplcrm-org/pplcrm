@@ -191,6 +191,7 @@
           [compact]="true"
           [url]="isNew() ? '' : publicUrl()"
           [unavailable]="isNew() ? 'Create the shift to get its link.' : ''"
+          [embed]="embedCodes()"
           label="Public signup link"
           subtitle="Share this link so volunteers can sign up for the shift."
         >

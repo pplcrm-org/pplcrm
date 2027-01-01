@@ -21,6 +21,7 @@ import {
 } from '../../../../../../../libs/common/src';
 import { AuthService } from '../../../auth/auth-service';
 import { TimeZoneLabelPipe } from '../../../shared/pipes/time-zone-label.pipe';
+import { framedPageEmbed } from '../../../shared/embed-code';
 import { publicPageUrl } from '../../../shared/public-pages';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { injectTypedTimes } from '../../events/ui/typed-times';
@@ -80,6 +81,10 @@ export class ShiftFormComponent implements OnInit {
     if (!slug || this.isNew()) return '';
     return publicPageUrl(this.auth.getUser()?.tenant_slug, `v/${slug}`);
   });
+  /** The code that puts the public page on another website. */
+  protected readonly embedCodes = computed(() =>
+    framedPageEmbed(this.publicUrl(), this.payload().name || 'Volunteer shift', 'The sign-up page', 'the shift'),
+  );
 
   protected readonly detail = signal<RouterOutputs['volunteer']['getById'] | null>(null);
 

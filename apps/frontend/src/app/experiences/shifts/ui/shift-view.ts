@@ -7,6 +7,7 @@ import { ShiftsService } from '../services/shifts-service';
 import { VolunteerService } from '../../../services/api/volunteer-service';
 import { AuthService } from '../../../auth/auth-service';
 import { PcDateTimePipe } from '../../../shared/pipes/pc-date-time.pipe';
+import { framedPageEmbed } from '../../../shared/embed-code';
 import { publicPageUrl } from '../../../shared/public-pages';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { Tabs, TabPanel, PcTabOption } from '@uxcommon/components/tabs/tabs';
@@ -129,6 +130,10 @@ export class ShiftViewComponent {
     if (!slug) return '';
     return publicPageUrl(this.auth.getUser()?.tenant_slug, `v/${slug}`);
   });
+  /** The code that puts the public page on another website. */
+  protected readonly embedCodes = computed(() =>
+    framedPageEmbed(this.publicUrl(), this.event()?.name || 'Volunteer shift', 'The sign-up page', 'the shift'),
+  );
 
   constructor() {
     effect(() => {

@@ -31,6 +31,7 @@ export type HelpArticleId =
   | 'donation-receipts'
   | 'events-shifts'
   | 'forms'
+  | 'website-embed'
   | 'sign-up-sheet'
   | 'event-check-in'
   | 'canvassing'
@@ -477,6 +478,31 @@ export const HELP_INDEX: readonly (HelpIndexEntry & { id: HelpArticleId })[] = [
       'api key',
       'zapier',
       'integration',
+    ],
+    category: 'Donations, events & forms',
+  },
+  {
+    id: 'website-embed',
+    title: 'Put a form, event or shift on your website',
+    summary:
+      'Copy one piece of code from pplCRM and paste it into Squarespace, Wix, WordPress or another website builder.',
+    keywords: [
+      'embed',
+      'website',
+      'squarespace',
+      'wix',
+      'wordpress',
+      'godaddy',
+      'weebly',
+      'square online',
+      'google sites',
+      'webflow',
+      'iframe',
+      'html',
+      'code',
+      'paste',
+      'widget',
+      'custom code',
     ],
     category: 'Donations, events & forms',
   },

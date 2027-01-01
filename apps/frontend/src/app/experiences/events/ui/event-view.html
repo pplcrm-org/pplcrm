@@ -62,6 +62,7 @@
       } @if (publicUrl(); as url) {
       <pc-public-link-panel
         [url]="url"
+        [embed]="embedCodes()"
         label="Public RSVP link"
         subtitle="Share this link so people can RSVP for the event."
       >

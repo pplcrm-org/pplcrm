@@ -59,6 +59,7 @@ import { FormStallReview } from './form-stall-review';
 import { toTargetLists, type TargetList } from '../form-target-lists';
 import { SettingsService } from '@experiences/settings/services/settings-service';
 import { environment } from '../../../../environments/environment';
+import { escapeHtmlAttr, framedPageCode } from '../../../shared/embed-code';
 import { publicPageUrl } from '../../../shared/public-pages';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
@@ -1052,46 +1053,45 @@ export class FormsPageComponent implements OnInit, OnDestroy {
     return [
       {
         label: 'The form as it is',
-        code: this.iframeSnippet(),
-        hint: 'Shows this form inside your page. It changes by itself when you edit the form.',
+        code: framedPageCode(this.publicUrl(), form.name),
+        hint: 'Copy this code and paste it into a page of your website. The form shows there and changes by itself when you edit it here.',
       },
       {
         label: 'Plain HTML',
         code: this.rawHtmlSnippet(),
-        hint: 'Your own page draws the form, with the fields that are on now. Copy the code again after you change them.',
+        hint: 'For a web developer: your own page draws the form, with the fields that are on now. Copy the code again after you change them.',
       },
     ];
   });
-
-  private iframeSnippet(): string {
-    const form = this.selected();
-    if (!form) return '';
-    return `<iframe src="${this.publicUrl()}" width="100%" height="640" style="border:0" title="${this.escapeAttr(form.name)}"></iframe>`;
-  }
 
   private rawHtmlSnippet(): string {
     const form = this.selected();
     if (!form) return '';
     const tenantSlug = this.auth.getUser()?.tenant_slug ?? '';
     const action = `${environment.apiUrl.replace(/\/$/, '')}/api/forms/submit/${form.slug}?t=${encodeURIComponent(tenantSlug)}`;
-    const lines: string[] = [`<form action="${action}" method="POST">`];
+    const lines: string[] = [
+      `<form action="${action}" method="POST">`,
+      // People never see or fill this field. A program that fills every field does, and the server
+      // then drops what it sent (HONEYPOT_FIELD in the backend's public-submission.stages.ts).
+      `  <input type="text" name="_hp" style="display:none !important" tabindex="-1" autocomplete="off">`,
+    ];
     for (const field of form.fields.filter((f) => f.on)) {
       const req = field.required ? ' required' : '';
       const star = field.required ? ' *' : '';
-      const label = this.escapeAttr(field.label);
+      const label = escapeHtmlAttr(field.label);
       if (field.type === 'area') {
         lines.push(`  <label>${label}${star}<br><textarea name="${field.key}"${req}></textarea></label>`);
       } else if (field.type === 'select') {
         lines.push(`  <label>${label}${star}<br><select name="${field.key}"${req}>`);
         // Without it the browser chooses the first answer for everyone who does not.
         lines.push(`    <option value="">Choose one</option>`);
-        for (const opt of field.options ?? []) lines.push(`    <option>${this.escapeAttr(opt)}</option>`);
+        for (const opt of field.options ?? []) lines.push(`    <option>${escapeHtmlAttr(opt)}</option>`);
         lines.push(`  </select></label>`);
       } else if (field.type === 'checks') {
         lines.push(`  <fieldset><legend>${label}${star}</legend>`);
         for (const opt of field.options ?? []) {
           lines.push(
-            `    <label><input type="checkbox" name="${field.key}" value="${this.escapeAttr(opt)}"> ${this.escapeAttr(opt)}</label>`,
+            `    <label><input type="checkbox" name="${field.key}" value="${escapeHtmlAttr(opt)}"> ${escapeHtmlAttr(opt)}</label>`,
           );
         }
         lines.push(`  </fieldset>`);
@@ -1102,13 +1102,9 @@ export class FormsPageComponent implements OnInit, OnDestroy {
         lines.push(`  <label>${label}${star}<br><input type="${type}" name="${field.key}"${req}></label>`);
       }
     }
-    lines.push(`  <button type="submit">${this.escapeAttr(form.submit_label || 'Submit')}</button>`);
+    lines.push(`  <button type="submit">${escapeHtmlAttr(form.submit_label || 'Submit')}</button>`);
     lines.push(`</form>`);
     return lines.join('\n');
-  }
-
-  private escapeAttr(value: string): string {
-    return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
   // ── Confirmation-email dialog ──────────────────────────────────────────

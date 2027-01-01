@@ -774,6 +774,7 @@ apps/
           csv-download.ts
           delete-title.ts
           dollars-to-cents.ts
+          embed-code.ts
           format-in-zone.ts
           help-doors.ts
           named-option.ts

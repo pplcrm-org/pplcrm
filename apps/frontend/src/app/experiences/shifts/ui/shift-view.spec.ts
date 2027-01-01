@@ -172,6 +172,10 @@ describe('ShiftViewComponent', () => {
     fixture.detectChanges();
 
     expect(component['publicUrl']()).toBe('https://testorg.localhost/v/weekend-canvass');
+    expect(component['embedCodes']()[0]?.code).toContain('<iframe src="https://testorg.localhost/v/weekend-canvass"');
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('[aria-label="Put it on your website"]'),
+    ).not.toBeNull();
   });
 
   it('should return an empty public url when the event has no slug', async () => {
@@ -180,6 +184,7 @@ describe('ShiftViewComponent', () => {
 
     component['event'].set({ ...mockShiftData, slug: null });
     expect(component['publicUrl']()).toBe('');
+    expect(component['embedCodes']()).toEqual([]);
   });
 
   it('should detect whether the event has passed', async () => {

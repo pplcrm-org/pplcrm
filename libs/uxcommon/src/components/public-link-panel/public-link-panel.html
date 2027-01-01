@@ -80,10 +80,15 @@
       tabindex="0"
     >
 {{ chosen.code }}</pre>
-    <button type="button" class="btn btn-sm btn-outline btn-primary self-start" (click)="copyCode()">
-      <pc-icon name="document-duplicate" [size]="4"></pc-icon>
-      Copy code
-    </button>
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <button type="button" class="btn btn-sm btn-outline btn-primary" (click)="copyCode()">
+        <pc-icon name="document-duplicate" [size]="4"></pc-icon>
+        Copy code
+      </button>
+      <a pcHelpLink="website-embed" class="link link-primary text-xs"
+        >Where to paste it in Squarespace, Wix, WordPress and others</a
+      >
+    </div>
   </div>
   } }
   <ng-content></ng-content>

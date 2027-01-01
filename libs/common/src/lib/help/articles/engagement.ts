@@ -201,7 +201,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           {
             title: 'Share the link',
             detail:
-              'Copy the page link into an email or social post, or use it to create a QR code. To put the form on your own website, click **Put it on your website** beside the link in the editor and copy the code.',
+              'Copy the page link into an email or social post, or use it to create a QR code. To put the form on your own website, click **Put it on your website** beside the link in the editor and copy the code. [Put a form, event or shift on your website](/help/website-embed) has the steps for each website builder.',
           },
           {
             title: 'Watch gifts arrive',
@@ -358,7 +358,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
     title: 'Events and volunteer shifts',
     summary: 'Set up event registration and schedule volunteer shifts.',
     keywords: ['event', 'shift', 'volunteer', 'schedule', 'signup', 'registration', 'attendance', 'rsvp'],
-    related: ['event-check-in', 'teams', 'automations', 'forms', 'person-profile'],
+    related: ['event-check-in', 'website-embed', 'teams', 'automations', 'forms', 'person-profile'],
     blocks: [
       {
         kind: 'p',
@@ -379,7 +379,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           {
             title: 'Share the page',
             detail:
-              'Copy the registration URL from the event’s **Public link** panel. The page uses your organization’s web address. Registrations appear in pplCRM as guests sign up.',
+              'Copy the registration URL from the event’s **Public link** panel. The page uses your organization’s web address. To show the RSVP page inside your own website, click **Put it on your website** beside the link and copy the code; [Put a form, event or shift on your website](/help/website-embed) has the steps for each website builder. Registrations appear in pplCRM as guests sign up.',
           },
           {
             title: 'Add ticket tiers and set their order',
@@ -406,7 +406,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'shifts', text: 'Volunteer shifts' },
       {
         kind: 'p',
-        text: 'Open [Shifts](/shifts), click **New shift**, and give it a time and a place. Each shift has its own public signup link, and your organization also gets a public **Volunteer shifts** page listing every upcoming public shift. The link is on the shift’s edit page. As volunteers sign up and serve, their hours accumulate on their profile’s **Volunteer** tab, which makes recognizing your most dedicated people easy. If you set a capacity, sign-ups stop once every place is taken, including the ones your team adds. A cancelled volunteer gives up their place and can sign up again while there is room.',
+        text: 'Open [Shifts](/shifts), click **New shift**, and give it a time and a place. Each shift has its own public signup link, and your organization also gets a public **Volunteer shifts** page listing every upcoming public shift. The link is on the shift’s edit page, and **Put it on your website** beside it gives the code that shows the signup page inside your own website ([steps for each website builder](/help/website-embed)). As volunteers sign up and serve, their hours accumulate on their profile’s **Volunteer** tab, which makes recognizing your most dedicated people easy. If you set a capacity, sign-ups stop once every place is taken, including the ones your team adds. A cancelled volunteer gives up their place and can sign up again while there is room.',
       },
       {
         kind: 'p',
@@ -466,7 +466,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       'zapier',
       'integration',
     ],
-    related: ['sign-up-sheet', 'newsletters', 'automations', 'import', 'tags-issues'],
+    related: ['website-embed', 'sign-up-sheet', 'newsletters', 'automations', 'import', 'tags-issues'],
     blocks: [
       {
         kind: 'p',
@@ -535,7 +535,8 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'list',
         items: [
           'The public link is above the preview. The buttons beside it copy the link or open the page.',
-          'To show the form on another website, click **Put it on your website** beside the link and copy the code. **The form as it is** changes by itself when you edit the form. **Plain HTML** is for a web developer: it has the fields that are on now, so copy it again after you change them. In the HTML form, a list of choices starts at “Choose one”. If yours starts at the first answer instead, copy the HTML again, because people who skip the question are saved with that answer.',
+          'To show the form on another website, click **Put it on your website** beside the link and copy the code. **The form as it is** grows to fit the form and changes by itself when you edit the form. [Put a form, event or shift on your website](/help/website-embed) has the steps for Squarespace, Wix, WordPress and other website builders.',
+          '**Plain HTML** is for a web developer: it has the fields that are on now, so copy it again after you change them. In the HTML form, a list of choices starts at “Choose one”. If yours starts at the first answer instead, copy the HTML again, because people who skip the question are saved with that answer. It also has a hidden field that stops spam programs; if your copy has no `_hp` field, copy the HTML again.',
           'Under **After submit**, choose whether to send a confirmation to the person who filled out the form and whether to notify your team.',
         ],
       },
@@ -629,6 +630,193 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         tone: 'info',
         title: 'Donation pages are in Donations',
         text: 'A donation page is not listed here. Open [Donations](/donations) and choose the **Donation pages** tab to see every page, open one or make a new one. These pages accept payments through your connected Stripe account, and their gifts are in the donations ledger, not on a form’s Responses tab.',
+      },
+    ],
+  },
+  {
+    id: 'website-embed',
+    category: 'engagement',
+    title: 'Put a form, event or shift on your website',
+    summary:
+      'Copy one piece of code from pplCRM and paste it into Squarespace, Wix, WordPress or another website builder.',
+    keywords: [
+      'embed',
+      'website',
+      'squarespace',
+      'wix',
+      'wordpress',
+      'godaddy',
+      'weebly',
+      'square online',
+      'google sites',
+      'webflow',
+      'iframe',
+      'html',
+      'code',
+      'paste',
+      'widget',
+      'custom code',
+    ],
+    related: ['forms', 'events-shifts', 'donations'],
+    blocks: [
+      {
+        kind: 'p',
+        text: 'pplCRM does not build your website, but what you make here can appear on it. You copy one piece of code from pplCRM and paste it into a page of your website. You do not need to read or change the code.',
+      },
+      {
+        kind: 'callout',
+        tone: 'tip',
+        title: 'No code needed: use a button',
+        text: 'Every form, event, shift and donation page has a public link. Add a button to your website and give it that link. This works in every website builder and on every plan, and it is the thing to do when yours does not accept code.',
+      },
+      { kind: 'h2', id: 'what', text: 'What you can put on your website' },
+      {
+        kind: 'list',
+        items: [
+          '**A form** from [Forms](/forms). The whole form appears in your page, at its full height. When you edit the form in pplCRM, your website shows the change by itself.',
+          '**An event’s RSVP page** from [Events](/events) and **a shift’s signup page** from [Shifts](/shifts). They work the same way as a form.',
+          '**A donation page** from [Donations](/donations). Your page shows the donation form, and the donor finishes the payment on a pplCRM page.',
+        ],
+      },
+      { kind: 'h2', id: 'copy', text: 'Step 1: Copy the code from pplCRM' },
+      {
+        kind: 'steps',
+        items: [
+          {
+            title: 'Open the form, event, shift or donation page',
+            detail:
+              'Publish it first. A form shows the button only once it is published, and an event or a donation page that is not published shows on your website as not available.',
+          },
+          {
+            title: 'Click **Put it on your website**',
+            detail: 'It is the button with the code symbol beside the public link. The code appears under the link.',
+          },
+          {
+            title: 'Click **Copy code**',
+            detail:
+              'For a form, leave **The form as it is** selected. **Plain HTML** is for a web developer who wants to style the form themselves.',
+          },
+        ],
+      },
+      { kind: 'h2', id: 'paste', text: 'Step 2: Paste it into your website' },
+      {
+        kind: 'p',
+        text: 'Find your website builder below. The menu and button names are the builders’ own, and they change them from time to time. If yours looks different, search your builder’s help for “embed code” or “custom HTML”: the steps are always to add a code block to the page, paste, and save.',
+      },
+      { kind: 'h2', id: 'squarespace', text: 'Squarespace' },
+      {
+        kind: 'steps',
+        items: [
+          { title: 'Open the page and click **Edit**' },
+          {
+            title: 'Click **Add Block** where the form should go and choose **Code**',
+            detail: 'In some sections the button is a **+**.',
+          },
+          {
+            title: 'Click the pencil icon and paste the code',
+            detail: 'Leave the type on **HTML** and leave **Display Source** off.',
+          },
+          { title: 'Click **Save**' },
+        ],
+      },
+      {
+        kind: 'p',
+        text: 'Squarespace runs this kind of code on its Core, Plus and Advanced plans and on some older plans, not on Basic. On Basic, use a button with the public link. While you are logged in to Squarespace the form may not show; open your page in a private browser window to check it.',
+      },
+      { kind: 'h2', id: 'wix', text: 'Wix' },
+      {
+        kind: 'steps',
+        items: [
+          {
+            title: 'Click **Add Elements**, then **Embed Code**, then **Embed HTML**',
+            detail: 'In Wix Studio it is **Add Elements**, then **Embed & Social**, then **Embed Code**.',
+          },
+          { title: 'Click **Enter Code**, paste the code and click **Apply**' },
+          {
+            title: 'Drag the box until the whole form fits',
+            detail:
+              'Wix keeps the box at the size you give it, so make it as wide as the page and tall enough for the last field and the button.',
+          },
+          { title: 'Publish your site' },
+        ],
+      },
+      { kind: 'h2', id: 'wordpress', text: 'WordPress' },
+      {
+        kind: 'steps',
+        items: [
+          {
+            title: 'Edit the page and add a **Custom HTML** block',
+            detail: 'Or type `/html` on an empty line and press Enter.',
+          },
+          { title: 'Paste the code into the block' },
+          { title: 'Click **Publish** or **Update**' },
+        ],
+      },
+      {
+        kind: 'p',
+        text: 'On WordPress.com, a free site removes this kind of code. It needs a paid plan with hosting features activated; if you pasted the code before that, paste it again. On a WordPress site you host yourself, paste it while signed in as an administrator, because WordPress removes the code when other roles save the page.',
+      },
+      { kind: 'h2', id: 'godaddy', text: 'GoDaddy Websites + Marketing' },
+      {
+        kind: 'steps',
+        items: [
+          { title: 'Open your site in the website builder and go to the page' },
+          { title: 'Add a section, search for **HTML** and click **Add**' },
+          { title: 'Paste the code into **Custom Code**' },
+          {
+            title: 'Set **Forced Height** if the form is cut off',
+            detail: 'It is the height in pixels. Try 900 and raise it until the whole form shows.',
+          },
+          { title: 'Click **Publish**' },
+        ],
+      },
+      { kind: 'h2', id: 'weebly', text: 'Weebly and Square Online' },
+      {
+        kind: 'list',
+        items: [
+          '**Weebly:** drag the **Embed Code** element onto the page, click inside it, choose **Edit Custom HTML**, paste the code and click outside the element. Publish the site to see the form; the editor may show nothing.',
+          '**Square Online:** edit your site, open the page, click **+Add**, then **Section**, and choose **Embed code**. Paste the code into the box and publish. Embed code needs a Plus or Premium plan.',
+        ],
+      },
+      { kind: 'h2', id: 'google-sites', text: 'Google Sites' },
+      {
+        kind: 'steps',
+        items: [
+          { title: 'Click **Insert**, then **Embed**, and choose the **Embed code** tab' },
+          { title: 'Paste the code, click **Next**, then **Insert**' },
+          {
+            title: 'Drag the box taller until the whole form fits',
+            detail: 'Google Sites keeps the box at the size you give it. Check the phone preview too.',
+          },
+          { title: 'Click **Publish**' },
+        ],
+      },
+      { kind: 'h2', id: 'webflow', text: 'Webflow' },
+      {
+        kind: 'steps',
+        items: [
+          { title: 'Open the Add panel and drag **Code Embed** onto the page' },
+          { title: 'Paste the code, then save and close the code window' },
+          {
+            title: 'Publish the site',
+            detail: 'The Designer shows only a placeholder. The form appears on the published page.',
+          },
+        ],
+      },
+      {
+        kind: 'p',
+        text: 'Code Embed needs a paid Webflow Workspace or a site with a Site plan.',
+      },
+      { kind: 'h2', id: 'troubleshooting', text: 'If it does not look right' },
+      {
+        kind: 'list',
+        items: [
+          '**The form is cut off, or scrolls inside a box.** Wix, GoDaddy and Google Sites keep the box at the size you set, so make the box taller. In other builders the form sets its own height. If it does not, your builder removed part of the code: find `height="640"` in the pasted code and type a larger number.',
+          '**Nothing shows while you are editing.** Many builders do not run pasted code in their editor. Save or publish, then open the page in a private browser window.',
+          '**The code is gone after you save.** Your plan or your role does not allow code. Use a button with the public link.',
+          '**Your website says the page is not available or the form is closed.** Publish it in pplCRM. A form also closes when it is archived, or when your plan no longer includes Forms.',
+          '**You changed the form.** A form, an event and a shift update on your website by themselves. For a donation page, or for a form you pasted as **Plain HTML**, copy the code and paste it again.',
+        ],
       },
     ],
   },
