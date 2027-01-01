@@ -4,7 +4,7 @@ import { sql } from 'kysely';
 import { TASK_OPEN_STATUSES } from '../../../../../../../libs/common/src';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { BaseRepository } from '../../../lib/base.repo';
-import { knockStands, lastUndoPerDoor } from '../../canvassing/lib/standing-knock';
+import { knockStands, lastUndoPerDoor } from '../../../lib/standing-knock';
 
 /** Inbox / Sent folder ids, as everywhere else in the emails module. */
 const INBOX_FOLDER_ID = '11';

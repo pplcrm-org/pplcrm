@@ -10,7 +10,7 @@ import { BaseRepository } from '../../lib/base.repo';
 import { StorageService } from '../../lib/storage.service';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { DB_TEST_LOCKS, useExclusiveDbLock } from '../../lib/test-utils/exclusive-db-lock';
-import { torontoYear } from '../../modules/donations/donation-time';
+import { torontoYear } from '../../lib/donation-time';
 import { handleRunYearEndStatements } from './receipts.handlers';
 
 // Issues numbered receipts (receipt_counters) and enqueues render jobs (background_jobs).

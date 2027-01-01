@@ -7,7 +7,7 @@ import { executeJob } from '../../jobs/runtime';
 import { BillingWebhookService } from '../../modules/billing/services/billing-webhook.service';
 import { BaseRepository } from '../base.repo';
 import { DB_TEST_LOCKS, useExclusiveDbLock } from '../test-utils/exclusive-db-lock';
-import { WebhookEventWorker } from './webhook-worker';
+import { WebhookEventWorker } from '../../jobs/webhook-worker';
 import { BackgroundJobWorker } from './worker';
 
 /**

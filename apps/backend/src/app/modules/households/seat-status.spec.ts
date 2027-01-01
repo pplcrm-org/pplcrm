@@ -11,7 +11,7 @@ import { geocodeAndMapHousehold } from '../../lib/gis/geocoding';
 import { BoundariesController } from '../boundaries/controller';
 import { CampaignsController } from '../campaigns/controller';
 import { HouseholdsController } from './controller';
-import { ensureImportedBoundarySets, seatStatusForHousehold, writeImportedAreas } from './electoral-areas';
+import { ensureImportedBoundarySets, seatStatusForHousehold, writeImportedAreas } from '../../lib/gis/electoral-areas';
 import { HouseholdsService } from './services/households.service';
 
 /** The answer to "is this household in the campaign's own area?" after a map, an area or an address changed. */

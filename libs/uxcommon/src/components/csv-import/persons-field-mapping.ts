@@ -15,7 +15,7 @@
  * nothing billed. It is the cheapest path there is to a working map.
  *
  * These are the same field keys the Households importer uses. The backend defines them once, in
- * `apps/backend/src/app/modules/households/electoral-areas.ts` (`IMPORTED_AREA_SETS`), and reads
+ * `apps/backend/src/app/lib/gis/electoral-areas.ts` (`IMPORTED_AREA_SETS`), and reads
  * them back out of the row payload under exactly these names.
  *
  * `apps/frontend/src/app/experiences/imports/import-entity-config.ts` imports these constants and

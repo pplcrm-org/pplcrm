@@ -4,7 +4,7 @@ import { sql } from 'kysely';
 import { BaseRepository } from '../../../lib/base.repo';
 import { knockNotUndone } from '../../../lib/undone-knock';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
-import { turfInCallersCampaign } from '../../canvassing/lib/turf-pin';
+import { turfInCallersCampaign } from '../../../lib/turf-pin';
 
 type DataImportRow = Selectable<Models['data_imports']>;
 

@@ -21,7 +21,7 @@ import { PersonsService } from '../persons/services/persons.service';
 import { StorageService } from '../../lib/storage.service';
 import { HouseholdsController } from './controller';
 import { GENERAL_IMPORT_SLUGS } from '../../lib/gis/boundary-set-order';
-import { IMPORTED_AREA_SETS } from './electoral-areas';
+import { IMPORTED_AREA_SETS } from '../../lib/gis/electoral-areas';
 import { ELECTORAL_IMPORT_ROW_FIELDS } from './electoral-import-schema';
 
 /**

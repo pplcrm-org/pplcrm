@@ -713,7 +713,7 @@ export class BillingController {
   }
 
   /**
-   * Called ONLY by WebhookEventWorker (lib/jobs/webhook-worker.ts) — Stripe events are never
+   * Called ONLY by WebhookEventWorker (jobs/webhook-worker.ts) — Stripe events are never
    * dispatched here directly. That worker runs the out-of-order guard
    * (lib/jobs/stripe-event-order.ts) before this method, so a stale `customer.subscription.*`
    * redelivery is skipped upstream and never reaches the tenant plan/status writes below. If a

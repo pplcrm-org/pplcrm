@@ -85,7 +85,7 @@ const COMPANIES_HEADER_TO_FIELD: Record<string, string> = {
  * city council "District" column and a "CD" column is naming two genuinely different boundaries.
  *
  * The field keys and the maps they create are defined on the backend in
- * `apps/backend/src/app/modules/households/electoral-areas.ts` (`IMPORTED_AREA_SETS`); the row
+ * `apps/backend/src/app/lib/gis/electoral-areas.ts` (`IMPORTED_AREA_SETS`); the row
  * payload is validated against `electoral-import-schema.ts` in that same folder, which drops any
  * key it does not name.
  */

@@ -10,8 +10,8 @@ import {
   newsletterRow,
   removeNewsletterWorkspace,
   seedNewsletterWorkspace,
-} from '../../lib/test-utils/newsletter-workspace';
-import type { NewsletterWorkspace } from '../../lib/test-utils/newsletter-workspace';
+} from '../../modules/newsletters/test-utils/newsletter-workspace';
+import type { NewsletterWorkspace } from '../../modules/newsletters/test-utils/newsletter-workspace';
 import { handleSendNewsletter } from './newsletter.handlers';
 
 /**

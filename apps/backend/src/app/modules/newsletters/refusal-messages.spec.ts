@@ -2,13 +2,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { IAuthKeyPayload } from '../../../../../../libs/common/src';
 import { BaseRepository } from '../../lib/base.repo';
-import type { NewsletterWorkspace } from '../../lib/test-utils/newsletter-workspace';
+import type { NewsletterWorkspace } from './test-utils/newsletter-workspace';
 import {
   addList,
   addNewsletter,
   removeNewsletterWorkspace,
   seedNewsletterWorkspace,
-} from '../../lib/test-utils/newsletter-workspace';
+} from './test-utils/newsletter-workspace';
 import { ListsController } from '../lists/controller';
 import { NewslettersController } from './controller';
 import {

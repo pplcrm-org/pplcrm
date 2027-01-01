@@ -39,7 +39,7 @@ import {
   isBoundaryGeometry,
 } from '../../../../../../libs/common/src/lib/schemas/boundaries.schema';
 import { BadRequestError, NotFoundError, TooManyRequestsError } from '../../errors/app-errors';
-import { listAreaSetColumns } from '../households/electoral-areas';
+import { listAreaSetColumns } from '../../lib/gis/electoral-areas';
 import { BaseController } from '../../lib/base.controller';
 import { BOUNDARY_FEATURE_EDIT_SETTLE_MS, enqueueBoundaryMatch } from '../../lib/gis/boundary-jobs';
 import {

@@ -13,7 +13,7 @@ import {
 import { env } from '../../../../env';
 import crypto from 'crypto';
 import { sanitizeHtml } from '../../../lib/mail/sanitize-util';
-import { extractBodyText, previewTextFrom, INLINE_BODY_MAX_BYTES } from './email-body-text';
+import { extractBodyText, previewTextFrom, INLINE_BODY_MAX_BYTES } from '../../../lib/mail/email-body-text';
 import { purgeUnreferencedFiles } from '../../../lib/file-references';
 import { linkInlineImages, shownContentIds } from './inline-image-urls';
 import { cleanMessageId } from '../routes/reply-threading';

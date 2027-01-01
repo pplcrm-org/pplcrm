@@ -46,7 +46,7 @@ export async function countStaffSeats(tenantId: string, db: Kysely<Models>): Pro
     .where('tenant_id', '=', tenantId)
     .where('deactivated_at', 'is', null)
     .where('deleted_at', 'is', null)
-    // `demo_seed_manifest` is DEMO_MANIFEST_SETTINGS_KEY (demo/demo-seed.ts), which lists what the demo created.
+    // `demo_seed_manifest` is DEMO_MANIFEST_SETTINGS_KEY (lib/demo-manifest.ts), which lists what the demo created.
     .where(
       sql<boolean>`NOT EXISTS (
         SELECT 1 FROM settings s

@@ -14,7 +14,7 @@ import {
   readAnswer,
 } from '../../../lib/public-submission';
 import { BadRequestError } from '../../../errors/app-errors';
-import { splitTurnstileToken } from '../turnstile';
+import { splitTurnstileToken } from '../../../lib/turnstile';
 
 /**
  * The stages of a public form submission that read and compute but do no I/O: no query, no write,

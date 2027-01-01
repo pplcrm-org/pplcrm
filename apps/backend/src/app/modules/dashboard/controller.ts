@@ -3,9 +3,9 @@ import { calculateWorkingTimeMs } from '../../../../../../libs/common/src';
 import { BaseRepository } from '../../lib/base.repo';
 import { localDateIn, localDateStartUtc } from '../../lib/local-time';
 import { checkRateLimit } from '../../lib/rate-limiter';
+import { IN_FIELD_WINDOW_MS } from '../../lib/standing-knock';
 import { pinnedCampaignId } from '../../lib/tenant-context';
 import { settingsMapFrom, slaPolicyFrom } from '../../lib/sla-policy';
-import { IN_FIELD_WINDOW_MS } from '../canvassing/controller';
 import { DonationsRepo } from '../donations/repositories/donations.repo';
 import { SettingsRepo } from '../settings/repositories/settings.repo';
 import {

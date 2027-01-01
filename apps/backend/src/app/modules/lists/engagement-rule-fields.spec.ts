@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { sql } from 'kysely';
 
 import { BaseRepository } from '../../lib/base.repo';
-import { torontoYear } from '../donations/donation-time';
+import { torontoYear } from '../../lib/donation-time';
 import { HouseholdRepo } from '../households/repositories/households.repo';
 import { PersonsRepo } from '../persons/repositories/persons.repo';
 

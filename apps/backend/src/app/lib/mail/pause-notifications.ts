@@ -1,9 +1,9 @@
-import { sendingStoppedEmail } from '../../lib/mail/messages/staff';
+import { sendingStoppedEmail } from './messages/staff';
 import type { Transaction } from 'kysely';
 
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../env';
-import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
+import { TransactionalEmailService } from './transactional-mail.service';
 
 /**
  * Tells people that pplCRM stopped their sending on its own: a bell entry and an email to the

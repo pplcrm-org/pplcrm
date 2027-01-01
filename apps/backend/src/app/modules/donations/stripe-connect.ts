@@ -6,7 +6,7 @@ import { PreconditionFailedError } from '../../errors/app-errors';
 import { getStripe, isMockMode } from '../../lib/stripe-platform-client';
 import { runAcrossTenants } from '../../lib/tenant-context';
 import { logger } from '../../logger';
-import { assertNotDemoMode } from '../demo/demo-guard';
+import { assertNotDemoMode } from '../../lib/demo-guard';
 import { SettingsRepo } from '../settings/repositories/settings.repo';
 
 /** Settings keys for the tenant's Stripe Connect state. Written ONLY by this module (backend),

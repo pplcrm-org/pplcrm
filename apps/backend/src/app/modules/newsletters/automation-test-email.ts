@@ -10,7 +10,7 @@ import { NewsletterEmailService } from '../../lib/mail/newsletter-mail.service';
 import { sanitizeEmailDocument } from '../../lib/mail/sanitize-util';
 import { markNewsletterImagesSent } from '../../lib/newsletter-images';
 import { checkRateLimit } from '../../lib/rate-limiter';
-import { assertNotDemoMode } from '../demo/demo-guard';
+import { assertNotDemoMode } from '../../lib/demo-guard';
 import { assertTenantSendingNotBlocked } from './send-guards';
 import { testUnsubscribeUrl } from './unsubscribe-token';
 import { loadAutomationSender } from './automation-sender';

@@ -5,7 +5,7 @@ import { DEFAULT_LINK_SUBDOMAIN, getPlanDef, isValidDnsLabel, normalizeDnsLabel 
 import { env } from '../../../../env';
 import { BadRequestError, ConflictError, NotFoundError, TooManyRequestsError } from '../../../errors/app-errors';
 import { SendGridWhitelabelService, isValidSendgridKey } from '../../../lib/mail/sendgrid-whitelabel.service';
-import { assertPlanSelected } from '../../demo/demo-guard';
+import { assertPlanSelected } from '../../../lib/demo-guard';
 import {
   DOMAIN_TAKEN_MESSAGE,
   PLATFORM_DOMAIN_MESSAGE,

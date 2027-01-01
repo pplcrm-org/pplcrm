@@ -4,7 +4,7 @@ import type { Models } from '../../../../../../../../libs/common/src/lib/kysely.
 import { BadRequestError, ConflictError, NotFoundError, PreconditionFailedError } from '../../../../errors/app-errors';
 import type { ReceiptIssuerSnapshot } from '../../../../lib/pdf/receipt-pdf';
 import { torontoDateString } from '../../../../lib/pdf/pdf-common';
-import { torontoYear } from '../../donation-time';
+import { torontoYear } from '../../../../lib/donation-time';
 import type { ReceiptItemInput, ReceiptRow } from '../../repositories/receipts.repo';
 import {
   type ReceiptWorkspaceSettings,

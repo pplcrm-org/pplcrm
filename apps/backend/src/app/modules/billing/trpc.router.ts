@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { BILLING_INTERVALS, maxQuantity, PURCHASABLE_PLAN_KEYS } from '@common';
 import { adminOrOwnerProcedure, router } from '../../../trpc';
 import { BaseRepository } from '../../lib/base.repo';
-import { DEMO_MODE_BILLING_BLOCKED_MESSAGE, assertNotDemoMode } from '../demo/demo-guard';
+import { DEMO_MODE_BILLING_BLOCKED_MESSAGE, assertNotDemoMode } from '../../lib/demo-guard';
 import { BillingController } from './controller';
 
 const controller = new BillingController();

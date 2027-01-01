@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import { handleSendWebformNotifications } from '../../jobs/handlers/notifications.handlers';
 import { BaseRepository } from '../../lib/base.repo';
-import { WebhookEventWorker } from '../../lib/jobs/webhook-worker';
+import { WebhookEventWorker } from '../../jobs/webhook-worker';
 import { trackRequestScope } from '../../lib/request-scope';
 import { runWithTenant } from '../../lib/tenant-context';
 import {

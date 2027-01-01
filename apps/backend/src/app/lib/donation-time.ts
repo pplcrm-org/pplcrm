@@ -1,5 +1,5 @@
-import { localDateStartUtc } from '../../lib/local-time';
-import { dateColumnString, torontoDateString } from '../../lib/pdf/pdf-common';
+import { localDateStartUtc } from './local-time';
+import { dateColumnString, torontoDateString } from './pdf/pdf-common';
 
 /**
  * The time zone every donation date is read in: the gift date and year printed on a receipt, the

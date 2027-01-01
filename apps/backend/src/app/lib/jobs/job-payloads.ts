@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { getAllOptions, quickBooksExportSettings } from '../../../../../../libs/common/src';
-import type { ZapierEventType } from '../../modules/zapier/zapier.service';
 
 /**
  * IDs are strings in the database, but historical job payloads may carry them
@@ -8,14 +7,16 @@ import type { ZapierEventType } from '../../modules/zapier/zapier.service';
  */
 const idSchema = z.union([z.string(), z.number()]).transform(String);
 
-/** Must stay in sync with ZapierEventType in modules/zapier/zapier.service.ts (enforced by `satisfies`). */
-const ZAPIER_EVENT_TYPES = [
+/** The events a Zapier webhook can subscribe to. The Zapier module and the job that delivers them both use this list. */
+export const ZAPIER_EVENT_TYPES = [
   'person_created',
   'person_updated',
   'person_deleted',
   'person_tag_added',
   'person_tag_removed',
-] as const satisfies readonly ZapierEventType[];
+] as const;
+
+export type ZapierEventType = (typeof ZAPIER_EVENT_TYPES)[number];
 
 const exportSortSchema = z.object({
   colId: z.string().nullish(),

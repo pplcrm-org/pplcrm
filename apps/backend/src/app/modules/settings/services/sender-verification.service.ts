@@ -13,7 +13,7 @@ import { smsLimitMessage } from '../../../lib/sms/sms-limits';
 import { SmsService } from '../../../lib/sms/sms.service';
 import { hashToken } from '../../../lib/token-hash';
 import { logger } from '../../../logger';
-import { assertPlanSelected } from '../../demo/demo-guard';
+import { assertPlanSelected } from '../../../lib/demo-guard';
 import { phoneVerificationRequired } from '../../newsletters/send-guards';
 import { lockDomainList } from '../sending-domain-claims';
 import { SettingsService } from './settings-service.base';

@@ -17,7 +17,7 @@ import { env } from '../../../env';
 import { BaseRepository } from '../../lib/base.repo';
 import { FIRST_PERIOD_DAYS } from '../../lib/jobs/missed-event-checks';
 import { STRIPE_EVENT_MAX_ATTEMPTS } from '../../lib/jobs/webhook-retry-policy';
-import { WebhookEventWorker } from '../../lib/jobs/webhook-worker';
+import { WebhookEventWorker } from '../webhook-worker';
 import type { SendMailOptions } from '../../lib/mail/transactional-mail.service';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { DB_TEST_LOCKS, useExclusiveDbLock } from '../../lib/test-utils/exclusive-db-lock';

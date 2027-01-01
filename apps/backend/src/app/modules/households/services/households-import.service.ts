@@ -9,7 +9,7 @@ import { backfillMissingSlugs } from '../../../lib/slug';
 import { BadRequestError, ConflictError, NotFoundError } from '../../../errors/app-errors';
 import { logger } from '../../../logger';
 import { createUploadImport } from '../../imports/upload-intake';
-import { ensureImportedBoundarySets, writeImportedAreas } from '../electoral-areas';
+import { ensureImportedBoundarySets, writeImportedAreas } from '../../../lib/gis/electoral-areas';
 import { lockHouseholdAddresses } from '../submitted-address';
 import { HouseholdsServiceBase } from './households-service.base';
 import { classifyChunkRows, planHouseholdInserts, SKIP_REASONS_CAP } from './households-import.stages';

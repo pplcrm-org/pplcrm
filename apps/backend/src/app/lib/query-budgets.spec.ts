@@ -2,7 +2,7 @@ import { sql } from 'kysely';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { EmailRepo } from '../modules/emails/repositories/email.repo';
-import { listHouseholdAreas } from '../modules/households/electoral-areas';
+import { listHouseholdAreas } from './gis/electoral-areas';
 import { PersonsRepo } from '../modules/persons/repositories/persons.repo';
 import { PersonsService } from '../modules/persons/services/persons.service';
 import { TagsRepo } from '../modules/tags/repositories/tags.repo';

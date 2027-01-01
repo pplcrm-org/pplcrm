@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BaseRepository } from '../../lib/base.repo';
-import type { NewsletterWorkspace } from '../../lib/test-utils/newsletter-workspace';
+import type { NewsletterWorkspace } from '../newsletters/test-utils/newsletter-workspace';
 import {
   addList,
   addNewsletter,
@@ -10,7 +10,7 @@ import {
   recipientsOf,
   removeNewsletterWorkspace,
   seedNewsletterWorkspace,
-} from '../../lib/test-utils/newsletter-workspace';
+} from '../newsletters/test-utils/newsletter-workspace';
 import { NewslettersController } from '../newsletters/controller';
 import { NewsletterPreflightService } from '../newsletters/preflight.service';
 import { ListsController } from './controller';

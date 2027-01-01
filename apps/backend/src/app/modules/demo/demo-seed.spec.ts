@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { BaseRepository } from '../../lib/base.repo';
-import { INLINE_BODY_MAX_BYTES } from '../emails/services/email-body-text';
+import { INLINE_BODY_MAX_BYTES } from '../../lib/mail/email-body-text';
 import { handleMaterializeDemoAttachments } from '../../jobs/handlers/demo.handlers';
 import { StorageService } from '../../lib/storage.service';
 import { useTestTransaction } from '../../lib/test-utils/db-test-isolation';
@@ -13,11 +13,12 @@ import { boundaryGeometrySchema } from '../../../../../../libs/common/src/lib/sc
 import { cutTurfs } from '../canvassing/lib/cutting-engine';
 import { resolveTurfBoundary } from '../canvassing/lib/turf-boundary';
 import { DemoController } from './controller';
-import { assertNotDemoMode } from './demo-guard';
+import { assertNotDemoMode } from '../../lib/demo-guard';
 import type { OrgMode } from '@common';
 import { DEMO_DATASETS } from './demo-datasets';
-import { DEMO_MANIFEST_SETTINGS_KEY, DemoSeedManifestObj, deleteDemoData, seedDemoData } from './demo-seed';
-import type { DemoSeedManifest } from './demo-seed';
+import { DEMO_MANIFEST_SETTINGS_KEY, DemoSeedManifestObj } from '../../lib/demo-manifest';
+import type { DemoSeedManifest } from '../../lib/demo-manifest';
+import { deleteDemoData, seedDemoData } from './demo-seed';
 import {
   DEMO_COMPANIES,
   DEMO_DELIVERY_REQUESTS,

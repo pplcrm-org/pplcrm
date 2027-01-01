@@ -10,7 +10,7 @@ import {
   unsendableFromAddressMessage,
 } from '../../lib/mail/from-address-policy';
 import { assertReauthenticated } from '../auth/reauth';
-import { DEMO_MANIFEST_SETTINGS_KEY } from '../demo/demo-seed';
+import { DEMO_MANIFEST_SETTINGS_KEY } from '../../lib/demo-manifest';
 import { WORKSPACE_CURRENCY_SETTING } from '../../lib/workspace-currency';
 import { assertGiftCurrencyMayChange } from '../donations/gift-currency';
 import {

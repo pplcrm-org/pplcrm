@@ -4,14 +4,14 @@ import { getAllOptions, type getAllOptionsType } from '../../../../../libs/commo
 import { ListsRepo } from '../modules/lists/repositories/lists.repo';
 import { PersonsRepo } from '../modules/persons/repositories/persons.repo';
 import { TagsRepo } from '../modules/tags/repositories/tags.repo';
-import type { NewsletterWorkspace } from './test-utils/newsletter-workspace';
+import type { NewsletterWorkspace } from '../modules/newsletters/test-utils/newsletter-workspace';
 import {
   addLabel,
   addList,
   addSubscriber,
   removeNewsletterWorkspace,
   seedNewsletterWorkspace,
-} from './test-utils/newsletter-workspace';
+} from '../modules/newsletters/test-utils/newsletter-workspace';
 
 /**
  * S5:SUSPECTED-2. `_`, `%` and `\` have a meaning in a SQL LIKE pattern. Typed into a search box, a column

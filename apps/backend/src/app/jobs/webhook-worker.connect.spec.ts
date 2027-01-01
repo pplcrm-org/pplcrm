@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // Mock the shared platform client: the worker's Connect paths must never hit the network, and the
 // application-fee refund call needs a spy.
 const platform = vi.hoisted(() => ({ isMockMode: false, applicationFeeRefund: vi.fn(), retrieveAccount: vi.fn() }));
-vi.mock('../stripe-platform-client', () => ({
+vi.mock('../lib/stripe-platform-client', () => ({
   get isMockMode() {
     return platform.isMockMode;
   },
@@ -13,10 +13,10 @@ vi.mock('../stripe-platform-client', () => ({
   }),
 }));
 
-import { BaseRepository } from '../base.repo';
-import { dateColumnString } from '../pdf/pdf-common';
-import { BillingWebhookService } from '../../modules/billing/services/billing-webhook.service';
-import { STRIPE_ACCOUNT_ID_KEY, STRIPE_ACCOUNT_STATUS_KEY } from '../../modules/donations/stripe-connect';
+import { BaseRepository } from '../lib/base.repo';
+import { dateColumnString } from '../lib/pdf/pdf-common';
+import { BillingWebhookService } from '../modules/billing/services/billing-webhook.service';
+import { STRIPE_ACCOUNT_ID_KEY, STRIPE_ACCOUNT_STATUS_KEY } from '../modules/donations/stripe-connect';
 import { WebhookEventWorker } from './webhook-worker';
 
 const db = (BaseRepository as any)._db;

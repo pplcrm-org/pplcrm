@@ -10,7 +10,8 @@ import { logger } from '../../logger';
 import { checkRateLimit } from '../../lib/rate-limiter';
 import { lookupTenantByApiKey } from '../../lib/validate-api-key';
 import { AppError, NotFoundError, TooManyRequestsError } from '../../errors/app-errors';
-import { pickPersonFields, ZAPIER_EVENT_TYPES, ZapierService } from './zapier.service';
+import { ZAPIER_EVENT_TYPES } from '../../lib/jobs/job-payloads';
+import { pickPersonFields, ZapierService } from './zapier.service';
 
 const personsService = new PersonsService();
 const zapierService = new ZapierService();

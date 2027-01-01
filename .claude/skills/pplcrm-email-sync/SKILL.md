@@ -24,7 +24,7 @@ Two provider adapters feed one ingester:
 | `apps/backend/src/app/modules/ms-sync/ms-sync.service.ts`                 | MS Graph `/messages/delta`                             |
 | `apps/backend/src/app/modules/emails/services/email-ingester.service.ts`  | provider-agnostic writer (dedupe, bodies, attachments) |
 | `apps/backend/src/app/modules/emails/services/attachment-materializer.ts` | on-demand attachment fetch                             |
-| `apps/backend/src/app/modules/emails/services/email-body-text.ts`         | text extraction + inline-body threshold                |
+| `apps/backend/src/app/lib/mail/email-body-text.ts`                        | text extraction + inline-body threshold                |
 | `apps/backend/src/app/modules/emails/services/sync-retry-list.ts`         | run checkpointing, retry list, unfinished starts       |
 | `apps/backend/src/app/modules/emails/services/mailbox-reconnect.ts`       | the "Reconnect required" mark and its notices          |
 | `libs/common/src/lib/emails.ts`                                           | the folder payload policy, shared with the frontend    |

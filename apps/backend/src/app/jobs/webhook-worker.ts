@@ -1,36 +1,36 @@
 import * as Sentry from '@sentry/node';
 import { Client } from 'pg';
 import type { Transaction, Updateable } from 'kysely';
-import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
-import { env } from '../../../env';
-import { BillingWebhookService } from '../../modules/billing/services/billing-webhook.service';
-import { WebhookEventsRepo } from '../../modules/billing/repositories/webhook-events.repo';
-import { mapStripeBillingAddress } from '../../modules/donations/controller';
-import { DonationsService, type DisputeReport } from '../../modules/donations/services/donations.service';
-import { refreshAccountStatusAfterChange, updateCachedAccountStatus } from '../../modules/donations/stripe-connect';
+import type { Models } from '../../../../../libs/common/src/lib/kysely.models';
+import { env } from '../../env';
+import { BillingWebhookService } from '../modules/billing/services/billing-webhook.service';
+import { WebhookEventsRepo } from '../modules/billing/repositories/webhook-events.repo';
+import { mapStripeBillingAddress } from '../modules/donations/controller';
+import { DonationsService, type DisputeReport } from '../modules/donations/services/donations.service';
+import { refreshAccountStatusAfterChange, updateCachedAccountStatus } from '../modules/donations/stripe-connect';
 import { sql } from 'kysely';
-import { isMockMode } from '../stripe-platform-client';
-import { enqueueApplicationFeeRefund } from './application-fee-queue';
-import { isStaleStripeEvent } from './stripe-event-order';
+import { isMockMode } from '../lib/stripe-platform-client';
+import { enqueueApplicationFeeRefund } from '../lib/jobs/application-fee-queue';
+import { isStaleStripeEvent } from '../lib/jobs/stripe-event-order';
 import {
   chargeOwner,
   hasUnfinishedGiftEvent,
   invoiceSubscriptionOwner,
   isPledgeSubscription,
-} from './stripe-event-owner';
+} from '../lib/jobs/stripe-event-owner';
 import {
   chargeInvoiceId,
   fetchInvoicePaymentIntentId,
   invoicePeriodEndUnix,
   invoiceSubscriptionId,
   readInvoicePaymentIntent,
-} from './stripe-invoice-shape';
-import { fetchRefundedCents } from './stripe-refunds';
-import { webhookRetryDelayMs } from './webhook-retry-policy';
-import { logger } from '../../logger';
-import { DB_KEEPALIVE_INITIAL_DELAY_MS } from '../db-pool-errors';
-import { torontoDateString } from '../pdf/pdf-common';
-import { runAcrossTenants } from '../tenant-context';
+} from '../lib/jobs/stripe-invoice-shape';
+import { fetchRefundedCents } from '../lib/jobs/stripe-refunds';
+import { webhookRetryDelayMs } from '../lib/jobs/webhook-retry-policy';
+import { logger } from '../logger';
+import { DB_KEEPALIVE_INITIAL_DELAY_MS } from '../lib/db-pool-errors';
+import { torontoDateString } from '../lib/pdf/pdf-common';
+import { runAcrossTenants } from '../lib/tenant-context';
 
 // A 'processing' webhook event whose lock is older than this is treated as abandoned (its worker
 // crashed between claim and completion — OOM, SIGKILL, container replacement mid-deploy). Without a

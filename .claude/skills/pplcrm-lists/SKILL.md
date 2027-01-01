@@ -127,7 +127,7 @@ A campaign that declares no jurisdiction sits on the `'other'` default, whose se
 seat word is deliberately **not** applied to `any_electoral_area` ("Any electoral boundary"), which
 spans every level at once and so belongs to no single word.
 
-Backend: both columns are computed in `apps/backend/src/app/modules/households/electoral-areas.ts`
+Backend: both columns are computed in `apps/backend/src/app/lib/gis/electoral-areas.ts`
 (`electoralAreaSelects(seatSetId)`) and mapped as `electoral_area: { col: 'hd_areas.electoral_area' }`
 / `any_electoral_area: { col: 'hd_areas.any_electoral_area' }` in **both** `persons-grid-query.repo.ts`
 (`getAllWithAddress`) and `households-grid-query.repo.ts`. They come from a **lateral** join over

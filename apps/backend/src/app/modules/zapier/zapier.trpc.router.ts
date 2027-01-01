@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { adminOrOwnerProcedure, router } from '../../../trpc';
-import type { ZapierEventType } from './zapier.service';
-import { ZAPIER_EVENT_TYPES, ZapierService } from './zapier.service';
+import type { ZapierEventType } from '../../lib/jobs/job-payloads';
+import { ZAPIER_EVENT_TYPES } from '../../lib/jobs/job-payloads';
+import { ZapierService } from './zapier.service';
 
 const zapierService = new ZapierService();
 

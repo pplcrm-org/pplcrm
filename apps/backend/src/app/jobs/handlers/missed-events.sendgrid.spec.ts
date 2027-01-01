@@ -6,13 +6,13 @@ import { BaseRepository } from '../../lib/base.repo';
 import type { SendMailOptions } from '../../lib/mail/transactional-mail.service';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { DB_TEST_LOCKS, useExclusiveDbLock } from '../../lib/test-utils/exclusive-db-lock';
-import type { NewsletterWorkspace } from '../../lib/test-utils/newsletter-workspace';
+import type { NewsletterWorkspace } from '../../modules/newsletters/test-utils/newsletter-workspace';
 import {
   addNewsletter,
   addSubscriber,
   removeNewsletterWorkspace,
   seedNewsletterWorkspace,
-} from '../../lib/test-utils/newsletter-workspace';
+} from '../../modules/newsletters/test-utils/newsletter-workspace';
 import { handleRecoverMissedEvents } from './missed-events.handlers';
 import { handleOpsWatchdog } from './ops.handlers';
 

@@ -229,7 +229,7 @@ headed with the campaign's word for its areas (`electoral_area`), then one
 column per other map, headed with that map's own `label` and carrying the field
 name `area_set_<boundary set id>`. Built by `listAreaSetColumns` /
 `areaSetLateralSelects` / `areaSetOuterSelects` / `areaSetRefs` in
-`modules/households/electoral-areas.ts`, selected by both `persons-grid-query.repo.ts` and
+`lib/gis/electoral-areas.ts`, selected by both `persons-grid-query.repo.ts` and
 `households-grid-query.repo.ts`, and served to the browser by the `boundaries.areaColumns`
 tRPC query (frontend: `services/area-columns.service.ts`). Seat-area maps are
 visible by default and subdivision/locality maps start hidden — decided by
