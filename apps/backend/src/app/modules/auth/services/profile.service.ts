@@ -40,7 +40,7 @@ import { countUsersBeyondFree } from '../../billing/staff-seats';
 import type { QueryParams } from '../../../lib/base.repo';
 import { deleteFileRowIfUnreferenced } from '../../../lib/file-references';
 import { parseProfilePreferences } from '../../../lib/profile-preferences';
-import { normalizeE164 } from '../../../lib/sms/phone';
+import { textableNumber } from '../../../lib/sms/phone';
 import { logger } from '../../../logger';
 import { assertReauthenticated } from '../reauth';
 import { AVATAR_ALLOWED_TYPES, AVATAR_MAX_BYTES } from '../auth-constants';
@@ -401,10 +401,10 @@ export class AuthProfileService extends AuthServiceBase {
       if (raw.length === 0) {
         profileData = { ...data, mobile: null };
       } else {
-        const normalized = normalizeE164(raw);
+        const normalized = textableNumber(raw);
         if (!normalized) {
           throw new BadRequestError(
-            'Enter a mobile number we can text, including the area code. For a number outside North America, start with + and the country code.',
+            'Enter a mobile number in Canada or the US, including the area code. We can’t text numbers in other countries.',
           );
         }
         profileData = { ...data, mobile: normalized };

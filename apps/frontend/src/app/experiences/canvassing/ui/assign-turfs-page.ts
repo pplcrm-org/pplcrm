@@ -35,7 +35,8 @@ interface LinkRow {
 
 type Step = 'choose' | 'review' | 'sent';
 
-const NO_CONTACT = 'No email or mobile on file, so they are not added. Add one to their record first.';
+const NO_CONTACT =
+  'No email, or mobile in Canada or the US, on file, so they are not added. Add one to their record first.';
 const TEXT_LIMIT_NO_EMAIL =
   'Added, but the link can’t go by text, because the text message limit is reached. They have no email on file.';
 

@@ -72,6 +72,7 @@ apps/
           2026-12-31-f-claimable-jobs-index.ts
           2026-12-31-h-sms-limits.ts
           2026-12-31-i-team-lead-workspace.ts
+          2026-12-31-k-boundary-set-size.ts
           schema.sql
         config/
           email-folders.config.ts
@@ -116,6 +117,7 @@ apps/
           gis/
             boundary-data/
               README.md
+            boundary-areas.ts
             boundary-jobs.ts
             boundary-match.ts
             boundary-set-order.ts
@@ -127,6 +129,7 @@ apps/
             geocode-provider-state.ts
             geocode-queue.ts
             geocoding.ts
+            geojson-size.ts
             point-in-polygon.ts
           jobs/
             after-restore-args.ts
@@ -313,6 +316,7 @@ apps/
           volunteer-link-policy.ts
           volunteer-link-resend-limit.ts
           webauthn-challenges.ts
+          work-slots.ts
           workspace-currency.ts
         migrations/
           run-migrations.ts
@@ -359,6 +363,7 @@ apps/
             services/
               billing-shared.ts
               billing-webhook.service.ts
+            address-catch-up.ts
             campaign-addon.ts
             contact-limit.ts
             controller.ts

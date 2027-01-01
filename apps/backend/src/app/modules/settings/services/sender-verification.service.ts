@@ -8,7 +8,7 @@ import { AppError, BadRequestError, InternalError, TooManyRequestsError } from '
 import { checkDurableRateLimit, checkSharedRateLimit, consumeRateLimit } from '../../../lib/durable-rate-limiter';
 import { TransactionalEmailService } from '../../../lib/mail/transactional-mail.service';
 import { describeWait } from '../../../lib/retry-wait';
-import { maskPhone, normalizeE164 } from '../../../lib/sms/phone';
+import { maskPhone, textableNumber } from '../../../lib/sms/phone';
 import { smsLimitMessage } from '../../../lib/sms/sms-limits';
 import { SmsService } from '../../../lib/sms/sms.service';
 import { hashToken } from '../../../lib/token-hash';
@@ -55,10 +55,10 @@ export class SenderVerificationService extends SettingsService {
 
   public async requestPhoneVerification(auth: IAuthKeyPayload, phone: string) {
     await assertPlanSelected(this.getRepo().db, auth.tenant_id);
-    const normalized = normalizeE164(phone);
+    const normalized = textableNumber(phone);
     if (!normalized) {
       throw new BadRequestError(
-        'Enter a valid mobile number, including the area code. For a number outside North America, start with + and the country code.',
+        'Enter a mobile number in Canada or the US, including the area code. We can’t text numbers in other countries.',
       );
     }
     // Throttle per tenant (code farming) and per destination number (SMS-bombing a victim).

@@ -202,7 +202,7 @@ export const TRUST_CARDS: readonly Feature[] = [
   {
     icon: 'identification',
     title: 'Verify a device',
-    body: 'Volunteers enter a one-time code sent to the email or mobile number on file.',
+    body: 'Volunteers enter a one-time code sent to the email address on file, or to a mobile number in Canada or the US.',
   },
   {
     icon: 'check-circle',

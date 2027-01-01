@@ -85,6 +85,14 @@ describe('entering the code sent to the sending phone', () => {
     await expect(enter(code)).rejects.toThrow('No phone verification is in progress');
   });
 
+  it('sends no code to a number outside Canada and the US', async () => {
+    await expect(settings.requestPhoneVerification(auth, '+44 7700 900123')).rejects.toThrow(
+      'Enter a mobile number in Canada or the US',
+    );
+    const jobs = await db.selectFrom('background_jobs').select('id').where('tenant_id', '=', auth.tenant_id).execute();
+    expect(jobs).toEqual([]);
+  });
+
   it('a wrong code verifies nothing', async () => {
     const code = await requestCode();
     await expect(enter(wrong(code))).rejects.toThrow('Incorrect code');

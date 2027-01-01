@@ -814,12 +814,15 @@ describe('CompanionAccessController', () => {
     });
   });
 
-  it('sends no text to a foreign number without its country code, and says how to write it', async () => {
-    const code = await makeJoinCode({ turf_id: s.turfId });
-    await expect(
-      controller.joinStart({ code, first_name: 'Priya', mobile: '0412 345 678' }, '203.0.113.21'),
-    ).rejects.toThrow('start with + and the country code');
-  });
+  it.each(['+44 7700 900123', '876 555 0142'])(
+    'sends no text to %s, which is not in Canada or the US',
+    async (mobile) => {
+      const code = await makeJoinCode({ turf_id: s.turfId });
+      await expect(controller.joinStart({ code, first_name: 'Priya', mobile }, '203.0.113.21')).rejects.toThrow(
+        'a mobile number in Canada or the US',
+      );
+    },
+  );
 
   it('verifies a QR joiner through the claim and places them on the turf once approved', async () => {
     await givePlaceholderHousehold();

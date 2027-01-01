@@ -146,7 +146,7 @@ export class VolunteerPicker {
       const notes = [
         ...(onTurf ? ['Already on this turf'] : []),
         ...(others.length > 0 ? [`${onTurf ? 'Also' : 'Already'} on ${others.join(', ')}`] : []),
-        ...(unreachable ? ['No email or mobile on file'] : []),
+        ...(unreachable ? ['No email, or mobile in Canada or the US, on file'] : []),
       ];
       return {
         volunteer,

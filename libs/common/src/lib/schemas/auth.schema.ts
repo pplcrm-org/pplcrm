@@ -107,8 +107,8 @@ export const UpdateAuthUserObj = z.object({
   /**
    * The user's own mobile, stored on their profile. Its only job is being texted: companion
    * approval alerts and "send the organizer link to my phone". Empty string clears it, and
-   * the backend stores it E.164-normalized (a number we cannot text is refused there rather
-   * than saved to fail silently later).
+   * the backend stores it E.164-normalized (a number outside Canada and the US cannot be
+   * texted, so it is refused there rather than saved to fail silently later).
    */
   mobile: phoneSchema('Mobile number'),
   verified: z.boolean().optional(),

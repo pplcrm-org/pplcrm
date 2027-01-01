@@ -1,9 +1,8 @@
 /**
- * Phone normalization for SMS sending. Contact numbers (`persons.mobile`,
- * `profiles.mobile`) are free-text; Twilio needs E.164. This is deliberately
- * conservative: it only accepts numbers it can normalize unambiguously and
- * returns null for everything else — a null simply means "SMS isn't offered for
- * this contact", never an error.
+ * Phone numbers. Contact numbers (`persons.mobile`, `profiles.mobile`) are free-text; matching two of them
+ * and sending to one both need E.164. `normalizeE164` accepts any country and is for matching and storing.
+ * `textableNumber` is for sending: pplCRM texts numbers in Canada and the US only. Both return null for
+ * what they refuse — a null means "SMS isn't offered for this contact", never an error.
  *
  * Shared rather than backend-only so a form can tell someone their number is
  * un-textable *before* they save it: the backend re-checks the same way, and a
@@ -34,4 +33,47 @@ export function normalizeE164(raw: string | null | undefined): string | null {
   }
   const national = digits.length === NANP_WITH_COUNTRY_LENGTH && digits.startsWith('1') ? digits.slice(1) : digits;
   return NANP_NUMBER.test(national) ? `+1${national}` : null;
+}
+
+/**
+ * Area codes that share +1 with Canada and the US but belong to other countries, or to US territories,
+ * which the SMS provider lists as separate destinations.
+ */
+const OTHER_PLUS_ONE_AREA_CODES: ReadonlySet<string> = new Set([
+  '242', // Bahamas
+  '246', // Barbados
+  '264', // Anguilla
+  '268', // Antigua and Barbuda
+  '284', // British Virgin Islands
+  '345', // Cayman Islands
+  '441', // Bermuda
+  '473', // Grenada
+  '649', // Turks and Caicos
+  '658', // Jamaica
+  '664', // Montserrat
+  '721', // Sint Maarten
+  '758', // Saint Lucia
+  '767', // Dominica
+  '784', // Saint Vincent and the Grenadines
+  '809', // Dominican Republic
+  '829', // Dominican Republic
+  '849', // Dominican Republic
+  '868', // Trinidad and Tobago
+  '869', // Saint Kitts and Nevis
+  '876', // Jamaica
+  '340', // US Virgin Islands
+  '670', // Northern Mariana Islands
+  '671', // Guam
+  '684', // American Samoa
+  '787', // Puerto Rico
+  '939', // Puerto Rico
+]);
+
+/** The number to text in E.164, or null when it is not a number in Canada or the US. */
+export function textableNumber(raw: string | null | undefined): string | null {
+  const number = normalizeE164(raw);
+  if (!number?.startsWith('+1')) return null;
+  const national = number.slice('+1'.length);
+  if (!NANP_NUMBER.test(national)) return null;
+  return OTHER_PLUS_ONE_AREA_CODES.has(national.slice(0, 3)) ? null : number;
 }

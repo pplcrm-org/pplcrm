@@ -11,7 +11,7 @@ import type {
 import { NotFoundError } from '../../../errors/app-errors';
 import { joinLinkAccepts } from '../../../../../../../libs/common/src';
 import { publicOrgName } from '../../../lib/public-tenant';
-import { maskEmail, maskPhone, normalizeE164 } from '../../../lib/sms/phone';
+import { maskEmail, maskPhone, textableNumber } from '../../../lib/sms/phone';
 import { bindRequestTenant } from '../../../lib/tenant-context';
 import type { ResolvedJoinCode } from '../repositories/join-codes.repo';
 import type { ResolvedOrganizerToken } from '../repositories/organizer-tokens.repo';
@@ -294,7 +294,7 @@ export class VolunteerApprovalService extends CompanionAccessService {
 
   /** A phone we could never text is not a contact worth showing half of. */
   private maskedMobile(mobile: string | null): string | undefined {
-    const normalized = normalizeE164(mobile);
+    const normalized = textableNumber(mobile);
     return normalized ? maskPhone(normalized) : undefined;
   }
 

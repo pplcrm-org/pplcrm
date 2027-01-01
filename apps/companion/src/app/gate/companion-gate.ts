@@ -210,8 +210,8 @@ function looksLikeMobile(contact: string): boolean {
               }
               @if ((access()?.contacts ?? []).length === 0) {
                 <p class="text-center text-base-content/70">
-                  There’s no email or mobile number on file for you. Ask your organizer to add one, then reopen this
-                  link.
+                  There’s no email, or mobile number in Canada or the US, on file for you. Ask your organizer to add
+                  one, then reopen this link.
                 </p>
               }
             </div>

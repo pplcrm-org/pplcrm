@@ -5,13 +5,14 @@ import { env } from '../../../env';
 import { InternalError } from '../../errors/app-errors';
 import { logger } from '../../logger';
 import { BaseRepository } from '../base.repo';
+import { textableNumber } from './phone';
 import { takeSms, type SmsLimitReached } from './sms-limits';
 
 /** Deadline for the Twilio HTTP call — a hung provider connection must not stall a worker slot. */
 const TWILIO_TIMEOUT_MS = 15_000;
 
 export interface SendSmsOptions {
-  /** E.164 destination — normalize with `normalizeE164()` before calling. */
+  /** A number in Canada or the US, as `textableNumber()` returns it. */
   to: string;
   body: string;
   tenant_id?: string | null;
@@ -87,6 +88,10 @@ export class SmsService {
     options: SendSmsOptions,
     trx?: Transaction<Models> | Kysely<Models>,
   ): Promise<EnqueueSmsResult> {
+    // The callers refuse such a number with a message of their own; this stops one that forgets to.
+    if (textableNumber(options.to) !== options.to) {
+      throw new InternalError('SMS refused: the number is not in Canada or the US');
+    }
     const dbClient = trx ?? BaseRepository.dbInstance;
     if (!isTransaction(dbClient)) return dbClient.transaction().execute((own) => this.enqueueSms(options, own));
 

@@ -11,7 +11,7 @@ import {
   IUserStatsSnapshot,
   UpdateAuthUserType,
   authRoleLabel,
-  normalizeE164,
+  textableNumber,
 } from '../../../../../../libs/common/src';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
@@ -113,12 +113,12 @@ export class ProfilePage implements OnInit {
     validate(p.mobile, (ctx) => {
       const value = (ctx.value() ?? '').trim();
       if (!value) return null;
-      return normalizeE164(value)
+      return textableNumber(value)
         ? null
         : {
             kind: 'untextable-mobile',
             message:
-              'Include the area code, such as (613) 555-0142. For a number outside North America, start with + and the country code.',
+              'Enter a mobile number in Canada or the US with its area code, such as (613) 555-0142. We can’t text numbers in other countries.',
           };
     });
     disabled(p.email, () => this.isViewer() || this.saving());
