@@ -59,6 +59,18 @@ See `modules/tasks/controller.ts` (`task_assigned`) or `modules/emails/controlle
 every day while a task stays overdue, and nothing deletes `notifications` rows. Both are known
 and left as product decisions (2026-12-21) — do not "fix" them without asking.
 
+## Urgent notifications: the toast
+
+A notification whose `type` is in `URGENT_NOTIFICATION_TYPES` (`libs/common/src/lib/urgent-notifications.ts`)
+is also shown as a toast. **The test: is somebody blocked, or has something stopped, until the reader acts?**
+Assigned work, mentions, due tasks and finished exports stay in the bell only. `'warning'` is in the list, so
+do not use it for news; `'info'` never toasts.
+
+`apps/frontend/src/app/services/urgent-notifications.service.ts` runs with every navbar poll (60 s, visible
+tabs only). It shows each notification once per browser (ids in `localStorage`), ignores those older than 7
+days, and shows at most two toasts: one for approvals, with the live number waiting, and one for the rest.
+The title is the toast's text, so it must make sense alone; without a `link` the message is used instead.
+
 ## Adding a new preference key — ALL of these, or the build/tests break
 
 1. `libs/common/src/lib/schemas/auth.schema.ts` — `NotificationPreferencesObj` (the source type).

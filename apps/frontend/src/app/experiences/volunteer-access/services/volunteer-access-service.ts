@@ -20,6 +20,14 @@ export class VolunteerAccessService extends TRPCService {
    */
   public readonly pendingApprovals = this.pending.asReadonly();
 
+  /** Goes up when the open Approvals page should read its list again. */
+  private readonly reloads = signal(0);
+  public readonly reloadRequests = this.reloads.asReadonly();
+
+  public requestReload(): void {
+    this.reloads.update((n) => n + 1);
+  }
+
   public approve(id: string): Promise<void> {
     return this.api.companionAccess.approve.mutate({ id }) as Promise<void>;
   }

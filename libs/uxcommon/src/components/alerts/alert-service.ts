@@ -176,8 +176,9 @@ export class AlertService {
     this.show(new AlertMessage({ text, type: 'success', action }));
   }
 
-  public showWarn(text: string): void {
-    this.show(new AlertMessage({ text, type: 'warning' }));
+  /** @param action a button in the toast, e.g. `{ label: 'Review', run }`. */
+  public showWarn(text: string, action?: AlertAction): void {
+    this.show(new AlertMessage({ text, type: 'warning', action }));
   }
 
   private startTimer(alert: AlertMessage, duration: number | null): void {

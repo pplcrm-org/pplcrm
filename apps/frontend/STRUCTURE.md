@@ -696,6 +696,7 @@ apps/
           shared-dialog.service.ts
           tab-title.service.ts
           unsaved-changes-guard.ts
+          urgent-notifications.service.ts
           user.service.ts
         shared/
           components/

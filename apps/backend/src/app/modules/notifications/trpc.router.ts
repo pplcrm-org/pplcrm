@@ -22,6 +22,9 @@ export const NotificationsRouter = router({
 
   getUnreadCount: authProcedure.query(({ ctx }) => notifications.getUnreadCount(ctx.auth)),
 
+  /** The unread notifications that the client also shows as a toast. */
+  getUrgentUnread: authProcedure.query(({ ctx }) => notifications.getUrgentUnread(ctx.auth)),
+
   markAllRead: authProcedure.mutation(({ ctx }) => notifications.markAllAsRead(ctx.auth)),
 
   markRead: authProcedure.input(idSchema).mutation(({ input, ctx }) => notifications.markRead(input, ctx.auth)),

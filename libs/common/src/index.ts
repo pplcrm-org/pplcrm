@@ -645,6 +645,12 @@ export type {
 } from './lib/schemas/stall.schema';
 export { DEFAULT_LINK_SUBDOMAIN, MAX_DNS_LABEL_LENGTH, isValidDnsLabel, normalizeDnsLabel } from './lib/dns-label';
 export { normalizeE164, textableNumber } from './lib/phone';
+export {
+  URGENT_NOTIFICATION_TYPES,
+  VOLUNTEER_APPROVAL_NOTICE,
+  VOLUNTEER_LINK_FULL_NOTICE,
+  isUrgentNotification,
+} from './lib/urgent-notifications';
 export { isMergedContactField, planContactMerge, sameEmail, samePhone } from './lib/merge-contact-values';
 export type { ContactMergePlan, MergedContactField } from './lib/merge-contact-values';
 export type { SystemListKey, SystemListDef } from './lib/system-lists';

@@ -11,6 +11,11 @@ export class NotificationsService extends TRPCService {
     return this.api.notifications.getUnreadCount.query();
   }
 
+  /** A background poll is the only caller, so a failure shows no message. */
+  public getUrgentUnread() {
+    return this.api.notifications.getUrgentUnread.query(undefined, { context: { skipErrorHandler: true } });
+  }
+
   public markAllRead() {
     return this.api.notifications.markAllRead.mutate();
   }

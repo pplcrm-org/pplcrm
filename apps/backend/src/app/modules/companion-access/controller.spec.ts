@@ -1,7 +1,7 @@
 import { hashToken } from '../../lib/token-hash';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import type { IAuthKeyPayload } from '@common';
+import { VOLUNTEER_APPROVAL_NOTICE, type IAuthKeyPayload } from '@common';
 
 import { env } from '../../../env';
 import { ForbiddenError, TooManyRequestsError } from '../../errors/app-errors';
@@ -262,6 +262,8 @@ describe('CompanionAccessController', () => {
       .execute();
     expect(bell).toHaveLength(1);
     expect(bell[0]?.title).toMatch(/waiting for approval/i);
+    // The type decides that it is also shown as a toast.
+    expect(bell[0]?.type).toBe(VOLUNTEER_APPROVAL_NOTICE);
     expect(bell[0]?.link).toBe('/volunteer-access');
 
     // The session exists but the guard blocks unapproved volunteers.

@@ -188,13 +188,15 @@
                   [class.text-info]="notif.type === 'info'"
                   [class.bg-primary/10]="notif.type === 'email'"
                   [class.text-primary]="notif.type === 'email'"
-                  [class.bg-warning/10]="notif.type === 'task'"
-                  [class.text-warning]="notif.type === 'task'"
+                  [class.bg-warning/10]="notif.type === 'task' || isUrgent(notif.type)"
+                  [class.text-warning]="notif.type === 'task' || isUrgent(notif.type)"
                 >
                   @if (notif.type === 'email') {
                   <pc-icon name="envelope"></pc-icon>
                   } @else if (notif.type === 'task') {
                   <pc-icon name="clipboard-document-list"></pc-icon>
+                  } @else if (isUrgent(notif.type)) {
+                  <pc-icon name="exclamation-triangle"></pc-icon>
                   } @else {
                   <pc-icon name="information-circle"></pc-icon>
                   }

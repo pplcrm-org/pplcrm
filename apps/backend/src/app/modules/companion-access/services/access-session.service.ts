@@ -24,7 +24,13 @@ import {
   NotFoundError,
   TooManyRequestsError,
 } from '../../../errors/app-errors';
-import { JOIN_LINK_MAX_LIMIT, joinLinkWarnAt, raisedJoinLinkLimit } from '../../../../../../../libs/common/src';
+import {
+  JOIN_LINK_MAX_LIMIT,
+  VOLUNTEER_APPROVAL_NOTICE,
+  VOLUNTEER_LINK_FULL_NOTICE,
+  joinLinkWarnAt,
+  raisedJoinLinkLimit,
+} from '../../../../../../../libs/common/src';
 import { notificationEnabled } from '../../../lib/profile-preferences';
 import { volunteerAppIsOn } from '../../../lib/plan-gate';
 import { publicOrgName } from '../../../lib/public-tenant';
@@ -587,7 +593,7 @@ export class AccessSessionService extends CompanionAccessService {
           user_id: String(admin.id),
           title: 'Volunteer waiting for approval',
           message: `${volunteerName} verified their contact and is waiting for approval to use their volunteer link.`,
-          type: 'info',
+          type: VOLUNTEER_APPROVAL_NOTICE,
           link: approvePath,
         },
         trx,
@@ -668,7 +674,15 @@ export class AccessSessionService extends CompanionAccessService {
         trx,
       );
       await this.notificationsRepo.pushNotification(
-        { tenant_id, user_id: String(admin.id), title, message, type: 'info', link: path },
+        {
+          tenant_id,
+          user_id: String(admin.id),
+          title,
+          message,
+          // Nearly full is news; full turns people away until an admin acts.
+          type: full ? VOLUNTEER_LINK_FULL_NOTICE : 'info',
+          link: path,
+        },
         trx,
       );
     }

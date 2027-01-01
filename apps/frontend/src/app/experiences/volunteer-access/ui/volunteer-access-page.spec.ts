@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -29,6 +30,9 @@ function approvedRow(canRoam: boolean | null): CompanionVolunteerRow {
   };
 }
 
+/** Shared with the service: goes up when a toast asks the open page to read its list again. */
+const reloadRequests = signal(0);
+
 describe('VolunteerAccessPage — turf access select', () => {
   let fixture: ComponentFixture<VolunteerAccessPage>;
   const setRoam = vi.fn().mockResolvedValue(undefined);
@@ -47,12 +51,7 @@ describe('VolunteerAccessPage — turf access select', () => {
         provideRouter([]),
         {
           provide: VolunteerAccessService,
-          useValue: {
-            getAll,
-            setRoam,
-            approve,
-            revoke,
-          },
+          useValue: { reloadRequests, getAll, setRoam, approve, revoke },
         },
         { provide: JoinCodesService, useValue: { getForCampaign: vi.fn().mockResolvedValue([]) } },
         { provide: AlertService, useValue: alerts },
@@ -95,6 +94,15 @@ describe('VolunteerAccessPage — turf access select', () => {
     select.dispatchEvent(new Event('change'));
     await fixture.whenStable();
     expect(setRoam).toHaveBeenCalledWith('v1', false);
+  });
+
+  it('reads its list again when a toast about a waiting volunteer asks for it, and not before', async () => {
+    await render(null);
+    expect(getAll).toHaveBeenCalledTimes(1);
+    reloadRequests.update((n) => n + 1);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(getAll).toHaveBeenCalledTimes(2);
   });
 
   // UX-39
@@ -209,7 +217,7 @@ describe('VolunteerAccessPage when the volunteers cannot be loaded', () => {
       imports: [VolunteerAccessPage],
       providers: [
         provideRouter([]),
-        { provide: VolunteerAccessService, useValue: { getAll } },
+        { provide: VolunteerAccessService, useValue: { reloadRequests, getAll } },
         { provide: JoinCodesService, useValue: { getForCampaign: vi.fn().mockResolvedValue([]) } },
         { provide: AlertService, useValue: alerts },
         { provide: ConfirmDialogService, useValue: { confirm: vi.fn() } },
