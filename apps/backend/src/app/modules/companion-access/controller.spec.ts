@@ -1422,8 +1422,7 @@ describe('CompanionAccessController', () => {
     });
   });
 
-  describe('when the workspace is in an unpaid demo, which sends no texts', () => {
-    const DEMO = 'workspace is in demo mode, so we can’t send codes by text.';
+  describe('when the workspace is in an unpaid demo, which sends nothing', () => {
     const startDemo = (subscription_plan: string): Promise<unknown> =>
       db
         .updateTable('tenants')
@@ -1433,41 +1432,47 @@ describe('CompanionAccessController', () => {
     const join = (code: string, contact: { mobile?: string; email?: string }) =>
       controller.joinStart({ code, first_name: 'Priya', ...contact }, `203.0.113.${rand().slice(0, 2)}`);
 
-    it('someone at a join link is told why, is not signed up by the refused try, and can join by email', async () => {
-      await givePlaceholderHousehold();
-      const code = await makeJoinCode();
+    const sessionHours = async (): Promise<number> => {
+      const row = await db
+        .selectFrom('companion_sessions')
+        .select('expires_at')
+        .where('tenant_id', '=', s.tenantId)
+        .executeTakeFirstOrThrow();
+      return Math.round((new Date(String(row.expires_at)).getTime() - Date.now()) / 3_600_000);
+    };
+
+    it.each([{ mobile: '(613) 555-0142' }, { email: 'priya-demo@example.com' }])(
+      'someone at a join link signs up with %o and the demo code, and no code is sent',
+      async (contact) => {
+        await givePlaceholderHousehold();
+        const code = await makeJoinCode();
+        await startDemo('free');
+        expect(await controller.getAccess('join', code, null)).toMatchObject({ demo_code: '123456' });
+
+        const started = await join(code, contact);
+        expect(started.demo_code).toBe('123456');
+        expect(await controller.verifyStart('join', started.claim, started.channel)).toMatchObject({
+          demo_code: '123456',
+        });
+        expect(await outboxTypes(db, s.tenantId)).toEqual([]);
+
+        await expect(controller.verifyConfirm('join', started.claim, '654321', null)).rejects.toThrow('didn’t match');
+        // An admin still decides.
+        expect(await controller.verifyConfirm('join', started.claim, '123456', null)).toMatchObject({
+          status: 'pending_approval',
+        });
+        expect(await sessionHours()).toBe(24);
+      },
+    );
+
+    it.each(['email', 'sms'] as const)('a personal link takes the demo code for %s and sends none', async (channel) => {
       await startDemo('free');
-      const people = () => db.selectFrom('persons').select('id').where('tenant_id', '=', s.tenantId).execute();
-      const before = await people();
-
-      await expect(join(code, { mobile: '(613) 555-0142' })).rejects.toThrow(
-        `${DEMO} Enter your email address instead`,
-      );
-
-      expect(await people()).toEqual(before);
+      expect(await controller.getAccess('turf', s.token, null)).toMatchObject({ demo_code: '123456' });
+      expect(await controller.verifyStart('turf', s.token, channel)).toMatchObject({ demo_code: '123456' });
       expect(await outboxTypes(db, s.tenantId)).toEqual([]);
-      expect(await join(code, { email: `priya-${rand()}@example.com` })).toMatchObject({ channel: 'email' });
-      expect(await outboxTypes(db, s.tenantId)).toEqual(['send-transactional-email']);
-    });
-
-    it('a resend at a join link is told why', async () => {
-      await givePlaceholderHousehold();
-      const { claim } = await join(await makeJoinCode(), { mobile: '(613) 555-0142' });
-      await startDemo('free');
-      await expect(controller.verifyStart('join', claim, 'sms')).rejects.toThrow(
-        `${DEMO} Use your email address instead.`,
-      );
-    });
-
-    it('a personal link says to get the code by email, or to ask the organizer when there is no email', async () => {
-      await startDemo('free');
-      await expect(controller.verifyStart('turf', s.token, 'sms')).rejects.toThrow(
-        `${DEMO} Get the code by email instead.`,
-      );
-      expect(await controller.verifyStart('turf', s.token, 'email')).toEqual({ masked: 'j•••@example.com' });
-
-      await db.updateTable('persons').set({ email: null }).where('id', '=', s.personId).execute();
-      await expect(controller.verifyStart('turf', s.token, 'sms')).rejects.toThrow('Ask your organizer');
+      expect(await controller.verifyConfirm('turf', s.token, '123456', null)).toMatchObject({
+        status: 'pending_approval',
+      });
     });
 
     it('"Send to my phone" says why no text goes, and makes no link', async () => {
@@ -1486,10 +1491,26 @@ describe('CompanionAccessController', () => {
       expect(await outboxTypes(db, s.tenantId)).toEqual([]);
     });
 
-    it('a paid workspace that still has its demo data sends the text', async () => {
-      await startDemo('movement');
-      await controller.verifyStart('turf', s.token, 'sms');
+    it.each([
+      { workspace: 'a paid workspace that still has its demo data', demo: true },
+      { workspace: 'a paid workspace without demo data', demo: false },
+    ])('$workspace sends a real code and refuses the demo code', async ({ demo }) => {
+      await db
+        .updateTable('tenants')
+        .set({ demo_mode_at: demo ? new Date() : null, subscription_plan: 'movement', campaign_addon_status: 'active' })
+        .where('id', '=', s.tenantId)
+        .execute();
+      expect((await controller.getAccess('turf', s.token, null)).demo_code).toBeUndefined();
+      expect((await controller.verifyStart('turf', s.token, 'sms')).demo_code).toBeUndefined();
       expect(await outboxTypes(db, s.tenantId)).toEqual(['send-sms']);
+
+      const sent = await lastCodeFromOutbox(db, s.tenantId);
+      // One real code in a million is 123456.
+      if (sent !== '123456') {
+        await expect(controller.verifyConfirm('turf', s.token, '123456', null)).rejects.toThrow('didn’t match');
+      }
+      await controller.verifyConfirm('turf', s.token, sent, null);
+      expect(await sessionHours()).toBe(30 * 24);
     });
   });
 

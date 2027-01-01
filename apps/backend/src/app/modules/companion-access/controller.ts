@@ -17,6 +17,7 @@ import type {
   CompanionVerifyChannel,
   CompanionVerifyConfirmResult,
   CompanionVerifyKind,
+  CompanionVerifyStartResult,
   CompanionVolunteerRow,
   EventCheckinLink,
   IAuthKeyPayload,
@@ -106,7 +107,7 @@ export class CompanionAccessController {
     kind: CompanionVerifyKind,
     token: string,
     channel: CompanionVerifyChannel,
-  ): Promise<{ masked: string }> {
+  ): Promise<CompanionVerifyStartResult> {
     return this.accessSession.verifyStart(kind, token, channel);
   }
 

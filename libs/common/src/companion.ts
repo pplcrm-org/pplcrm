@@ -47,6 +47,7 @@ export type {
   CompanionOrganizerPending,
   CompanionVerifyChannel,
   CompanionVerifyConfirmResult,
+  CompanionVerifyStartResult,
   CompanionVerifyKind,
 } from './lib/schemas/companion-access.schema';
 

@@ -160,6 +160,15 @@ export interface CompanionAccessPayload {
    * phone; it takes nobody new. Only set on the 'join' kind.
    */
   closed?: boolean;
+  /** Only for an unpaid demo workspace, which sends nothing: the code to enter. */
+  demo_code?: string;
+}
+
+/** Response of POST /api/companion/verify/start. */
+export interface CompanionVerifyStartResult {
+  masked: string;
+  /** Only for an unpaid demo workspace: nothing was sent, and this is the code to enter. */
+  demo_code?: string;
 }
 
 /** Response of POST /api/companion/verify/confirm. */
@@ -184,6 +193,8 @@ export interface CompanionJoinStartResult {
   masked: string;
   channel: CompanionVerifyChannel;
   claim: string;
+  /** Only for an unpaid demo workspace: nothing was sent, and this is the code to enter. */
+  demo_code?: string;
 }
 
 /** GET /api/companion/approve/:token — what the admin sees before deciding. */

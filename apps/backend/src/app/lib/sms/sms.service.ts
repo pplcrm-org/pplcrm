@@ -1,10 +1,10 @@
 import type { Kysely, Transaction } from 'kysely';
-import { getPlanDef } from '@common';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../env';
 import { InternalError } from '../../errors/app-errors';
 import { logger } from '../../logger';
 import { BaseRepository } from '../base.repo';
+import { isUnpaidDemo } from '../unpaid-demo';
 import { textableNumber } from './phone';
 import { takeSms, type SmsLimitReached } from './sms-limits';
 
@@ -111,14 +111,13 @@ export class SmsService {
         .select(['suspended_at', 'demo_mode_at', 'subscription_plan'])
         .where('id', '=', options.tenant_id)
         .executeTakeFirst();
-      const storedPlanPaid = getPlanDef(tenant?.subscription_plan)?.purchasable === true;
-      if (tenant?.suspended_at || (tenant?.demo_mode_at && !storedPlanPaid)) {
+      if (tenant && (tenant.suspended_at || isUnpaidDemo(tenant))) {
         logger.warn(
           {
             tenantId: options.tenant_id,
             to: options.to,
-            suspended: !!tenant?.suspended_at,
-            demoMode: !!tenant?.demo_mode_at,
+            suspended: !!tenant.suspended_at,
+            demoMode: !!tenant.demo_mode_at,
           },
           'SMS withheld — workspace is suspended or in demo mode',
         );

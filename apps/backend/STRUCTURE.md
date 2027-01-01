@@ -309,6 +309,7 @@ apps/
           tombstone-user.ts
           trust-proxy.ts
           undone-knock.ts
+          unpaid-demo.ts
           upload-content-types.ts
           uploaded-file-size.ts
           user-activity.repo.ts
@@ -459,6 +460,7 @@ apps/
               join.service.ts
               volunteer-approval.service.ts
             controller.ts
+            demo-code.ts
             end-volunteer-access.ts
             join-claim.ts
             join-destination-limit.ts

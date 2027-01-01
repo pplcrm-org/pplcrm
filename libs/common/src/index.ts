@@ -426,6 +426,7 @@ export type {
   CompanionContact,
   CompanionAccessPayload,
   CompanionVerifyConfirmResult,
+  CompanionVerifyStartResult,
   CompanionJoinStartType,
   CompanionJoinStartResult,
   CompanionJoinAttachType,

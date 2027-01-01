@@ -117,9 +117,22 @@ function looksLikeMobile(contact: string): boolean {
             @if (access()?.joiningLabel) {
               You’ll be helping with {{ access()?.joiningLabel }}.
             } @else {
-              Tell us who you are and we’ll send a code to confirm it.
+              @if (demoCode()) {
+                Tell us who you are, then enter the demo code.
+              } @else {
+                Tell us who you are and we’ll send a code to confirm it.
+              }
             }
           </p>
+
+          @if (demoCode(); as code) {
+            <pc-notice tone="info" role="status">
+              <p class="text-sm">
+                This workspace is in demo mode, so use the demo code: <strong>{{ code }}</strong>. No email or text will
+                be sent to you.
+              </p>
+            </pc-notice>
+          }
 
           @if (access()?.closed) {
             <pc-notice tone="warning" role="status">
@@ -164,8 +177,10 @@ function looksLikeMobile(contact: string): boolean {
                 [(ngModel)]="joinContact"
               />
               <span class="text-2xs text-muted">
-                We send a one-time code here. {{ access()?.organizerName || 'Your organizer' }} approves you before you
-                see anything.
+                @if (!demoCode()) {
+                  We send a one-time code here.
+                }
+                {{ access()?.organizerName || 'Your organizer' }} approves you before you see anything.
               </span>
             </label>
             @if (error()) {
@@ -177,9 +192,9 @@ function looksLikeMobile(contact: string): boolean {
               [disabled]="sending() || !joinName.trim() || !joinContact.trim()"
             >
               @if (sending()) {
-                Sending a code…
+                {{ demoCode() ? 'Signing you up…' : 'Sending a code…' }}
               } @else {
-                Send me a code
+                {{ demoCode() ? 'Continue' : 'Send me a code' }}
               }
             </button>
           </form>
@@ -191,6 +206,15 @@ function looksLikeMobile(contact: string): boolean {
             This personal link only works for you, so we verify each new phone once.
           </p>
 
+          @if (demoCode(); as code) {
+            <pc-notice tone="info" role="status">
+              <p class="text-sm">
+                This workspace is in demo mode, so use the demo code: <strong>{{ code }}</strong>. No email or text will
+                be sent to you.
+              </p>
+            </pc-notice>
+          }
+
           @if (!sentTo()) {
             <div class="flex flex-col gap-2">
               @for (contact of access()?.contacts ?? []; track contact.channel) {
@@ -201,7 +225,9 @@ function looksLikeMobile(contact: string): boolean {
                   [disabled]="sending()"
                   (click)="send(contact.channel)"
                 >
-                  @if (contact.channel === 'email') {
+                  @if (demoCode()) {
+                    Continue as {{ contact.masked }}
+                  } @else if (contact.channel === 'email') {
                     Email a code to {{ contact.masked }}
                   } @else {
                     Text a code to {{ contact.masked }}
@@ -217,7 +243,13 @@ function looksLikeMobile(contact: string): boolean {
             </div>
           } @else {
             <form class="flex flex-col gap-3" (submit)="confirm($event)">
-              <p class="text-center text-base-content/70">Enter the 6-digit code sent to {{ sentTo() }}.</p>
+              <p class="text-center text-base-content/70">
+                @if (demoCode()) {
+                  Enter the demo code.
+                } @else {
+                  Enter the 6-digit code sent to {{ sentTo() }}.
+                }
+              </p>
               <pc-code-input
                 class="items-center"
                 size="lg"
@@ -246,12 +278,12 @@ function looksLikeMobile(contact: string): boolean {
                 (click)="resend()"
               >
                 @if (cooldown() > 0) {
-                  Resend code ({{ cooldown() }}s)
+                  {{ resendLabel() }} ({{ cooldown() }}s)
                 } @else {
-                  Resend code
+                  {{ resendLabel() }}
                 }
               </button>
-              @if (joinChannel() === 'sms') {
+              @if (joinChannel() === 'sms' && !demoCode()) {
                 <button type="button" class="btn btn-ghost btn-sm" (click)="useEmailInstead()">
                   Use your email instead
                 </button>
@@ -290,6 +322,10 @@ export class CompanionGate implements OnInit {
   protected readonly error = signal<string | null>(null);
   protected readonly sending = signal(false);
   protected readonly sentTo = signal<string | null>(null);
+  /** The code to enter in an unpaid demo workspace, which sends none. Null everywhere else. */
+  protected readonly demoCode = signal<string | null>(null);
+  /** In a demo nothing is sent again; asking again only gives the same code more time. */
+  protected readonly resendLabel = computed(() => (this.demoCode() ? 'Restart the code’s 10 minutes' : 'Resend code'));
   protected readonly state = signal<'loading' | 'unreachable' | CompanionAccessPayload['state']>('loading');
 
   protected readonly view = computed<GateView>(() => {
@@ -446,6 +482,7 @@ export class CompanionGate implements OnInit {
       this.verifyToken.set(result.claim);
       this.joinChannel.set(result.channel);
       this.sentTo.set(result.masked);
+      this.demoCode.set(result.demo_code ?? null);
       this.startCooldown();
     } catch (err: unknown) {
       this.error.set(err instanceof CompanionApiError ? err.message : 'We couldn’t sign you up. Try again.');
@@ -486,8 +523,9 @@ export class CompanionGate implements OnInit {
     this.sending.set(true);
     this.error.set(null);
     try {
-      const { masked } = await this.session.verifyStart(this.verifyKind(), this.credential(), channel);
+      const { masked, demo_code } = await this.session.verifyStart(this.verifyKind(), this.credential(), channel);
       this.sentTo.set(masked);
+      this.demoCode.set(demo_code ?? null);
       this.startCooldown();
     } catch (err: unknown) {
       this.error.set(err instanceof CompanionApiError ? err.message : 'We couldn’t send a code. Try again.');
@@ -530,6 +568,7 @@ export class CompanionGate implements OnInit {
     // The server refused this phone or this link, so the turf must not stay on it.
     if (access.state !== 'ready' && this.kind() !== 'join') deleteTurfCopy();
     this.access.set(access);
+    this.demoCode.set(access.demo_code ?? null);
     if (access.state === 'dead') this.refused.emit();
     const wasReady = this.state() === 'ready';
     this.state.set(access.state);

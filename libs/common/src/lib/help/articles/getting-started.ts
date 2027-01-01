@@ -183,7 +183,7 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'warning',
         title: 'What stays locked during the demo',
-        text: 'During the demo, [Billing](/workspace/billing), API access, staff invitations, mailbox connections and Stripe setup are unavailable. You cannot send newsletters or automated emails to your audience, or any text messages. Volunteers can get their sign-up codes by email only. Donation receipts can be previewed as PDFs. Choose a plan, including Free, before verifying a sender email, domain or mobile number.',
+        text: 'During the demo, [Billing](/workspace/billing), API access, staff invitations, mailbox connections and Stripe setup are unavailable. You cannot send newsletters or automated emails to your audience, or any text messages. To try the volunteer app, enter the demo code **123456**; no code is sent by email or text. Removing the demo data signs out every volunteer, and from then on they get real codes. Donation receipts can be previewed as PDFs. Choose a plan, including Free, before verifying a sender email, domain or mobile number.',
       },
       { kind: 'h2', id: 'exit', text: 'Exiting demo mode' },
       {

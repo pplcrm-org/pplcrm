@@ -25,11 +25,13 @@ import { volunteerAppIsOn } from '../../../lib/plan-gate';
 import { publicOrgName } from '../../../lib/public-tenant';
 import { maskEmail, maskPhone, normalizeE164, textableNumber } from '../../../lib/sms/phone';
 import { bindRequestTenant } from '../../../lib/tenant-context';
+import { isUnpaidDemo } from '../../../lib/unpaid-demo';
 import { hashToken } from '../../../lib/token-hash';
 import { inSavepoint } from '../../../lib/savepoint';
 import { logger } from '../../../logger';
 import type { CompanionVolunteer } from '../repositories/companion-volunteers.repo';
 import type { ResolvedJoinCode } from '../repositories/join-codes.repo';
+import { DEMO_VERIFY_CODE } from '../demo-code';
 import { CompanionAccessService } from './companion-access-service.base';
 import type { CompanionAccessDeps } from './companion-access-service.base';
 import type { CompanionAccessLookups } from './companion-access-lookups.service';
@@ -60,10 +62,6 @@ const JOIN_CLOSED = 'This campaign is closed and takes no new volunteers. Ask yo
 /** A limit on texts is reached. The same for everyone, so it tells nothing about who is on file. */
 const JOIN_NO_TEXTS =
   'We can’t send codes by text right now. Enter your email address instead, and we’ll send the code there.';
-
-/** An unpaid demo workspace sends no texts. Codes by email still go out. */
-const JOIN_DEMO_NO_TEXTS =
-  'This organization’s workspace is in demo mode, so we can’t send codes by text. Enter your email address instead, and we’ll send the code there.';
 
 const PERSON_CREATED_SAVEPOINT = 'join_person_created';
 
@@ -121,8 +119,9 @@ export class JoinService extends CompanionAccessService {
       JOIN_REFUSAL,
     );
 
-    const org = await this.relatedRepo.findTenantSuspension(joinCode.tenant_id);
+    const org = await this.relatedRepo.findTenantSendingState(joinCode.tenant_id);
     if (org?.suspended_at) throw new NotFoundError(JOIN_REFUSAL);
+    const demo = isUnpaidDemo(org);
 
     const email = input.email ? input.email.trim().toLowerCase() : null;
     // Any country's number finds or fills the person's record; only a Canadian or US one is texted.
@@ -136,7 +135,8 @@ export class JoinService extends CompanionAccessService {
     const channel: CompanionVerifyChannel = email ? 'email' : 'sms';
     // Before anything is looked up or written, so a refusal cannot depend on who is on file and
     // does not use up one of the code's requests.
-    await assertJoinDestinationAllowed(destination);
+    // A demo sends nothing to the destination, so it needs no such limit.
+    if (!demo) await assertJoinDestinationAllowed(destination);
     const closed = await this.lookups.campaignClosed(joinCode.tenant_id, joinCode.campaign_id);
     if (closed || joinLinkFull(joinCode)) {
       const volunteer = await this.returningVolunteer(joinCode.tenant_id, input, { email, sms });
@@ -144,7 +144,7 @@ export class JoinService extends CompanionAccessService {
       if (!volunteer) throw new NotFoundError(JOIN_REFUSAL);
     }
 
-    const verifyCode = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    const verifyCode = demo ? DEMO_VERIFY_CODE : String(randomInt(0, 1_000_000)).padStart(6, '0');
     const claim = mintJoinClaim(channel, destination);
     const orgName = await publicOrgName(joinCode.tenant_id);
 
@@ -187,6 +187,7 @@ export class JoinService extends CompanionAccessService {
         trx,
       );
 
+      if (demo) return;
       if (channel === 'email') {
         await this.mailService.enqueueMail(
           {
@@ -206,17 +207,17 @@ export class JoinService extends CompanionAccessService {
           },
           trx,
         );
-        // Each refusal undoes the sign-up too: this person joins with their email address instead.
-        if (text.status === 'limit') throw new TooManyRequestsError(JOIN_NO_TEXTS);
-        if (text.status === 'withheld') {
-          // A suspended workspace was refused above; it gets here only when suspended since then.
-          if (text.reason === 'suspended') throw new NotFoundError(JOIN_REFUSAL);
-          throw new BadRequestError(JOIN_DEMO_NO_TEXTS);
-        }
+        // Undoes the sign-up too: this person joins with their email address instead.
+        if (text.status !== 'queued') throw new TooManyRequestsError(JOIN_NO_TEXTS);
       }
     });
 
-    return { masked: channel === 'email' ? maskEmail(destination) : maskPhone(destination), channel, claim };
+    return {
+      masked: channel === 'email' ? maskEmail(destination) : maskPhone(destination),
+      channel,
+      claim,
+      ...(demo ? { demo_code: DEMO_VERIFY_CODE } : {}),
+    };
   }
 
   /**
