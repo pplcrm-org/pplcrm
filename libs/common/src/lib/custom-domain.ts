@@ -86,8 +86,6 @@ export type CustomDomainStatus =
 
 /** What Workspace settings shows about the add-on and the domain. */
 export interface CustomDomainDetail {
-  /** Whether this server can sell and serve custom domains at all. When false, nothing is offered. */
-  available: boolean;
   /** Whether a paid plan is in place, without which the add-on cannot be bought. */
   canBuy: boolean;
   /** What the add-on costs on the workspace's billing interval: '$10 a month'. */

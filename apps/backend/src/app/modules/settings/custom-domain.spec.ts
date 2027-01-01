@@ -268,13 +268,6 @@ describe('the Custom domain add-on', () => {
       });
     });
 
-    it('is offered only where Cloudflare is set up, so nobody buys a domain that cannot go live', async () => {
-      const w = await seed();
-      expect((await settings.getCustomDomain(w.auth)).available).toBe(true);
-      cloudflare.configured = false;
-      expect((await settings.getCustomDomain(w.auth)).available).toBe(false);
-    });
-
     it('is not sold on the Free plan', async () => {
       const w = await seed('free');
       expect(await settings.getCustomDomain(w.auth)).toMatchObject({ canBuy: false, addon: null });

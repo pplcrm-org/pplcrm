@@ -10,9 +10,7 @@ import {
   type CustomDomainDetail,
   type IAuthKeyPayload,
 } from '../../../../../../../libs/common/src';
-import { env } from '../../../../env';
 import { ConflictError, NotFoundError, PreconditionFailedError } from '../../../errors/app-errors';
-import { isCloudflareConfigured } from '../../../lib/cloudflare-custom-hostnames';
 import {
   clearCustomDomain,
   domainDetail,
@@ -24,7 +22,6 @@ import {
   removeCustomDomain,
   type StoredCustomDomain,
 } from '../../../lib/custom-domain';
-import { isMockMode } from '../../../lib/stripe-platform-client';
 import { logger } from '../../../logger';
 import { SettingsService } from './settings-service.base';
 
@@ -69,13 +66,6 @@ export class CustomDomainService extends SettingsService {
     const plan = getPlanDef(tenant.subscription_plan) ?? PLANS_BY_KEY.free;
     const isOn = customDomainAddonIsOn(tenant.domain_addon_status);
     return {
-      // Off until the Stripe prices and Cloudflare are set up, so that nobody is sold a domain that
-      // cannot go live. Local mock mode shows it, to work on the screens.
-      available:
-        isMockMode ||
-        (isCloudflareConfigured() &&
-          Boolean(env.stripeCustomDomainPriceId) &&
-          Boolean(env.stripeCustomDomainAnnualPriceId)),
       canBuy: plan.purchasable && tenant.stripe_subscription_id !== null && hasSettledPlan(tenant.subscription_status),
       price: customDomainPriceLabel(tenant.subscription_interval === 'year' ? 'year' : 'month'),
       addon: isOn

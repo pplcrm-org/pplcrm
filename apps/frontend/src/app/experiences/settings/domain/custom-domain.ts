@@ -31,10 +31,6 @@ const PAID_PARAM = 'domain_success';
 @Component({
   selector: 'pc-custom-domain',
   imports: [FormField, HelpLink, Input, LoadFailed, LoadingBlock, Notice, RouterLink],
-  host: {
-    '[class.hidden]': 'detail()?.available === false',
-    '[class.block]': 'detail()?.available !== false',
-  },
   template: `
     <div class="space-y-1">
       <h3 class="text-xs font-semibold text-base-content/90">Your own domain</h3>
