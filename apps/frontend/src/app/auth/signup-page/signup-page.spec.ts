@@ -242,6 +242,7 @@ describe('SignUpPage', () => {
 
     it('follows the organization name and says that it is available', async () => {
       showPage();
+      expect(fixture.nativeElement.textContent).toContain('You can change it later in Workspace settings.');
       type('Organization name', 'Riverside Community Church');
 
       expect(fieldLabelled('Your web address').value).toBe('riverside-community-church');
