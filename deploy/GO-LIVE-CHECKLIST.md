@@ -54,6 +54,16 @@ The tasks only the owner can do, or must decide, in the suggested order. The sec
       help article already say that customers can choose pplCRM in Zapier, which is not true until Zapier lists the
       app. Zapier reviews the app first, so start early. See §10.
 
+**From the project review (added 2027-01-01)**
+
+- [ ] 21. **In Twilio, leave only Canada and the United States on** under Geo permissions, and add a usage alert. See §5.
+- [ ] 22. **Let the SendGrid key read bounces and spam reports.** Without it, missed ones cannot be recovered. See §4.
+- [ ] 23. **Let the Stripe key read events.** Without it, missed payments cannot be recovered. See §2.
+- [ ] 24. **Set `DB_POOL_MAX` to 11** on the Container App `pplcrm-api`. See §9.
+- [ ] 25. **Add the line `# SMS_DAILY_LIMIT_ALL_WORKSPACES=1500`** to `.env.production.example`. See §9.
+- [ ] 26. **Try files, an import and the boundary maps** on production. See §11, steps 7 to 9.
+- [ ] 27. **Do one trial restore of the database**, with section 10 of [`PROD-CHECKLIST.md`](./PROD-CHECKLIST.md). See §10.
+
 **Not decided:** whether to limit releases to two a day once the repository is private.
 
 ---
@@ -202,6 +212,10 @@ does them, with its own checks.
 bash scripts/stripe-go-live.sh
 ```
 
+- [ ] Check that the key in `STRIPE_SECRET_KEY` may **read events**, now and again after the switch to live. A daily job
+      asks Stripe for the events that never arrived, also for the connected donation accounts. A secret key (`sk_…`)
+      may always read them. A restricted key (`rk_…`) needs **Events: Read**, which you set in the dashboard under
+      Developers → API keys. If the key may not, the operations email says so.
 - [ ] Buy the smallest plan with a real card, check that the workspace changes plan, then refund it in Stripe.
 
 - [ ] **Stripe Tax needs a head-office/origin address** on the **live** account
@@ -389,6 +403,19 @@ Re-verified against the live Container App: all expected env vars present (incl.
   `129.222.193.0/24`, added 2026-07-23). If a manual connection ETIMEDOUTs, check
   `curl https://api.ipify.org` against the rules and widen/add accordingly.
 
+- [ ] **Set `DB_POOL_MAX` to 11**, or remove it, because 11 is the default. It was 20 when §10 was written. Each process
+      opens up to this many database connections and three more, and the database (B1ms) allows 35 in total, so 20 is
+      too many while a release runs the old and the new version together. Raise it only with a larger database.
+
+```bash
+az containerapp show -n pplcrm-api -g pplcrm-cad-prod \
+  --query "properties.template.containers[0].env[?name=='DB_POOL_MAX']"
+az containerapp update -n pplcrm-api -g pplcrm-cad-prod --set-env-vars DB_POOL_MAX=11 --output none
+```
+
+- [ ] **Add the line `# SMS_DAILY_LIMIT_ALL_WORKSPACES=1500` to `.env.production.example`.** It only records that the
+      setting exists: without it the limit is 1,500 text messages a day for all workspaces together. Raising it is
+      in `PROD-CHECKLIST.md` section 9.
 - [x] **Set the passkey relying-party domain** — **done 2026-12-19**: `WEBAUTHN_RP_ID=pplcrm.com` and
       `WEBAUTHN_RP_NAME=pplCRM`, set as plain environment variables on the Container App. Do not change the
       domain: **every passkey already registered would stop working.**
@@ -396,7 +423,7 @@ Re-verified against the live Container App: all expected env vars present (incl.
 ## 10. Scaling & hardening for real traffic (currently sized for a pipeline test)
 
 - [ ] **Postgres is Burstable B1ms** — fine for testing, undersized for production. Scale up (General
-      Purpose) before real load; watch connections vs `db-pool-max` (20).
+      Purpose) before real load; watch connections vs `DB_POOL_MAX` (§9).
 - [ ] **Move Postgres to a server with second-region backups** (operator decision 2026-12-19: before production).
       Azure only allows geo-redundant backup to be chosen when a server is **created**, so this means a new
       server, not a setting. Do it while there is little data, and together with the size change above.
@@ -412,6 +439,11 @@ Re-verified against the live Container App: all expected env vars present (incl.
   - [ ] Update the website in the same change: `apps/website/src/app/legal/security-content.ts` says backups use
         a single region with geo-redundant backup disabled. Bump that document's updated date.
   - [ ] Delete the old server only after the new one has been checked and has its own backups.
+- [ ] **Do one trial restore of the database** to a temporary server, with the steps in `PROD-CHECKLIST.md` section 10.
+      Nobody has tried them on production. Steps 2 to 4 leave production on its own server. Step 1 stops the background
+      jobs and step 5 switches production to the restored server, so try those only before the first real user. Write
+      down how long it took. At the end, check which server production uses and delete the other one. This is separate
+      from the restore in Canada East above, which needs the new server first.
 - [ ] **Buy a GitHub plan and make the repository private** (operator decision 2026-12-19: before production).
       Until then anyone can read the code, the review files that list defects not yet corrected, and old commits
       that contain a personal name. Private repositories have a monthly limit on free GitHub Actions minutes, so
@@ -537,6 +569,10 @@ Re-verified against the live Container App: all expected env vars present (incl.
 4. Companion: open a `/t/:token` link, get the **real** SMS code (Twilio live), verify.
 5. Connect a Gmail and an Outlook mailbox (OAuth consent works for non-test users).
 6. Confirm no secrets/log spam in the browser console; maps render.
+7. In a newsletter, attach a file and add a picture. Reopen the newsletter and check that both open.
+8. Import a small people file, and check that the imported people are in the list.
+9. Open Settings → Boundaries in a **Free** workspace: it must say that maps need the Movement plan or the Campaign
+   add-on. Open it in a **Movement** workspace: add a map, and check that it is drawn.
 
 ## 12. Multi-region (deferred, not designed)
 
