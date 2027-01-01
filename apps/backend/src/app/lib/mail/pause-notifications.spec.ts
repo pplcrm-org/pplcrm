@@ -1,9 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { pauseNewsletterAfterFailedJob, pauseNewsletterSend } from '../../lib/jobs/newsletter-send-state';
-import { BaseRepository } from '../../lib/base.repo';
+import { pauseNewsletterAfterFailedJob, pauseNewsletterSend } from '../jobs/newsletter-send-state';
+import { BaseRepository } from '../base.repo';
 import { notifyNewsletterReturnedToDraft } from './pause-notifications';
-import { applyAutomationTripwires, applyEngagementTripwires, pauseTenantSending, suspendTenant } from './send-guards';
+import {
+  applyAutomationTripwires,
+  applyEngagementTripwires,
+  pauseTenantSending,
+  suspendTenant,
+} from '../../modules/newsletters/send-guards';
 
 /**
  * An automatic pause tells the newsletter's creator and every Owner and Admin, once each, with a bell

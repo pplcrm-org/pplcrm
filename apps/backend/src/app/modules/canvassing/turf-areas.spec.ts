@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { IAuthKeyPayload } from '@common';
 import { BaseRepository } from '../../lib/base.repo';
 import { BoundariesController } from '../boundaries/controller';
-import { ensureImportedBoundarySets } from '../households/electoral-areas';
+import { ensureImportedBoundarySets } from '../../lib/gis/electoral-areas';
 import { CanvassingController } from './controller';
 import { resolveTurfBoundary } from './lib/turf-boundary';
 

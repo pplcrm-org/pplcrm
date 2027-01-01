@@ -6,7 +6,7 @@ import type { Models, OperationDataType } from '../../../../../../../libs/common
 import { isBlankAddress } from '../../../lib/address-normalize';
 import { personNotOptedOut } from '../../../lib/email-opt-outs.repo';
 import { RecordGoneError } from '../../../lib/run-again';
-import { ensureImportedBoundarySets, writeImportedAreas } from '../../households/electoral-areas';
+import { ensureImportedBoundarySets, writeImportedAreas } from '../../../lib/gis/electoral-areas';
 import { lockHouseholdAddresses } from '../../households/submitted-address';
 import { addChunkSkipReason, personLostInMerge } from './persons-import.stages';
 import type {

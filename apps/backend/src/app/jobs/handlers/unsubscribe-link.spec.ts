@@ -8,7 +8,7 @@ import {
   type NewsletterWorkspace,
   removeNewsletterWorkspace,
   seedNewsletterWorkspace,
-} from '../../lib/test-utils/newsletter-workspace';
+} from '../../modules/newsletters/test-utils/newsletter-workspace';
 import { NewslettersController } from '../../modules/newsletters/controller';
 import { NewsletterPreflightService } from '../../modules/newsletters/preflight.service';
 import { decodeUnsubscribeToken } from '../../modules/newsletters/unsubscribe-token';

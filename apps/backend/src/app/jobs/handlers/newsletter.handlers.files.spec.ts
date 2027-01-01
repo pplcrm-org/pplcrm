@@ -9,7 +9,7 @@ import {
   removeNewsletterWorkspace,
   seedNewsletterWorkspace,
   type NewsletterWorkspace,
-} from '../../lib/test-utils/newsletter-workspace';
+} from '../../modules/newsletters/test-utils/newsletter-workspace';
 import { MAX_NEWSLETTER_FILES_BYTES } from '../../../../../../libs/common/src';
 import { handleSendNewsletter, newsletterSendFailureHook } from './newsletter.handlers';
 

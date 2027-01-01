@@ -1,4 +1,4 @@
-import { TURNSTILE_ACTION, TURNSTILE_TOKEN_FIELD } from '../turnstile';
+import { TURNSTILE_ACTION, TURNSTILE_TOKEN_FIELD } from '../../../lib/turnstile';
 
 /**
  * The browser script of the server-rendered donation page, served as a file because the page's

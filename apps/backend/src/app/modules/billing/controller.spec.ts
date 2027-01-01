@@ -72,7 +72,7 @@ vi.mock('stripe', () => ({
 
 import { BillingController } from './controller';
 import { BaseRepository } from '../../lib/base.repo';
-import { WebhookEventWorker } from '../../lib/jobs/webhook-worker';
+import { WebhookEventWorker } from '../../jobs/webhook-worker';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { syncSubscriptionQuantity } from './subscription-sync';
 

@@ -16,7 +16,7 @@ import {
   upsertHouseholdAreas,
   type HouseholdAreaListing,
   type HouseholdAreaRow,
-} from '../electoral-areas';
+} from '../../../lib/gis/electoral-areas';
 import { logger } from '../../../logger';
 import { HouseholdsGridQueryRepo } from './households-grid-query.repo';
 import { HouseholdsMergeRepo } from './households-merge.repo';

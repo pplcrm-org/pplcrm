@@ -7,7 +7,7 @@ import { isTemporaryStripeFailure } from '../../lib/stripe-errors';
 import { torontoDateString } from '../../lib/pdf/pdf-common';
 import { getStripe, isMockMode } from '../../lib/stripe-platform-client';
 import { logger } from '../../logger';
-import { torontoDateRange } from './donation-time';
+import { torontoDateRange } from '../../lib/donation-time';
 import { getStripeAccountIds, isAccountAccessLost } from './stripe-connect';
 
 /**

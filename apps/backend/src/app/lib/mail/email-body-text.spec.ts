@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sanitizeHtml } from '../../../lib/mail/sanitize-util';
+import { sanitizeHtml } from './sanitize-util';
 import { BODY_TEXT_MAX_CHARS, extractBodyText, plainTextToHtml } from './email-body-text';
 
 describe('extractBodyText', () => {

@@ -5,7 +5,7 @@ import { logger } from '../../logger';
 import { CRON_JOBS } from './cron-registry';
 import { claimNextPendingJob } from './job-claim';
 import { seedCronJob } from './reschedule';
-import { WebhookEventWorker } from './webhook-worker';
+import { WebhookEventWorker } from '../../jobs/webhook-worker';
 import { BackgroundJobWorker } from './worker';
 
 /**

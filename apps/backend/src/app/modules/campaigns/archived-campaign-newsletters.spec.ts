@@ -9,7 +9,7 @@ import {
   seedNewsletterWorkspace,
   type NewsletterSeed,
   type NewsletterWorkspace,
-} from '../../lib/test-utils/newsletter-workspace';
+} from '../newsletters/test-utils/newsletter-workspace';
 import { handleProcessScheduledNewsletters } from '../../jobs/handlers/newsletter.handlers';
 import { NewslettersController } from '../newsletters/controller';
 import { NewsletterPreflightService } from '../newsletters/preflight.service';

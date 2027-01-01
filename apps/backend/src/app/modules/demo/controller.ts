@@ -4,8 +4,9 @@ import { BaseController } from '../../lib/base.controller';
 import { logger } from '../../logger';
 import { StorageService } from '../../lib/storage.service';
 import { SettingsRepo } from '../settings/repositories/settings.repo';
-import { DEMO_MANIFEST_SETTINGS_KEY, DemoSeedManifestObj, deleteDemoData } from './demo-seed';
-import type { DemoSeedManifest } from './demo-seed';
+import { DEMO_MANIFEST_SETTINGS_KEY, DemoSeedManifestObj } from '../../lib/demo-manifest';
+import type { DemoSeedManifest } from '../../lib/demo-manifest';
+import { deleteDemoData } from './demo-seed';
 import { DemoRepo } from './repositories/demo.repo';
 
 /**

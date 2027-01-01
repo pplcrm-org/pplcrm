@@ -8,7 +8,7 @@ import { idSchema } from '@common';
 import { sql } from 'kysely';
 import { startOAuthState } from '../../lib/oauth-state';
 import { getCallbackUrl } from './google-callback.route';
-import { assertNotDemoMode } from '../demo/demo-guard';
+import { assertNotDemoMode } from '../../lib/demo-guard';
 import { assertPlanFeature } from '../../lib/plan-gate';
 import { BadRequestError } from '../../errors/app-errors';
 

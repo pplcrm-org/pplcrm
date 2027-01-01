@@ -27,7 +27,7 @@ import { middleware } from '../../trpc';
  * Demo mode: a workspace whose seeded demo data is still in place gates as the top self-serve
  * tier (`effectivePlanKey` — 2026-08-10 operator decision), so the test drive covers every
  * feature. That never opens an outward path: sending newsletters, inviting teammates, mailbox
- * connect and Stripe Connect are refused by the demo guard (modules/demo/demo-guard.ts),
+ * connect and Stripe Connect are refused by the demo guard (lib/demo-guard.ts),
  * audience-facing transactional mail by the transactional send guard, and drip-automation
  * processing by the drip worker's own demo check.
  */

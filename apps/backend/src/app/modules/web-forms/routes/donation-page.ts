@@ -10,7 +10,7 @@ import {
 } from '../../../../../../../libs/common/src';
 import { html, trustedHtml, type TrustedHtml } from '../../../lib/html-escape';
 import { renderPublicMessage, renderPublicPage } from '../../../lib/public-page-shell';
-import { splitTurnstileToken, turnstileSiteKey } from '../turnstile';
+import { splitTurnstileToken, turnstileSiteKey } from '../../../lib/turnstile';
 
 /** The donation page and the pages around it: the security check, the thank-you page and the refusals. */
 

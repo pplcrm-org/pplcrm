@@ -15,7 +15,7 @@ import {
   recipientsOf,
   removeNewsletterWorkspace,
   seedNewsletterWorkspace,
-} from '../../lib/test-utils/newsletter-workspace';
+} from '../newsletters/test-utils/newsletter-workspace';
 import { countEmailableSubscribers } from '../billing/subscriber-count';
 import unsubscribeRoute from '../newsletters/routes/unsubscribe.route';
 import * as statistics from '../newsletters/services/newsletter-statistics';

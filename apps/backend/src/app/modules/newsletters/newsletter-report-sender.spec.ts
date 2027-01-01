@@ -1,12 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { BaseRepository } from '../../lib/base.repo';
-import type { NewsletterWorkspace } from '../../lib/test-utils/newsletter-workspace';
-import {
-  addNewsletter,
-  removeNewsletterWorkspace,
-  seedNewsletterWorkspace,
-} from '../../lib/test-utils/newsletter-workspace';
+import type { NewsletterWorkspace } from './test-utils/newsletter-workspace';
+import { addNewsletter, removeNewsletterWorkspace, seedNewsletterWorkspace } from './test-utils/newsletter-workspace';
 import { NewslettersController } from './controller';
 
 const db = BaseRepository.dbInstance as any;

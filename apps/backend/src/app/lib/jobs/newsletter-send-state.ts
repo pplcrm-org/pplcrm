@@ -4,8 +4,8 @@ import { z } from 'zod';
 
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { logger } from '../../logger';
-import type { NewsletterPauseCause } from '../../modules/newsletters/pause-notifications';
-import { notifyNewsletterPaused } from '../../modules/newsletters/pause-notifications';
+import type { NewsletterPauseCause } from '../mail/pause-notifications';
+import { notifyNewsletterPaused } from '../mail/pause-notifications';
 
 /**
  * Who may send the next batch of a newsletter, and where a stopped send resumes.

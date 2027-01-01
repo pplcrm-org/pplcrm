@@ -8,7 +8,7 @@ import { sql } from 'kysely';
 
 /**
  * Sets made from an imported column that can name any level of government: `level: null` in
- * `IMPORTED_AREA_SETS` (modules/households/electoral-areas.ts).
+ * `IMPORTED_AREA_SETS` (lib/gis/electoral-areas.ts).
  */
 export const GENERAL_IMPORT_SLUGS = [
   'imported-electoral-district',

@@ -8,7 +8,7 @@ import {
   removeNewsletterWorkspace,
   seedNewsletterWorkspace,
   type NewsletterWorkspace,
-} from '../../lib/test-utils/newsletter-workspace';
+} from './test-utils/newsletter-workspace';
 import { NewslettersController } from './controller';
 
 /** What the report page gets at most. */

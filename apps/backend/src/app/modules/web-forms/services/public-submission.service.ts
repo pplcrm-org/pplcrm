@@ -27,7 +27,7 @@ import { MISSING_REFERENCE, runAgainAfterCollision } from '../../../lib/run-agai
 import { checkDurableRateLimit } from '../../../lib/durable-rate-limiter';
 import { assertPlanFeature, hasPlanFeature } from '../../../lib/plan-gate';
 import { BadRequestError, NotFoundError, TooManyRequestsError } from '../../../errors/app-errors';
-import { assertTurnstilePassed } from '../turnstile';
+import { assertTurnstilePassed } from '../../../lib/turnstile';
 import { paidAmountQuery } from '../paid-amount-link';
 import { WebFormsService } from './web-forms-service.base';
 import { normalizeForm } from './web-forms-shared';

@@ -18,7 +18,7 @@ import {
   resolveSeatContext,
   seatStatusExpression,
   seatStatusSelect,
-} from '../electoral-areas';
+} from '../../../lib/gis/electoral-areas';
 import { listMemberIds } from '../../../lib/list-campaign';
 import {
   HOUSEHOLD_STATS_RULE_FIELDS,

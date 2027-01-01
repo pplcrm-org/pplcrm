@@ -8,7 +8,7 @@ import {
   buildDemoAttachment,
   isDemoAttachmentKey,
 } from '../../modules/demo/demo-attachment-assets';
-import { DEMO_MANIFEST_SETTINGS_KEY, DemoSeedManifestObj } from '../../modules/demo/demo-seed';
+import { DEMO_MANIFEST_SETTINGS_KEY, DemoSeedManifestObj } from '../../lib/demo-manifest';
 import { StorageService } from '../../lib/storage.service';
 import type { JobPayloadOf } from '../../lib/jobs/job-payloads';
 

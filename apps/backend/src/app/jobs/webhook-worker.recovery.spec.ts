@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { BillingWebhookService } from '../../modules/billing/services/billing-webhook.service';
-import { BaseRepository } from '../base.repo';
-import { DB_TEST_LOCKS, useExclusiveDbLock } from '../test-utils/exclusive-db-lock';
-import { STRIPE_EVENT_MAX_ATTEMPTS } from './webhook-retry-policy';
+import { BillingWebhookService } from '../modules/billing/services/billing-webhook.service';
+import { BaseRepository } from '../lib/base.repo';
+import { DB_TEST_LOCKS, useExclusiveDbLock } from '../lib/test-utils/exclusive-db-lock';
+import { STRIPE_EVENT_MAX_ATTEMPTS } from '../lib/jobs/webhook-retry-policy';
 import { WebhookEventWorker } from './webhook-worker';
 
 /**

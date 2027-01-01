@@ -7,8 +7,8 @@ import {
   addSubscriber,
   removeNewsletterWorkspace,
   seedNewsletterWorkspace,
-} from '../../lib/test-utils/newsletter-workspace';
-import type { NewsletterWorkspace } from '../../lib/test-utils/newsletter-workspace';
+} from '../newsletters/test-utils/newsletter-workspace';
+import type { NewsletterWorkspace } from '../newsletters/test-utils/newsletter-workspace';
 import { PersonsController } from '../persons/controller';
 import { ListsController } from './controller';
 import { ListsService } from './services/lists.service';

@@ -14,7 +14,7 @@ import type { Models } from '../../../../../../libs/common/src/lib/kysely.models
 import { HOUSEHOLD_STATS_RULE_FIELDS, PERSON_STATS_RULE_FIELDS } from '../../lib/engagement-stats';
 import type { JobPayloadOf } from '../../lib/jobs/job-payloads';
 import { CustomFieldsRepo } from '../../lib/custom-fields.repo';
-import { listAreaSetColumns } from '../households/electoral-areas';
+import { listAreaSetColumns } from '../../lib/gis/electoral-areas';
 
 /**
  * Which filters each export table's list query applies.

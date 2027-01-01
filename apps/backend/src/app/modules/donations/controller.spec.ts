@@ -5,7 +5,7 @@ import { UserActivityRepo } from '../../lib/user-activity.repo';
 import { torontoDateString } from '../../lib/pdf/pdf-common';
 import { runWithTenant } from '../../lib/tenant-context';
 import { DonationsController, parseGiftDate } from './controller';
-import { torontoYear } from './donation-time';
+import { torontoYear } from '../../lib/donation-time';
 
 /** "YYYY-MM-DD" shifted by whole calendar days, without dragging in a timezone library. */
 function shiftDays(isoDate: string, days: number): string {

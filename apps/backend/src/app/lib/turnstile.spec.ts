@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { env } from '../../../env';
-import { logger } from '../../logger';
+import { env } from '../../env';
+import { logger } from '../logger';
 import {
   DonationCheckError,
   SIGNUP_CHECK,

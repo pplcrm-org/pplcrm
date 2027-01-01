@@ -69,7 +69,7 @@ export const DECEASED_CHOICES: RuleChoice[] = [
  * the backend. It is what makes "everyone in precinct 12" answerable when precincts are not the
  * campaign's own map. Because it is a concatenation it must never be offered `equals`: a household
  * in three boundaries would never equal any single area name. See the operator sets in
- * `list-form.ts` and the backend note in `modules/households/electoral-areas.ts`.
+ * `list-form.ts` and the backend note in `lib/gis/electoral-areas.ts`.
  */
 export const ELECTORAL_AREA_FIELD = 'electoral_area';
 export const ANY_ELECTORAL_AREA_FIELD = 'any_electoral_area';

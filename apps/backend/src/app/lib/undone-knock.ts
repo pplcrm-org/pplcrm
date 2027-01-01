@@ -10,8 +10,7 @@ export const CONVERSATION = 'conversation';
 /**
  * True for a knock that still counts: an undo takes back the door outcomes (nobody home, refused,
  * delivered, …) recorded before it, never a survey and never what was recorded for one resident. The
- * same rule as `knockStands` in the canvassing module (`modules/canvassing/lib/standing-knock.ts`);
- * change both together. This one is for a query that reads only a few doors (one household, or a
+ * same rule as `knockStands` in `lib/standing-knock.ts`; change both together. This one is for a query that reads only a few doors (one household, or a
  * subquery per person): it looks up each knock's own undo instead of joining the last undo of every
  * door in the workspace.
  */

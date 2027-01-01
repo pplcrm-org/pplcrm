@@ -4,7 +4,7 @@ import { sql } from 'kysely';
 import type { Chamber, JurisdictionId } from '../../../../../../libs/common/src';
 import { AREA_SET_FIELD_PREFIX, isJurisdictionId, JURISDICTIONS } from '../../../../../../libs/common/src';
 import type { Models, OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
-import { exactChamberFirst, GENERAL_COLUMN_LAST } from '../../lib/gis/boundary-set-order';
+import { exactChamberFirst, GENERAL_COLUMN_LAST } from './boundary-set-order';
 
 type Db = Kysely<Models> | Transaction<Models>;
 

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { logger } from '../../logger';
 import { DB_KEEPALIVE_INITIAL_DELAY_MS } from '../db-pool-errors';
-import { WebhookEventWorker } from './webhook-worker';
+import { WebhookEventWorker } from '../../jobs/webhook-worker';
 import { BackgroundJobWorker } from './worker';
 
 /**

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { BaseRepository } from '../../lib/base.repo';
-import { DEMO_MANIFEST_SETTINGS_KEY } from '../demo/demo-seed';
+import { DEMO_MANIFEST_SETTINGS_KEY } from '../../lib/demo-manifest';
 import { SettingsController } from './controller';
 
 /**

@@ -15,7 +15,7 @@ import {
   normalizeLabelName,
   rewriteLabelRules,
 } from '../../../lib/tag-rules';
-import { resolveSeatSetId } from '../../households/electoral-areas';
+import { resolveSeatSetId } from '../../../lib/gis/electoral-areas';
 import type {
   Models,
   OperationDataType,

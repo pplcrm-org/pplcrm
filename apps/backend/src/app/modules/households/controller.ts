@@ -23,7 +23,7 @@ import { HouseholdsImportService } from './services/households-import.service';
 import { MapHouseholdsTagsRepo } from './repositories/map-households-tags.repo';
 import { ImportsRepo } from '../imports/repositories/imports.repo';
 import { TagsRepo } from '../tags/repositories/tags.repo';
-import { seatStatusForHousehold } from './electoral-areas';
+import { seatStatusForHousehold } from '../../lib/gis/electoral-areas';
 import { BaseController, MAX_INLINE_EXPORT_ROWS } from '../../lib/base.controller';
 import { BadRequestError, ForbiddenError, NotFoundError } from '../../errors/app-errors';
 import { CurrentCampaignService } from '../settings/services/current-campaign.service';

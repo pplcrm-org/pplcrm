@@ -2,14 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BaseRepository } from '../../lib/base.repo';
 import { runWithTenant } from '../../lib/tenant-context';
-import type { NewsletterWorkspace } from '../../lib/test-utils/newsletter-workspace';
+import type { NewsletterWorkspace } from './test-utils/newsletter-workspace';
 import {
   addList,
   addNewsletter,
   newsletterRow,
   removeNewsletterWorkspace,
   seedNewsletterWorkspace,
-} from '../../lib/test-utils/newsletter-workspace';
+} from './test-utils/newsletter-workspace';
 import { NewslettersController } from './controller';
 import { NewslettersRepo } from './repositories/newsletters.repo';
 
