@@ -16,6 +16,7 @@ import type {
 } from 'kysely';
 import type { CustomFieldType, CustomFieldValues } from './custom-fields';
 import type { SiteContent, SiteStatus, SiteTemplate } from './sites';
+import type { FormerWorkspaceAddress } from './workspace-address';
 import type { EmailStatus } from './emails';
 import type { WorkflowTriggerType } from './schemas/workflows.schema';
 import type { SystemListKey } from './system-lists';
@@ -1435,6 +1436,8 @@ interface Tenants
   createdby_id: string | null;
   name: string;
   slug: string | null;
+  /** Addresses the workspace used before. Written as JSON text; read through `normFormerWorkspaceAddresses`. */
+  former_slugs: ColumnType<FormerWorkspaceAddress[], string | undefined, string>;
   admin_id: string | null;
   email: string | null;
   email2: string | null;

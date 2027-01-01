@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'crypto';
 
 import { env } from '../../../env';
+import { publicApiUrl } from '../../lib/public-tenant';
 
 // Every newsletter and automation email carries its own unsubscribe link for each recipient.
 // The link must be unforgeable (it ends consent for a specific person)
@@ -24,21 +25,21 @@ function sign(data: string): string {
   return createHmac('sha256', env.sharedSecret).update(`unsubscribe:${data}`).digest('base64url');
 }
 
-/** The link that ends all newsletters and automation emails of one organization for one recipient. */
-export function unsubscribeUrlFor(payload: UnsubscribeTokenPayload): string {
-  return unsubscribeUrlWith(encodeUnsubscribeToken(payload));
+/**
+ * The link that ends all newsletters and automation emails of one organization for one recipient. It
+ * is under the organization's own address (`<slug>.pplforms.com`) when `tenantSlug` is given. The
+ * token names the workspace, so a link made under an earlier address keeps working.
+ */
+export function unsubscribeUrlFor(payload: UnsubscribeTokenPayload, tenantSlug: string | null): string {
+  return publicApiUrl(tenantSlug, `/api/unsubscribe/${encodeUnsubscribeToken(payload)}`);
 }
 
 /** In place of a token in a test email, which has no recipient to unsubscribe. */
 export const TEST_UNSUBSCRIBE_TOKEN = 'test';
 
 /** The link in a test email. It opens a page that says so, and unsubscribes nobody. */
-export function testUnsubscribeUrl(): string {
-  return unsubscribeUrlWith(TEST_UNSUBSCRIBE_TOKEN);
-}
-
-function unsubscribeUrlWith(token: string): string {
-  return `${env.apiUrl}/api/unsubscribe/${token}`;
+export function testUnsubscribeUrl(tenantSlug: string | null): string {
+  return publicApiUrl(tenantSlug, `/api/unsubscribe/${TEST_UNSUBSCRIBE_TOKEN}`);
 }
 
 /** Produce the signed token in one recipient's unsubscribe link. */

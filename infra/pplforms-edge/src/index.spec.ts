@@ -125,6 +125,8 @@ describe('what the visitor gets back', () => {
 
   it.each([
     ['/d/spring', 'text/html; charset=utf-8'],
+    // The link in an organization's email: a person opens it, so it gets a page too.
+    ['/api/unsubscribe/abc.def', 'text/html; charset=utf-8'],
     ['/api/forms/spring', 'application/json'],
   ])('when the backend cannot be reached, %s answers 503 as %s without the cause', async (path, type) => {
     backend.mockRejectedValue(new Error('connect ECONNREFUSED 10.0.0.4'));

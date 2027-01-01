@@ -102,7 +102,8 @@ export const GETTING_STARTED_ARTICLES: HelpArticle[] = [
         items: [
           {
             title: 'Your workspace is created',
-            detail: 'Your organization, owner account and sample records are already set up.',
+            detail:
+              'Your organization, owner account and sample records are already set up, at the web address you chose on the first step of the sign-up form. You can change that address later in Workspace settings: see **Your web address** in [Settings and configuration](/help/settings).',
           },
           {
             title: 'Verify your email',

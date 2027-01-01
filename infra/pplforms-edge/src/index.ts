@@ -130,7 +130,15 @@ const BACKEND_TIMEOUT_MS = 30_000;
 
 const UNAVAILABLE_MESSAGE = 'pplCRM is temporarily unreachable. Please try again in a minute.';
 
-/** The backend is down/unreachable — a browser navigation (donation page /d/*) gets a tiny page. */
+/**
+ * The proxied addresses that a person opens in a browser: the donation page, and the unsubscribe page
+ * that the links in an organization's email open.
+ */
+function isPageForPeople(url: URL): boolean {
+  return url.pathname.startsWith('/d/') || url.pathname.startsWith('/api/unsubscribe/');
+}
+
+/** The backend is down/unreachable — a browser navigation (see `isPageForPeople`) gets a tiny page. */
 function unavailableHtml(): Response {
   const html = `<!doctype html>
 <html lang="en">
@@ -179,7 +187,7 @@ export default {
     } catch {
       // fetch only *throws* on network-level failure (backend down, DNS, timeout) — backend 5xx
       // responses pass through above untouched.
-      return url.pathname.startsWith('/d/') ? unavailableHtml() : unavailableJson();
+      return isPageForPeople(url) ? unavailableHtml() : unavailableJson();
     }
   },
 };

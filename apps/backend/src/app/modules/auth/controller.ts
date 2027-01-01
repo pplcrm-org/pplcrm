@@ -223,6 +223,10 @@ export class AuthController extends BaseController<'authusers', AuthUsersRepo> {
     return this.sessionService.revokeOtherSessions(auth);
   }
 
+  public checkWorkspaceAddress(address: string) {
+    return this.signUpService.checkAddress(address);
+  }
+
   public signUp(input: signUpInputType) {
     return this.signUpService.signUp(input);
   }

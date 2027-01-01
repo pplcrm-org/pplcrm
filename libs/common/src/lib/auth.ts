@@ -16,6 +16,7 @@ import {
 } from './jurisdictions';
 import type { JurisdictionId, SeatType } from './jurisdictions';
 import { nullableEmailSchema, phoneSchema } from './schemas/core.schema';
+import { WorkspaceAddressSchema } from './workspace-address';
 
 export interface IAuthKeyPayload {
   name?: string;
@@ -415,6 +416,11 @@ export const signUpInputObj = z
     /** From Cloudflare's bot check, when that is on. */
     bot_check_token: z.string().max(2048).optional(),
     organization: z.string(),
+    /**
+     * The workspace's address, `<slug>.pplforms.com`. Absent = one is made from the name. Chosen at
+     * sign-up because the starter forms are live at it from the first minute.
+     */
+    slug: WorkspaceAddressSchema.optional(),
     email: z.string().max(100),
     password: z.string().min(8).max(72),
     first_name: z.string().max(100),

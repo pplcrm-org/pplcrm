@@ -845,7 +845,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'pplCRM can give your organization one public page at its own address, such as `yourname.pplforms.com`. You choose a template, write a few lines and pick the forms it shows. Your upcoming events, open volunteer shifts and donation page appear on it by themselves, so the page stays current without anyone editing it.',
+        text: 'pplCRM can give your organization one public page at its own address, such as `yourname.pplforms.com`. You choose the address when you sign up and can change it later: see **Your web address** in [Settings and configuration](/help/settings). You choose a template, write a few lines and pick the forms it shows. Your upcoming events, open volunteer shifts and donation page appear on it by themselves, so the page stays current without anyone editing it.',
       },
       {
         kind: 'p',

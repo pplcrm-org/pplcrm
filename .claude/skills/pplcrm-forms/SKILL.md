@@ -206,8 +206,8 @@ draft starts with in `draftFields`, and the preview follows.
   via the shared **`apps/backend/src/app/lib/public-tenant.ts`** (`resolveTenantFromRequest`,
   `tenantSlugFromHost`, `publicOrgName`; the `tenants` table is tenant-safety allow-listed), then call
   the **tenant-scoped** `getBySlugPublic(tenantId, slug)`. There is no cross-tenant form query — do not
-  reintroduce one. Tenant slugs are DNS-safe, globally unique, generated at signup (`createTenant` →
-  `generateTenantSlug`, `@common/slugifyHandle` + `RESERVED_SUBDOMAINS`), exposed to the SPA via
+  reintroduce one. Tenant slugs are DNS-safe, globally unique, chosen at signup and changeable later
+  (see "The workspace's address" below), exposed to the SPA via
   `currentUser.tenant_slug`, and used to build public URLs via the shared frontend helper
   `apps/frontend/src/app/shared/public-pages.ts` (`publicPageUrl` → `https://<tenantSlug>.<base>/f/<formSlug>`;
   event pages use `/e/<slug>`, volunteer pages `/volunteer` + `/v/<slug>` — same model, see the
@@ -397,3 +397,32 @@ A published non-donation form can be shown on a volunteer's tablet at a stall (`
 Update the Forms Help Center article (`libs/common/src/lib/help/articles/engagement.ts`, id `forms`) and
 run `npx nx test common`. Then the `pplcrm-quality-gate` pipeline. Schema changes
 go through `pplcrm-migrations`; new queries through `pplcrm-tenant-safety`.
+
+## The workspace's address (`tenants.slug`, since 2027-01-02)
+
+One name per workspace, `<slug>.pplforms.com`, for every public page (site, `/f/`, `/e/`, `/v/`, `/d/`),
+the unsubscribe links in its email, and its sender address on the shared sending domain.
+
+- **Rules, shared by both ends:** `libs/common/src/lib/workspace-address.ts` — 3 to 40 characters,
+  lowercase letters, digits and single hyphens, not in `RESERVED_SUBDOMAINS` or the platform's own
+  names (`workspaceAddressProblem`, `WorkspaceAddressSchema`, the messages, `suggestWorkspaceAddress`).
+- **Sign-up:** step 1 of `auth/signup-page` has a box that follows the organization name until the person
+  writes their own; `signUpInputObj.slug` is optional, and `createTenant` falls back to
+  `generateTenantSlug` without one. Public query `auth.checkWorkspaceAddress` (rate-limited by IP).
+- **Change:** `<pc-workspace-address>` in the Organization section of Workspace settings
+  (`experiences/settings/address/`), over `settings.getWorkspaceAddress` / `checkWorkspaceAddress` /
+  `changeWorkspaceAddress` (admin or owner; `settings/services/workspace-address.service.ts`).
+- **Former addresses are kept, forever:** `tenants.former_slugs` (jsonb `[{slug, at}]`, migration
+  `2027-01-02-tenant-former-slugs`). `resolveTenantBySlug` finds a workspace by its current slug or a
+  former one (`findWorkspaceAddressHolder` in `lib/workspace-address.ts`), so shared links keep working;
+  no other workspace may take one, which is also what stops someone collecting another organization's
+  visitors or sending as its old sender address. A workspace may go back to its own former address freely.
+- **Limit:** 3 changes to a _new_ address in 30 days (`WORKSPACE_ADDRESS_CHANGES_MAX`,
+  `WORKSPACE_ADDRESS_CHANGE_WINDOW_DAYS`), counted from the `at` of the former entries.
+- **One lock for every claim:** sign-up and change both take `lockWorkspaceAddresses(trx)` before they
+  check, because the unique index covers `slug` only, not the former lists.
+- **What a change rewrites:** `communications.default_from_email` when it was the old shared address, and
+  `newsletters.from_email` of drafts and pending/scheduled/paused sends. It logs `workspace_address_changed`.
+- **Frontend:** the as-you-type check is `shared/workspace-address-check.ts`
+  (`createWorkspaceAddressChecker`), used by both screens. After a change the block reloads the signed-in
+  user, whose `tenant_slug` every copied link is built from.

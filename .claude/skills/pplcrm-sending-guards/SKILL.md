@@ -249,6 +249,10 @@ tenantId, newsletterRow)` (`modules/newsletters/preflight.service.ts`), called i
        `communications.verified_domains` entry with `status: 'verified'`, or it equals this tenant's
        own address on the shared platform sending domain (`isOwnSharedSendingAddress`, keyed off
        `tenants.slug` — never just the domain, since the platform domain is shared across tenants).
+       The workspace's **former** addresses (`tenants.former_slugs`) count as its own too, so a
+       newsletter whose stored `from_email` was made from an earlier slug still sends; a change of
+       address also rewrites the default and the drafts/scheduled newsletters (see `pplcrm-forms`,
+       "The workspace's address").
        Fails → FORBIDDEN with `unsendableFromAddressMessage` (names the domain to verify, or offers
        switching to the pplCRM address with this one as Reply-to). The settings save path
        (`settings/controller.ts`) enforces the identical rule on `communications.default_from_email`,
@@ -395,7 +399,13 @@ donated / opened_any_email / clicked_any_email) end an enrollment early (`status
 run row `step_kind='exit'`). Automation emails carry a per-recipient HMAC unsubscribe link
 (`modules/newsletters/unsubscribe-token.ts` → public `/api/unsubscribe/:token`; GET shows a page, POST
 stores the organization-wide opt-out) in a server-appended footer (`buildAutomationFooter`). Newsletters
-use the same link, one per recipient. SendGrid's own subscription tracking is off for every send, including
+use the same link, one per recipient. The link is on the workspace's own public address
+(`publicApiUrl(slug, '/api/unsubscribe/<token>')` in `lib/public-tenant.ts` →
+`https://<slug>.pplforms.com/api/unsubscribe/...`, through the pplforms Worker's `/api/*` proxy; the
+API address where no real public domain is configured). Callers load the slug with
+`findWorkspaceSlug` (`lib/workspace-address.ts`), once per send chunk. **Open and click trackers are
+SendGrid's**, on the link branding of the sending domain; they do not follow the slug, and cannot
+without replacing SendGrid's tracking with our own redirect and pixel. SendGrid's own subscription tracking is off for every send, including
 tests: its list is shared by all tenants on one SendGrid account. Unsubscribe links carry
 `clicktracking=off`, so that an unsubscribe is not counted as a click. See `pplcrm-campaigns`.
 

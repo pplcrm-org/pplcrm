@@ -398,6 +398,8 @@ apps/
             account/
               account-settings.html
               account-settings.ts
+            address/
+              workspace-address.ts
             api-keys/
               api-keys-settings.ts
             billing/
@@ -804,6 +806,7 @@ apps/
           reload-while.ts
           saved-form.ts
           tab-in-address.ts
+          workspace-address-check.ts
           workspace-zone.ts
         testing/
           custom-fields.ts

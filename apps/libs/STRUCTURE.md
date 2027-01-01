@@ -141,6 +141,7 @@ libs/
         system-lists.ts
         task-details.ts
         utils.ts
+        workspace-address.ts
         workspace-deletion.ts
         zoned-time.ts
       companion.ts

@@ -1,6 +1,11 @@
 import { signal, Service } from '@angular/core';
 
-import type { ReauthProofType, SettingsEntryType } from '../../../../../../../libs/common/src';
+import type {
+  ReauthProofType,
+  SettingsEntryType,
+  WorkspaceAddressCheck,
+  WorkspaceAddressDetail,
+} from '../../../../../../../libs/common/src';
 
 import { TRPCService } from '../../../services/api/trpc-service';
 
@@ -102,6 +107,20 @@ export class SettingsService extends TRPCService {
 
   public async confirmPhoneVerification(code: string) {
     return this.api.settings.confirmPhoneVerification.mutate({ code });
+  }
+
+  /** The workspace's web address, its former ones and how many changes are left. */
+  public getWorkspaceAddress(context?: { skipErrorHandler: boolean }): Promise<WorkspaceAddressDetail> {
+    return this.api.settings.getWorkspaceAddress.query(undefined, { context });
+  }
+
+  /** Whether this workspace could change to the address. Asked while it is typed, so a failure is not reported. */
+  public checkWorkspaceAddress(slug: string): Promise<WorkspaceAddressCheck> {
+    return this.api.settings.checkWorkspaceAddress.query({ slug }, { context: { skipErrorHandler: true } });
+  }
+
+  public changeWorkspaceAddress(slug: string): Promise<WorkspaceAddressDetail> {
+    return this.api.settings.changeWorkspaceAddress.mutate({ slug }, { context: { skipErrorHandler: true } });
   }
 
   public async verifySenderEmail(token: string) {

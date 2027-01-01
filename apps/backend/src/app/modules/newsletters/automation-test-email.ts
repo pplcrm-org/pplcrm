@@ -13,6 +13,7 @@ import { checkRateLimit } from '../../lib/rate-limiter';
 import { assertNotDemoMode } from '../demo/demo-guard';
 import { assertTenantSendingNotBlocked } from './send-guards';
 import { testUnsubscribeUrl } from './unsubscribe-token';
+import { findWorkspaceSlug } from '../../lib/workspace-address';
 import { loadAutomationSender } from './automation-sender';
 
 /** The sender of a test while the workspace has no From address. A real automation email is refused then. */
@@ -54,7 +55,7 @@ export async function sendAutomationTestEmail(
     .executeTakeFirst();
   if (!user?.email) throw new NotFoundError('We couldn’t find your account email address for the test send.');
 
-  const unsubscribeUrl = testUnsubscribeUrl();
+  const unsubscribeUrl = testUnsubscribeUrl(await findWorkspaceSlug(db, tenantId));
   const recipient = { email: user.email, first_name: user.first_name, last_name: user.last_name, unsubscribeUrl };
   const content = {
     cleanedHtml: await sanitizeEmailDocument(email.html_content, { tenantId, from: 'request' }),

@@ -5,6 +5,7 @@ import type { Models } from '../../../../../libs/common/src/lib/kysely.models';
 import { BaseRepository } from './base.repo';
 import { loadTenantTimeZone } from './local-time';
 import { bindRequestTenant, runAcrossTenants } from './tenant-context';
+import { findWorkspaceAddressHolder } from './workspace-address';
 import { logger } from '../logger';
 import { env } from '../../env';
 
@@ -41,12 +42,13 @@ export interface PublicTenant {
 /**
  * Resolve a tenant from its public subdomain slug. The `tenants` table is tenant-safety
  * allow-listed (you look it up *by* its own key).
+ *
+ * An address the workspace used before resolves too, so that links shared before a change of
+ * address keep working. `slug` in the answer is always the address of the workspace now.
  */
 export async function resolveTenantBySlug(tenantSlug: string): Promise<PublicTenant | null> {
-  const row = await runAcrossTenants(() =>
-    BaseRepository.dbInstance.selectFrom('tenants').select('id').where('slug', '=', tenantSlug).executeTakeFirst(),
-  );
-  return row ? { id: String(row.id), slug: tenantSlug } : null;
+  const holder = await runAcrossTenants(() => findWorkspaceAddressHolder(BaseRepository.dbInstance, tenantSlug));
+  return holder ? { id: holder.tenantId, slug: holder.slug } : null;
 }
 
 /**
@@ -65,6 +67,18 @@ export function publicPageUrl(tenantSlug: string, path: string): string {
   const base = env.publicBaseDomain?.toLowerCase();
   if (base && base !== 'localhost') return `https://${tenantSlug}.${base}${path}`;
   return `${env.appUrl}${path}?t=${encodeURIComponent(tenantSlug)}`;
+}
+
+/**
+ * The address of one of the API's own public pages (`/api/...`, such as the unsubscribe page) under the
+ * organization's address, so that a link in its email names the organization and not pplCRM. The
+ * pplforms Worker forwards `/api/*` to the backend. Without an address, or in development, it is the
+ * API's own address.
+ */
+export function publicApiUrl(tenantSlug: string | null | undefined, path: string): string {
+  const base = env.publicBaseDomain?.toLowerCase();
+  if (tenantSlug && base && base !== 'localhost') return `https://${tenantSlug}.${base}${path}`;
+  return `${env.apiUrl}${path}`;
 }
 
 /**

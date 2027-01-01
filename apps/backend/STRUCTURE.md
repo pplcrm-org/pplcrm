@@ -75,6 +75,7 @@ apps/
           2026-12-31-k-boundary-set-size.ts
           2026-12-31-l-email-sender-name.ts
           2027-01-01-sites.ts
+          2027-01-02-tenant-former-slugs.ts
           schema.sql
         config/
           email-folders.config.ts
@@ -319,6 +320,7 @@ apps/
           volunteer-link-resend-limit.ts
           webauthn-challenges.ts
           work-slots.ts
+          workspace-address.ts
           workspace-currency.ts
         migrations/
           run-migrations.ts
@@ -728,6 +730,7 @@ apps/
               settings-service.base.ts
               verification-throttles.ts
               verified-domains.service.ts
+              workspace-address.service.ts
             controller.ts
             free-tier-domains.ts
             sending-domain-claims.ts

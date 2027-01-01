@@ -23,6 +23,7 @@ import { CampaignsRepo } from '../../campaigns/repositories/campaigns.repo';
 import { assertNotDemoMode } from '../../demo/demo-guard';
 import { newsletterPreflight } from '../preflight.service';
 import { testUnsubscribeUrl } from '../unsubscribe-token';
+import { findWorkspaceSlug } from '../../../lib/workspace-address';
 import {
   assertTenantMaySendNewsletter,
   assertTenantSendingNotBlocked,
@@ -608,7 +609,10 @@ export class NewsletterSendService extends NewsletterService {
     const text = input.text || htmlToPlainText(html);
     const mergeTokens = extractMergeTokens(input.subject, html, text);
     const substitutions = mergeTokens.length
-      ? resolveMergeSubstitutions(mergeTokens, { email: input.to, unsubscribeUrl: testUnsubscribeUrl() })
+      ? resolveMergeSubstitutions(mergeTokens, {
+          email: input.to,
+          unsubscribeUrl: testUnsubscribeUrl(await findWorkspaceSlug(db, tenant_id)),
+        })
       : undefined;
 
     const mailSvc = new NewsletterEmailService();

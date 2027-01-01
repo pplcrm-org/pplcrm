@@ -50,6 +50,7 @@ import { CurrentCampaignService } from './services/current-campaign.service';
 import { ApiKeysService } from './services/api-keys.service';
 import { SenderVerificationService } from './services/sender-verification.service';
 import { VerifiedDomainsService } from './services/verified-domains.service';
+import { WorkspaceAddressService } from './services/workspace-address.service';
 
 export class SettingsController extends BaseController<'settings', SettingsRepo> {
   private readonly tenantRepo = new SettingsTenantRepo();
@@ -57,6 +58,7 @@ export class SettingsController extends BaseController<'settings', SettingsRepo>
   private readonly senderVerification: SenderVerificationService;
   private readonly verifiedDomains: VerifiedDomainsService;
   private readonly apiKeys: ApiKeysService;
+  private readonly workspaceAddress: WorkspaceAddressService;
 
   constructor() {
     super(new SettingsRepo());
@@ -65,6 +67,19 @@ export class SettingsController extends BaseController<'settings', SettingsRepo>
     this.senderVerification = new SenderVerificationService(deps);
     this.verifiedDomains = new VerifiedDomainsService(deps);
     this.apiKeys = new ApiKeysService(deps);
+    this.workspaceAddress = new WorkspaceAddressService(deps);
+  }
+
+  public getWorkspaceAddress(auth: IAuthKeyPayload) {
+    return this.workspaceAddress.getDetail(auth);
+  }
+
+  public checkWorkspaceAddress(auth: IAuthKeyPayload, slug: string) {
+    return this.workspaceAddress.check(auth, slug);
+  }
+
+  public changeWorkspaceAddress(auth: IAuthKeyPayload, slug: string) {
+    return this.workspaceAddress.change(auth, slug);
   }
 
   public async getCurrentCampaignId(auth: IAuthKeyPayload) {

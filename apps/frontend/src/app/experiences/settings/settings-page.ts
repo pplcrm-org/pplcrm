@@ -60,6 +60,7 @@ import { CampaignsSettingsComponent } from './campaigns/campaigns-settings';
 import { CustomFieldsSettings } from './custom-fields/custom-fields-settings';
 import { ModulesSettings } from './modules/modules-settings';
 import { DomainSettingsComponent } from './domains/domains-settings';
+import { WorkspaceAddress } from './address/workspace-address';
 import { PhoneVerification } from './phone/phone-verification';
 import { DonationsSettingsComponent } from './donations/donations-settings';
 import { MailboxProviderLogo } from './mailbox-sync/mailbox-provider-logo';
@@ -133,6 +134,7 @@ interface NavGroup {
     Notice,
     PcDatePipe,
     PhoneVerification,
+    WorkspaceAddress,
     PlanNotice,
     RouterLink,
     Select,

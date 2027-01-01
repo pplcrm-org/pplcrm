@@ -9,7 +9,7 @@ import {
   JURISDICTIONS,
   ORG_MODE_SETTINGS_KEY,
   PLANS_BY_KEY,
-  RESERVED_SUBDOMAINS,
+  WORKSPACE_ADDRESS_TAKEN_MESSAGE,
   hasRegionPreference,
   hostingRegionFor,
   isChoicePendingRegion,
@@ -17,7 +17,7 @@ import {
   isJurisdictionId,
   isOrgMode,
   regionsForCountry,
-  slugifyHandle,
+  suggestWorkspaceAddress,
 } from '../../../../../../../libs/common/src';
 import type {
   Chamber,
@@ -25,6 +25,7 @@ import type {
   JurisdictionId,
   OrgMode,
   SeatType,
+  WorkspaceAddressCheck,
   signUpInputType,
 } from '../../../../../../../libs/common/src';
 import type {
@@ -35,9 +36,14 @@ import type {
   TablesOperationMap,
 } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../../env';
-import { AppError, BadRequestError, InternalError } from '../../../errors/app-errors';
+import { AppError, BadRequestError, ConflictError, InternalError } from '../../../errors/app-errors';
 import { isDisposableEmail } from '../../../lib/mail/disposable-email-domains';
 import { hashPassword } from '../../../lib/password-hash';
+import {
+  checkWorkspaceAddress,
+  findWorkspaceAddressHolder,
+  lockWorkspaceAddresses,
+} from '../../../lib/workspace-address';
 import { seedStarterForms, seedStarterTags } from '../onboarding-seed';
 import { initialApprovalStatus, mintApprovalToken } from '../tenant-approval';
 import type { NewTenantApproval } from '../tenant-approval';
@@ -150,6 +156,11 @@ export class AuthSignUpService extends AuthServiceBase {
     super(deps);
   }
 
+  /** Whether a new workspace could take this address, for the sign-up page. */
+  public checkAddress(address: string): Promise<WorkspaceAddressCheck> {
+    return checkWorkspaceAddress(this.getRepo().db, address, null);
+  }
+
   public async signUp(input: signUpInputType) {
     const email = input.email.toLowerCase();
     // Zod defaults this, but signUp is also reachable from tests and internal callers that
@@ -191,7 +202,7 @@ export class AuthSignUpService extends AuthServiceBase {
       const password = await hashPassword(input.password);
 
       await this.tenants.transaction().execute(async (trx) => {
-        const tenant_id = await this.createTenant(trx, input.organization, approval, dataRegion);
+        const tenant_id = await this.createTenant(trx, input.organization, input.slug, approval, dataRegion);
         const user = await this.createUser(trx, tenant_id, password, email, input);
         const userId = String(user.id);
         const profile = await this.createProfile(trx, user.id, tenant_id, user.id);
@@ -378,10 +389,16 @@ export class AuthSignUpService extends AuthServiceBase {
   private async createTenant(
     trx: Transaction<Models>,
     name: string,
+    chosenSlug: string | undefined,
     approval: NewTenantApproval,
     dataRegion: DataRegionChoice,
   ) {
-    const slug = await this.generateTenantSlug(trx, name);
+    // Held until the transaction ends, so the address that was free here is still free at the insert.
+    await lockWorkspaceAddresses(trx);
+    const slug = chosenSlug ?? (await this.generateTenantSlug(trx, name));
+    if (chosenSlug !== undefined && (await this.tenantSlugTaken(trx, chosenSlug))) {
+      throw new ConflictError(WORKSPACE_ADDRESS_TAKEN_MESSAGE);
+    }
     const row = {
       name,
       slug,
@@ -404,16 +421,12 @@ export class AuthSignUpService extends AuthServiceBase {
   }
 
   /**
-   * Produce a globally-unique, DNS-safe subdomain label for a new tenant: slugify the org name, fall
-   * back to a random `org-xxxxxx` when the name yields nothing usable or hits a reserved label, then
-   * suffix on collision. The tenant id isn't known before insert, so the fallback is random rather
-   * than id-derived.
+   * An address for a workspace whose sign-up named none: slugify the org name, fall back to a random
+   * `org-xxxxxx` when the name yields nothing usable, then suffix on collision. The tenant id isn't
+   * known before insert, so the fallback is random rather than id-derived.
    */
   private async generateTenantSlug(trx: Transaction<Models>, name: string): Promise<string> {
-    let base = slugifyHandle(name);
-    if (!base || RESERVED_SUBDOMAINS.has(base)) {
-      base = `org-${randomBytes(4).toString('hex')}`;
-    }
+    const base = suggestWorkspaceAddress(name) || `org-${randomBytes(4).toString('hex')}`;
     let candidate = base;
     let n = 2;
     while (await this.tenantSlugTaken(trx, candidate)) {
@@ -422,9 +435,9 @@ export class AuthSignUpService extends AuthServiceBase {
     return candidate;
   }
 
+  /** Taken by a workspace that has the address now, or by one that used it before. */
   private async tenantSlugTaken(trx: Transaction<Models>, slug: string): Promise<boolean> {
-    const row = await trx.selectFrom('tenants').select('id').where('slug', '=', slug).executeTakeFirst();
-    return !!row;
+    return (await findWorkspaceAddressHolder(trx, slug)) !== null;
   }
 
   private async createUser(

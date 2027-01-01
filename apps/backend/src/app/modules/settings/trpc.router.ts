@@ -1,4 +1,10 @@
-import { MAX_DNS_LABEL_LENGTH, UpsertSettingsInputObj, emailSchema } from '../../../../../../libs/common/src';
+import {
+  ChangeWorkspaceAddressObj,
+  CheckWorkspaceAddressObj,
+  MAX_DNS_LABEL_LENGTH,
+  UpsertSettingsInputObj,
+  emailSchema,
+} from '../../../../../../libs/common/src';
 import { z } from 'zod';
 
 import { authProcedure, adminOrOwnerProcedure, publicProcedure, router } from '../../../trpc';
@@ -37,6 +43,13 @@ export const SettingsRouter = router({
   deleteVerifiedDomain: adminOrOwnerProcedure
     .input(z.object({ domain: z.string().min(1) }))
     .mutation(({ ctx, input }) => settings.deleteVerifiedDomain(ctx.auth, input.domain)),
+  getWorkspaceAddress: authProcedure.query(({ ctx }) => settings.getWorkspaceAddress(ctx.auth)),
+  checkWorkspaceAddress: adminOrOwnerProcedure
+    .input(CheckWorkspaceAddressObj)
+    .query(({ ctx, input }) => settings.checkWorkspaceAddress(ctx.auth, input.slug)),
+  changeWorkspaceAddress: adminOrOwnerProcedure
+    .input(ChangeWorkspaceAddressObj)
+    .mutation(({ ctx, input }) => settings.changeWorkspaceAddress(ctx.auth, input.slug)),
   createApiKey: adminOrOwnerProcedure.mutation(({ ctx }) => settings.createApiKey(ctx.auth)),
   listApiKeys: authProcedure.query(({ ctx }) => settings.listApiKeys(ctx.auth)),
   revokeApiKey: adminOrOwnerProcedure

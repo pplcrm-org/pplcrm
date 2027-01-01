@@ -91,6 +91,8 @@ in production the page and its API share one address. The editor at `/website` n
 
 ## Not built
 
-- Custom domains (a customer's own address). The site is at `<org>.pplforms.com` only.
+- Custom domains (a customer's own address). The site is at `<org>.pplforms.com` only; `<org>` is the
+  workspace's address, chosen at sign-up and changeable in Workspace settings (see `pplcrm-forms`,
+  "The workspace's address").
 - Search engines: `index.html` carries `noindex` for every page of the shell, the site included.
 - More than one page, a blog, or free-form blocks.

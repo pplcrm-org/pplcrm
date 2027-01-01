@@ -40,6 +40,7 @@ import {
 import { newsletterPreflight } from '../../modules/newsletters/preflight.service';
 import { personNotOptedOut } from '../../lib/email-opt-outs.repo';
 import { unsubscribeUrlFor } from '../../modules/newsletters/unsubscribe-token';
+import { findWorkspaceSlug } from '../../lib/workspace-address';
 import { resolveAutomationSendConsent } from '../../modules/workflows/automation-consent';
 import { CRON_JOBS } from '../../lib/jobs/cron-registry';
 import { DAY_MS, HOUR_MS, scheduleNextRun } from '../../lib/jobs/reschedule';
@@ -1211,11 +1212,10 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
       // An empty step must fail loudly, not fall back to a canned "this is an automated
       // message" body — a placeholder email to a real supporter damages trust.
       // Cleaned and filled in here because the delivery handler sends the payload as it is.
-      const unsubscribeUrl = unsubscribeUrlFor({
-        tenantId: ctx.tenantId,
-        personId: person.id,
-        email: person.email,
-      });
+      const unsubscribeUrl = unsubscribeUrlFor(
+        { tenantId: ctx.tenantId, personId: person.id, email: person.email },
+        await findWorkspaceSlug(trx, ctx.tenantId),
+      );
       const recipient = { ...person, email: person.email, unsubscribeUrl };
       const check = ctx.emailChecks?.get(automationEmailHash(step));
       // Edited after this run checked it: the next attempt checks and cleans the new content.

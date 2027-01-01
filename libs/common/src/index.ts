@@ -505,6 +505,31 @@ export {
   UpdateCustomFieldObj,
 } from './lib/schemas/custom-fields.schema';
 
+export {
+  ChangeWorkspaceAddressObj,
+  CheckWorkspaceAddressObj,
+  WORKSPACE_ADDRESS_CHANGES_MAX,
+  WORKSPACE_ADDRESS_CHANGE_WINDOW_DAYS,
+  WORKSPACE_ADDRESS_LIMIT_MESSAGE,
+  WORKSPACE_ADDRESS_MAX,
+  WORKSPACE_ADDRESS_MIN,
+  WORKSPACE_ADDRESS_PROBLEM_MESSAGES,
+  WORKSPACE_ADDRESS_TAKEN_MESSAGE,
+  WorkspaceAddressSchema,
+  normFormerWorkspaceAddresses,
+  normWorkspaceAddress,
+  suggestWorkspaceAddress,
+  workspaceAddressChangesLeft,
+  workspaceAddressProblem,
+} from './lib/workspace-address';
+export type {
+  ChangeWorkspaceAddressType,
+  CheckWorkspaceAddressType,
+  FormerWorkspaceAddress,
+  WorkspaceAddressCheck,
+  WorkspaceAddressDetail,
+  WorkspaceAddressProblem,
+} from './lib/workspace-address';
 export type {
   PublicSite,
   SiteContent,

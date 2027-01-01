@@ -3,6 +3,7 @@ import {
   IAuthUser,
   ReauthProofType,
   ReauthPurpose,
+  WorkspaceAddressCheck,
   isAvatarImageType,
   signInInputType,
   signUpInputType,
@@ -460,6 +461,11 @@ export class AuthService extends TRPCService {
     return this.api.auth.resendVerificationEmail.mutate({ email }, { context: { skipErrorHandler: true } }) as Promise<{
       success: boolean;
     }>;
+  }
+
+  /** Whether a new workspace could take this address. The sign-up page shows the answer under the box. */
+  public checkWorkspaceAddress(slug: string): Promise<WorkspaceAddressCheck> {
+    return this.api.auth.checkWorkspaceAddress.query({ slug }, { context: { skipErrorHandler: true } });
   }
 
   public checkEmail(email: string): Promise<{ hasPasskeys: boolean }> {

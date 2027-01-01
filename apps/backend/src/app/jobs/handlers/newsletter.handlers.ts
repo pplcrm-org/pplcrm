@@ -56,6 +56,7 @@ import {
   newsletterFilesRefusal,
 } from '../../modules/newsletters/newsletter-files';
 import { unsubscribeUrlFor } from '../../modules/newsletters/unsubscribe-token';
+import { findWorkspaceSlug } from '../../lib/workspace-address';
 import {
   hasPaymentHold,
   assertTenantMaySendNewsletter,
@@ -423,11 +424,13 @@ export async function handleSendNewsletter(
 
     const seen = new Set<string>();
     const recipients: NewsletterRecipient[] = [];
+    // Read for each chunk: a change of the workspace's address while sending reaches the next chunk.
+    const tenantSlug = await findWorkspaceSlug(db, tenantId);
     for (const r of chunkRows) {
       const email = r.email?.trim();
       if (!email || seen.has(email)) continue;
       seen.add(email);
-      const unsubscribeUrl = unsubscribeUrlFor({ tenantId, personId: String(r.id), email, newsletterId });
+      const unsubscribeUrl = unsubscribeUrlFor({ tenantId, personId: String(r.id), email, newsletterId }, tenantSlug);
       recipients.push({
         email,
         substitutions: resolveMergeSubstitutions(mergeTokens, {
