@@ -42,6 +42,7 @@ function setup(folderId: string, emailSvc: Record<string, unknown> = {}) {
           isLoading: () => false,
           isFetching: () => false,
           sortOrder: () => 'newest',
+          searchText: () => '',
           refreshFolder: vi.fn().mockResolvedValue(undefined),
           refreshFolderCounts: vi.fn().mockResolvedValue(undefined),
         },

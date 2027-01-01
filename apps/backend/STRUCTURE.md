@@ -73,6 +73,7 @@ apps/
           2026-12-31-h-sms-limits.ts
           2026-12-31-i-team-lead-workspace.ts
           2026-12-31-k-boundary-set-size.ts
+          2026-12-31-l-email-sender-name.ts
           schema.sql
         config/
           email-folders.config.ts

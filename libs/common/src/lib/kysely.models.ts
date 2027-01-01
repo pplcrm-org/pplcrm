@@ -1505,6 +1505,8 @@ interface Emails extends RecordType {
   campaign_id: string;
   folder_id: string;
   from_email: string | null;
+  /** The sender's name from the From header; null when there was none, and on mail stored before 2026-12-31. */
+  from_name: string | null;
   /** Display-only cache of the To list; email_recipients is the source of truth (D-10). */
   to_email: string | null;
   subject: string | null;

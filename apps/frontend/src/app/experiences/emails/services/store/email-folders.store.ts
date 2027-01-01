@@ -98,6 +98,12 @@ export class EmailFoldersStore {
   /** The order the open folder is listed in. The server sorts, so every loaded page follows it. */
   public readonly sortOrder = signal<EmailSortOrder>('newest');
 
+  /**
+   * What the open folder is searched for; empty when it is not. Every list request carries it, so
+   * the next page and the automatic refresh keep to the search. Opening a folder ends it.
+   */
+  public readonly searchText = signal('');
+
   private readonly _loadingMore = createLoadingGate();
 
   /**
@@ -118,8 +124,8 @@ export class EmailFoldersStore {
   private runningReload: number | null = null;
   /** The user reached the end of the list during a reload: load the next page when it has ended. */
   private nextPageWanted = false;
-  /** The order each folder's loaded rows are in; not {@link sortOrder} after a reload that failed. */
-  private readonly loadedOrder = new Map<string, EmailSortOrder>();
+  /** What each folder's loaded rows answer; not {@link listQuery} after a reload that failed. */
+  private readonly loadedQuery = new Map<string, string>();
 
   /** The campaign whose mail is in the stores; see {@link enterInbox}. */
   private loadedForCampaign: string | null | undefined = undefined;
@@ -157,15 +163,15 @@ export class EmailFoldersStore {
     const seq = this.listRequestSeq;
     using _ = this._loadingMore.begin();
     try {
-      // A page in the chosen order does not follow rows that are still in the other one.
-      if ((this.loadedOrder.get(folderId) ?? this.sortOrder()) !== this.sortOrder()) {
+      // A page in the chosen order, or of the search, does not follow rows loaded for another one.
+      if ((this.loadedQuery.get(folderId) ?? this.listQuery()) !== this.listQuery()) {
         await this.loadEmailsForFolder(folderId);
         return;
       }
       // Offset = the loaded rows the server still lists in this folder, so the page follows them.
       const offset = this.state.countStillListed(folderId);
       const requestedAt = this.state.listRequestTime();
-      const raw = await this.svc.getEmails(folderId, NEXT_PAGE_SIZE, offset, this.sortOrder());
+      const raw = await this.svc.getEmails(folderId, NEXT_PAGE_SIZE, offset, this.sortOrder(), this.searchParam());
       const emailsFromServer: ServerEmail[] = raw.map(normalizeServerEmailRow);
 
       // Ignore late results if the user switched folders, or the list was reloaded, meanwhile.
@@ -191,6 +197,24 @@ export class EmailFoldersStore {
     if (folderId) await this.loadEmailsForFolder(folderId);
   }
 
+  /** Lists only the open folder's emails whose sender or subject contains the text; empty lists all. */
+  public async setSearch(text: string): Promise<void> {
+    const search = text.trim();
+    if (search === this.searchText()) return;
+    this.searchText.set(search);
+    const folderId = this.currentSelectedFolderId();
+    if (folderId) await this.loadEmailsForFolder(folderId);
+  }
+
+  private searchParam(): string | undefined {
+    return this.searchText() || undefined;
+  }
+
+  /** The order and the search together, to compare two list requests. */
+  private listQuery(): string {
+    return `${this.sortOrder()} ${this.searchText()}`;
+  }
+
   /**
    * Called each time the inbox page opens, and when the active campaign changes while it is
    * open. The stores outlive the page, so without this the open folder kept the list from the
@@ -203,6 +227,7 @@ export class EmailFoldersStore {
     if (this.loadedForCampaign !== undefined && campaignId !== this.loadedForCampaign) {
       this.listRequestSeq++; // drop any response still on its way for the previous campaign
       this.state.clearLoadedMail();
+      this.searchText.set('');
     }
     this.loadedForCampaign = campaignId;
 
@@ -273,19 +298,21 @@ export class EmailFoldersStore {
     let loaded = false;
     try {
       const sort = this.sortOrder();
+      const search = this.searchParam();
+      const query = this.listQuery();
       const requestedAt = this.state.listRequestTime();
       const rows: ServerEmail[] = [];
       // The server returns at most MAX_PAGE_SIZE rows a request.
       while (rows.length < count) {
         const limit = Math.min(MAX_PAGE_SIZE, count - rows.length);
-        const raw = await this.svc.getEmails(folderId, limit, rows.length, sort);
+        const raw = await this.svc.getEmails(folderId, limit, rows.length, sort, search);
         if (seq !== this.listRequestSeq) return; // a newer list request has started
         rows.push(...raw.map(normalizeServerEmailRow));
         if (raw.length < limit) break;
       }
 
       this.state.setEmailsForFolder(folderId, rows, false, requestedAt);
-      this.loadedOrder.set(folderId, sort);
+      this.loadedQuery.set(folderId, query);
       if (folderId === this.currentSelectedFolderId()) {
         this.hasMore.set(rows.length >= count);
       }
@@ -310,6 +337,7 @@ export class EmailFoldersStore {
     this.currentSelectedFolderId.set(id);
     this.state.activeFolderId.set(id);
     this.nextPageWanted = false;
+    this.searchText.set('');
     if (id) void this.loadEmailsForFolder(id);
   }
 }
@@ -339,6 +367,7 @@ function normalizeServerEmailRow(r: ServerEmailRow): ServerEmail {
     is_favourite: !!r.is_favourite,
     status: r.status ?? undefined,
     from_email: r.from_email ?? null,
+    from_name: r.from_name ?? null,
     to_email: r.to_email ?? null,
     subject: r.subject ?? null,
     preview: r.preview ?? null,

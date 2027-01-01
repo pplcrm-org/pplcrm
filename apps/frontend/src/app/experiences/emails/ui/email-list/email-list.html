@@ -44,6 +44,13 @@
     }
   </div>
 
+  <!-- One box per folder: text still being typed is not searched for in the folder opened next. -->
+  @for (folderId of [currentFolderId()]; track folderId) {
+  <div class="shrink-0 border-b border-base-300 px-3 py-1.5">
+    <pc-email-search-box [label]="searchLabel()" [applied]="searchText()" (searched)="search($event)" />
+  </div>
+  }
+
   <ul
     #scrollContainer
     (scroll)="onScroll($event)"
@@ -153,7 +160,13 @@
       <div class="skeleton mt-2 h-3 w-full"></div>
       <div class="skeleton mt-2 h-3 w-2/3"></div>
     </li>
-    } } @else {
+    } } @else if (searchText()) {
+    <li class="px-4">
+      <pc-empty-state [bordered]="false" icon="magnifying-glass" [title]="noMatchTitle()">
+        <button type="button" class="btn btn-sm btn-outline btn-primary" (click)="search('')">Clear search</button>
+      </pc-empty-state>
+    </li>
+    } @else {
     <li class="px-4">
       <pc-empty-state [bordered]="false" [icon]="folderIcon()" [title]="emptyFolder().title">
         @let emptyAction = emptyFolder().action; @switch (emptyAction.kind) { @case ('sync') {

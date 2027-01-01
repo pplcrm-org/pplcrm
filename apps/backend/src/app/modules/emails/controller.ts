@@ -746,10 +746,11 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
     limit?: number,
     offset?: number,
     sort?: InboxSortOrder,
+    search?: string,
   ) {
     try {
       if (folder_id === ALL_FOLDERS.DRAFTS) {
-        const drafts = await this.draftsRepo.listByUser(tenant_id, campaign_id, user_id, limit, offset);
+        const drafts = await this.draftsRepo.listByUser(tenant_id, campaign_id, user_id, limit, offset, search);
         return drafts.map((d) => ({
           id: d.id,
           folder_id,
@@ -777,6 +778,7 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
         limit,
         offset,
         sort,
+        search,
       );
     } catch (err) {
       throw new InternalError('Failed to fetch emails', undefined, { cause: err });

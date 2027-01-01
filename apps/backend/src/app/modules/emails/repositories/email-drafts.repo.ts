@@ -1,4 +1,7 @@
+import { sql } from 'kysely';
+
 import { BaseRepository } from '../../../lib/base.repo';
+import { typedPattern } from '../../../lib/like-escape';
 import type { OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 import {
   type EmailAnswerLink,
@@ -65,7 +68,14 @@ export class EmailDraftsRepo extends BaseRepository<'email_drafts'> {
   }
 
   /** One page of the Drafts folder. Without the text: a draft can be megabytes, and the list does not show it. */
-  public listByUser(tenant_id: string, campaign_id: string, user_id: string, limit?: number, offset?: number) {
+  public listByUser(
+    tenant_id: string,
+    campaign_id: string,
+    user_id: string,
+    limit?: number,
+    offset?: number,
+    search?: string,
+  ) {
     let q = this.getSelect()
       .select(['id', 'to_list', 'subject', 'updated_at'])
       .where('tenant_id', '=', tenant_id)
@@ -75,6 +85,20 @@ export class EmailDraftsRepo extends BaseRepository<'email_drafts'> {
       // Paging tiebreaker: `updated_at` alone is not unique, so limit/offset pages
       // could repeat or skip drafts when timestamps collide.
       .orderBy('id', 'desc');
+
+    // A draft has no sender, so its recipients are searched instead. The list is a JSON array.
+    if (search) {
+      const pattern = `%${typedPattern(search)}%`;
+      q = q.where((eb) =>
+        eb.or([
+          eb('subject', 'ilike', pattern),
+          sql<boolean>`EXISTS (
+            SELECT 1
+            FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(to_list) = 'array' THEN to_list ELSE '[]' END) AS r(address)
+            WHERE r.address ILIKE ${pattern})`,
+        ]),
+      );
+    }
 
     if (typeof limit === 'number') q = q.limit(limit);
     if (typeof offset === 'number') q = q.offset(offset);

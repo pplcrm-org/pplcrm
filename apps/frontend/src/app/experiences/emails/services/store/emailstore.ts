@@ -194,6 +194,12 @@ export class EmailsStore {
     return this.folders.setSortOrder(order);
   }
 
+  public readonly searchText = this.folders.searchText;
+
+  public setSearch(text: string) {
+    return this.folders.setSearch(text);
+  }
+
   /** Reloads the folders and the open folder's list; see EmailFoldersStore.enterInbox. */
   public enterInbox() {
     return this.folders.enterInbox();

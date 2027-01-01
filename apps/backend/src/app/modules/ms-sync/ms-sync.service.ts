@@ -769,6 +769,7 @@ export class MsSyncService {
       internetMessageId: msg.internetMessageId ?? null,
       replyTo,
       fromEmail,
+      fromName: msg.from?.emailAddress?.name ?? null,
       toEmail,
       subject,
       dateSent,

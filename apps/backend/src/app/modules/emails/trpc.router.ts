@@ -1,6 +1,7 @@
 import { folderIdSchema, idSchema, MAX_BULK_IDS } from '../../../../../../libs/common/src';
 import { MAX_SEARCH_LENGTH } from '../../../../../../libs/common/src/lib/schemas/core.schema';
 import {
+  inboxSearchSchema,
   inboxSortSchema,
   MAX_DRAFT_RECIPIENTS,
   movableFolderIdSchema,
@@ -166,6 +167,8 @@ function getEmails() {
         offset: z.number().int().min(0).optional(),
         /** Order by date sent; omitted means newest first. */
         sort: inboxSortSchema.optional(),
+        /** Keeps only the emails whose sender or subject contains this text. */
+        search: inboxSearchSchema.optional(),
       }),
     )
     .query(({ input, ctx }) =>
@@ -177,6 +180,7 @@ function getEmails() {
         input.limit,
         input.offset,
         input.sort,
+        input.search,
       ),
     );
 }
