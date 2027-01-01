@@ -15,6 +15,7 @@ const SITE = {
   donationSlug: null,
   showEvents: false,
   showShifts: false,
+  canonicalUrl: 'https://riverside.pplforms.com/',
 };
 
 function answer(status: number, body: unknown = {}): unknown {
@@ -61,6 +62,22 @@ describe('the front page of an organization’s public address', () => {
     expect(root.querySelector('.pc-site')?.getAttribute('data-site')).toBe('office');
     expect(root.textContent).toContain('How can we help?');
     expect(document.title).toContain('Riverside');
+  });
+
+  const robots = (): string | null | undefined =>
+    document.head.querySelector('meta[name="robots"]')?.getAttribute('content');
+
+  it('lets search engines list a published website, under its one address', async () => {
+    await open(answer(200, SITE));
+    expect(robots()).toBe('index, follow');
+    expect(document.head.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(
+      'https://riverside.pplforms.com/',
+    );
+  });
+
+  it('keeps search engines away from an address with no published website', async () => {
+    await open(answer(404, { error: 'There is no website at this address.' }));
+    expect(robots()).toBe('noindex, nofollow');
   });
 
   it('says “Page not found” for an organization with no published website', async () => {

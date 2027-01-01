@@ -906,6 +906,20 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           },
         ],
       },
+      { kind: 'h2', id: 'search', text: 'Being found on Google and other search engines' },
+      {
+        kind: 'p',
+        text: 'A published website can be listed by search engines under its name, with the introduction as its description. Nothing needs switching on. A new page can take days or weeks to appear, and pplCRM cannot speed that up or promise a position.',
+      },
+      {
+        kind: 'list',
+        items: [
+          '**What search engines show:** the **Name** (or your organization’s name) as the title, and the **Introduction** as the description. Write an introduction that says who you are and where.',
+          '**One address is listed.** With a [domain of your own](/help/custom-domain) that is live, the page is listed under that domain; otherwise under your pplforms.com address.',
+          '**Your other pages stay unlisted.** Form, event, shift and donation pages are not offered to search engines. People reach them from your website or from a link you share.',
+          '**A page you take down** tells search engines to drop it. It can linger in results for a while.',
+        ],
+      },
       { kind: 'h2', id: 'change', text: 'Change it or take it down' },
       {
         kind: 'list',

@@ -207,6 +207,8 @@ export function previewSite(
     donationSlug: slugOf(input.donation_form_id, true),
     showEvents: input.show_events,
     showShifts: input.show_shifts,
+    // The preview is not a page of its own.
+    canonicalUrl: '',
   };
 }
 

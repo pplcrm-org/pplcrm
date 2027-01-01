@@ -117,9 +117,30 @@ Help article `custom-domain`; the block is `<pc-custom-domain>` in Workspace set
   loading script of `index.html`).
 - **Links pplCRM copies or emails** stay on the pplforms address. Both addresses work.
 
+## Search engines
+
+`index.html` says `noindex` for every page of the shell, and a crawler that reads `noindex` does not
+run the page's script, so the page cannot lift it alone. A published site is the one page meant to be
+found:
+
+- **The pplforms Worker** (`infra/pplforms-edge/src/site-page.ts`, called from `searchPage` in
+  `index.ts`) serves `/` of an organization's address with `index, follow`, the site's title,
+  description, picture and `<link rel="canonical">` in place of the shell's, when `GET /api/site`
+  answers with a site. Without one, or with the backend down, it serves the plain shell. It also
+  answers `/robots.txt` and `/sitemap.xml` there. `wrangler.toml` lists those three paths in
+  `run_worker_first`; without that the Worker never sees them.
+- **`PublicSite.canonicalUrl`** (backend, `SitesController.getPublic`) is the one address to list: the
+  workspace's own domain when it is live, else `<slug>.pplforms.com`. A former address and the other
+  domain point at it.
+- **The page** calls `PublicPageMeta.allowSearch(canonicalUrl)` once the site loads, so the head in
+  the browser agrees with the one the Worker sent. The title and description use the same order in
+  both places (name or organization; intro, headline, tagline): change one, change the other.
+- Form, event, shift and donation pages stay `noindex`, and the sitemap lists the front page only.
+- The Worker's head is tested against a cut-down shell. If `index.html`'s `<meta name="robots">` is
+  removed or renamed, `siteHead` returns null and the site silently goes back to hidden.
+
 ## Not built
 
 - A redirect from the pplforms address to the custom domain, and Apple Pay on a custom domain.
 
-- Search engines: `index.html` carries `noindex` for every page of the shell, the site included.
 - More than one page, a blog, or free-form blocks.

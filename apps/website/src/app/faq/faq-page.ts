@@ -4,6 +4,8 @@ import { RouterLink } from '@angular/router';
 import {
   ANNUAL_MONTHS_FREE,
   CAMPAIGN_ADDON,
+  CUSTOM_DOMAIN_ADDON,
+  customDomainPriceLabel,
   EXTRA_SEAT_MONTHLY_PRICE,
   PLANS_BY_KEY,
   emailCapForQuantity,
@@ -88,6 +90,10 @@ export class FaqPage {
         {
           q: 'Can we have the Campaign add-on for an election only?',
           a: `Yes. Add it to Grassroots or Movement in any month, and remove it when the campaign is over. You pay USD $${CAMPAIGN_ADDON.monthlyPrice} for each month, also with annual billing, and we don’t refund a month that has started. It includes ${CAMPAIGN_ADDON.seats} more staff seats. After it ends, your canvassing results stay in pplCRM for you to view and export.`,
+        },
+        {
+          q: 'Can we have a website on our own domain?',
+          a: `Grassroots and Movement include a one-page website at your own pplforms.com address, built from a layout for a congregation, a candidate or a constituency office. To use a domain you own, such as www.yourname.org, add the Custom domain add-on for USD $${CUSTOM_DOMAIN_ADDON.monthlyPrice} a month, or ${customDomainPriceLabel('year').replace('$', 'USD $')} with an annual plan. It covers ${CUSTOM_DOMAIN_ADDON.domains} domain, and your forms, event and sign-up pages open there too.`,
         },
         {
           q: 'Who counts as an email subscriber?',

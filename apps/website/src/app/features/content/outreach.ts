@@ -1,3 +1,5 @@
+import { CUSTOM_DOMAIN_ADDON } from '@common';
+
 import type { FeatureGuide } from '../feature-types';
 
 export const NEWSLETTER_GUIDE: FeatureGuide = {
@@ -221,7 +223,7 @@ export const NEWSLETTER_GUIDE: FeatureGuide = {
 export const FORMS_GUIDE: FeatureGuide = {
   plan: 'Grassroots and above',
   summary:
-    'Ask people to sign up, answer a few questions or request something. What they send goes straight to their record.',
+    'Ask people to sign up, answer a few questions or request something. What they send goes straight to their record. You can also publish a one-page website that shows your forms.',
   sections: [
     {
       eyebrow: 'Making a form',
@@ -303,6 +305,48 @@ export const FORMS_GUIDE: FeatureGuide = {
         },
       ],
     },
+    {
+      eyebrow: 'Website',
+      heading: 'Publish a one-page website',
+      intro:
+        'Pick a layout for a congregation, a candidate or a constituency office and fill in your words. The page opens at your own pplforms.com address.',
+      url: 'app.pplcrm.com/website',
+      art: {
+        kind: 'builder',
+        title: 'Website',
+        settings: [
+          { text: 'Layout', sub: 'Constituency office', tone: 'info' },
+          { text: 'Headline', sub: 'What can our office help you with?', tone: 'plain' },
+          { text: 'Main form', sub: 'Ask our office for help', tone: 'info' },
+          { text: 'Upcoming events', sub: 'Shown', tone: 'good' },
+          { text: 'Status', sub: 'Published', tone: 'good' },
+        ],
+        page: {
+          organization: 'Alder Constituency Office',
+          heading: 'What can our office help you with?',
+          text: 'Tell us what you need and someone from the office will write back.',
+          fields: [{ label: 'Email' }, { label: 'Full name' }, { label: 'How can we help?' }],
+          button: 'Send my request',
+        },
+      },
+      cards: [
+        {
+          icon: 'document-text',
+          title: 'Always up to date',
+          body: 'The page shows your published forms, upcoming events, open shifts and donation page as they are now.',
+        },
+        {
+          icon: 'magnifying-glass',
+          title: 'Search engines can list it',
+          body: 'A published website can appear in search results under its own name. Your form pages stay unlisted.',
+        },
+        {
+          icon: 'globe-alt',
+          title: 'Your own domain',
+          body: `With the Custom domain add-on, the page and your forms also open at an address like www.yourname.org. It costs US$${CUSTOM_DOMAIN_ADDON.monthlyPrice} a month.`,
+        },
+      ],
+    },
   ],
   outside: {
     eyebrow: 'Sign-up sheet',
@@ -349,7 +393,7 @@ export const FORMS_GUIDE: FeatureGuide = {
     {
       icon: 'banknotes',
       title: 'Plans',
-      body: 'Forms need Grassroots or Movement. The sign-up sheet for tablets also needs the Campaign add-on.',
+      body: 'Forms and the one-page website need Grassroots or Movement. The sign-up sheet for tablets also needs the Campaign add-on.',
     },
     {
       icon: 'user-group',
@@ -364,6 +408,8 @@ export const FORMS_GUIDE: FeatureGuide = {
   ],
   related: [
     { label: 'Instructions for forms', path: '/docs/forms' },
+    { label: 'Build a one-page website', path: '/docs/website' },
+    { label: 'Use your own domain', path: '/docs/custom-domain' },
     { label: 'Setting up a tablet', path: '/docs/sign-up-sheet' },
     { label: 'Donation pages', path: '/features/fundraising' },
   ],

@@ -12,7 +12,11 @@
     <!-- This shell is the private CRM (app.pplcrm.com) and the per-tenant public
          form pages (*.pplforms.com) — neither is search content. Keep it out of
          indexes; the marketing site (pplcrm.com) carries all SEO. Share cards
-         above still work regardless of this. -->
+         above still work regardless of this.
+         One exception: the front page of an organization with a published
+         one-page website. The pplforms Worker rewrites this tag and the title,
+         description and share tags for it (infra/pplforms-edge/src/site-page.ts),
+         so keep this tag's name as it is. -->
     <meta name="robots" content="noindex, follow" />
     <link rel="icon" type="image/x-icon" href="favicon.ico" />
 

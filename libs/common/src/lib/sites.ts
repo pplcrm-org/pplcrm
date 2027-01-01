@@ -352,6 +352,12 @@ export interface PublicSite {
   donationSlug: string | null;
   showEvents: boolean;
   showShifts: boolean;
+  /**
+   * The one address of the site for search engines: the organization's own domain when it has a live
+   * one, else its pplforms address. A site opens at several addresses (a former address, both domains)
+   * and is listed under this one.
+   */
+  canonicalUrl: string;
 }
 
 /** One upcoming event or volunteer shift as a site lists it. */
