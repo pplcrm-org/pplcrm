@@ -243,6 +243,7 @@ export class EmailStateStore {
           attachment_count: count,
           status: s.status === 'closed' ? 'closed' : 'open',
           from_email: s.from_email ?? undefined,
+          from_name: s.from_name ?? undefined,
           to_email: s.to_email ?? undefined,
           subject: s.subject ?? undefined,
           preview: s.preview ?? undefined,

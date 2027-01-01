@@ -276,6 +276,34 @@ describe('GoogleSyncService initial window (integration)', () => {
     expect(Object.keys(JSON.parse(savedDeltaLinks[0]))).toEqual(['INBOX']);
   });
 
+  it("stores the sender's name from the From header", async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (new URL(url).pathname.endsWith('/messages')) {
+          return Response.json({ messages: url.includes('INBOX') ? [{ id: 'NAMED' }] : [] });
+        }
+        return Response.json({
+          id: 'NAMED',
+          labelIds: ['INBOX'],
+          payload: {
+            mimeType: 'text/plain',
+            headers: [{ name: 'From', value: '"Smith, Jane" <js@example.com>' }],
+            body: { data: Buffer.from('hello').toString('base64url') },
+          },
+        });
+      }),
+    );
+    await new GoogleSyncService(db, (await makeOAuthStub(null)) as any).syncTenant(tenantId, campaignId, userId);
+    const stored = await db
+      .selectFrom('emails')
+      .select(['from_name', 'from_email'])
+      .where('tenant_id', '=', tenantId)
+      .where('provider_message_id', '=', 'google:NAMED')
+      .executeTakeFirst();
+    expect(stored).toEqual({ from_name: 'Smith, Jane', from_email: 'js@example.com' });
+  });
+
   // A13-1: splitting this header needed 8 seconds, and storing the recipients in one statement failed.
   it('stores a message with 10,000 recipients', async () => {
     const to = Array.from({ length: 10_000 }, (_, i) => `"Last${i}, First${i}" <person${i}@example.com>`).join(', ');

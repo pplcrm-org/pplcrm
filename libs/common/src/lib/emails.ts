@@ -60,6 +60,8 @@ export type ServerEmail = {
   attachment_count?: number | string | bigint | null;
   folder_id: string | number;
   from_email?: string | null;
+  /** The sender's name from the From header. */
+  from_name?: string | null;
   is_read?: boolean;
 
   // any of these might be present depending on endpoint:

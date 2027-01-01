@@ -7,6 +7,7 @@ import { sql } from 'kysely';
 
 import type { AnyEB } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
+import { typedPattern } from '../../../lib/like-escape';
 import { resolvePageWindow } from '../../../lib/paging';
 import { findUserToNotify, type AssigneeNotificationTarget } from '../../../lib/tenant-members';
 import { EmailAttachmentsRepo } from './email-attachments.repo';
@@ -22,6 +23,10 @@ const PROVIDER_MESSAGE_ID = '^(google|ms):.';
 
 /** Inbox list order by date sent: newest first (the default) or oldest first. */
 export type InboxSortOrder = 'newest' | 'oldest';
+
+/** Folders of mail the workspace wrote. Every sender there is a colleague, so the search reads the To line as well. */
+const OUTGOING_FOLDERS: string[] = [ALL_FOLDERS.OUTBOX, ALL_FOLDERS.SENT];
+
 type PersonRow = Selectable<Models['persons']>;
 
 /** The person shown next to an email, with the name of their company if they have one. */
@@ -139,6 +144,7 @@ export class EmailRepo extends BaseRepository<'emails'> {
     limit?: number,
     offset?: number,
     sort: InboxSortOrder = 'newest',
+    search?: string,
   ) {
     const whereForFolder = this.buildFolderPredicate(folder_id, user_id);
     const direction = sort === 'oldest' ? 'asc' : 'desc';
@@ -216,6 +222,23 @@ export class EmailRepo extends BaseRepository<'emails'> {
       // identical date_sent), and without a unique sort key limit/offset pages can
       // repeat or skip rows. `emails.id` makes the order total and stable.
       .orderBy('emails.id', direction);
+
+    // No index serves ILIKE under row-level security, so this reads the folder in date order until the
+    // page is full: a text that few emails contain reads all of it.
+    if (search) {
+      const pattern = `%${typedPattern(search)}%`;
+      q = q.where((eb) =>
+        eb.or([
+          eb('emails.subject', 'ilike', pattern),
+          eb('emails.from_email', 'ilike', pattern),
+          eb('emails.from_name', 'ilike', pattern),
+          // The name the list shows for a sender who is in People.
+          sql<boolean>`concat_ws(' ', coalesce(p_sender.first_name, p_sender2.first_name),
+            coalesce(p_sender.last_name, p_sender2.last_name)) ILIKE ${pattern}`,
+          eb.and([eb('emails.folder_id', 'in', OUTGOING_FOLDERS), eb('emails.to_email', 'ilike', pattern)]),
+        ]),
+      );
+    }
 
     // The paging backstop, like every other list read: an omitted limit used to mean NO limit —
     // the whole folder through six joins. The shipped client always sends one; this guards the

@@ -70,10 +70,21 @@ describe('EmailsRouter', () => {
   it('passes the list sort order through, and refuses an unknown one', async () => {
     const spy = vi.spyOn(EmailsController.prototype, 'getEmails').mockResolvedValue([] as any);
     await caller().getEmails({ campaignId: '1', folderId: '11', limit: 25, offset: 0, sort: 'oldest' });
-    expect(spy).toHaveBeenCalledWith('1', '1', '1', '11', 25, 0, 'oldest');
+    expect(spy).toHaveBeenCalledWith('1', '1', '1', '11', 25, 0, 'oldest', undefined);
     await caller().getEmails({ campaignId: '1', folderId: '11' });
-    expect(spy).toHaveBeenLastCalledWith('1', '1', '1', '11', undefined, undefined, undefined);
+    expect(spy).toHaveBeenLastCalledWith('1', '1', '1', '11', undefined, undefined, undefined, undefined);
     await expect(caller().getEmails({ campaignId: '1', folderId: '11', sort: 'random' as any })).rejects.toThrow();
+  });
+
+  it('passes the trimmed search text through, and refuses text over the limit', async () => {
+    const spy = vi.spyOn(EmailsController.prototype, 'getEmails').mockResolvedValue([] as any);
+    const search = (text: string) => caller().getEmails({ campaignId: '1', folderId: '11', search: text });
+    await search('  budget ');
+    expect(spy).toHaveBeenLastCalledWith('1', '1', '1', '11', undefined, undefined, undefined, 'budget');
+    await search('a'.repeat(500));
+    expect(spy).toHaveBeenCalledTimes(2);
+    await expect(search('a'.repeat(501))).rejects.toThrow();
+    expect(spy).toHaveBeenCalledTimes(2);
   });
 
   it('caps the recipients on a draft', async () => {

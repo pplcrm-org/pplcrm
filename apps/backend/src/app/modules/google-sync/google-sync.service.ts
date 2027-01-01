@@ -13,7 +13,7 @@ import {
   serializeSyncState,
 } from '../emails/services/sync-retry-list';
 import { MailboxReconnectRequiredError } from '../emails/services/mailbox-reconnect';
-import { bracketedAddress, splitAddressList } from '../../lib/mail/address-list';
+import { bracketedAddress, nameBeforeAddress, splitAddressList } from '../../lib/mail/address-list';
 import { plainTextToHtml } from '../emails/services/email-body-text';
 import { ALL_FOLDERS } from '../../../../../../libs/common/src/lib/emails';
 import { logger } from '../../logger';
@@ -485,6 +485,7 @@ export class GoogleSyncService {
       internetMessageId,
       replyTo: getHeader('reply-to'),
       fromEmail,
+      fromName: fromVal ? nameBeforeAddress(fromVal) : null,
       toEmail,
       subject,
       dateSent,
