@@ -2,7 +2,6 @@ import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ANNUAL_MONTHS_FREE, CAMPAIGN_ADDON, EXTRA_SEAT_MONTHLY_PRICE, PLANS_BY_KEY } from '@common';
 
-import { AudienceBar } from '../story/audience-bar';
 import { ClosingBand } from '../story/closing-band';
 import { ConnectedBand } from '../story/connected-band';
 import { NetworkHero } from '../story/network-hero';
@@ -28,7 +27,6 @@ import { SavingsComparison } from './savings-comparison';
     SiteHeader,
     SiteFooter,
     CurrencySwitcher,
-    AudienceBar,
     NetworkHero,
     ClosingBand,
     PeopleInput,

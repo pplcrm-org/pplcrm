@@ -110,6 +110,16 @@ describe('Home and audience pages', () => {
     expect(features('church')).not.toContain('/canvassing');
   });
 
+  it.each(['/features', '/features/fundraising', '/canvassing', '/compare', '/pricing'])(
+    'keeps the links to the audience pages off %s',
+    async (path) => {
+      TestBed.configureTestingModule({ providers: [provideRouter(appRoutes)] });
+      const harness = await RouterTestingHarness.create(path);
+      expect(harness.routeNativeElement?.querySelector('h1')).not.toBeNull();
+      expect(harness.routeNativeElement?.querySelector('.audience-bar')).toBeNull();
+    },
+  );
+
   it('changes the content in place when the visitor picks another organization', async () => {
     TestBed.configureTestingModule({
       providers: [provideRouter(appRoutes), { provide: RouteReuseStrategy, useClass: SharedPageReuseStrategy }],
