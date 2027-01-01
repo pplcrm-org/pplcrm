@@ -239,6 +239,17 @@
 .site-split-center {
   align-items: center;
 }
+/* A headline keeps its words whole: on a wide page the side that holds it is never narrower than its
+   longest word, and the other side moves below instead. A narrow page still breaks a word that
+   cannot fit at all. */
+.pc-site h1 {
+  overflow-wrap: break-word;
+}
+@container (min-width: 641px) {
+  .site-split > :has(h1) {
+    min-width: min-content;
+  }
+}
 /* The side of a split that holds the running text takes the larger share. */
 .site-split > .site-wide {
   flex: 1.5 1 420px;
