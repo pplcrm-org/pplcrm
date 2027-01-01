@@ -14,7 +14,7 @@ type CleanupPayload =
 export interface WipedTenantLeftovers {
   tenantId: string;
   /** Its own subscription to pplCRM. */
-  subscriptionId: string | null;
+  subscriptionIds: string[];
   /** Its connected Stripe account, which charges the donors' monthly gifts. */
   accountId: string | null;
   /** Subscriptions of the monthly gifts that are not cancelled. */
@@ -48,7 +48,7 @@ export async function enqueueWipedTenantCleanup(trx: Transaction<Models>, left: 
       if (!isRealStripeId(subscription_id)) return;
       payloads.push({ type: 'cancel-wiped-tenant-subscription', wiped_tenant_id, subscription_id, account_id });
     };
-    if (left.subscriptionId != null) cancel(left.subscriptionId, null);
+    for (const id of left.subscriptionIds) cancel(id, null);
     if (left.accountId != null && isRealStripeId(left.accountId)) {
       for (const id of new Set(left.giftSubscriptionIds)) cancel(id, left.accountId);
       payloads.push({ type: 'close-wiped-tenant-gifts', wiped_tenant_id, account_id: left.accountId });

@@ -23,6 +23,11 @@ Adopted 2026-12-17 from the test audit recorded in `REVIEW11.md`.
 Run everything with `npx nx test` (all seven unit projects). Each project's thresholds are in its own
 `vite.config`.
 
+A pull request runs the suites that its files can break, by the rules in `tools/deploy/changed-parts.mjs`;
+a file without a rule runs all of them. A release runs all of them, except that
+a release of only the website runs those of the website, `common` and `uxcommon`. A test that reads files of another
+project needs a rule there, or a change of those files does not run it until the release.
+
 ## 2. Which layer a test belongs in
 
 Put a test at the lowest layer that can actually observe the behaviour. Do not repeat the same
@@ -146,6 +151,8 @@ not been made (for example "should there be a maximum gift size"); record those 
   computes an expectation from "today" must pin the clock.
 - **Negative assertions** ("nothing was sent") come after a positive signal that the operation
   finished.
+- **A second record:** a test that updates or deletes one record always has a second record of the
+  same kind that must stay unchanged, and checks that it did.
 - **Assertions:** assert the value, the row written, or the exact arguments of the call that
   matters. `toBeDefined()`, `toBeTruthy()`, a bare `rejects.toThrow()` and "a mock was called" are
   not sufficient on their own; a rejection is asserted with its code or message.
@@ -210,17 +217,20 @@ A test that fails without a code change is a defect in the test, the fixture or 
 
 ## 12. Runtime budgets
 
-Measured 2026-12-17 on a developer laptop; CI is slower.
+Measured on a developer laptop, 2026-12-17 unless a date is given. The CI rows are GitHub's own times.
 
-| Suite                                        | Budget                 | Now                                              |
-| -------------------------------------------- | ---------------------- | ------------------------------------------------ |
-| `backend`                                    | 90 s                   | about 45 s                                       |
-| `frontend`                                   | 45 s                   | about 15 s                                       |
-| `common`, `uxcommon`, `companion`, `website` | 10 s each              | under 3 s each                                   |
-| `edge-workers`                               | 10 s                   | under 3 s (measured 2026-12-22)                  |
-| CI `test` job                                | 10 min (hard limit 25) | about 6 min                                      |
-| CI `e2e` job                                 | 8 min (hard limit 30)  | about 3 min                                      |
-| A single spec file                           | 10 s                   | four backend files exceed it (see `REVIEW11.md`) |
+| Suite                                        | Budget                | Now                                              |
+| -------------------------------------------- | --------------------- | ------------------------------------------------ |
+| `backend`                                    | 200 s                 | about 150 s (measured 2026-12-31)                |
+| `frontend`                                   | 200 s                 | about 150 s (measured 2026-12-31)                |
+| `common`, `uxcommon`, `companion`, `website` | 10 s each             | under 3 s each                                   |
+| `edge-workers`                               | 10 s                  | under 3 s (measured 2026-12-22)                  |
+| CI `test-backend`, each of 3 parts           | 6 min                 | 3 to 5 min (measured 2026-12-31)                 |
+| CI `test-frontend`, each of 3 parts          | 5 min                 | 3 to 4 min (measured 2026-12-31)                 |
+| CI `coverage-frontend`                       | 3 min                 | about 2 min (measured 2026-12-31)                |
+| CI `test-others`                             | 4 min                 | about 2 min (measured 2026-12-31)                |
+| CI `e2e` job                                 | 8 min (hard limit 30) | about 4 min (measured 2026-12-31)                |
+| A single spec file                           | 10 s                  | four backend files exceed it (see `REVIEW11.md`) |
 
 A change that pushes a suite past its budget fixes the slow test or raises the budget here with a
 reason.

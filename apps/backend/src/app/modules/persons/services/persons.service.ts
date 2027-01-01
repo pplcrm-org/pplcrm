@@ -1,8 +1,13 @@
 import { contactAssignedEmail } from '../../../lib/mail/messages/staff';
 import { isDeepStrictEqual } from 'node:util';
 
-import type { IAuthKeyPayload, PersonMergeImpactType, UpdatePersonsType } from '../../../../../../../libs/common/src';
-import { slugAfterRename } from '../../../../../../../libs/common/src';
+import type {
+  CustomField,
+  IAuthKeyPayload,
+  PersonMergeImpactType,
+  UpdatePersonsType,
+} from '../../../../../../../libs/common/src';
+import { customFieldText, readCustomFieldValues, slugAfterRename } from '../../../../../../../libs/common/src';
 import { TRPCError } from '@trpc/server';
 
 import { BadRequestError, NotFoundError } from '../../../errors/app-errors';
@@ -10,6 +15,9 @@ import { RECORD_GONE_MESSAGE } from '../../../lib/base.repo';
 import { insertPersonWithPublicId } from '../../../lib/person-public-id';
 import { notificationEnabled } from '../../../lib/profile-preferences';
 import { assertAssigneeInTenant, findUserToNotify } from '../../../lib/tenant-members';
+import { assertCanAddContact } from '../../billing/contact-limit';
+import { readSubscriberAllowance, type SubscriberAllowance } from '../../billing/import-subscribers';
+import { CustomFieldsRepo, changedCustomFieldValues, newCustomFieldValues } from '../../../lib/custom-fields.repo';
 import { HouseholdRepo } from '../../households/repositories/households.repo';
 import { CurrentCampaignService } from '../../settings/services/current-campaign.service';
 import { TagsRepo } from '../../tags/repositories/tags.repo';
@@ -30,6 +38,7 @@ import { emitDomainEvent } from '../../../lib/domain-events';
 import { PersonDuplicatesService } from './person-duplicates.service';
 import { PersonTagsService } from './person-tags.service';
 import { PersonsImportService, type PersonsUploadImportInput } from './persons-import.service';
+import type { PersonsImportOptions } from './persons-import.stages';
 import type { PersonsServiceBaseDeps } from './persons-service.base';
 
 export type { PersonsUploadImportInput } from './persons-import.service';
@@ -41,6 +50,24 @@ const NOT_A_CHANGE: readonly string[] = ['id', 'tenant_id', 'createdby_id', 'upd
 function isSameValue(before: unknown, after: unknown): boolean {
   const blank = (value: unknown): boolean => value == null || value === '';
   return (blank(before) && blank(after)) || isDeepStrictEqual(before, after);
+}
+
+/** The custom fields of a save whose value is different after it, under their names. */
+function changedCustomFields(
+  fields: readonly CustomField[],
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+): Record<string, { from: unknown; to: unknown }> {
+  const old = readCustomFieldValues(before['custom_fields']);
+  const saved = readCustomFieldValues(after['custom_fields']);
+  return Object.fromEntries(
+    fields
+      .filter(({ id }) => !isSameValue(old[id], saved[id]))
+      .map(({ id, name }) => [
+        name,
+        { from: customFieldText(old[id]) || null, to: customFieldText(saved[id]) || null },
+      ]),
+  );
 }
 
 /** The fields named in `data` whose stored value is different after the save. */
@@ -69,6 +96,7 @@ export class PersonsService {
   private companiesRepo = new CompaniesRepo();
   private campaignsRepo = new CampaignsRepo();
   private listsRepo = new ListsRepo();
+  private readonly customFieldsRepo = new CustomFieldsRepo();
   private readonly baseDeps: PersonsServiceBaseDeps = {
     mapPersonsTagRepo: this.mapPersonsTagRepo,
     campaignsRepo: this.campaignsRepo,
@@ -138,6 +166,9 @@ export class PersonsService {
       }
     }
 
+    const custom = await this.customFieldsRepo.checkValues(auth.tenant_id, payload.custom_fields ?? {});
+    await assertCanAddContact(auth.tenant_id, this.personsRepo.db);
+
     const campaign_id = await this.currentCampaign.getCurrentCampaignId(auth);
     const households = new HouseholdRepo();
 
@@ -166,6 +197,7 @@ export class PersonsService {
     const result = await insertPersonWithPublicId(payload.first_name, payload.last_name, (public_id, slug) => {
       const row = {
         ...payload,
+        custom_fields: newCustomFieldValues(custom.values),
         public_id,
         slug,
         household_id,
@@ -278,6 +310,9 @@ export class PersonsService {
       }
     }
 
+    const { custom_fields: sentCustomFields, ...columns } = data;
+    const custom = sentCustomFields ? await this.customFieldsRepo.checkValues(auth.tenant_id, sentCustomFields) : null;
+
     let original: Record<string, unknown> | null = null;
     try {
       original = ((await this.personsRepo.getOneBy('id', { value: id, tenant_id: auth.tenant_id })) ?? null) as Record<
@@ -291,7 +326,8 @@ export class PersonsService {
       tenant_id: auth.tenant_id,
       id,
       row: {
-        ...data,
+        ...columns,
+        ...(custom ? { custom_fields: changedCustomFieldValues(custom.values) } : {}),
         ...slugAfterRename(data, original),
         updatedby_id: auth.user_id,
       } as OperationDataType<'persons', 'update'>,
@@ -299,7 +335,13 @@ export class PersonsService {
     // Deleted or merged into another person since the page opened: nothing was saved.
     if (!result) throw new NotFoundError(RECORD_GONE_MESSAGE);
     const resultObj = result && typeof result === 'object' ? (result as Record<string, unknown>) : null;
-    const changes = original && resultObj ? changedFields(data, original, resultObj) : {};
+    const changes =
+      original && resultObj
+        ? {
+            ...changedFields(columns, original, resultObj),
+            ...changedCustomFields(custom?.fields ?? [], original, resultObj),
+          }
+        : {};
     if (result && typeof result === 'object') {
       const updatedPerson = result as Record<string, unknown>;
       if (data.assigned_to !== undefined && original && String(data.assigned_to) !== String(original['assigned_to'])) {
@@ -544,11 +586,7 @@ export class PersonsService {
     tags: string[],
     skipped: number,
     rows: Iterable<Record<string, string>> | AsyncIterable<Record<string, string>>,
-    options?: {
-      duplicateDecision?: 'merge' | 'skip' | 'import_new';
-      listName?: string;
-      clientSkipReasons?: Array<{ row: number; email?: string; reason: string }>;
-    },
+    options?: PersonsImportOptions,
   ) {
     return this.imports.processImportRows(import_id, tenant_id, user_id, campaign_id, tags, skipped, rows, options);
   }
@@ -559,6 +597,17 @@ export class PersonsService {
 
   public async checkDuplicateEmails(auth: IAuthKeyPayload, emails: string[]) {
     return this.duplicates.checkDuplicateEmails(auth, emails);
+  }
+
+  public async countNewSubscribers(
+    input: { emails: string[]; duplicate_decision: 'merge' | 'skip' | 'import_new'; campaign_id?: string },
+    auth: IAuthKeyPayload,
+  ): Promise<{ added: number }> {
+    return this.imports.countNewSubscribers(input, auth);
+  }
+
+  public async getSubscriberAllowance(auth: IAuthKeyPayload): Promise<SubscriberAllowance> {
+    return readSubscriberAllowance(auth.tenant_id, this.personsRepo.db);
   }
 
   public async getDuplicateCounts(auth: IAuthKeyPayload) {

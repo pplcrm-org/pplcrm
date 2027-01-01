@@ -1,3 +1,4 @@
+import { sql } from 'kysely';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BaseRepository } from '../../lib/base.repo';
@@ -39,6 +40,7 @@ describe('year-end statement batch', () => {
   beforeEach(async () => {
     // Statement PDFs and donor emails are not the subject here — the batch bookkeeping is.
     vi.spyOn(StorageService.prototype, 'upload').mockResolvedValue(undefined as never);
+    vi.spyOn(StorageService.prototype, 'delete').mockResolvedValue(undefined as never);
     vi.spyOn(TransactionalEmailService.prototype, 'sendMail').mockResolvedValue(undefined as never);
 
     tenantId = rand();
@@ -145,6 +147,11 @@ describe('year-end statement batch', () => {
 
   afterEach(async () => {
     vi.restoreAllMocks();
+    // The clean-up jobs of uploads name no workspace in their column.
+    await db
+      .deleteFrom('background_jobs')
+      .where(sql`payload->>'upload_tenant_id'`, '=', tenantId)
+      .execute();
     await db.updateTable('tenants').set({ admin_id: null, createdby_id: null }).where('id', '=', tenantId).execute();
     for (const table of [
       'background_jobs',
@@ -222,7 +229,7 @@ describe('year-end statement batch', () => {
     expect(Number(after.total)).toBe(2);
   });
 
-  it('leaves a document unmarked when the send fails, marks it only after a send, and never renders or emails one document twice when two deliveries race', async () => {
+  it('leaves a document unmarked when the send fails, marks it only after a send, and never keeps two PDFs or sends two emails of one document when two deliveries race', async () => {
     // 1. Every donor email fails: the statement is stored, and the failed send must not leave it
     //    marked emailed (or no later pass would ever offer it again).
     vi.mocked(TransactionalEmailService.prototype.sendMail).mockRejectedValue(new Error('mail provider down'));
@@ -270,7 +277,17 @@ describe('year-end statement batch', () => {
     ]);
 
     expect(outcomes.sort()).toEqual(['emailed', 'stored']);
-    expect(upload).toHaveBeenCalledTimes(1);
+    // Both may draw the PDF. One file is recorded, and the other one is deleted again.
+    const uploadedKeys = upload.mock.calls.map(([key]) => key);
+    const deletedKeys = vi.mocked(StorageService.prototype.delete).mock.calls.map(([key]) => key);
+    const recorded = await db
+      .selectFrom('files')
+      .select(['id', 'storage_key'])
+      .where('tenant_id', '=', tenantId)
+      .where('storage_key', 'in', uploadedKeys)
+      .execute();
+    expect(recorded).toHaveLength(1);
+    expect(deletedKeys).toEqual(uploadedKeys.filter((key) => key !== recorded[0].storage_key));
     expect(sendMail).toHaveBeenCalledTimes(1);
     expect(emailedAtDuringSend).toEqual([null]);
     const after = await db
@@ -475,6 +492,84 @@ describe('year-end statement batch', () => {
     user_id: userId,
   });
   const DAY_MS = 24 * 60 * 60 * 1000;
+
+  describe('storing the PDF of a document', () => {
+    const upload = () => vi.mocked(StorageService.prototype.upload);
+    const deleteFile = () => vi.mocked(StorageService.prototype.delete);
+    const sendMail = () => vi.mocked(TransactionalEmailService.prototype.sendMail);
+    const filesRows = (): Promise<any[]> =>
+      db.selectFrom('files').selectAll().where('tenant_id', '=', tenantId).execute();
+    const cleanupKeys = async (): Promise<string[]> => {
+      const rows = await db
+        .selectFrom('background_jobs')
+        .select('payload')
+        .where(sql`payload->>'upload_tenant_id'`, '=', tenantId)
+        .execute();
+      return rows.map((row: any) => row.payload.storage_key);
+    };
+
+    it('uploads while no transaction holds the receipt, with its clean-up already queued', async () => {
+      const id = await insertDocument();
+      const seen: Array<{ lockIsFree: boolean; queued: string[] }> = [];
+      upload().mockImplementation(async () => {
+        const { rows } = await sql<{ free: boolean }>`
+          SELECT pg_try_advisory_xact_lock(hashtext(${`receipt-file:${id}`})) AS free`.execute(db);
+        seen.push({ lockIsFree: rows[0]?.free === true, queued: await cleanupKeys() });
+      });
+      await handleRenderReceiptPdf(renderJob(id), db);
+
+      const [file] = await filesRows();
+      expect(seen).toEqual([{ lockIsFree: true, queued: [file.storage_key] }]);
+      expect((await documentRow(id)).file_id).toBe(file.id);
+      expect(deleteFile()).not.toHaveBeenCalled();
+      expect(sendMail()).toHaveBeenCalledTimes(1);
+
+      // Running it again changes nothing.
+      await handleRenderReceiptPdf(renderJob(id), db);
+      expect(await filesRows()).toHaveLength(1);
+      expect(upload()).toHaveBeenCalledTimes(1);
+      expect(sendMail()).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not keep or email a PDF whose receipt was cancelled during the upload', async () => {
+      const id = await insertDocument();
+      const other = await insertDocument({ serial: 2, receipt_number: `A-${YEAR}-00002` });
+      const otherBefore = await documentRow(other);
+      upload().mockImplementationOnce(async () => {
+        await new ReceiptsRepo().cancelReceipt(tenantId, id, userId, 'Refunded', { dropPdf: true });
+      });
+      await expect(handleRenderReceiptPdf(renderJob(id), db)).rejects.toThrow('changed while its PDF was drawn');
+
+      expect(deleteFile().mock.calls).toEqual([[upload().mock.calls[0]?.[0]]]);
+      expect(await filesRows()).toEqual([]);
+      expect((await documentRow(id)).file_id).toBeNull();
+
+      // The next try stores the cancelled document and still sends nothing.
+      await handleRenderReceiptPdf(renderJob(id), db);
+      const [file] = await filesRows();
+      expect((await documentRow(id)).file_id).toBe(file.id);
+      expect(sendMail()).not.toHaveBeenCalled();
+      expect(await documentRow(other)).toEqual(otherBefore);
+    });
+
+    it('records nothing when the upload fails, and leaves the clean-up queued', async () => {
+      const id = await insertDocument();
+      upload().mockRejectedValueOnce(new Error('File storage did not answer in time'));
+      await expect(handleRenderReceiptPdf(renderJob(id), db)).rejects.toThrow('did not answer in time');
+      expect(await filesRows()).toEqual([]);
+      expect(await cleanupKeys()).toEqual([upload().mock.calls[0]?.[0]]);
+      expect(sendMail()).not.toHaveBeenCalled();
+    });
+
+    it('leaves the uploaded file to the queued clean-up when the database fails', async () => {
+      const id = await insertDocument();
+      // No such user, so the row for the file is refused.
+      await expect(handleRenderReceiptPdf({ ...renderJob(id), user_id: rand() }, db)).rejects.toThrow();
+      expect(await filesRows()).toEqual([]);
+      expect(deleteFile()).not.toHaveBeenCalled();
+      expect(await cleanupKeys()).toEqual([upload().mock.calls[0]?.[0]]);
+    });
+  });
 
   /** money2-5: nothing sends these later, so staff must see which donors were not emailed. */
   describe('when the workspace may not email a document', () => {

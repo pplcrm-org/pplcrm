@@ -132,6 +132,14 @@ describe('newsletters.addImage (NewsletterImagesService)', () => {
     expect(second.url).toBe(first.url);
   });
 
+  it('refuses a file that is no longer in storage', async () => {
+    stubStorage(PNG);
+    vi.mocked(StorageService.prototype.getSizeBytes).mockResolvedValue(null);
+    await expect(service.addImage(auth(ws), { fileId: await createFile(ws) })).rejects.toThrow(
+      /Upload the image again/,
+    );
+  });
+
   it('refuses another workspace’s file id as not found', async () => {
     stubStorage(PNG);
     const theirFile = await createFile(other);

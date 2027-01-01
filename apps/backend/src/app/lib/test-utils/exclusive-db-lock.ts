@@ -23,7 +23,7 @@ export const DB_TEST_LOCKS = {
    *
    * A spec that merely LEAVES a `pending` row behind does NOT need this, and should not take it —
    * that would serialize roughly thirty files for nothing. The claim order is
-   * `priority DESC, id ASC`, so the three files above insert their own rows in a priority band
+   * `priority DESC, run_at, id`, so the three files above insert their own rows in a priority band
    * (1000 and up) well above anything production enqueues, which is what keeps another file's
    * leftover row from being picked ahead of theirs.
    *
@@ -35,6 +35,9 @@ export const DB_TEST_LOCKS = {
    * A whole-table sweep is also on the receiving end of the hazard, not just the causing end: its
    * statement blocks on any row a concurrent claimer holds in an open transaction. That is how
    * job-handlers.spec.ts's prune_retention test hit the 5s timeout before it took this lock.
+   *
+   * It also covers the `ops_watchdog` row of `ops_heartbeats`, which every run of the watchdog writes:
+   * a spec that runs the watchdog on the database, or that asserts on that row, takes this lock.
    */
   BACKGROUND_JOB_QUEUE: 81_400_001,
   /** The `receipt_counters` table: counter-concurrency specs commit real transactions and read
@@ -59,7 +62,7 @@ const LOCK_WAIT_TIMEOUT_MS = 120_000;
  * Backend specs run against one shared local Postgres, and Vitest runs spec *files* in parallel.
  * `useTestTransaction()` handles the common case -- rows a test writes stay invisible to everyone
  * else. It cannot help when the code under test reads the table *globally*: `claimNextPendingJob`
- * picks the lowest-id runnable row in the whole table, so a `pending` row another spec file
+ * picks the longest-due runnable row in the whole table, so a `pending` row another spec file
  * committed mid-run is a real, claimable job and breaks a FIFO assertion (and gets stolen out from
  * under that other file). No amount of per-test cleanup fixes it -- the window is the overlap
  * between two files, not between two tests.

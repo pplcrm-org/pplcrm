@@ -24,6 +24,7 @@ import {
 } from '../../../../../../../libs/common/src';
 import { BadRequestError, ForbiddenError, NotFoundError } from '../../../errors/app-errors';
 import { volunteerMayRoam } from '../../../lib/canvass-roam-policy';
+import { volunteerAppIsOn } from '../../../lib/plan-gate';
 import { chunk } from '../../../lib/chunk';
 import { endedCampaignIds } from '../../../lib/volunteer-link-policy';
 import { resolveTurfBoundary } from '../lib/turf-boundary';
@@ -125,6 +126,7 @@ export class CompanionTurfService extends CanvassingService {
       tenant_id: assignment.tenant_id,
       volunteer_person_id: assignment.volunteer_person_id,
     });
+    await this.assertAppIsOn(assignment.tenant_id);
     return this.companionTurfPayload(assignment);
   }
 
@@ -137,7 +139,18 @@ export class CompanionTurfService extends CanvassingService {
    * assignment on the turf proves they belong on it.
    */
   public async getCompanionTurfBySession(sessionToken: string | null, turfId: string): Promise<CompanionTurfPayload> {
-    return this.companionTurfPayload(await this.lookups.assignmentForSession(sessionToken, turfId));
+    const assignment = await this.lookups.assignmentForSession(sessionToken, turfId);
+    await this.assertAppIsOn(assignment.tenant_id);
+    return this.companionTurfPayload(assignment);
+  }
+
+  /**
+   * Refuses to hand out doors without the Campaign add-on. FORBIDDEN sends the phone back to its gate,
+   * which then says that the link no longer works. Uploading results does not check this.
+   */
+  private async assertAppIsOn(tenant_id: string): Promise<void> {
+    if (!(await volunteerAppIsOn(tenant_id)))
+      throw new ForbiddenError('This workspace has turned off its volunteer app.');
   }
 
   private async companionTurfPayload(assignment: CompanionContext): Promise<CompanionTurfPayload> {
@@ -348,6 +361,7 @@ export class CompanionTurfService extends CanvassingService {
   public async getMyTurfs(sessionToken: string | null): Promise<CompanionTurfChoices> {
     const session = await this.companionAccess.resolveSession(sessionToken);
     const tenant_id = session.tenant_id;
+    await this.assertAppIsOn(tenant_id);
 
     const [assigned, placedInArchived, rows, progress, canvassers, mayRoam, campaigns, boundary, ended] =
       await Promise.all([
@@ -451,6 +465,7 @@ export class CompanionTurfService extends CanvassingService {
   public async claimTurf(sessionToken: string | null, turfId: string): Promise<{ turf_id: string }> {
     const session = await this.companionAccess.resolveSession(sessionToken);
     const tenant_id = session.tenant_id;
+    await this.assertAppIsOn(tenant_id);
 
     const existing = await this.assignments.findActiveForVolunteer({
       tenant_id,

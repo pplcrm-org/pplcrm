@@ -35,7 +35,7 @@ interface AddedVolunteer {
 interface ManualLink {
   id: string;
   name: string;
-  reason: 'copy-failed' | 'no-contact';
+  reason: 'copy-failed' | 'no-contact' | 'text-limit';
   url: string;
 }
 
@@ -115,12 +115,20 @@ interface ManualLink {
             (picked)="stage($event)"
           />
 
+          @if (emailOnly(); as names) {
+            <pc-notice tone="warning" role="status">
+              <p>The text message limit is reached, so these people get their link by email only: {{ names }}.</p>
+            </pc-notice>
+          }
           @for (link of manualLinks(); track link.id) {
             <pc-notice tone="warning" role="status">
               <p>
                 @if (link.reason === 'no-contact') {
                   {{ link.name }} has no email or valid mobile number, so we can’t send this link and they can’t open it
                   yet. Add one to their record, then share the link.
+                } @else if (link.reason === 'text-limit') {
+                  We can’t text {{ link.name }} this link, because the text message limit is reached, and they have no
+                  email on file. Add an email to their record, then share the link.
                 } @else {
                   We couldn’t copy {{ link.name }}’s link. Copy it here and send it directly to them.
                 }
@@ -185,6 +193,8 @@ export class AssignTurfDialog implements OnInit {
   /** Emitted once on close so the page reloads the turf list. */
   public readonly closed = output<void>();
   protected readonly busyPersonId = signal<string | null>(null);
+  /** Names of the people just added who have a mobile number but get no text. Empty when there are none. */
+  protected readonly emailOnly = signal('');
   protected readonly manualLinks = signal<ManualLink[]>([]);
   protected readonly roster = signal<TurfCanvasser[]>([]);
   protected readonly saving = signal(false);
@@ -276,6 +286,7 @@ export class AssignTurfDialog implements OnInit {
     this.saving.set(true);
     this.adding.set(new Set(people.map((p) => p.id)));
     this.manualLinks.set([]);
+    this.emailOnly.set('');
     const added: AddedVolunteer[] = [];
     const failed: { name: string; err: unknown }[] = [];
     try {
@@ -308,7 +319,18 @@ export class AssignTurfDialog implements OnInit {
     this.manualLinks.set(
       added
         .filter((v) => volunteerLinkDeliverySentence(v.sent) === null)
-        .map(({ id, name, url }) => ({ id, name, reason: 'no-contact', url })),
+        .map(({ id, name, sent, url }) => ({
+          id,
+          name,
+          reason: sent.sms_limit_reached ? 'text-limit' : 'no-contact',
+          url,
+        })),
+    );
+    this.emailOnly.set(
+      added
+        .filter((v) => v.sent.email && v.sent.sms_limit_reached)
+        .map((v) => v.name)
+        .join(', '),
     );
 
     const [firstFailure] = failed;

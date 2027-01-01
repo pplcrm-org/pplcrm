@@ -25,27 +25,39 @@ export interface ShiftRow {
 export type StoryArt =
   | { readonly kind: 'rows'; readonly rows: readonly StoryRow[] }
   | { readonly kind: 'email'; readonly subject: string; readonly to?: string }
-  | { readonly kind: 'gifts'; readonly label: string }
-  | { readonly kind: 'ticket'; readonly event: string; readonly guest: string; readonly status: string }
-  | { readonly kind: 'home'; readonly address: string; readonly tags: readonly [string, ...string[]] }
   | { readonly kind: 'shifts'; readonly shifts: readonly ShiftRow[] }
   | { readonly kind: 'chart'; readonly caption: string };
 
-/** One way an organization may know the person. */
-export interface PersonRole {
+/** One time the person got in touch or took part, and what that adds to her record. */
+export interface RecordStep {
+  readonly when: string;
+  /** How the organization knows her from then on: a label on the drawing. */
   readonly label: string;
-  readonly heading: string;
-  readonly art: StoryArt;
+  readonly event: string;
+  readonly result: string;
   readonly link: StoryLink;
 }
 
-export interface PersonStory {
+export interface RecordStory {
   readonly heading: string;
   readonly intro: string;
   readonly firstName: string;
   readonly lastName: string;
   /** Six, one for each place in the drawing, clockwise from the top left. */
-  readonly roles: readonly [PersonRole, PersonRole, PersonRole, PersonRole, PersonRole, PersonRole];
+  readonly steps: readonly [RecordStep, RecordStep, RecordStep, RecordStep, RecordStep, RecordStep];
+}
+
+/** A question that a list answers. `rules` are fields of the list builder (list-rule-fields.ts). */
+export interface RecordQuestion {
+  readonly question: string;
+  readonly rules: readonly string[];
+  readonly next: string;
+}
+
+export interface QuestionsStory {
+  readonly heading: string;
+  readonly intro: string;
+  readonly questions: readonly [RecordQuestion, RecordQuestion, RecordQuestion];
 }
 
 export interface ChatStory {
@@ -61,6 +73,7 @@ export interface ChatStory {
 /** The words on the canvassing map: what the section says, and what one resident answered. */
 export interface FieldStory {
   readonly heading: string;
+  readonly body: string;
   readonly answer: string;
 }
 
@@ -86,11 +99,30 @@ export interface ClosingStory {
   readonly body: string;
 }
 
+/** The sections between the top of a page and its prices. Each page shows the ones its organization uses. */
+export type StoryBand = 'chat' | 'record' | 'questions' | 'field' | 'features';
+
+/** The list of feature pages on a page: which groups come first, and which features it leaves out. */
+export interface FeaturesStory {
+  readonly heading: string;
+  readonly intro: string;
+  /** Group labels from feature-list.ts, in the order this organization cares about them. */
+  readonly groups: readonly string[];
+  /** Addresses of the feature pages this organization seldom needs. */
+  readonly without: readonly string[];
+  /** Says what was left out, before the link to all features. Empty when nothing was. */
+  readonly more: string;
+}
+
 export interface PageStory {
-  readonly person: PersonStory;
+  /** In the order they are shown. `record` is on every page: the "See features" button leads to it. */
+  readonly bands: readonly StoryBand[];
+  readonly features: FeaturesStory;
+  readonly record: RecordStory;
+  readonly questions: QuestionsStory;
   readonly chat: ChatStory;
   readonly field: FieldStory;
-  readonly tiles: TilesStory;
-  readonly plans: { readonly grassroots: string; readonly movement: string };
+  /** What the two steps up bring, in the words of the page's organization. */
+  readonly plans: { readonly movement: string; readonly campaign: string };
   readonly closing: ClosingStory;
 }

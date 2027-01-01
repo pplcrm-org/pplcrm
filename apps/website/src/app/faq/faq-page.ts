@@ -3,6 +3,8 @@ import { RouterLink } from '@angular/router';
 
 import {
   ANNUAL_MONTHS_FREE,
+  CAMPAIGN_ADDON,
+  EXTRA_SEAT_MONTHLY_PRICE,
   PLANS_BY_KEY,
   emailCapForQuantity,
   priceForQuantity,
@@ -72,7 +74,7 @@ export class FaqPage {
         },
         {
           q: 'Can I stay on Free?',
-          a: `Yes. Free includes unlimited contacts and households, ${PLANS_BY_KEY.free.seats} staff seats and up to ${emailCapForQuantity('free', 1).toLocaleString('en-US')} emails a month. If you exceed ${subscriberCapForQuantity('free', 1).toLocaleString('en-US')} email subscribers, newsletters pause until you reduce the count or upgrade. Your contacts stay on file.`,
+          a: `Yes. Free includes up to ${PLANS_BY_KEY.free.contacts?.toLocaleString('en-US')} contacts, unlimited households, ${PLANS_BY_KEY.free.seats} staff seats and up to ${emailCapForQuantity('free', 1).toLocaleString('en-US')} emails a month. If you exceed ${subscriberCapForQuantity('free', 1).toLocaleString('en-US')} email subscribers, newsletters pause until you reduce the count or upgrade. Your contacts stay on file.`,
         },
       ],
     },
@@ -81,11 +83,15 @@ export class FaqPage {
       items: [
         {
           q: 'Which plan do I need?',
-          a: `Grassroots adds the shared inbox, forms, donations, automations and volunteer management. Movement adds canvassing, deliveries and companion access. Monthly billing starts at USD $${priceForQuantity('grassroots', 1)} for Grassroots and USD $${priceForQuantity('movement', 1)} for Movement. Prices in other currencies are estimates.`,
+          a: `Grassroots adds forms, donations, automations and volunteer management for up to ${PLANS_BY_KEY.grassroots.seats} staff. Movement adds the shared inbox and includes ${PLANS_BY_KEY.movement.seats} staff, then USD $${EXTRA_SEAT_MONTHLY_PRICE} a month for each one more. For canvassing and deliveries, add the Campaign add-on to either plan. Monthly billing starts at USD $${priceForQuantity('grassroots', 1)} for Grassroots and USD $${priceForQuantity('movement', 1)} for Movement. The Campaign add-on is USD $${CAMPAIGN_ADDON.monthlyPrice} a month. Prices in other currencies are estimates.`,
+        },
+        {
+          q: 'Can we have the Campaign add-on for an election only?',
+          a: `Yes. Add it to Grassroots or Movement in any month, and remove it when the campaign is over. You pay USD $${CAMPAIGN_ADDON.monthlyPrice} for each month, also with annual billing, and we don’t refund a month that has started. It includes ${CAMPAIGN_ADDON.seats} more staff seats. After it ends, your canvassing results stay in pplCRM for you to view and export.`,
         },
         {
           q: 'Who counts as an email subscriber?',
-          a: 'We count each contact with a primary email address unless the person unsubscribed from all your emails, the address is suppressed or the contact is marked “Do not contact”. Two records that share an address can count twice. A contact can count towards your bill even if they haven’t agreed to receive newsletters.',
+          a: 'We count each person who is subscribed to your newsletters, once, however many active campaigns they’re subscribed in. Contacts who haven’t subscribed don’t count. Neither do people who unsubscribed, suppressed addresses or contacts marked “Do not contact”. When you import a list, you choose whether to subscribe the people in it, and you see the new price first.',
         },
         {
           q: 'How does annual billing work?',
@@ -148,7 +154,7 @@ export class FaqPage {
       items: [
         {
           q: 'Do field volunteers need staff seats?',
-          a: 'No. Movement includes unlimited companion volunteers. Grassroots lets you organize teams and events without companion access.',
+          a: 'No. The Campaign add-on includes the app for unlimited volunteers. Without it, you can still organize teams and events on Grassroots or Movement.',
         },
         {
           q: 'Which records can volunteers see?',
@@ -169,11 +175,11 @@ export class FaqPage {
         },
         {
           q: 'Which maps are included?',
-          a: 'Choose Canadian federal ridings, Ontario or Alberta provincial ridings, or US congressional, state senate and state house districts. For municipal wards, precincts and other boundaries, upload GeoJSON or draw approximate areas on the map.',
+          a: 'Choose Canadian federal ridings, Ontario or Alberta provincial ridings, or US congressional, state senate and state house districts. For municipal wards, precincts and other boundaries, upload GeoJSON or draw approximate areas on the map. Boundary maps come with Movement or the Campaign add-on.',
         },
         {
           q: 'Can I import district columns without geocoding?',
-          a: 'Yes. Import riding, ward, district or poll values directly from your CSV. You still need household coordinates to create canvassing turfs.',
+          a: 'Yes, on every plan. Import riding, ward, district or poll values directly from your CSV. You still need household coordinates to create canvassing turfs.',
         },
         {
           q: 'Does pplCRM issue US tax receipts or file campaign reports?',

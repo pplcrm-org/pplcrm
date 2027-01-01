@@ -4,7 +4,13 @@ import type {
   UpdateVolunteerEventType,
 } from '../../../../../../libs/common/src';
 import { BaseController } from '../../lib/base.controller';
-import { checkSignupLimit, parsePublicSubmission, requireSubmissionEmail } from '../../lib/public-submission';
+import {
+  checkSignupLimit,
+  parsePublicSubmission,
+  PublicPageClosedError,
+  requireSubmissionEmail,
+} from '../../lib/public-submission';
+import { hasPlanFeature } from '../../lib/plan-gate';
 import { notesWithAddress, readPublicEventAnswers } from '../../lib/public-event-answers';
 import { isRateLimited } from '../../lib/rate-limiter';
 import { MISSING_REFERENCE, runAgainAfterCollision } from '../../lib/run-again';
@@ -511,11 +517,16 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
   /**
    * Everything the public /v/:slug SPA page renders in one payload: the event, live signup count,
    * the org name, and the time zone the event's times are in. Unknown slugs throw NOT_FOUND.
+   * On a plan without shifts it answers `closed`, with only the shift's name and the org name.
    */
   public async getPublicEventConfig(tenantId: string, slug: string) {
     const event = await this.getEventPublic(tenantId, slug);
     if (!event) {
       throw new TRPCError({ code: 'NOT_FOUND', message: 'We couldn’t find that shift. It may have been deleted.' });
+    }
+
+    if (!(await this.planHasShifts(tenantId))) {
+      return { status: 'closed' as const, orgName: await publicOrgName(tenantId), name: String(event.name) };
     }
 
     const [orgName, timeZone] = await Promise.all([publicOrgName(tenantId), publicWorkspaceTimeZone(tenantId)]);
@@ -552,13 +563,19 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
     };
   }
 
-  /** Upcoming public volunteer events for the tenant's /volunteer listing page. */
+  /** Whether the workspace's plan has shifts. Without them its public pages take no sign-ups. */
+  private planHasShifts(tenantId: string): Promise<boolean> {
+    return hasPlanFeature(this.getRepo().db, tenantId, 'volunteers');
+  }
+
+  /** Upcoming public volunteer events for the tenant's /volunteer listing page. None on a plan without shifts. */
   public async getPublicEventListing(tenantId: string) {
-    const [orgName, timeZone, events] = await Promise.all([
+    const [orgName, timeZone, open] = await Promise.all([
       publicOrgName(tenantId),
       publicWorkspaceTimeZone(tenantId),
-      this.getUpcomingEventsPublic(tenantId),
+      this.planHasShifts(tenantId),
     ]);
+    const events = open ? await this.getUpcomingEventsPublic(tenantId) : [];
     return {
       orgName,
       timeZone,
@@ -606,6 +623,10 @@ export class VolunteerEventsController extends BaseController<'volunteer_events'
         code: 'NOT_FOUND',
         message: 'We couldn’t find that shift. It may have been deleted.',
       });
+    }
+
+    if (!(await this.planHasShifts(tenantId))) {
+      throw new PublicPageClosedError('Sign-up is closed', 'Your sign-up was not saved.');
     }
 
     if (!opts?.skipIpRateLimit) await checkSignupLimit('volunteer-signup', tenantId, clientIp);

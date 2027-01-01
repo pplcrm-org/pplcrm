@@ -12,7 +12,10 @@ async function createTestSeed(db: any) {
   const campaignId = rand();
   const householdId = rand();
 
-  await db.insertInto('tenants').values({ id: tenantId, name: 'Events Test Tenant' }).execute();
+  await db
+    .insertInto('tenants')
+    .values({ id: tenantId, name: 'Events Test Tenant', subscription_plan: 'grassroots' })
+    .execute();
 
   await db
     .insertInto('authusers')

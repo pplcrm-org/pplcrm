@@ -46,6 +46,7 @@ const KNOWN_APP_ROUTES = new Set([
   '/workspace/donations',
   '/workspace/campaigns',
   '/workspace/boundaries',
+  '/workspace/custom-fields',
   '/workspace/modules',
   '/imports',
   '/imports/new',

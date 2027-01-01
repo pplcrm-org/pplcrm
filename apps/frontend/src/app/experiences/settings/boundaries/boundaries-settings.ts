@@ -1,8 +1,10 @@
 import { Component, DestroyRef, OnInit, effect, inject, untracked } from '@angular/core';
 import { form, required } from '@angular/forms/signals';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
+import { CAMPAIGN_ADDON } from '@common';
 
 import { CampaignContextService } from '../../../services/campaign-context.service';
+import { PlanNotice } from '../../../shared/components/plan-notice';
 import { emptySetForm, isInteractiveTarget } from './boundaries-settings.helpers';
 import { BoundariesPageState } from './boundaries-settings.state';
 import { BoundariesCatalogViewComponent } from './parts/boundaries-catalog-view';
@@ -23,6 +25,9 @@ import { BoundariesUploadViewComponent } from './parts/boundaries-upload-view';
  * four, because the catalog ships as a generated file that can be empty. Do not replace that with a
  * literal — an empty catalog must show three ways and hide the picker, or the page offers a button
  * that leads to an empty list.
+ *
+ * THE PLAN. Without Movement or the Campaign add-on (`mapsIncluded`) the page says so at the top, and
+ * its views leave out every action the server would refuse.
  *
  * THE COST RULE, said here because the page says it to the user too: nothing on this page calls a
  * paid service. Drawing, uploading, reshaping and re-matching re-read coordinates already stored on
@@ -47,6 +52,7 @@ import { BoundariesUploadViewComponent } from './parts/boundaries-upload-view';
     BoundariesMapViewComponent,
     BoundariesUploadViewComponent,
     LoadFailed,
+    PlanNotice,
   ],
   providers: [BoundariesPageState],
   templateUrl: './boundaries-settings.html',
@@ -64,6 +70,8 @@ export class BoundariesSettingsComponent implements OnInit {
   protected readonly setsFailedReason = this.state.setsFailedReason;
   protected readonly setsFailed = this.state.setsFailed;
   protected readonly mode = this.state.mode;
+  protected readonly mapsIncluded = this.state.mapsIncluded;
+  protected readonly planHeading = `Boundary maps come with the Movement plan or the ${CAMPAIGN_ADDON.name}.`;
 
   /** The map component, which is in the map view's template. Undefined when that view is not on screen. */
   private readonly map = this.state.map;

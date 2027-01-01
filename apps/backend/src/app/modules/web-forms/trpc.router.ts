@@ -15,7 +15,7 @@ import { WebFormsController } from './controller';
 
 const webForms = new WebFormsController();
 
-// FEATURE_MATRIX plan gate: forms are Grassroots-and-up; mutations below are blocked on Free.
+// Plan gate: forms are Grassroots-and-up; mutations below are blocked on Free.
 const authProcedure = baseAuthProcedure.use(planFeatureGate('forms'));
 
 export const WebFormsRouter = router({

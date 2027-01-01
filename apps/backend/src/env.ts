@@ -67,6 +67,10 @@ export const envSchema = z.object({
   // ("2 months free"; see libs/common/src/lib/billing/plans.ts → Stripe ops).
   STRIPE_PLAN_GRASSROOTS_ANNUAL_PRICE_ID: z.string().optional(),
   STRIPE_PLAN_MOVEMENT_ANNUAL_PRICE_ID: z.string().optional(),
+  // The Campaign add-on (monthly only), and one extra staff seat on Movement.
+  STRIPE_CAMPAIGN_ADDON_PRICE_ID: z.string().optional(),
+  STRIPE_EXTRA_SEAT_PRICE_ID: z.string().optional(),
+  STRIPE_EXTRA_SEAT_ANNUAL_PRICE_ID: z.string().optional(),
   // Signing secret of the platform's CONNECT webhook endpoint ("Listen to events on connected
   // accounts") — routes donation events for every tenant's connected account; tenants no longer
   // hold webhook secrets of their own.
@@ -155,15 +159,18 @@ export const envSchema = z.object({
   // together. A day is a UTC day. Lookups over a limit run on a later day (lib/gis/geocode-limits.ts).
   GEOCODE_DAILY_BUDGET: z.coerce.number().int().min(1).default(25000),
   GEOCODE_DAILY_BUDGET_ALL_WORKSPACES: z.coerce.number().int().min(1).default(50000),
+  // Daily limit on text messages for all workspaces together; a day is a UTC day. The limits of one
+  // workspace are in lib/sms/sms-limits.ts and on its `tenants` row.
+  SMS_DAILY_LIMIT_ALL_WORKSPACES: z.coerce.number().int().min(1).default(1500),
   // Max connections in the shared pg pool. The API server, the job worker (up to
-  // WORKER_CONCURRENCY concurrent claimers), and the webhook worker draw from this pool;
-  // the two LISTEN/NOTIFY listeners each hold a dedicated client OUTSIDE it, so real
-  // demand per process is DB_POOL_MAX + 2. Keep that well under the server's
-  // max_connections: prod runs Azure B1ms (max_connections 35), so the default 12
-  // leaves room for two replicas (2 × 14 = 28) plus Azure's own reserved sessions —
-  // the previous default of 20 could not (2 × 22 = 44 > 35). Raise it only together
-  // with the Postgres tier. (pg's own default is 10.)
-  DB_POOL_MAX: z.coerce.number().int().min(1).max(200).default(12),
+  // WORKER_CONCURRENCY jobs), and the webhook worker draw from this pool; the two LISTEN/NOTIFY
+  // listeners and the health check (health-routes.ts) each hold a dedicated connection OUTSIDE
+  // it, so real demand per process is DB_POOL_MAX + 3. Keep that well under the server's
+  // max_connections: prod runs Azure B1ms (max_connections 35), so the default 11 leaves room
+  // for two replicas (2 × 14 = 28) plus Azure's own reserved sessions. Raise it only together
+  // with the Postgres tier. (pg's own default is 10.) One workspace gets all but 3 of them:
+  // see workspaceConnections in lib/base.repo.ts.
+  DB_POOL_MAX: z.coerce.number().int().min(1).max(200).default(11),
   // Money-touching mock paths (unsigned donation-webhook parsing, mock donation writer) require an
   // EXPLICIT opt-in, never merely "NODE_ENV !== production" — an unset NODE_ENV must not silently
   // accept forged payment data (SECURITY-REVIEW 4.2). Only ever set this in local dev.
@@ -339,6 +346,7 @@ export const env = {
   workerConcurrency: parsedEnv.WORKER_CONCURRENCY,
   geocodeDailyBudget: parsedEnv.GEOCODE_DAILY_BUDGET,
   geocodeDailyBudgetAllWorkspaces: parsedEnv.GEOCODE_DAILY_BUDGET_ALL_WORKSPACES,
+  smsDailyLimitAllWorkspaces: parsedEnv.SMS_DAILY_LIMIT_ALL_WORKSPACES,
   dbPoolMax: parsedEnv.DB_POOL_MAX,
   allowMockPayments: parsedEnv.ALLOW_MOCK_PAYMENTS,
   allowMockDomainVerification: parsedEnv.ALLOW_MOCK_DOMAIN_VERIFICATION,
@@ -361,6 +369,9 @@ export const env = {
   stripePlanMovementPriceId: parsedEnv.STRIPE_PLAN_MOVEMENT_PRICE_ID,
   stripePlanGrassrootsAnnualPriceId: parsedEnv.STRIPE_PLAN_GRASSROOTS_ANNUAL_PRICE_ID,
   stripePlanMovementAnnualPriceId: parsedEnv.STRIPE_PLAN_MOVEMENT_ANNUAL_PRICE_ID,
+  stripeCampaignAddonPriceId: parsedEnv.STRIPE_CAMPAIGN_ADDON_PRICE_ID,
+  stripeExtraSeatPriceId: parsedEnv.STRIPE_EXTRA_SEAT_PRICE_ID,
+  stripeExtraSeatAnnualPriceId: parsedEnv.STRIPE_EXTRA_SEAT_ANNUAL_PRICE_ID,
   stripeConnectWebhookSecret: parsedEnv.STRIPE_CONNECT_WEBHOOK_SECRET,
   donationsPlatformFeePercent: parsedEnv.DONATIONS_PLATFORM_FEE_PERCENT,
   postmarkServerToken: parsedEnv.POSTMARK_SERVER_TOKEN,

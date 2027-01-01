@@ -40,6 +40,7 @@ import {
   handleRefreshCompaniesGoogle,
   handleRefreshList,
 } from './handlers/maintenance.handlers';
+import { handleRecoverMissedEvents } from './handlers/missed-events.handlers';
 import {
   handleProcessScheduledNewsletters,
   handlePruneNewsletterEvents,
@@ -261,6 +262,9 @@ export async function executeJob(
       break;
     case 'ops_watchdog':
       await handleOpsWatchdog(db);
+      break;
+    case 'recover_missed_events':
+      await handleRecoverMissedEvents(db);
       break;
     case 'send-bug-report-email':
       await handleSendBugReportEmail(job, db);

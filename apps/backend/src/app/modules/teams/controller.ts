@@ -6,6 +6,7 @@ import type { Selectable, Transaction } from 'kysely';
 import { BadRequestError, NotFoundError } from '../../errors/app-errors';
 import { BaseController } from '../../lib/base.controller';
 import { pinnedCampaignId } from '../../lib/tenant-context';
+import { assertTeamLeadInTenant } from '../../lib/tenant-members';
 import { logger } from '../../logger';
 import { ListsRepo } from '../lists/repositories/lists.repo';
 import { PersonsRepo } from '../persons/repositories/persons.repo';
@@ -27,6 +28,7 @@ export class TeamsController extends BaseController<'teams', TeamsRepo> {
 
   public async addTeam(auth: IAuthKeyPayload, input: AddTeamType) {
     const repo = this.getRepo();
+    if (input.team_lead_user_id) await assertTeamLeadInTenant(repo.db, auth.tenant_id, String(input.team_lead_user_id));
     return repo.transaction().execute(async (trx) => {
       const volunteerIds = this.normalizeVolunteerIds(input.volunteer_ids, input.team_captain_id);
       await this.ensureVolunteerStatus(auth.tenant_id, volunteerIds, auth.user_id, trx);
@@ -186,6 +188,13 @@ export class TeamsController extends BaseController<'teams', TeamsRepo> {
     const existing = (await this.getRepo().getOneBy('id', { tenant_id: auth.tenant_id, value: id })) as
       Selectable<Models['teams']> | undefined;
     if (!existing) throw new NotFoundError('We couldn’t find that team. It may have been deleted.');
+
+    // The form sends the lead with every save. One who was deactivated since may stay, so that the
+    // rest of the team can still be edited.
+    const leadId = input.team_lead_user_id ? String(input.team_lead_user_id) : null;
+    if (leadId && leadId !== String(existing.team_lead_user_id ?? '')) {
+      await assertTeamLeadInTenant(this.getRepo().db, auth.tenant_id, leadId);
+    }
 
     const row: Record<string, unknown> = {};
     if (input.name !== undefined) row['name'] = input.name;

@@ -56,7 +56,9 @@ gitignored; a new checkout re-links with `zapier link`.
 ## Marketing dependency
 
 The public pricing page's plan-comparison row "API access and integrations"
-(`libs/common/src/lib/billing/plans.ts`, FEATURE_MATRIX `api` row) assumes a pplCRM app
+(`libs/common/src/lib/billing/plans.ts`, GATED_FEATURES `api`) assumes a pplCRM app
 exists in Zapier's directory. Until this app is pushed and promoted, customers can use the
-API but cannot find the Zapier app. The row states no number of integrations. If the app is ever
-unpublished, revisit that row — see the `pplcrm-website-claims` skill.
+API but cannot find the Zapier app. The comparison pages (Zapier row, "Yes") and the forms help article
+("Connect pplCRM in Zapier") also say the app is available; publishing it is required before launch
+(`deploy/GO-LIVE-CHECKLIST.md`, item 20). The row states no number of integrations. If the app is ever
+unpublished, revisit all three — see the `pplcrm-website-claims` skill.

@@ -68,7 +68,10 @@ async function openSession(tenantId: string, companionVolunteerId: string): Prom
 async function seed(controller: CanvassingController): Promise<Seed> {
   const [tenantId, userId, campaignId, volunteerHomeId, volunteerId] = [rand(), rand(), rand(), rand(), rand()];
   const by = { tenant_id: tenantId, createdby_id: userId, updatedby_id: userId };
-  await db.insertInto('tenants').values({ id: tenantId, name: 'Field', subscription_plan: 'movement' }).execute();
+  await db
+    .insertInto('tenants')
+    .values({ id: tenantId, name: 'Field', subscription_plan: 'movement', campaign_addon_status: 'active' })
+    .execute();
   await db
     .insertInto('authusers')
     .values({

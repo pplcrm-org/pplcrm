@@ -51,6 +51,24 @@ export async function assertAssigneeInTenant(
 }
 
 /**
+ * Reject a user who is not an active member of this workspace, before they are stored as the lead of a
+ * team. Only the code can refuse one of another workspace: see point 1 above.
+ */
+export async function assertTeamLeadInTenant(db: Kysely<Models>, tenantId: string, userId: string): Promise<void> {
+  const member = await db
+    .selectFrom('authusers')
+    .select('id')
+    .where('tenant_id', '=', tenantId)
+    .where('id', '=', userId)
+    .where('deactivated_at', 'is', null)
+    .where('deleted_at', 'is', null)
+    .executeTakeFirst();
+
+  if (!member)
+    throw new BadRequestError('The team lead must be an active user of this workspace. Choose someone else.');
+}
+
+/**
  * Reject a `person_id` that is not a contact of this workspace, before it is written. The database
  * refuses it too (its foreign key includes the workspace), but with an error nobody can act on.
  * No person at all is allowed.

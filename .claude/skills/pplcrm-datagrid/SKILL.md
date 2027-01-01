@@ -20,22 +20,32 @@ A grid page never passes data in. `FetchController` (and other grid services) `i
 so the hosting component **must provide the entity service under that token** plus the config token:
 
 ```ts
-// teams-grid.ts — the minimal real consumer; copy this shape
+// shifts-grid.ts — the minimal real consumer; copy this shape
 providers: [
-  { provide: AbstractAPIService, useExisting: TeamsService },
-  provideDataGridConfig({ messages: { exportEntity: 'teams', exportFileName: 'teams-export.csv' } }),
+  { provide: AbstractAPIService, useExisting: ShiftsService },
+  provideDataGridConfig({
+    messages: {
+      loadFailed: 'We couldn’t load your shifts. Refresh the page to try again.',
+      entityNoun: 'shift',
+      entityNounPlural: 'shifts',
+      empty: { title: 'No upcoming shifts', hint: 'Create one to see it here. Past ones have their own list.' },
+      archiveEmpty: { title: 'No past shifts', hint: 'They move here once they end.' },
+    },
+  }),
 ],
 ```
 
-Template: `<pc-datagrid title="Teams" [colDefs]="col" [disableDelete]="false" [disableView]="false"
-[addRoute]="'add'">`. Toolbar features are opt-in/out via inputs —
+Template: `<pc-datagrid title="Shifts" [colDefs]="col" [filterFields]="filterFields" addRoute="/shifts/add"
+viewRoute="/shifts" [disableView]="false">`. Toolbar features are opt-in/out via inputs —
 `disableDelete`/`disableView`/`disableExport`/`disableImport`/`disableMerge`/`disableRefresh`,
-`allowFilter`, `enableSelection`, `rowCanSelect`, `showToolbar`, `showArchiveIcon`,
+`allowFilter`, `enableSelection`, `rowCanSelect`, `showToolbar`, `showArchiveIcon` (with
+`archiveIcon`/`archiveTip`),
 `showColumnsButton` (the toolbar Columns picker; off for fixed-column grids like Donations),
 `showQueryBuilder` (the Advanced-query-builder entry points; off keeps simple filters) — read the
 input block in `datagrid.ts` for the full list before adding a new input; the flag you want
 probably exists. `provideDataGridConfig` merges per-grid copy (delete/export dialog text,
-failure messages) and `pageSize` over `DEFAULT_DATA_GRID_CONFIG` (`datagrid.tokens.ts`).
+failure messages, the `empty`/`archiveEmpty` text of an empty list), `recordKind` and `pageSize`
+over `DEFAULT_DATA_GRID_CONFIG` (`datagrid.tokens.ts`).
 
 **Always set `entityNoun`/`entityNounPlural` in `provideDataGridConfig`** — the toolbar's
 create button derives its label from it as **"New {noun}"** ("New person", "New household");
@@ -49,7 +59,7 @@ the export menu label and bulk-action messages.
 list is shown and restores it when returning from a list's own detail page, so a term typed on
 People never filters Donations.
 
-Simple grid: `teams-grid.ts`. Full-featured grid (tag options, custom delete confirm, loading
+Simple grid: `shifts-grid.ts` (Teams is no longer a datagrid page). Full-featured grid (tag options, custom delete confirm, loading
 gate): `persons-grid.ts`. Every grid's `(importCSV)` handler navigates to the shared CSV import
 wizard (`/imports/new?type=people|companies|households|tasks`, spec §17) — the old in-grid
 modal importer (`pc-csv-importer`) was deleted; the per-entity mapping heuristics now live in
@@ -71,8 +81,8 @@ in `datagrid.css`); inside, the table scroller is `flex-1 overflow-auto`, column
 sticky (`thead th` pins at `top:0`, z-30 above the z-10/z-20 pinned body cells), and the
 pagination row sits **outside** the scroller so it's always visible at the bottom. On the last
 page an "End of list · N {nouns}" divider renders under the final row so a short page reads as
-complete, not as missing data. Grain/titled grids pad themselves `px-6 pt-6 pb-2` (deliberately
-tight below the pinned footer).
+complete, not as missing data. Grain/titled grids pad themselves `px-4 pt-4 pb-2`, and
+`sm:px-6 sm:pt-6` from `sm` up (deliberately tight below the pinned footer).
 
 **A standalone grid page must pass viewport height down or the footer un-pins and the whole
 page scrolls.** The routed component needs `host: { class: 'block h-full' }` and its wrapper div
@@ -98,7 +108,7 @@ used to own, bound to the grid's `selectedTags/selectedIssues/selectedListId` + 
 `filterValues` model (`applyAddFilter`) — the same model column/panel filters use, so it lands
 as one removable `kind:'column'` chip; it does **not** fork a parallel filter representation.
 
-The **desktop toolbar** (`ui/datagrid-toolbar.html`) is a row of icon buttons
+The **desktop toolbar** (`ui/datagrid-toolbar.html`, shown from `lg` up) is a row of icon buttons
 without a frame — Refresh · Undo · Redo · │ · Import/Export · │ · Filter-funnel (`onToggleFilters`, tinted
 via `anyFilterActive()`) · Filter-panel (query builder) · │ · Columns · Archive — with the solid
 `New {noun}` button after them, always right-most. The Tags/Issues/Lists icon buttons were removed from
@@ -111,8 +121,9 @@ Below 640px the whole row stands behind one "Filters" button that shows the numb
 and the `doorColumn` stays pinned while scrolling sideways (`PinningController.phone`). Columns move by
 dragging and with "Move left" / "Move right" in the column menu.
 
-A grid with a `title` has the toolbar on the right of its `pc-grid-header`; a grid without one has it on
-its own right-aligned row.
+A grid with a `title` has the toolbar on the right of its `pc-grid-header`. With `grainLayout` the
+toolbar shares one band with the grain tabs. A grid with neither (the page has its own header) has the
+filter row and the toolbar on one row.
 
 ## Columns: `ColumnDef` in `grid-defaults.ts`
 
@@ -120,7 +131,13 @@ its own right-aligned row.
 (display), `valueGetter`/`valueSetter` (read/write indirection), `cellRenderer` (returns string
 or `HTMLElement`), `cellClass`, `comparator`, `hide`, `tagColumn`, `onCellClicked`,
 `isCellInteractive`, `sortable: false` (for a column the list query cannot sort by: the server drops
-an unknown sort without an error, so the heading must not offer one). Props beyond that interface are silently ignored — don't paste AG Grid
+an unknown sort without an error, so the heading must not offer one), `doorColumn` (a click on any
+cell of the column opens the record) with `doorSubtitle` (a muted second line), `initials` +
+`avatarStatus` (on a door column of people: a `pc-user-avatar` before the name, with its badge; see
+`persons-grid.ts`), `dot` (a small coloured dot before the text), `alignRight` (figures compared down
+the column), `noHide` (the user cannot hide the column), `onCellDoubleClicked`, and `minWidth`, plus
+`width` (a preferred width until the user resizes the column) and `flex` (with the grid's
+`fitColumns` input, the column that takes the leftover space while the others keep their own width). Props beyond that interface are silently ignored — don't paste AG Grid
 options and expect them to work. Rows are `GridRow = Record<string, unknown>` (`types.ts`);
 formatters/getters receive `CellParams` (`data`, `value`, `newValue`, `colDef`).
 
@@ -135,7 +152,9 @@ and calls `AbstractAPIService.getAll` / `getAllArchived`, all inside the grid's 
 gate. `totalCountAll` comes from the response `count`; paging math derives from it. So:
 
 - A grid that renders but never shows rows usually means the `AbstractAPIService` provider is
-  missing/wrong, not a template bug. Fetch failures toast `config.messages.loadFailed`.
+  missing/wrong, not a template bug. A failed fetch with no rows on screen shows "We couldn’t load
+  your {nouns}" with a Try again button in the table; with older rows still on screen it toasts
+  `config.messages.loadFailed` instead.
 - New filter behavior belongs in the options the backend understands (see `getAllOptionsType`
   in `libs/common`) — not in client-side row filtering.
 
@@ -226,7 +245,8 @@ text is put together from other fields (People's Name and Address) names them in
 the CSV gets those too, so the file can be imported again.
 
 On record open the grid calls `captureRecordNavContext(entityKey)` →
-`fetchCtrl.selectAllMatching()` → `recordNav.setContext(entityKey, ids, count)`. That context is
+`fetchCtrl.matchingSelectionForNav()` (it reuses its last answer while the rows are unchanged, so
+opening records one after another costs one ids request) → `recordNav.setContext(entityKey, ids, matched)`. That context is
 what powers the detail page's "N of M filtered" pager and J/K navigation — consumption side is
 owned by `pplcrm-page-layout-ux`. If prev/next is missing on a detail page, check this handoff
 fired (it requires arriving via the grid, by design).
@@ -249,7 +269,7 @@ General Vitest conventions → `pplcrm-testing`.
 
 The grid's **look** (header, cell density, row hover, shell border/radius) is not its own — it
 comes from the global `.pc-table` / `.pc-table-shell` token contract in `styles.css`, which the
-lighter `pc-table` shell also consumes so bespoke tables (Tags/Issues/Donations) stay identical.
+lighter `pc-table` shell also consumes so bespoke tables (Tags/Issues/Pledges) stay identical.
 The grid's `<table>` carries `class="table pc-table …"`, its `<th>` deliberately omits font/size
 utilities (the shared `.pc-table thead th` rule supplies them), and `datagrid.css`
 reads `--pc-table-header-py` and `--pc-table-row-py` for density. No table has stripes: rows are

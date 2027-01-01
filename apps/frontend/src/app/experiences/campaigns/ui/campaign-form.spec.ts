@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
+import { AuthService } from '../../../auth/auth-service';
 import { OrgModeService } from '../../../services/org-mode.service';
 import { CampaignsService } from '../services/campaigns-service';
 import { CampaignFormComponent } from './campaign-form';
@@ -33,6 +34,7 @@ describe('CampaignFormComponent', () => {
   let mockRouter: { navigate: ReturnType<typeof vi.fn> };
   let mockContext: { refresh: ReturnType<typeof vi.fn> };
   let orgMode: { mode: ReturnType<typeof signal<string>> };
+  let user: Record<string, unknown>;
 
   beforeEach(() => {
     mockCampaignsSvc = {
@@ -47,6 +49,7 @@ describe('CampaignFormComponent', () => {
     mockRouter = { navigate: vi.fn() };
     mockContext = { refresh: vi.fn().mockResolvedValue(undefined) };
     orgMode = { mode: signal<string>('campaign') };
+    user = { role: 'admin', tenant_plan: 'movement' };
   });
 
   /**
@@ -63,6 +66,7 @@ describe('CampaignFormComponent', () => {
         { provide: ActivatedRoute, useValue: {} },
         { provide: CampaignContextService, useValue: mockContext },
         { provide: OrgModeService, useValue: orgMode },
+        { provide: AuthService, useValue: { getUserSignal: () => signal(user) } },
         { provide: ConfirmDialogService, useValue: { confirm: vi.fn().mockResolvedValue(true) } },
       ],
     }).compileComponents();
@@ -540,6 +544,22 @@ describe('CampaignFormComponent', () => {
       });
       await component['save']();
       expect(countWhenLeaving).toBe(0);
+    });
+
+    it.each([
+      ['grassroots', '/workspace/billing'],
+      ['movement', '/workspace/boundaries'],
+    ])('without a map for the office on %s, points to %s', async (tenant_plan, page) => {
+      user = { role: 'admin', tenant_plan };
+      await createComponent();
+      setOffice({ jurisdiction: 'ca_provincial', office_region: 'AB' });
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(component['mapsIncluded']()).toBe(tenant_plan === 'movement');
+      const text = String(fixture.nativeElement.textContent);
+      expect(text).toContain('No map covers this office yet');
+      expect(text.includes('Movement plan or the Campaign add-on')).toBe(page === '/workspace/billing');
+      expect(text.includes('You can add a map later')).toBe(page === '/workspace/boundaries');
     });
 
     it('asks for area suggestions when the office changes, and not on every keystroke', async () => {

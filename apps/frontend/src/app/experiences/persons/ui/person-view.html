@@ -1,7 +1,8 @@
 <pc-detail-layout
   [title]="fullName() || 'Person'"
   eyebrow="Person"
-  [avatarText]="initials()"
+  [avatarName]="fullName()"
+  [avatarStatus]="avatarStatus()"
   [statusChip]="statusChip()"
   [subtitle]="addressLine()"
   [crumbs]="crumbs()"
@@ -104,6 +105,25 @@
         </div>
       </pc-section>
 
+      @if (customFieldsFailed()) {
+      <pc-section title="Custom fields">
+        <pc-load-failed
+          [compact]="true"
+          message="We couldn’t load the custom fields."
+          [busy]="customFieldsReading()"
+          (retry)="loadCustomFields()"
+        />
+      </pc-section>
+      } @else if (customValues().length) {
+      <pc-section title="Custom fields">
+        <div class="flex flex-col">
+          @for (field of customValues(); track field.id) {
+          <pc-detail-item [label]="field.name" [value]="field.text"></pc-detail-item>
+          }
+        </div>
+      </pc-section>
+      }
+
       <!-- Campaign standing: support level + voting status + yard sign per context, DNC override (§15) -->
       <pc-person-campaign-facts
         class="block border-b border-line py-5"
@@ -114,6 +134,7 @@
         [deceasedAt]="p.deceased_at ?? null"
         [senior]="p.senior ?? null"
         [householdId]="isPlaceholderHousehold() ? null : householdId()"
+        (standingSaved)="onStandingSaved($event)"
       ></pc-person-campaign-facts>
 
       <pc-section title="Tags, issues and notes">

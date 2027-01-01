@@ -1,18 +1,29 @@
 import { describe, expect, it } from 'vitest';
 
-import { effectivePlanKeyForFeature, planAllowsGeocoding } from './plans';
+import {
+  addressLookupsPerMonth,
+  effectivePlanKeyForFeature,
+  workspaceAllowsFeature,
+  workspaceAllowsGeocoding,
+} from './plans';
 
-/** Each address lookup is billed to us, so a plan that does not pay for them must not start one. */
+/** Each address lookup is billed to us, so a workspace that does not pay for them must not start one. */
 describe('what a plan pays for', () => {
   it.each([
-    ['movement', true],
-    ['enterprise', true],
-    ['grassroots', false],
-    ['free', false],
-    ['a plan that no longer exists', false],
-    [null, false],
-  ])('looks up addresses on the plan %s: %s', (plan, allowed) => {
-    expect(planAllowsGeocoding(plan)).toBe(allowed);
+    ['movement', true, 10_500],
+    ['grassroots', true, 10_000],
+    ['movement', false, 500],
+    ['grassroots', false, 0],
+    ['free', true, 0],
+    ['enterprise', false, 10_000],
+    ['a plan that no longer exists', true, 0],
+    [null, true, 0],
+  ])('on the plan %s with the Campaign add-on %s: %s address lookups a month', (plan, campaignAddon, lookups) => {
+    const access = { plan, demoModeAt: null, campaignAddon };
+    expect(addressLookupsPerMonth(access)).toBe(lookups);
+    expect(workspaceAllowsGeocoding(access)).toBe(lookups > 0);
+    // A map is of no use for addresses without a position, so both come with the same plans.
+    expect(workspaceAllowsFeature(access, 'boundaryMaps')).toBe(lookups > 0);
   });
 
   it('opens every feature in demo mode except the API, which stays with the plan that is paid', () => {

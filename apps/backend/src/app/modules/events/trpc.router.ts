@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { authProcedure, router } from '../../../trpc';
+import { authProcedure as baseAuthProcedure, router } from '../../../trpc';
 import {
   idSchema,
   getAllOptions,
@@ -11,7 +11,11 @@ import {
   AddRegistrationObj,
   UpdateRegistrationObj,
 } from '../../../../../../libs/common/src';
+import { planFeatureGate } from '../../lib/plan-gate';
 import { EventsController } from './controller';
+
+// Plan gate: events are part of volunteer management (Grassroots and up); mutations below are blocked on Free.
+const authProcedure = baseAuthProcedure.use(planFeatureGate('volunteers'));
 
 const ctrl = new EventsController();
 

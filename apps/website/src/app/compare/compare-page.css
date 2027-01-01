@@ -1,0 +1,90 @@
+/* A table from tablet size up, with the product names in view while it scrolls. On a phone each row is
+   a card that names the product beside every answer, so nothing scrolls sideways. */
+.compare {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: left;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.compare th,
+.compare td {
+  padding: 12px 14px 12px 0;
+  border-bottom: 1px solid #b9d3e6;
+  vertical-align: top;
+}
+.compare td {
+  padding-left: 14px;
+}
+.compare thead th {
+  position: sticky;
+  z-index: 10;
+  top: 61px;
+  border-bottom: 2px solid var(--color-night);
+  background: var(--color-base-100);
+}
+.compare thead th:not(:first-child) {
+  padding-left: 14px;
+}
+.compare thead .own {
+  background: var(--color-mint);
+}
+.compare tbody .own {
+  background: color-mix(in srgb, var(--color-mint) 15%, white);
+}
+.compare tbody th {
+  font-size: 16px;
+  font-weight: 600;
+}
+.compare .price {
+  display: block;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.name {
+  display: none;
+}
+
+@media (max-width: 1099px) {
+  .compare,
+  .compare tbody,
+  .compare tr {
+    display: block;
+  }
+  .compare thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .compare tr {
+    margin-top: 14px;
+    overflow: hidden;
+    border: 2px solid #b9d3e6;
+    border-radius: 18px;
+  }
+  .compare tbody th {
+    display: block;
+    padding: 12px 16px 8px;
+    border: 0;
+    font-size: 18px;
+    font-weight: 700;
+  }
+  .compare tbody td {
+    display: grid;
+    grid-template-columns: 7.5rem minmax(0, 1fr);
+    gap: 12px;
+    padding: 9px 16px;
+    border: 0;
+    border-top: 1px solid #b9d3e6;
+  }
+  .name {
+    display: block;
+    font-weight: 600;
+  }
+}

@@ -68,7 +68,10 @@ const RECIPIENTS_PER_INSERT = 1_000;
 interface MaterializedAttachment {
   filename: string;
   content_type: string;
+  /** As the provider lists it. It may include the mail encoding, or be 0 when the provider gives none. */
   size_bytes: number;
+  /** The number of bytes stored, which counts towards the workspace's storage. */
+  stored_bytes: number;
   storage_key: string;
   sha256_hex: string;
   cid: string | null;
@@ -188,7 +191,7 @@ export class EmailIngesterService {
    * Permanently delete the tenant's ENTIRE shared inbox — every campaign, every provider,
    * including locally saved outbound copies — plus drafts, read states, and the attachment files
    * and body blobs behind it all. This is the 30-day post-downgrade purge (the shared inbox is
-   * Grassroots+; scheduling lives in modules/billing/inbox-purge.ts): access was already cut off
+   * Movement+; scheduling lives in modules/billing/inbox-purge.ts): access was already cut off
    * at downgrade time, and this destruction runs only once the grace window has passed.
    *
    * Deliberately NOT prefix-scoped like `removeAllLocalEmails` — the emails module is the inbox,
@@ -704,7 +707,7 @@ export class EmailIngesterService {
     // `email_bodies.body_text`. The cid rewrite below only edits `src` attributes,
     // and the extractor strips all tags — so extracting here and after the rewrite are
     // identical, and this avoids sanitizing twice.
-    const sanitizedHtml = sanitizeHtml(email.bodyHtml);
+    const sanitizedHtml = await sanitizeHtml(email.bodyHtml, { tenantId, from: 'job' });
 
     const isShown = shownContentIds(sanitizedHtml);
     for (const att of email.attachments) {
@@ -724,10 +727,12 @@ export class EmailIngesterService {
       }
 
       try {
-        const stored = await this.storeAttachmentPayload(tenantId, att.name, att.contentType, await att.fetchContent());
+        const content = await att.fetchContent();
+        const stored = await this.storeAttachmentPayload(tenantId, att.name, att.contentType, content);
         materialized.push({
           ...stored,
           size_bytes: att.size,
+          stored_bytes: content.length,
           cid: att.contentId,
           is_inline: isInline,
           remote_ref: att.remoteRef,
@@ -869,7 +874,7 @@ export class EmailIngesterService {
                     tenant_id: tenantId,
                     filename: att.filename,
                     mime_type: att.content_type,
-                    size_bytes: att.size_bytes,
+                    size_bytes: att.stored_bytes,
                     storage_key: att.storage_key,
                     sha256_hex: att.sha256_hex,
                     uploaded_by: requestedBy,

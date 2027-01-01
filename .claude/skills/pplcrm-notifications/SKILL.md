@@ -63,7 +63,7 @@ and left as product decisions (2026-12-21) — do not "fix" them without asking.
 
 1. `libs/common/src/lib/schemas/auth.schema.ts` — `NotificationPreferencesObj` (the source type).
 2. `apps/backend/src/app/modules/auth/services/auth-service-base.ts` → `sanitizeUser()` defaults object (frontend build fails on the missing property otherwise).
-3. `apps/frontend/.../settings/personal-settings-dialog/personal-settings-dialog.ts` — `NOTIF_ROWS` entry + `persistNotifications()` payload. This dialog (opened from the avatar menu) is now the ONLY frontend surface for notification preferences — the old `settings.config.ts` / `settings-page.ts` notification section and its group-count spec assertion were removed when preferences moved here (verified 2026-08-22; `settings.config.ts:57` documents the move). `loadUserPrefs` iterates `NOTIF_ROWS` generically, so no separate load-side edit exists.
+3. `apps/frontend/src/app/experiences/settings/personal-settings-dialog/personal-settings-dialog.ts` — `NOTIF_ROWS` entry + `persistNotifications()` payload. A row names its `emailKey` / `inAppKey` / `smsKey`, needs `defaultOn` (what an absent stored value means), and takes `editorsOnly: true` when it is about something a Viewer never does (the row is hidden from Viewers). This dialog (opened from the avatar menu) is now the ONLY frontend surface for notification preferences — the old `settings.config.ts` / `settings-page.ts` notification section and its group-count spec assertion were removed when preferences moved here (verified 2026-08-22; a comment in `settings.config.ts` documents the move). `loadUserPrefs` iterates `NOTIF_ROWS` generically, so no separate load-side edit exists.
 4. Help Center prose if the feature is user-visible (`libs/common/src/lib/help/articles/*`).
 
 ## Traps
@@ -87,6 +87,9 @@ and left as product decisions (2026-12-21) — do not "fix" them without asking.
   unconditionally (no preference key, deliberate). It also mints a per-admin
   approve-by-text token and, for the **inviter only**, texts them a one-tap approval
   link when `companion_approval_sms` is on and `profiles.mobile` normalizes.
+- Sign-up sheet entries uploaded after their volunteer's access ended also tell every admin/owner,
+  by bell only and with no preference key (`modules/stall/services/stall-device.service.ts` →
+  `tellAdminsOfHeldEntries`).
 - Staff have no phone on `authusers`. `profiles.mobile` is the only staff number — the user
   sets it themselves on the **Profile page** (`mobile` on `UpdateAuthUserObj`), stored
   E.164-normalized because `updateUser` refuses one `normalizeE164` can't reach — and

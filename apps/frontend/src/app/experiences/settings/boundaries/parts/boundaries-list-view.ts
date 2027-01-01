@@ -1,4 +1,4 @@
-import { Component, inject, output } from '@angular/core';
+import { Component, computed, inject, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { BOUNDARY_MAX_SETS_PER_TENANT } from '@common';
 import type { BoundarySetRowType } from '@common';
@@ -53,6 +53,7 @@ export class BoundariesListViewComponent {
   protected readonly loading = this.state.loading;
   protected readonly sets = this.state.sets;
   protected readonly canEdit = this.state.canEdit;
+  protected readonly mapsIncluded = this.state.mapsIncluded;
   protected readonly atSetLimit = this.state.atSetLimit;
   protected readonly rematching = this.state.rematching;
   protected readonly catalogHasEntries = this.state.catalogHasEntries;
@@ -69,6 +70,12 @@ export class BoundariesListViewComponent {
    * every change-detection pass.
    */
   protected readonly importAreaNamesParams = { type: 'households' } as const;
+
+  protected readonly emptyHint = computed(() => {
+    if (!this.mapsIncluded()) return 'You can still import the area names you have. That works on every plan.';
+    const ways = this.catalogHasEntries ? 'four' : 'three';
+    return `Nothing is broken. A workspace starts with no map, and there are ${ways} ways to get one.`;
+  });
 
   protected readonly coversLabel = coversLabel;
   protected readonly scopeLabel = scopeLabel;

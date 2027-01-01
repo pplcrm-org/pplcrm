@@ -11,7 +11,7 @@ import { dashboardRoutes } from './dashboard.routes';
 
 /**
  * Every link written in the frontend's source must lead to a page. The source is searched for
- * router links, `navigate` calls and breadcrumb/menu routes, and each address is opened against the
+ * router links, `navigate` calls and breadcrumb, menu and quick-command routes, and each address is opened against the
  * real route table. An address can match the table and still show nothing: a route that has children
  * but no page of its own is accepted by the router and renders a blank screen.
  */
@@ -22,7 +22,7 @@ const SOURCE_FILES = readdirSync(import.meta.dirname, { recursive: true, encodin
 /** Stands in for the parts of an address that are only known while the app runs. */
 const RUNTIME_PART = '1';
 
-const PLAIN_LINK = /(?:routerLink="|route: *'|navigateByUrl\(')(\/[^"'{?#]*)["']/g;
+const PLAIN_LINK = /(?:routerLink="|route: *'|url: *'|navigateByUrl\(')(\/[^"'{?#]*)["']/g;
 const LINK_PARTS = /(?:\[routerLink\]="|navigate\(|route: *)\[ *'(\/[^']+)'([^\]]*)\]/g;
 
 function addressOf(first: string, rest: string): string {

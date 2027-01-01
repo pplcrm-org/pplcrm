@@ -1,3 +1,6 @@
+import type { CustomField } from '@common';
+import { signal } from '@angular/core';
+import { CustomFieldsService } from '../../../services/custom-fields.service';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -43,10 +46,12 @@ describe('WorkflowFormComponent, editing an existing automation', () => {
   let dialogs: { confirm: ReturnType<typeof vi.fn> };
   let router: { url: string; currentNavigation: () => null; navigate: ReturnType<typeof vi.fn> };
   let routeId: string | null;
+  let customFields: CustomField[];
 
   beforeEach(() => {
     stubDialogMethods();
     routeId = 'wf-1';
+    customFields = [];
     router = { url: '/automations/wf-1', currentNavigation: () => null, navigate: vi.fn().mockResolvedValue(true) };
     alertSvc = { showSuccess: vi.fn(), showError: vi.fn(), showInfo: vi.fn() };
     dialogs = { confirm: vi.fn().mockResolvedValue(true) };
@@ -99,6 +104,10 @@ describe('WorkflowFormComponent, editing an existing automation', () => {
         },
         { provide: ConfirmDialogService, useValue: dialogs },
         { provide: UserService, useValue: { getUsers: vi.fn().mockResolvedValue([]) } },
+        {
+          provide: CustomFieldsService,
+          useValue: { fields: signal(customFields), load: () => Promise.resolve([]) },
+        },
         { provide: Router, useValue: router },
         { provide: ActivatedRoute, useValue: { ...NO_ADDRESS_PARAMS, snapshot: { paramMap: { get: () => routeId } } } },
       ],
@@ -838,6 +847,14 @@ describe('WorkflowFormComponent, editing an existing automation', () => {
       const offeredNow = values(selects('Condition')[0]);
       expect(offeredNow).toEqual(expect.arrayContaining(['contains', 'equals', 'isEmpty']));
       expect(offeredNow.filter((op) => FIRST_COMPARISONS.includes(op))).toEqual([]);
+    });
+
+    it('include the custom fields of the organization', async () => {
+      customFields = [{ id: '9', name: 'Shirt size', field_type: 'choice', choices: ['S', 'M'] }];
+      await open();
+      buttonNamed('Add condition')?.click();
+      await settle();
+      expect(offered(selects('Field')[0])).toContain('custom_field_9: Shirt size');
     });
 
     it('that need no value are saved, and a rule without its value is not', async () => {

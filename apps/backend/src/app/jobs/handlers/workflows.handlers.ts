@@ -17,6 +17,7 @@ import { emitDomainEvent } from '../../lib/domain-events';
 import { AUTOMATION_STEP_FAILED_MESSAGE, refusalText } from '../../lib/failure-text';
 import { loadTenantTimeZone, localDayAndHourReader } from '../../lib/local-time';
 import { automationEmailHash } from '../../lib/mail/automation-email-check';
+import { cleanEmailDocument, tooComplexToSend } from '../../lib/mail/sanitize-util';
 import { asksForGivingPage, automationSubject, renderAutomationParts } from '../../lib/mail/automation-render';
 import { taskAssignedEmail } from '../../lib/mail/messages/staff';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
@@ -45,6 +46,7 @@ import { resolveAutomationSendConsent } from '../../modules/workflows/automation
 import { CRON_JOBS } from '../../lib/jobs/cron-registry';
 import { DAY_MS, HOUR_MS, scheduleNextRun } from '../../lib/jobs/reschedule';
 
+/** How many people one run of the automation job takes, over all workspaces together. */
 const ENROLLMENT_BATCH_SIZE = 500;
 
 /** How long a person whose steps could not be run waits for the next attempt. */
@@ -71,19 +73,23 @@ class TenantSendingBlockedError extends RetryLaterError {}
  * email is corrected, everyone waiting receives the corrected version. */
 class ContentBlockedError extends RetryLaterError {}
 
-/** Results of the content check for one workflow's "Send email" steps, by content hash: the
- * reason the email must not be sent, or null when it may be. */
-type EmailContentProblems = ReadonlyMap<string, string | null>;
+/** What is known of one "Send email" step before anybody's step runs. */
+interface EmailCheck {
+  /** The reason the email must not be sent, or null when it may be. */
+  problem: string | null;
+  /** The step's cleaned HTML, or null when it is too complex to clean. */
+  cleanedHtml: string | null;
+}
+
+/** The checks of one workflow's "Send email" steps, by content hash. */
+type EmailChecks = ReadonlyMap<string, EmailCheck>;
 
 /**
- * Checks every "Send email" step of a workflow that is switched on. Runs before the enrollment's
- * transaction opens, because a first check of new content can wait many seconds for the AI review.
+ * Checks and cleans every "Send email" step of a workflow that is switched on. Runs before the
+ * enrollment's transaction opens, because a first check of new content can wait many seconds for the
+ * AI review, and cleaning can take seconds too.
  */
-async function checkWorkflowEmails(
-  db: Kysely<Models>,
-  tenantId: string,
-  workflowId: string,
-): Promise<EmailContentProblems> {
+async function checkWorkflowEmails(db: Kysely<Models>, tenantId: string, workflowId: string): Promise<EmailChecks> {
   const steps = await db
     .selectFrom('workflow_steps')
     .innerJoin('workflows', (join) =>
@@ -97,11 +103,14 @@ async function checkWorkflowEmails(
     .where('workflow_steps.kind', '=', 'send_email')
     .where('workflows.status', '!=', 'paused')
     .execute();
-  const problems = new Map<string, string | null>();
+  const checks = new Map<string, EmailCheck>();
   for (const step of steps) {
-    problems.set(automationEmailHash(step), await newsletterPreflight.automationEmailProblem(db, tenantId, step));
+    checks.set(automationEmailHash(step), {
+      problem: await newsletterPreflight.automationEmailProblem(db, tenantId, step),
+      cleanedHtml: await cleanEmailDocument(step.html_content, { tenantId, from: 'job' }),
+    });
   }
-  return problems;
+  return checks;
 }
 
 /** Records why an email is being held back, once per person, step and reason. */
@@ -218,7 +227,7 @@ export async function handleProcessDripWorkflows(db: Kysely<Models>): Promise<vo
   // eslint-disable-next-line local/no-unscoped-db-query
   const pendingEnrollments = await db
     .selectFrom('workflow_enrollments')
-    .selectAll()
+    .select(['id', 'tenant_id', 'workflow_id'])
     .where('status', '=', 'active')
     .where('next_run_at', '<=', now)
     // The people in a paused automation stay due and use up no run. They go on in the first run after
@@ -234,8 +243,14 @@ export async function handleProcessDripWorkflows(db: Kysely<Models>): Promise<vo
         ),
       ),
     )
-    // Oldest-due first, so a full batch can never be the same rows every tick while newer due
-    // enrollments (possibly other tenants') wait behind them.
+    // The workspaces take turns: first the person of each workspace who has been due longest, then the
+    // second of each, and so on until the run is full. A workspace with few people due is served
+    // completely, and the others share the places it leaves. Within a workspace: longest due first.
+    .orderBy((eb) =>
+      eb.fn
+        .agg<string>('row_number')
+        .over((window) => window.partitionBy('tenant_id').orderBy('next_run_at', 'asc').orderBy('id', 'asc')),
+    )
     .orderBy('next_run_at', 'asc')
     .orderBy('id', 'asc')
     .limit(ENROLLMENT_BATCH_SIZE)
@@ -253,7 +268,7 @@ export async function handleProcessDripWorkflows(db: Kysely<Models>): Promise<vo
   // wizard step away from having those contacts removed. So demo workspaces defer here —
   // exactly like a plan miss — and their enrollments start running once the demo data is gone.
   const automationsAllowedByTenant = new Map<string, boolean>();
-  const emailProblemsByWorkflow = new Map<string, EmailContentProblems>();
+  const emailChecksByWorkflow = new Map<string, EmailChecks>();
   const blockedTenants = new Set<string>();
   /** Enrollments of this batch that postponeDueEnrollments already moved to a later run. */
   const postponedIds = new Set<string>();
@@ -287,10 +302,10 @@ export async function handleProcessDripWorkflows(db: Kysely<Models>): Promise<vo
       if (!automationsAllowed) continue;
 
       const workflowKey = `${tenantId}:${enrollment.workflow_id}`;
-      let emailProblems = emailProblemsByWorkflow.get(workflowKey);
-      if (!emailProblems) {
-        emailProblems = await checkWorkflowEmails(db, tenantId, String(enrollment.workflow_id));
-        emailProblemsByWorkflow.set(workflowKey, emailProblems);
+      let emailChecks = emailChecksByWorkflow.get(workflowKey);
+      if (!emailChecks) {
+        emailChecks = await checkWorkflowEmails(db, tenantId, String(enrollment.workflow_id));
+        emailChecksByWorkflow.set(workflowKey, emailChecks);
       }
 
       let sendingBlocked = false;
@@ -430,7 +445,7 @@ export async function handleProcessDripWorkflows(db: Kysely<Models>): Promise<vo
                 person: person ?? null,
                 step,
                 messageClass: workflow.message_class,
-                emailProblems,
+                emailChecks,
               });
               if (!outcome.runRecorded) {
                 await recordRun(trx, {
@@ -535,8 +550,8 @@ export async function handleProcessDripWorkflows(db: Kysely<Models>): Promise<vo
       }
     } catch (err) {
       logger.error({ err }, `Failed to process workflow enrollment ${enrollment.id}`);
-      // Left due, the people who fail would be the oldest in every run. A full run of them would keep
-      // everybody else's steps, in every workspace, from ever being reached.
+      // Left due, the people who fail would be the first of their workspace in every run, and would keep
+      // the others of that workspace from ever being reached.
       try {
         await db
           .updateTable('workflow_enrollments')
@@ -1174,8 +1189,8 @@ export interface ActionContext {
   step: Selectable<Models['workflow_steps']>;
   /** The workflow's message class — decides which consent branch and which send gates apply. */
   messageClass: WorkflowMessageClass;
-  /** Content check results for this workflow's emails (see checkWorkflowEmails). */
-  emailProblems?: EmailContentProblems;
+  /** This workflow's emails, checked and cleaned (see checkWorkflowEmails). */
+  emailChecks?: EmailChecks;
 }
 
 interface ActionOutcome {
@@ -1255,7 +1270,14 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
       });
       const givingPageUrl = asksForGivingPage(step) ? await makeGivingPageUrl(trx, ctx.tenantId, person.id) : undefined;
       const recipient = { ...person, email: person.email, unsubscribeUrl, givingPageUrl };
-      const { html, text } = renderAutomationParts(step, recipient, env.appUrl);
+      const check = ctx.emailChecks?.get(automationEmailHash(step));
+      // Edited after this run checked it: the next attempt checks and cleans the new content.
+      if (ctx.emailChecks && !check) throw new RetryLaterError('The email changed while this step was running');
+      const cleanedHtml = check
+        ? check.cleanedHtml
+        : await cleanEmailDocument(step.html_content, { tenantId: ctx.tenantId, from: 'job' });
+      if (cleanedHtml === null) throw tooComplexToSend();
+      const { html, text } = renderAutomationParts({ ...step, cleanedHtml }, recipient, env.appUrl);
       if (!text && !html)
         throw new StepRefusedError('This email step has no content. Edit the step and add a message.');
       // Uploaded images in this step are now in a sent email and must never be swept.
@@ -1301,12 +1323,7 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
 
       // This email goes to a contact, so it must reach the same minimum score as a newsletter.
       // (notify_team only writes an in-app notification for a user and is not checked.)
-      if (ctx.emailProblems) {
-        const problem = ctx.emailProblems.get(automationEmailHash(step));
-        // Edited after this run checked it: the next attempt checks the new content.
-        if (problem === undefined) throw new RetryLaterError('The email changed while this step was running');
-        if (problem !== null) throw new ContentBlockedError(problem);
-      }
+      if (check && check.problem !== null) throw new ContentBlockedError(check.problem);
 
       // Automation emails obey the same tenant sending gates and caps as newsletters — an
       // automation must not be a side-channel around pauses, holds, or the plan meter.

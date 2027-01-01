@@ -35,12 +35,13 @@ import type {
   TypeTenantId,
 } from '../../../../../libs/common/src/lib/kysely.models';
 import type { GridColumnFilter } from '../../../../../libs/common/src';
-import { MAX_PAGE_SIZE } from '../../../../../libs/common/src';
+import { MAX_PAGE_SIZE, customFieldIdOf, parseCustomDate } from '../../../../../libs/common/src';
 import { clampPageLimit, clampRowOffset } from './paging';
 import { DB_KEEPALIVE_INITIAL_DELAY_MS, logPoolConnectionErrors } from './db-pool-errors';
+import { KeyedLimiter } from './keyed-limiter';
 import { escapeLike, typedPattern } from './like-escape';
 import { DEFAULT_LOCK_TIMEOUT_MS, DEFAULT_STATEMENT_TIMEOUT_MS } from './statement-timeout';
-import { Client, Pool } from 'pg';
+import { Client, Pool, type PoolClient } from 'pg';
 import { env } from '../../env';
 import { BadRequestError, NotFoundError } from '../errors/app-errors';
 import { assertDatabaseScope, databaseScope, pinnedCampaignId } from './tenant-context';
@@ -56,11 +57,19 @@ const MAX_FILTER_DEPTH = 10;
  */
 const INSERT_CHUNK_SIZE = 1000;
 
-/** Shown to a user limited to one campaign who names a record they cannot reach (§15). */
 /** The answer to a rule on a number field whose value is not a number. */
 const NOT_A_NUMBER_MESSAGE =
   'A rule that compares with a number has a value that is not a number. Open the rules and enter a number.';
 
+/** The answer to a rule on a date field whose value is not a date. */
+const NOT_A_DATE_MESSAGE =
+  'A rule that compares with a date has a value that is not a date. Open the rules and choose a date.';
+
+/** The answer to a rule or a filter on a custom field that was deleted. */
+const CUSTOM_FIELD_GONE_MESSAGE =
+  'A rule or filter uses a custom field that was deleted. Remove that rule or filter and try again.';
+
+/** Shown to a user limited to one campaign who names a record they cannot reach (§15). */
 export const OUTSIDE_CAMPAIGN_MESSAGE = 'We couldn’t find that record in your campaign.';
 
 /** Shown when an update matches no row, so nothing was saved. */
@@ -87,6 +96,46 @@ const CAMPAIGN_SCOPED_TABLES = new Set<string>([
   'delivery_routes',
 ]);
 
+const CONNECTION_WAIT_MS = 5_000;
+
+/** Connections that one workspace always leaves to the others and to the work of all workspaces. */
+const CONNECTIONS_LEFT_TO_OTHERS = 3;
+
+/**
+ * The connections of one workspace, over its requests and its jobs. A limit on requests is not enough,
+ * because some of them run several queries side by side. With the default pool of 11 this is 8: its
+ * four requests (request-slots.ts) and three jobs (worker.ts) can each keep a transaction open and
+ * there is one left, so a transaction that needs a second connection for a moment goes on.
+ */
+const workspaceConnections = new KeyedLimiter({
+  running: Math.max(Math.ceil(env.dbPoolMax / 2), env.dbPoolMax - CONNECTIONS_LEFT_TO_OTHERS),
+  waiting: Number.POSITIVE_INFINITY,
+  waitMs: CONNECTION_WAIT_MS,
+  // An ordinary error, like the one of a full pool. Callers take an AppError as a final answer: a job
+  // would be dropped, and a volunteer's phone would stop sending a door result.
+  refusal: () => new Error('Timeout: this workspace already uses its share of the database connections'),
+});
+
+/** A connection for the current scope, once its workspace may have one more. */
+async function takeConnection(): Promise<PoolClient> {
+  const { tenantId } = databaseScope();
+  if (tenantId === '') return pool.connect();
+  const giveBack = await workspaceConnections.take(tenantId);
+  try {
+    const client = await pool.connect();
+    // The pool sets `release` anew each time it hands the connection out.
+    const release = client.release.bind(client);
+    client.release = (err) => {
+      release(err);
+      giveBack();
+    };
+    return client;
+  } catch (err) {
+    giveBack();
+    throw err;
+  }
+}
+
 // P-4 (schema review 2026-07-06, §5): make the pool explicit instead of pg's
 // silent defaults (max 10, no timeouts). Without a connection timeout, a burst
 // of traffic plus a batch of jobs queues on the pool forever; without an
@@ -94,7 +143,7 @@ const CAMPAIGN_SCOPED_TABLES = new Set<string>([
 const pool = new Pool({
   ...env.db,
   max: env.dbPoolMax,
-  connectionTimeoutMillis: 5_000, // fail fast rather than queue forever
+  connectionTimeoutMillis: CONNECTION_WAIT_MS, // fail fast rather than queue forever
   idleTimeoutMillis: 30_000,
   application_name: 'pplcrm-api',
   // DB-3: TCP keep-alive, so a connection the network dropped without closing is detected.
@@ -110,7 +159,7 @@ const dialect = new PostgresDialect({
   pool: {
     connect: async () => {
       assertDatabaseScope();
-      return pool.connect();
+      return takeConnection();
     },
     end: () => pool.end(),
     options: pool.options,
@@ -795,6 +844,26 @@ export class BaseRepository<T extends keyof Models> {
     );
   }
 
+  /**
+   * The column filters on custom fields. Text keeps blank rows for "does not contain", as the other text
+   * columns do. The other types compare as they do in a list's rules.
+   */
+  protected applyCustomFieldFilters(
+    query: AnyQB,
+    columns: Readonly<Record<string, ColumnMapping & { isText: boolean }>>,
+    filterModel: Readonly<Record<string, GridColumnFilter | undefined>>,
+  ) {
+    return Object.entries(filterModel).reduce((q, [field, filter]) => {
+      if (!filter || !customFieldIdOf(field)) return q;
+      const column = columns[field];
+      if (!column) throw new BadRequestError(CUSTOM_FIELD_GONE_MESSAGE);
+      if (column.isText) return this.applyCastColumnFilter(q, sql.raw(column.col), filter, { keepBlanks: true });
+      const op = filter.op || 'equals';
+      if (op !== 'isEmpty' && op !== 'isNotEmpty' && String(filter.value ?? '').trim() === '') return q;
+      return q.where((eb: AnyEB) => this.buildRuleExpression(eb, column, op, filter.value) ?? sql<SqlBool>`true`);
+    }, query);
+  }
+
   protected applyCastColumnFilter(
     query: AnyQB,
     sqlExpression: ReturnType<typeof sql>,
@@ -886,7 +955,7 @@ export class BaseRepository<T extends keyof Models> {
   // invariant when adding call sites.
   protected buildRuleExpression(
     eb: AnyEB,
-    mapping: { col: string; isCast?: boolean; numeric?: boolean },
+    mapping: ColumnMapping,
     op: string,
     val: unknown,
   ): Expression<SqlBool> | null {
@@ -897,12 +966,19 @@ export class BaseRepository<T extends keyof Models> {
     // numeric expression. A value that is not a number is refused: left out, the rule would
     // match everybody, and a list or a mailing would then hold people the rule was meant to
     // keep out. A text operator still drops the rule, as an unmapped field does.
-    if (mapping.numeric) {
+    if (mapping.numeric || mapping.date) {
       const pattern = op || 'equals';
       if (pattern === 'isEmpty' || pattern === 'empty') return sql<SqlBool>`${sql.raw(column)} IS NULL`;
       if (pattern === 'isNotEmpty' || pattern === 'notempty') return sql<SqlBool>`${sql.raw(column)} IS NOT NULL`;
-      const n = Number(String(val ?? '').trim());
-      if (!Number.isFinite(n)) throw new BadRequestError(NOT_A_NUMBER_MESSAGE);
+      const n = mapping.date
+        ? parseCustomDate(val)
+        : Number(
+            String(val ?? '')
+              .trim()
+              .replaceAll(',', ''),
+          );
+      if (n === null) throw new BadRequestError(NOT_A_DATE_MESSAGE);
+      if (typeof n === 'number' && !Number.isFinite(n)) throw new BadRequestError(NOT_A_NUMBER_MESSAGE);
       switch (pattern) {
         case 'gt':
           return sql<SqlBool>`${sql.raw(column)} > ${n}`;
@@ -1067,7 +1143,11 @@ export class BaseRepository<T extends keyof Models> {
       .map((node) => {
         if (node.kind === 'rule') {
           const mapping = columnMapping[node.field];
-          if (!mapping) return null;
+          if (!mapping) {
+            // Left out, the rule would match everybody.
+            if (customFieldIdOf(node.field)) throw new BadRequestError(CUSTOM_FIELD_GONE_MESSAGE);
+            return null;
+          }
 
           if (node.op !== 'isEmpty' && node.op !== 'isNotEmpty' && node.op !== 'empty' && node.op !== 'notempty') {
             if (node.value === undefined || node.value === null || String(node.value).trim() === '') {
@@ -1108,13 +1188,15 @@ export interface TagRuleLookup {
 }
 
 /**
+ * How a rule reads a column. `isCast`: `col` is an SQL expression of type text, not a plain column.
+ * `numeric`: it compares as a number. `date`: it is text in the form YYYY-MM-DD and compares as a date.
+ */
+export type ColumnMapping = { col: string; isCast?: boolean; numeric?: boolean; date?: boolean };
+/**
  * What a rule's field name stands for: a column, a lookup of the record's tags, or a query that gives
  * the person's answers, one `answer` per row.
  */
-type RuleMapping =
-  | { col: string; isCast?: boolean; numeric?: boolean }
-  | { tagLookup: TagRuleLookup }
-  | { answerLookup: RawBuilder<{ answer: string }> };
+type RuleMapping = ColumnMapping | { tagLookup: TagRuleLookup } | { answerLookup: RawBuilder<{ answer: string }> };
 
 export type JoinedQueryParams = {
   searchStr?: string;

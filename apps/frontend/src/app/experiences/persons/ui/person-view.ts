@@ -13,7 +13,10 @@ import {
   viewChild,
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
-import type { InteractionType } from '@common';
+import { type InteractionType, readCustomFieldValues } from '@common';
+import { CustomFieldsService } from '../../../services/custom-fields.service';
+import { DateFormatService } from '../../../shared/services/date-format.service';
+import { customFieldDisplay } from '../services/custom-field-display';
 import type { AddressType, Households } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@uxcommon/components/icons/icon';
@@ -38,12 +41,13 @@ import { DonorPortalPanel } from '../../donations/ui/donor-portal-panel';
 import { RecordDonationDialog } from '../../donations/ui/record-donation-dialog';
 import { EventsService } from '../../../services/api/events-service';
 import { ConnectionsService } from '../../../services/api/connections-service';
-import { PersonCampaignFacts } from './person-campaign-facts';
+import { PersonCampaignFacts, type SavedStanding } from './person-campaign-facts';
 import { PersonCanvassLiveCard } from './person-canvass-live';
 import { PersonConnections } from './person-connections';
 import { replaceAddress } from '../../../routing/replace-address';
 import { RecordListsService } from '../../../services/record-lists.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
+import { avatarStatusOf } from '@uxcommon/components/user-avatar/user-avatar';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { Section } from '@uxcommon/components/section/section';
@@ -186,6 +190,36 @@ export class PersonView {
   protected readonly retryingSections = signal<ReadonlySet<PersonSection>>(new Set());
 
   protected readonly person = signal<PersonDetail | null>(null);
+
+  private readonly dates = inject(DateFormatService);
+  private readonly customFieldsSvc = inject(CustomFieldsService);
+  protected readonly customFieldsFailed = signal(false);
+  protected readonly customFieldsReading = signal(false);
+  /** The custom fields this person has a value for. The edit form shows the empty ones too. */
+  protected readonly customValues = computed(() => {
+    const values = readCustomFieldValues(this.person()?.custom_fields);
+    return this.customFieldsSvc
+      .fields()
+      .map((field) => ({
+        id: field.id,
+        name: field.name,
+        text: customFieldDisplay(field, values[field.id], this.dates),
+      }))
+      .filter(({ text }) => text !== '');
+  });
+
+  protected async loadCustomFields(): Promise<void> {
+    this.customFieldsReading.set(true);
+    try {
+      await this.customFieldsSvc.load();
+      this.customFieldsFailed.set(false);
+    } catch (err) {
+      console.error('Failed to load the custom fields', err);
+      this.customFieldsFailed.set(true);
+    } finally {
+      this.customFieldsReading.set(false);
+    }
+  }
 
   /** The person on screen. While the next one loads, `id()` already names that next one. */
   protected readonly recordId = computed<string | null>(() => {
@@ -414,13 +448,8 @@ export class PersonView {
     }
   }
 
-  // Contact initials and full name computation
-  protected readonly initials = computed(() => {
-    const first = this.person()?.first_name || '';
-    const last = this.person()?.last_name || '';
-    if (!first && !last) return '?';
-    return `${first.charAt(0)}${last.charAt(0)}`.toUpperCase();
-  });
+  /** The badge on the circle beside the name. */
+  protected readonly avatarStatus = computed(() => avatarStatusOf(this.person()));
 
   protected readonly fullName = computed(() => {
     const p = this.person();
@@ -574,6 +603,7 @@ export class PersonView {
   }
 
   constructor() {
+    void this.loadCustomFields();
     effect(() => {
       const currentId = this.id();
       void untracked(() => this.loadAllData(currentId));
@@ -737,6 +767,11 @@ export class PersonView {
     // An amount typed for the previous person must not be charged to this one.
     this.closeDonationModal();
     this.giftDialog()?.close();
+  }
+
+  /** The standing card saved a change: the chip and the badge beside the name follow it. */
+  protected onStandingSaved({ personId, change }: SavedStanding): void {
+    this.person.update((person) => (person && String(person.id) === personId ? { ...person, ...change } : person));
   }
 
   private clearPerson(): void {

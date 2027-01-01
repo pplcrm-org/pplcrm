@@ -7,6 +7,7 @@ import {
   boundaryGeometrySchema,
   boundaryPositionSchema,
   countBoundaryVertices,
+  isBoundaryGeometry,
 } from './boundaries.schema';
 
 // G4-5: a map stored with the province of the other country is never found when turfs are cut.
@@ -81,5 +82,11 @@ describe('boundaryGeometrySchema with elevation elements', () => {
   it('counts vertices of an elevated ring the same as a flat one', () => {
     const parsed = boundaryGeometrySchema.parse(elevatedSquare);
     expect(countBoundaryVertices(parsed)).toBe(5);
+  });
+
+  it('recognises an outline and refuses anything else', () => {
+    expect(isBoundaryGeometry(elevatedSquare)).toBe(true);
+    expect(isBoundaryGeometry({ type: 'Point', coordinates: [-76, 45] })).toBe(false);
+    expect(isBoundaryGeometry(null)).toBe(false);
   });
 });

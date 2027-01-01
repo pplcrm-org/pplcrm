@@ -1,8 +1,9 @@
 import type { FastifyPluginCallback } from 'fastify';
-import { sql } from 'kysely';
+import { Pool } from 'pg';
 
 import { env } from '../env';
 import { BaseRepository } from './lib/base.repo';
+import { DB_KEEPALIVE_INITIAL_DELAY_MS, logPoolConnectionErrors } from './lib/db-pool-errors';
 import { runAcrossTenants } from './lib/tenant-context';
 
 // A worker heartbeat older than this = the job worker is wedged (the ops watchdog
@@ -12,6 +13,30 @@ const WORKER_HEARTBEAT_STALE_MS = 20 * 60 * 1000;
 /** How long a /healthz result is reused. Short enough to stay a live readiness signal,
  *  long enough that probe traffic cannot drive DB load (finding M3). */
 const HEALTH_CACHE_MS = 5000;
+
+/** How long the database may take to accept the check's connection, and to answer on it. */
+const HEALTH_ANSWER_MS = 5000;
+
+/**
+ * The one connection of `/healthz`. Slow queries can hold the whole pool of the app while the database
+ * works, and only one container serves the app: taking it out of service then would stop the app for
+ * everybody. A pool that gives out no connection any more is reported by `/healthz/worker`.
+ *
+ * It counts toward the connections of a process (DB_POOL_MAX in env.ts). It stays open, so the check
+ * needs no free place on the server at the moment when there is none.
+ */
+const healthPool = new Pool({
+  ...env.db,
+  max: 1,
+  connectionTimeoutMillis: HEALTH_ANSWER_MS,
+  query_timeout: HEALTH_ANSWER_MS,
+  idleTimeoutMillis: 0,
+  application_name: 'pplcrm-health',
+  keepAlive: true,
+  keepAliveInitialDelayMillis: DB_KEEPALIVE_INITIAL_DELAY_MS,
+});
+logPoolConnectionErrors(healthPool);
+
 let healthCache: { ok: boolean; at: number } | null = null;
 
 function readHealthCache(): boolean | null {
@@ -45,7 +70,7 @@ export const healthRoutes: FastifyPluginCallback = (fastify, _opts, done) => {
         : res.code(503).send({ status: 'unavailable', build: env.buildSha });
     }
     try {
-      await runAcrossTenants(() => sql`select 1`.execute(BaseRepository.dbInstance));
+      await healthPool.query('select 1');
       writeHealthCache(true);
       return res.send({ status: 'ok', build: env.buildSha });
     } catch {

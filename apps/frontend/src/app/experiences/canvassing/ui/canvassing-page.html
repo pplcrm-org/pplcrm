@@ -30,6 +30,15 @@
     </button>
   </pc-grid-header>
 
+  @if (!hasCampaignTools()) {
+  <pc-plan-notice class="mb-4" heading="Canvassing is part of the Campaign add-on.">
+    <p>
+      Add it for a campaign and remove it afterwards. It includes turfs, yard signs, deliveries and the volunteer app.
+      Anything your team already collected stays here for you to view and export.
+    </p>
+  </pc-plan-notice>
+  }
+
   <!-- Surface switch (turfs / field report) — the underline tab row the People grid uses -->
   <pc-tab-bar
     class="mb-4"

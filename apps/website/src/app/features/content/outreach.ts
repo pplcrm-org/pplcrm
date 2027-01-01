@@ -349,7 +349,7 @@ export const FORMS_GUIDE: FeatureGuide = {
     {
       icon: 'banknotes',
       title: 'Plans',
-      body: 'Forms need Grassroots or Movement. The sign-up sheet for tablets needs Movement.',
+      body: 'Forms need Grassroots or Movement. The sign-up sheet for tablets also needs the Campaign add-on.',
     },
     {
       icon: 'user-group',

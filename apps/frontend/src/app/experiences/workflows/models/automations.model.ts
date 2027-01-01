@@ -1,6 +1,6 @@
 import type { PcIconNameType } from '@icons/icons.index';
 import type { WorkflowExitCondition, WorkflowSendCondition, WorkflowStepKind, WorkflowTriggerType } from '@common';
-import type { DoorResultTrigger, QueryBuilderGroupNode } from '@common';
+import type { CustomField, DoorResultTrigger, QueryBuilderGroupNode } from '@common';
 import { describeListDefinition } from '../../lists/services/list-definition';
 
 /** What a canvasser recorded, in the words of the volunteer app. */
@@ -337,12 +337,13 @@ export function buildRecipeSentence(
   triggerType: WorkflowTriggerType | string,
   steps: readonly RecipeStep[],
   conditions?: QueryBuilderGroupNode | null,
+  customFields: readonly CustomField[] = [],
 ): string {
   const trigger = triggerCardMeta(triggerType);
   const triggerLabel = trigger ? trigger.title.toLowerCase() : String(triggerType).replace(/_/g, ' ');
   const parts: string[] = [`When ${triggerLabel}`];
 
-  const condText = summarizeConditions(conditions);
+  const condText = summarizeConditions(conditions, customFields);
   if (condText) parts.push(condText);
 
   if (steps.length === 0) {
@@ -352,9 +353,12 @@ export function buildRecipeSentence(
   return `${parts.join(' · ')} → ${stepText}`;
 }
 
-function summarizeConditions(conditions?: QueryBuilderGroupNode | null): string | null {
+function summarizeConditions(
+  conditions: QueryBuilderGroupNode | null | undefined,
+  customFields: readonly CustomField[],
+): string | null {
   if (!conditions || !Array.isArray(conditions.rules) || conditions.rules.length === 0) return null;
-  return `If ${describeListDefinition({ advancedFilterModel: conditions })}`;
+  return `If ${describeListDefinition({ advancedFilterModel: conditions }, null, customFields)}`;
 }
 
 /** Whether an automation runs, in words. `draft` is one that was never switched on; `paused` was switched off. */

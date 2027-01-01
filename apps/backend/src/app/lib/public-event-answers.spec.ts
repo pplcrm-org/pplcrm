@@ -38,7 +38,10 @@ describe.each(['event page', 'volunteer page'] as const)('answers typed on the p
     placeholder = rand();
     by = { createdby_id: user, updatedby_id: user };
     auth = { tenant_id, user_id: user, name: 'T U', session_id: 'sess' };
-    await db.insertInto('tenants').values({ id: tenant_id, name: 'Public answers' }).execute();
+    await db
+      .insertInto('tenants')
+      .values({ id: tenant_id, name: 'Public answers', subscription_plan: 'grassroots' })
+      .execute();
     await db
       .insertInto('authusers')
       .values({

@@ -1,57 +1,231 @@
-<pc-site-header variant="solid" />
+<pc-site-header variant="solid" [signupUrl]="signupUrl()" />
 <main>
-  <pc-audience-bar />
+  <pc-audience-bar [choose]="true" [current]="choices.audience()" (chosen)="choices.setAudience($event)" />
   <pc-network-hero
-    heading="How pplCRM compares to what you use now"
-    summary="See how each tool handles families, billing, canvassing and follow-up."
+    [slim]="true"
+    heading="How does pplCRM compare?"
+    summary="Choose your organization above to start with the products and features that matter to you."
   />
 
-  <section class="story story-wrap flex flex-col gap-16 px-6 pb-20 pt-20 md:pb-28 md:pt-[104px]">
-    @for (row of rows; track row.question) {
-    <article>
-      <h2 class="story-tile-title">{{ row.question }}</h2>
-      <div class="mt-7 grid gap-5 md:grid-cols-2">
-        <div class="flex flex-col items-start gap-3.5 rounded-3xl bg-mist p-6 text-lg leading-normal md:p-9">
-          <h3 class="text-2xl font-bold tracking-[-0.02em]">{{ row.name }}</h3>
-          <p>{{ row.alternative }}</p>
-          @if (row.source) {
-          <a [href]="row.source" class="mt-auto text-[15px] font-semibold text-primary hover:underline"
-            >{{ row.name }} documentation ↗</a
-          >
-          }
-        </div>
-        <div class="flex flex-col items-start gap-3.5 rounded-3xl bg-mint p-6 text-lg leading-normal md:p-9">
-          <h3 class="text-2xl font-bold tracking-[-0.02em]">pplCRM</h3>
-          <p>{{ row.crm }}</p>
-          <a [routerLink]="row.path" class="story-more mt-auto text-base">{{ row.link }} →</a>
-        </div>
-      </div>
-    </article>
-    }
-    <p class="text-[15px] text-base-content/75">We checked the linked product documentation on {{ verifiedOn }}.</p>
-  </section>
-
-  <section class="story bg-mist">
-    <div class="story-wrap px-6 py-20 md:py-24">
-      <h2 class="story-display">Moving from another tool</h2>
-      <ul class="mt-10 flex flex-wrap gap-3.5">
-        @for (tool of movingFrom; track tool.path) {
-        <li>
-          <a
-            [routerLink]="tool.path"
-            class="block rounded-full bg-night px-7 py-4 text-xl font-bold text-white hover:bg-night-soft"
-            >{{ tool.name }} →</a
-          >
-        </li>
+  <section class="story story-wrap px-6 pt-8 md:pt-10">
+    <fieldset>
+      <legend class="text-xl font-bold tracking-[-0.02em]">Compare pplCRM with</legend>
+      <div class="mt-3 flex flex-wrap items-center gap-2.5">
+        @for (tool of allTools; track tool.slug) {
+        <label
+          class="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl bg-mist px-4 font-semibold has-checked:ring-2 has-checked:ring-night"
+        >
+          <input
+            type="checkbox"
+            class="checkbox checkbox-primary checkbox-sm"
+            [checked]="tools().includes(tool)"
+            (change)="toggleTool(tool.slug)"
+          />
+          {{ tool.name }}
+        </label>
         }
-      </ul>
-      <p class="mt-6 text-lg leading-normal">
-        Each guide shows what you can bring with you. If you’re moving from something else,
-        <a routerLink="/switch" class="font-semibold text-primary underline">start with a CSV file</a>.
-      </p>
-    </div>
+        <button type="button" class="btn btn-ghost font-semibold text-primary" (click)="toggleAll()">
+          {{ showsAll() ? 'Show fewer products' : 'Compare all products' }}
+        </button>
+      </div>
+    </fieldset>
   </section>
 
-  <pc-closing-band [story]="closing" [showWalkthrough]="true" />
+  @if (tools().length === 0) {
+  <p class="story story-wrap px-6 pb-16 pt-10 text-lg">Choose at least one product to compare.</p>
+  } @else {
+  <section class="story story-wrap px-6 pt-10 md:pt-12">
+    <h2 id="prices" class="scroll-mt-20 text-[34px] font-extrabold leading-tight tracking-[-0.03em]">Monthly prices</h2>
+    <p class="mt-2 max-w-[760px] text-[17px] leading-normal">
+      The same three lists for every product. The prices don’t cover the same features. {{ view().priceNote }}
+      <a routerLink="/pricing" fragment="separate-tools" class="font-semibold text-primary hover:underline"
+        >See what you could save</a
+      >
+    </p>
+    <table class="compare mt-5" aria-label="Monthly prices">
+      <thead>
+        <tr>
+          <th scope="col">Your list</th>
+          <th scope="col" class="own">pplCRM</th>
+          @for (tool of tools(); track tool.slug) {
+          <th scope="col">{{ tool.name }}</th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of priceRows(); track row.list) {
+        <tr data-list>
+          <th scope="row">{{ row.list }}</th>
+          <td class="own">
+            <span class="name" aria-hidden="true">pplCRM</span>
+            <span><span class="price" data-price>{{ row.own }}</span>{{ row.ownPlan }}</span>
+          </td>
+          @for (other of row.others; track other.slug) {
+          <td>
+            <span class="name" aria-hidden="true">{{ other.name }}</span>
+            <span><span class="price" data-price>{{ other.price }}</span>{{ other.plan }}</span>
+          </td>
+          }
+        </tr>
+        }
+        <tr>
+          <th scope="row">Free plan</th>
+          <td class="own"><span class="name" aria-hidden="true">pplCRM</span><span>{{ ownFree }}</span></td>
+          @for (tool of tools(); track tool.slug; let i = $index) {
+          <td><span class="name" aria-hidden="true">{{ tool.shortName }}</span><span>{{ freePlans()[i] }}</span></td>
+          }
+        </tr>
+        <tr>
+          <th scope="row">What the price covers</th>
+          <td class="own">
+            <span class="name" aria-hidden="true">pplCRM</span>
+            <a routerLink="/pricing" class="font-semibold text-primary hover:underline">All pplCRM prices</a>
+          </td>
+          @for (tool of tools(); track tool.slug) {
+          <td>
+            <span class="name" aria-hidden="true">{{ tool.shortName }}</span>
+            <a [routerLink]="tool.href" fragment="prices" class="font-semibold text-primary hover:underline"
+              >{{ tool.shortName }} details</a
+            >
+          </td>
+          }
+        </tr>
+      </tbody>
+    </table>
+    <details class="mt-4 max-w-[820px] text-[15px] leading-relaxed">
+      <summary class="cursor-pointer font-semibold">How we compared the prices</summary>
+      <ul class="mt-2 flex list-disc flex-col gap-1.5 pl-5">
+        @for (note of priceNotes; track note) {
+        <li>{{ note }}</li>
+        }
+        <li>Each company counts people in its own way. Some charge for every contact, and some charge one price.</li>
+        <li>
+          Regular prices in US dollars, billed monthly, before tax and discounts. Each product’s page has the date we
+          checked and links to the sources.
+        </li>
+      </ul>
+    </details>
+  </section>
+
+  <section class="story story-wrap px-6 pb-14 pt-12 md:pb-20 md:pt-16">
+    <div class="flex flex-wrap items-end justify-between gap-x-8 gap-y-2">
+      <div>
+        <h2 class="text-[34px] font-extrabold leading-tight tracking-[-0.03em]">{{ featuresHeading() }}</h2>
+        <p class="mt-1 text-[17px]">{{ everyFeature() ? 'Every feature on our list, by topic.' : view().focus }}</p>
+      </div>
+      <label class="flex min-h-11 cursor-pointer items-center gap-3 text-[17px] font-semibold">
+        <input
+          id="only-differences"
+          type="checkbox"
+          class="toggle toggle-primary"
+          [checked]="onlyDifferences()"
+          (change)="onlyDifferences.set(!onlyDifferences())"
+        />
+        Only show differences
+      </label>
+    </div>
+    <ul class="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-[15px]" aria-label="What the signs mean">
+      @for (support of legend; track support) {
+      <li><pc-support-mark [support]="support" /></li>
+      }
+    </ul>
+
+    @for (group of groups(); track group.id) { @if (group.label) {
+    <h3 class="mt-10 text-2xl font-bold tracking-[-0.02em]">{{ group.label }}</h3>
+    }
+    <table class="compare mt-4" [attr.aria-label]="group.label || featuresHeading()">
+      <thead>
+        <tr>
+          <th scope="col">Feature</th>
+          <th scope="col" class="own">pplCRM</th>
+          @for (tool of tools(); track tool.slug) {
+          <th scope="col">{{ tool.name }}</th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of group.rows; track row.key) {
+        <tr>
+          <th scope="row">
+            {{ row.label }}
+            <button
+              type="button"
+              class="block cursor-pointer py-0.5 text-[15px] font-semibold text-primary hover:underline"
+              [attr.aria-expanded]="row.isOpen"
+              [attr.aria-label]="(row.isOpen ? 'Hide details of ' : 'Details of ') + row.label"
+              (click)="toggleRow(row.key)"
+            >
+              {{ row.isOpen ? 'Hide details' : 'Details' }}
+            </button>
+          </th>
+          <td class="own">
+            <span class="name" aria-hidden="true">pplCRM</span>
+            <div>
+              <pc-support-mark [support]="row.own.support" />
+              @if (row.ownPlan) {
+              <span class="block">{{ row.ownPlan }}</span>
+              } @if (row.isOpen) {
+              <p class="mt-1.5">{{ row.own.note }}</p>
+              }
+            </div>
+          </td>
+          @for (other of row.others; track other.tool.slug) {
+          <td>
+            <span class="name" aria-hidden="true">{{ other.tool.shortName }}</span>
+            <div>
+              <pc-support-mark [support]="other.answer.support" />
+              @if (other.answer.plan; as plan) {
+              <span class="block">{{ plan }}</span>
+              } @if (row.isOpen) {
+              <p class="mt-1.5">
+                {{ other.answer.note }} @if (other.answer.source; as source) {
+                <a
+                  [href]="source"
+                  class="whitespace-nowrap font-semibold text-primary hover:underline"
+                  [attr.aria-label]="'Source for ' + row.label + ' in ' + other.tool.shortName"
+                  >Source ↗</a
+                >
+                }
+              </p>
+              }
+            </div>
+          </td>
+          }
+        </tr>
+        }
+      </tbody>
+    </table>
+    } @empty {
+    <p class="mt-6 text-lg">These products give the same answers for these features.</p>
+    }
+    <button
+      type="button"
+      class="btn btn-lg mt-7 rounded-[10px] border-night bg-night text-[17px] font-bold text-white hover:bg-night-soft"
+      [attr.aria-expanded]="everyFeature()"
+      (click)="everyFeature.set(!everyFeature())"
+    >
+      {{ everyFeature() ? 'Show the main features only' : 'Compare all features' }}
+    </button>
+
+    <h3 class="mt-12 text-2xl font-bold tracking-[-0.02em]">When would you choose the other product?</h3>
+    <ul class="mt-3 flex flex-wrap gap-x-7 gap-y-2 text-[17px]">
+      @for (tool of tools(); track tool.slug) {
+      <li>
+        <a [routerLink]="tool.href" class="font-semibold text-primary hover:underline"
+          >pplCRM or {{ tool.shortName }} →</a
+        >
+      </li>
+      }
+    </ul>
+    <p class="mt-6 max-w-[820px] text-[15px] leading-relaxed text-base-content/75">
+      We checked each company’s own website on {{ verifiedOn }} or later. Each product’s page has its date. “Not found”
+      means we couldn’t find the feature there. Where a feature needs a certain plan, we name it. The product names are
+      trademarks of their owners, and pplCRM isn’t affiliated with them.
+    </p>
+  </section>
+  }
+
+  <pc-connected-band />
+  <pc-closing-band [story]="closing" [signupUrl]="signupUrl()" [showCrowd]="false" [showWalkthrough]="true" />
 </main>
-<pc-site-footer />
+<pc-site-footer [signupUrl]="signupUrl()" />

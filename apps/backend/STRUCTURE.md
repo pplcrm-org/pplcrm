@@ -65,7 +65,15 @@ apps/
           2026-12-26-z-event-checkin-links.ts
           2026-12-27-donation-page-gifts.ts
           2026-12-28-donation-returns.ts
-          2026-12-29-automation-conditions-campaign.ts
+          2026-12-30-a-active-jobs-index.ts
+          2026-12-30-b-workspace-scoped-file-keys.ts
+          2026-12-30-campaign-addon-and-extra-seats.ts
+          2026-12-31-custom-fields.ts
+          2026-12-31-f-claimable-jobs-index.ts
+          2026-12-31-h-sms-limits.ts
+          2026-12-31-i-team-lead-workspace.ts
+          2026-12-31-k-boundary-set-size.ts
+          2026-12-31-l-automation-conditions-campaign.ts
           schema.sql
         config/
           email-folders.config.ts
@@ -89,6 +97,7 @@ apps/
             inbox-purge.handlers.ts
             lists.handlers.ts
             maintenance.handlers.ts
+            missed-events.handlers.ts
             newsletter-images.handlers.ts
             newsletter.handlers.ts
             notifications.handlers.ts
@@ -100,6 +109,8 @@ apps/
             workflows.handlers.ts
           failure-hooks.ts
           job-handlers.ts
+          missed-sendgrid-events.ts
+          missed-stripe-events.ts
           runtime.ts
         lib/
           csv-import/
@@ -107,6 +118,7 @@ apps/
           gis/
             boundary-data/
               README.md
+            boundary-areas.ts
             boundary-jobs.ts
             boundary-match.ts
             boundary-set-order.ts
@@ -118,8 +130,11 @@ apps/
             geocode-provider-state.ts
             geocode-queue.ts
             geocoding.ts
+            geojson-size.ts
             point-in-polygon.ts
           jobs/
+            after-restore-args.ts
+            after-restore.ts
             application-fee-queue.ts
             cron-registry.ts
             failed-workspaces.ts
@@ -129,12 +144,14 @@ apps/
             job-failure-hook.ts
             job-payloads.ts
             job-runtime.ts
+            missed-event-checks.ts
             newsletter-send-state.ts
             reminder-jobs.ts
             reschedule.ts
             stripe-event-order.ts
             stripe-event-owner.ts
             stripe-invoice-shape.ts
+            stripe-recovered-event.ts
             stripe-refunds.ts
             unfinished-records.ts
             unused-upload-queue.ts
@@ -160,6 +177,8 @@ apps/
             email-theme.ts
             email-verifier.service.ts
             from-address-policy.ts
+            html-cleaning-threads.ts
+            html-cleaning.ts
             html-limits.ts
             logo-asset.ts
             mentions-util.ts
@@ -188,6 +207,7 @@ apps/
             route-constants.ts
           sms/
             phone.ts
+            sms-limits.ts
             sms-safe-name.ts
             sms.service.ts
           test-utils/
@@ -203,6 +223,7 @@ apps/
             query-counter.ts
             rows-read.ts
             stripe-invoice-fixtures.ts
+            subscribe-everyone.ts
           address-normalize.ts
           all-tenants-connection.ts
           api-access.ts
@@ -218,6 +239,7 @@ apps/
           crud-router.ts
           csv-stream.ts
           csv.ts
+          custom-fields.repo.ts
           db-pool-errors.ts
           domain-events.ts
           door-survey.ts
@@ -235,6 +257,7 @@ apps/
           hibp.ts
           html-escape.ts
           import-rows.ts
+          keyed-limiter.ts
           like-escape.ts
           link-tokens.ts
           list-campaign.ts
@@ -262,7 +285,9 @@ apps/
           request-id.ts
           request-logging.ts
           request-scope.ts
+          request-slots.ts
           rest-auth.ts
+          retry-wait.ts
           run-again.ts
           savepoint.ts
           scheduled-newsletters.ts
@@ -271,6 +296,7 @@ apps/
           signin-attempts.ts
           sla-policy.ts
           slug.ts
+          staff-account-mail-limit.ts
           stall-origin.ts
           statement-timeout.ts
           storage-key.ts
@@ -281,19 +307,20 @@ apps/
           tag-rules.ts
           tenant-context.ts
           tenant-members.ts
-          time-limit.ts
           token-hash.ts
           tombstone-user.ts
           trust-proxy.ts
           turf-pin.ts
           undone-knock.ts
           upload-content-types.ts
+          uploaded-file-size.ts
           user-activity.repo.ts
           validate-api-key.ts
           validation-message.ts
           volunteer-link-policy.ts
           volunteer-link-resend-limit.ts
           webauthn-challenges.ts
+          work-slots.ts
           workspace-currency.ts
         migrations/
           run-migrations.ts
@@ -340,7 +367,12 @@ apps/
             services/
               billing-shared.ts
               billing-webhook.service.ts
+            address-catch-up.ts
+            campaign-addon.ts
+            contact-limit.ts
             controller.ts
+            extra-seats.ts
+            import-subscribers.ts
             inbox-purge.ts
             paid-quantity.ts
             staff-seats.ts
@@ -434,6 +466,9 @@ apps/
             join-destination-limit.ts
             trpc.router.ts
             verification-code-hash.ts
+          custom-fields/
+            controller.ts
+            trpc.router.ts
           dashboard/
             repositories/
               dashboard.repo.ts
@@ -791,6 +826,7 @@ apps/
           security-headers.ts
         types/
           fastify-jsend.ts
+        after-restore-cli.ts
         health-routes.ts
         kyselyinit.ts
         logger.ts
@@ -805,6 +841,7 @@ apps/
       context.ts
       env.ts
       fastify.server.ts
+      html-cleaning.worker.ts
       instrument.ts
       main.ts
       shutdown.ts

@@ -14,7 +14,6 @@ import {
   isEmailChangePending,
 } from '../../../../../../../libs/common/src';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
-import { initialsOf } from '@uxcommon/components/user-avatar/user-avatar';
 import { Icon } from '@uxcommon/components/icons/icon';
 import { RecordActivities } from '@experiences/activity/ui/record-activities/record-activities';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
@@ -331,8 +330,6 @@ export class UserViewComponent {
     return name || user.email;
   });
 
-  protected readonly initials = computed(() => (this.detail() ? initialsOf(this.displayName()) : null));
-
   protected readonly crumbs = computed<PcBreadcrumb[]>(() => [
     { label: 'Users', route: '/users' },
     { label: this.displayName() || 'User' },
@@ -564,7 +561,17 @@ export class UserViewComponent {
     const name = this.displayName();
     this.lifecycleBusy.set(true);
     try {
-      await this.users.reactivate(id);
+      const { nextSeatCost } = await this.users.getSeatUsage({ skipErrorHandler: true });
+      if (nextSeatCost !== null) {
+        const confirmed = await this.dialogs.confirm({
+          title: 'Reactivate user',
+          message: `All your seats are in use, so reactivating ${name} adds ${nextSeatCost}. We charge your card today for the rest of this billing period.`,
+          variant: 'warning',
+          confirmText: `Reactivate for ${nextSeatCost}`,
+        });
+        if (!confirmed) return;
+      }
+      await this.users.reactivate(id, nextSeatCost !== null);
       this.patchDetail(id, { deactivated_at: null, deletion_scheduled_at: null });
       this.users.triggerRefresh();
       this.alerts.showSuccess(`${name} reactivated. They can sign in again`);

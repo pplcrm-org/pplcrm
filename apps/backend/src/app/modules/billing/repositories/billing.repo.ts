@@ -27,6 +27,27 @@ export class BillingRepo extends BaseRepository<'tenants'> {
       .executeTakeFirst();
   }
 
+  /** How many published events of the workspace have not ended. */
+  public countOpenEvents(tenantId: string): Promise<CountRow | undefined> {
+    return this.db
+      .selectFrom('events')
+      .select((eb) => eb.fn.countAll<string>().as('n'))
+      .where('tenant_id', '=', tenantId)
+      .where('is_published', '=', true)
+      .where('end_time', '>=', new Date())
+      .executeTakeFirst();
+  }
+
+  /** How many volunteer shifts of the workspace have not ended. Each one has a public sign-up page. */
+  public countOpenShifts(tenantId: string): Promise<CountRow | undefined> {
+    return this.db
+      .selectFrom('volunteer_events')
+      .select((eb) => eb.fn.countAll<string>().as('n'))
+      .where('tenant_id', '=', tenantId)
+      .where('end_time', '>=', new Date())
+      .executeTakeFirst();
+  }
+
   /** How many API keys the workspace has. */
   public countApiKeys(tenantId: string): Promise<CountRow | undefined> {
     return this.db
@@ -43,6 +64,16 @@ export class BillingRepo extends BaseRepository<'tenants'> {
       .select((eb) => eb.fn.countAll<string>().as('n'))
       .where('tenant_id', '=', tenantId)
       .where('status', '=', 'active')
+      .executeTakeFirst();
+  }
+
+  /** How many maps with outlines the workspace has. Area names from a CSV file have none. */
+  public countBoundaryMaps(tenantId: string): Promise<CountRow | undefined> {
+    return this.db
+      .selectFrom('boundary_sets')
+      .select((eb) => eb.fn.countAll<string>().as('n'))
+      .where('tenant_id', '=', tenantId)
+      .where('source', '<>', 'import')
       .executeTakeFirst();
   }
 

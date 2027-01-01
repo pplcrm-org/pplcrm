@@ -17,6 +17,9 @@ export interface GridBulkAction {
   run: (ids: string[]) => void;
 }
 
+/** The kind of box a filter value is typed in. */
+export type GridFilterInput = 'text' | 'number' | 'date';
+
 /** What a page is narrowed to, for a page that turns its filters into something else. */
 export interface GridFiltersInForce {
   tags: string[];

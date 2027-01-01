@@ -68,6 +68,7 @@ import { EventsFrontendService } from '@experiences/events/services/events-front
 import { QueryBuilderComponent, QueryBuilderField } from '@frontend/shared/components/query-builder/query-builder';
 import { AuthService } from '../../../auth/auth-service';
 import { CampaignContextService } from '../../../services/campaign-context.service';
+import { CustomFieldsService } from '../../../services/custom-fields.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { UserService } from '../../../services/user.service';
 import { ShiftsService } from '../../shifts/services/shifts-service';
@@ -231,6 +232,7 @@ export class WorkflowFormComponent implements OnInit {
   private readonly listsSvc = inject(ListsService);
   private readonly usersSvc = inject(UserService);
   private readonly campaignContext = inject(CampaignContextService);
+  private readonly customFields = inject(CustomFieldsService);
   private readonly currentUser = inject(AuthService).getUserSignal();
   private readonly eventsSvc = inject(EventsFrontendService);
   private readonly dialogs = inject(ConfirmDialogService);
@@ -371,7 +373,7 @@ export class WorkflowFormComponent implements OnInit {
   protected readonly conditions = signal<QueryBuilderGroupNode>(emptyConditions());
   /** The rules of a smart list of people, so that anything a list can ask, an automation can too. */
   protected readonly conditionFields = computed<QueryBuilderField[]>(() =>
-    listRuleFields('people', this.campaignContext.seatLabel()).map((field) =>
+    listRuleFields('people', this.campaignContext.seatLabel(), this.customFields.fields()).map((field) =>
       FIRST_EDITOR_FIELDS.includes(field.name) ? { ...field, retiredOperators: FIRST_EDITOR_OPS } : field,
     ),
   );
@@ -567,6 +569,7 @@ export class WorkflowFormComponent implements OnInit {
 
   public ngOnInit(): void {
     void this.loadPickers();
+    void this.loadCustomFields();
     const id = this.route.snapshot.paramMap.get('id');
     if (id && id !== 'add') {
       this.isNew.set(false);
@@ -1327,6 +1330,16 @@ export class WorkflowFormComponent implements OnInit {
   }
 
   // ── loaders ────────────────────────────────────────────────────────────────
+  private async loadCustomFields(): Promise<void> {
+    try {
+      await this.customFields.load();
+    } catch (err) {
+      this.alertSvc.showError(
+        getUserErrorMessage(err, 'We couldn’t load your custom fields. Refresh the page to try again.'),
+      );
+    }
+  }
+
   private async loadPickers(): Promise<void> {
     const page = { limit: 1000 };
     // The server answers someone limited to one campaign with that campaign's records only.

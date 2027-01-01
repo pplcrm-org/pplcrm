@@ -7,15 +7,20 @@ import {
   applyHouseholdMatches,
   applyHouseholdMatchesBatch,
   matchHouseholdBoundaries,
-  matchPointToSets,
+  matchPointsToSets,
   requiredSetIdsForTenant,
 } from './boundary-match';
-import { invalidateBoundarySetCache, loadBoundarySets } from './boundary-store';
+import { invalidateBoundarySetCache } from './boundary-store';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test reaches the shared Kysely handle
 const db = (BaseRepository as any)._db;
 
 const rand = (): string => String(Math.floor(Math.random() * 100000000) + 10000000);
+
+/** The areas of the given maps that contain one point. */
+async function matchPointToSets(tenantId: string, lat: number, lng: number, setIds: string[]) {
+  return (await matchPointsToSets(db, tenantId, [{ lat, lng }], setIds)).matches[0] ?? [];
+}
 
 /** An axis-aligned box, as a GeoJSON Polygon. */
 function box(minLng: number, minLat: number, maxLng: number, maxLat: number): BoundaryGeometryType {
@@ -81,10 +86,6 @@ describe('boundary matching', () => {
         updatedby_id: userId,
       })
       .execute();
-    // These tests write features straight to the table rather than through the controller, so the
-    // set row's updated_at is never bumped and the matcher's cache version would not change. Clear
-    // the entry explicitly, exactly as the controller does after a save.
-    invalidateBoundarySetCache(setId);
   }
 
   async function makeHousehold(lat: number, lng: number): Promise<string> {
@@ -110,7 +111,10 @@ describe('boundary matching', () => {
   beforeEach(async () => {
     tenantId = rand();
     userId = rand();
-    await db.insertInto('tenants').values({ id: tenantId, name: 'Boundary Test Tenant' }).execute();
+    await db
+      .insertInto('tenants')
+      .values({ id: tenantId, name: 'Boundary Test Tenant', subscription_plan: 'movement' })
+      .execute();
     await db
       .insertInto('authusers')
       .values({
@@ -171,7 +175,7 @@ describe('boundary matching', () => {
     await addFeature(precincts, 'Precinct 12', box(-83.1, 39.9, -82.9, 40.1));
 
     const householdId = await makeHousehold(40, -83);
-    const matches = await matchPointToSets(db, tenantId, 40, -83, [cd, sldu, sldl, precincts]);
+    const matches = await matchPointToSets(tenantId, 40, -83, [cd, sldu, sldl, precincts]);
     expect(matches).toHaveLength(4);
 
     await applyHouseholdMatches(db, tenantId, householdId, matches);
@@ -198,7 +202,7 @@ describe('boundary matching', () => {
     await addFeature(precincts, 'Ward 5 Precinct 2', box(-71.06, 42.34, -71.04, 42.36));
 
     const householdId = await makeHousehold(42.35, -71.05);
-    const matches = await matchPointToSets(db, tenantId, 42.35, -71.05, [wards, precincts]);
+    const matches = await matchPointToSets(tenantId, 42.35, -71.05, [wards, precincts]);
     await applyHouseholdMatches(db, tenantId, householdId, matches);
 
     const stored = await db
@@ -229,7 +233,7 @@ describe('boundary matching', () => {
     await addFeature(newMap, 'Ottawa Centre (new)', box(-76, 45, -75, 46));
 
     const householdId = await makeHousehold(45.4, -75.7);
-    const matches = await matchPointToSets(db, tenantId, 45.4, -75.7, [oldMap, newMap]);
+    const matches = await matchPointToSets(tenantId, 45.4, -75.7, [oldMap, newMap]);
     await applyHouseholdMatches(db, tenantId, householdId, matches);
 
     const stored = await db
@@ -247,9 +251,9 @@ describe('boundary matching', () => {
     await addFeature(setId, 'Zulu', box(-75.8, 45.3, -75.6, 45.5));
     await addFeature(setId, 'Alpha', box(-75.75, 45.35, -75.55, 45.55));
 
-    const first = await matchPointToSets(db, tenantId, 45.4, -75.7, [setId]);
+    const first = await matchPointToSets(tenantId, 45.4, -75.7, [setId]);
     invalidateBoundarySetCache();
-    const second = await matchPointToSets(db, tenantId, 45.4, -75.7, [setId]);
+    const second = await matchPointToSets(tenantId, 45.4, -75.7, [setId]);
 
     expect(first).toHaveLength(1);
     expect(first[0]?.name).toBe('Alpha');
@@ -260,7 +264,7 @@ describe('boundary matching', () => {
     const setId = await makeSet({ slug: 'small', label: 'Small', jurisdiction: 'other', role: 'subdivision' });
     await addFeature(setId, 'Inner', box(-75.8, 45.3, -75.6, 45.5));
 
-    expect(await matchPointToSets(db, tenantId, 10, 10, [setId])).toEqual([]);
+    expect(await matchPointToSets(tenantId, 10, 10, [setId])).toEqual([]);
   });
 
   it('leaves imported districts alone when geometry-derived areas are replaced', async () => {
@@ -280,7 +284,7 @@ describe('boundary matching', () => {
       .values({ tenant_id: tenantId, household_id: householdId, set_id: imported, name: 'OH-3', code: null })
       .execute();
 
-    const matches = await matchPointToSets(db, tenantId, 45.4, -75.7, [drawn]);
+    const matches = await matchPointToSets(tenantId, 45.4, -75.7, [drawn]);
     await applyHouseholdMatches(db, tenantId, householdId, matches);
 
     const stored = await db
@@ -347,11 +351,11 @@ describe('boundary matching', () => {
       ],
     });
 
-    const matches = await matchPointToSets(db, tenantId, 45.4, -75.7, [setId]);
+    const matches = await matchPointToSets(tenantId, 45.4, -75.7, [setId]);
     expect(matches.map((m) => m.name)).toEqual(['Zone 3D']);
   });
 
-  it('skips imported sets when loading, because they have no polygons', async () => {
+  it('does not consult imported sets, because they have no polygons', async () => {
     const imported = await makeSet({
       slug: 'imported-2',
       label: 'From the voter file',
@@ -359,7 +363,10 @@ describe('boundary matching', () => {
       role: 'seat_area',
       source: 'import',
     });
-    expect(await loadBoundarySets(db, tenantId, [imported])).toEqual([]);
+    expect(await matchPointsToSets(db, tenantId, [{ lat: 40, lng: -83 }], [imported])).toEqual({
+      setIds: [],
+      matches: [[]],
+    });
   });
 
   it('requires every map the workspace holds that has polygons, whatever its campaigns contest', async () => {
@@ -428,12 +435,11 @@ describe('boundary matching', () => {
     for (let i = 0; i < MAPS; i++) {
       setIds.push(await makeSet({ slug: `many-${i}`, label: `Map ${i}`, jurisdiction: 'other', role: 'subdivision' }));
     }
-    const householdIds = Array.from({ length: HOUSEHOLDS }, () => rand());
-    await db
+    // The database gives the ids: of this many random ones, one may be taken by another spec.
+    const households = await db
       .insertInto('households')
       .values(
-        householdIds.map((id) => ({
-          id,
+        Array.from({ length: HOUSEHOLDS }, () => ({
           tenant_id: tenantId,
           street_num: '1',
           street1: 'Test St',
@@ -442,7 +448,9 @@ describe('boundary matching', () => {
           updatedby_id: userId,
         })),
       )
+      .returning('id')
       .execute();
+    const householdIds = households.map(({ id }: { id: string }) => String(id));
     const stored = async (): Promise<{ name: string; count: number }[]> => {
       const rows = await db
         .selectFrom('household_districts')

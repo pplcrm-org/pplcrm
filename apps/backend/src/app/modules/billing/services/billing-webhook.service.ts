@@ -7,14 +7,17 @@ import {
 import type Stripe from 'stripe';
 import { getPlanDef, maxQuantity, type BillingInterval, type PlanKey } from '@common';
 import { emitDomainEvent } from '../../../lib/domain-events';
-import { queueSkippedHouseholds } from '../../../lib/gis/geocode-queue';
 import { TransactionalEmailService } from '../../../lib/mail/transactional-mail.service';
+import { isRecoveredStripeEvent } from '../../../lib/jobs/stripe-recovered-event';
 import { getStripe } from '../../../lib/stripe-platform-client';
 import { findStaffAlertRecipient } from '../../../lib/tenant-members';
 import { logger } from '../../../logger';
 import { exceededSubscriberCap } from '../../newsletters/send-guards';
 import { queueFreeTierDomainAssociation } from '../../settings/free-tier-domains';
+import { catchUpAddresses } from '../address-catch-up';
 import { syncInboxPurgeSchedule } from '../inbox-purge';
+import { applyCampaignAddon, endCampaignAddonWithoutPlan, isCampaignAddon } from '../campaign-addon';
+import { currentSeatLimit, readSeatColumns } from '../extra-seats';
 import { NOTHING_PAID_BEYOND, paidColumnsAfterChange } from '../paid-quantity';
 import { countStaffSeats, countUsersBeyondFree, endSessionsHeldForOwners } from '../staff-seats';
 import { syncSubscriptionQuantity } from '../subscription-sync';
@@ -26,10 +29,12 @@ import {
   type TenantBillingRow,
   billingRepo,
   cancelSupersededSubscription,
+  extraSeatItem,
   isAlreadyCancelledInStripe,
   isEndedSubscriptionStatus,
   isModifiableSubscriptionStatus,
   planForPriceId,
+  planItem,
   subscriptionPeriodEnd,
   tenantsRepo,
   UNPAID_PLAN_COLUMNS,
@@ -38,11 +43,11 @@ import {
 
 /**
  * Applies a platform Stripe event (a workspace's own pplCRM subscription) to the `tenants` row and
- * runs what follows from it: the inbox-purge schedule, the address-lookup queue and the emails.
+ * runs what follows from it: the inbox-purge schedule, the queues for addresses and the emails.
  *
- * `processWebhookEvent` is what the Stripe webhook worker calls. `handleSubscriptionChange`,
- * `queueSkippedLookups` and `getDowngradeImpact` are public because `BillingController` also uses
- * them, for the plan changes made inside the app; the controller holds one instance.
+ * `processWebhookEvent` is what the Stripe webhook worker calls. `handleSubscriptionChange` and
+ * `getDowngradeImpact` are public because `BillingController` also uses them, for the plan changes made
+ * inside the app; the controller holds one instance.
  */
 /** Marks plan emails sent where Stripe is not connected. */
 const MOCK_PREFIX = '[MOCK] ';
@@ -63,18 +68,24 @@ export class BillingWebhookService {
   public async getDowngradeImpact(auth: { tenant_id: string }): Promise<{
     activeAutomations: number;
     apiKeys: number;
+    boundaryMaps: number;
+    openEvents: number;
+    openShifts: number;
     publishedForms: number;
   }> {
     const countOf = async (rows: Promise<{ n: string | number | bigint } | undefined>): Promise<number> =>
       Number((await rows)?.n ?? 0);
 
-    const [publishedForms, apiKeys, activeAutomations] = await Promise.all([
+    const [publishedForms, openEvents, openShifts, apiKeys, activeAutomations, boundaryMaps] = await Promise.all([
       countOf(billingRepo.countPublishedForms(auth.tenant_id)),
+      countOf(billingRepo.countOpenEvents(auth.tenant_id)),
+      countOf(billingRepo.countOpenShifts(auth.tenant_id)),
       countOf(billingRepo.countApiKeys(auth.tenant_id)),
       countOf(billingRepo.countActiveWorkflows(auth.tenant_id)),
+      countOf(billingRepo.countBoundaryMaps(auth.tenant_id)),
     ]);
 
-    return { activeAutomations, apiKeys, publishedForms };
+    return { activeAutomations, apiKeys, boundaryMaps, openEvents, openShifts, publishedForms };
   }
 
   /**
@@ -123,6 +134,10 @@ export class BillingWebhookService {
     if (!tenantId || !subscriptionId) return;
 
     const bought = await getStripe().subscriptions.retrieve(subscriptionId);
+    if (isCampaignAddon(session)) {
+      await applyCampaignAddon(tenantId, bought);
+      return;
+    }
     if (isEndedSubscriptionStatus(bought.status)) {
       logger.info(
         `[processWebhookEvent] Ignoring checkout.session.completed for ${subscriptionId}: the subscription of ` +
@@ -154,7 +169,7 @@ export class BillingWebhookService {
       return;
     }
 
-    const item = bought.items.data[0];
+    const item = planItem(bought.items.data);
     const priceMatch = planForPriceId(item?.price.id);
     const planName: PlanKey = priceMatch?.plan ?? 'free';
     const interval: BillingInterval = priceMatch?.interval ?? 'month';
@@ -173,6 +188,7 @@ export class BillingWebhookService {
       row: {
         ...size,
         ...(existing ? paidColumnsAfterChange(existing, size, periodEnd, new Date()) : NOTHING_PAID_BEYOND),
+        extra_staff_seats: extraSeatItem(bought.items.data)?.quantity ?? 0,
         stripe_customer_id: customerId,
         subscription_status: bought.status,
         subscription_ends_at: periodEnd,
@@ -234,6 +250,9 @@ export class BillingWebhookService {
    * change of it, is checked against Stripe first. `switchPlan` can change a subscription twice (it
    * brings the paid size back before the plan changes), and the event of its first step still names the
    * old plan after the new one is stored.
+   *
+   * An event found by the daily check for missed events can be weeks old. The subscription is then always
+   * read from Stripe, so that the workspace does not go through states that have passed, with their emails.
    */
   private async handleSubscriptionUpdated(event: Stripe.CustomerSubscriptionUpdatedEvent): Promise<void> {
     let subscription = event.data.object as Stripe.Subscription;
@@ -249,6 +268,12 @@ export class BillingWebhookService {
     );
 
     if (dbTenant) {
+      const isRecovered = isRecoveredStripeEvent(event);
+      if (isRecovered) subscription = await getStripe().subscriptions.retrieve(subscriptionId);
+      if (isCampaignAddon(subscription)) {
+        await applyCampaignAddon(dbTenant.id, subscription);
+        return;
+      }
       // The tenant was matched by CUSTOMER id, but a customer can carry a stray second
       // subscription (see checkout.session.completed above). Only mirror events for the
       // subscription we actually store; a tenant with NO stored id still gets updates so a
@@ -261,18 +286,20 @@ export class BillingWebhookService {
         return;
       }
       if (await this.handledAsNeverPaid(dbTenant, subscription)) return;
-      const priceId = subscription.items.data[0]?.price.id;
+      // Its `customer.subscription.deleted` event moves the workspace to Free, or already has.
+      if (isRecovered && isEndedSubscriptionStatus(subscription.status)) return;
+      const priceId = planItem(subscription.items.data)?.price.id;
       const named = planForPriceId(priceId);
       const differs =
         named != null &&
         (named.plan !== dbTenant.subscription_plan || named.interval !== dbTenant.subscription_interval);
-      if (differs && !this.saysPriceChanged(event, priceId)) {
+      if (differs && !isRecovered && !this.saysPriceChanged(event, priceId)) {
         subscription = await getStripe().subscriptions.retrieve(subscriptionId);
         if (await this.handledAsNeverPaid(dbTenant, subscription)) return;
         // Its `customer.subscription.deleted` event moves the workspace to Free, or already has.
         if (isEndedSubscriptionStatus(subscription.status)) return;
       }
-      const item = subscription.items.data[0];
+      const item = planItem(subscription.items.data);
       const priceMatch = planForPriceId(item?.price.id);
       const previousPlan: string = dbTenant.subscription_plan ?? 'free';
 
@@ -338,6 +365,7 @@ export class BillingWebhookService {
         row: {
           ...size,
           ...paidColumnsAfterChange(dbTenant, size, periodEnd, new Date()),
+          extra_staff_seats: extraSeatItem(subscription.items.data)?.quantity ?? 0,
           subscription_status: subscription.status,
           subscription_ends_at: periodEnd,
         },
@@ -403,7 +431,7 @@ export class BillingWebhookService {
   private saysPriceChanged(event: Stripe.CustomerSubscriptionUpdatedEvent, priceId: string | undefined): boolean {
     const before = event.data.previous_attributes;
     if (before == null) return true;
-    const oldPriceId = before.items?.data[0]?.price?.id;
+    const oldPriceId = planItem(before.items?.data ?? [])?.price.id;
     return oldPriceId != null && oldPriceId !== priceId;
   }
 
@@ -424,6 +452,10 @@ export class BillingWebhookService {
     );
 
     if (dbTenant) {
+      if (isCampaignAddon(subscription)) {
+        await applyCampaignAddon(dbTenant.id, subscription);
+        return;
+      }
       // Matched by CUSTOMER id — cancelling a stray second subscription must not drop a
       // still-paying tenant to Free. Only act on the subscription we store; a tenant with
       // NO stored id still processes the cancellation as a fallback (T2-10b).
@@ -461,6 +493,7 @@ export class BillingWebhookService {
         subscription_ends_at: new Date().toISOString(),
         subscription_quantity: 1,
         subscription_interval: 'month',
+        extra_staff_seats: 0,
         ...NOTHING_PAID_BEYOND,
       },
     });
@@ -474,13 +507,21 @@ export class BillingWebhookService {
     }
   }
 
+  /** The invoice of the event. For an event found by the daily check it is read from Stripe. */
+  private async currentInvoice(
+    event: Stripe.InvoicePaidEvent | Stripe.InvoicePaymentFailedEvent,
+  ): Promise<Stripe.Invoice> {
+    const invoice = event.data.object;
+    return isRecoveredStripeEvent(event) && invoice.id ? getStripe().invoices.retrieve(invoice.id) : invoice;
+  }
+
   /**
    * `invoice.paid`: emits the `payment.event` domain event for the owner's person record, and emails
    * the owner a receipt. The size is not lowered here: by then the renewal has been charged at the old
    * size. `checkTenantUsage` lowers it before the renewal.
    */
   private async handleInvoicePaid(event: Stripe.InvoicePaidEvent): Promise<void> {
-    const invoice = event.data.object as Stripe.Invoice;
+    const invoice = await this.currentInvoice(event);
     const customerId = invoice.customer as string;
     const dbTenant = asTenantBillingRow(
       await tenantsRepo.getOneBy('stripe_customer_id', {
@@ -535,10 +576,12 @@ export class BillingWebhookService {
 
   /**
    * `invoice.payment_failed`: emits the `payment.event` domain event for the owner's person record
-   * and emails the owner that the payment failed, with a link to the billing page.
+   * and emails the owner that the payment failed, with a link to the billing page. Does nothing for a missed
+   * event whose invoice no longer waits for a payment.
    */
   private async handleInvoicePaymentFailed(event: Stripe.InvoicePaymentFailedEvent): Promise<void> {
-    const invoice = event.data.object as Stripe.Invoice;
+    const invoice = await this.currentInvoice(event);
+    if (isRecoveredStripeEvent(event) && invoice.status !== 'open') return;
     const customerId = invoice.customer as string;
     const dbTenant = await tenantsRepo.getOneBy('stripe_customer_id', {
       tenant_id: '1',
@@ -573,15 +616,6 @@ export class BillingWebhookService {
     }
   }
 
-  /** Never throws: a failure here must not undo or hide the plan change it follows. */
-  public async queueSkippedLookups(tenantId: string): Promise<void> {
-    try {
-      await queueSkippedHouseholds(tenantsRepo.db, tenantId);
-    } catch (err) {
-      logger.error({ err }, `Failed to queue address lookups after a plan change for tenant ${tenantId}`);
-    }
-  }
-
   /**
    * Runs the side effects of a subscription landing on `planName`: keep the inbox-purge schedule
    * in step, then (only when `notify` is true) reset the `billing.limit_alerts_sent` dedup flags
@@ -610,8 +644,10 @@ export class BillingWebhookService {
 
     if (!tenant) return;
 
-    // 0. Keep the synced-inbox purge schedule in step with the plan: a downgrade to Free starts
-    // the 30-day deletion clock, an upgrade (including inside the window) cancels it. Runs
+    const campaignAddonEnded = await endCampaignAddonWithoutPlan(tenantId);
+
+    // 0. Keep the synced-inbox purge schedule in step with the plan: a downgrade below Movement
+    // starts the 30-day deletion clock, an upgrade (including inside the window) cancels it. Runs
     // regardless of `notify` — it's an idempotent state mirror, not a notification.
     try {
       await syncInboxPurgeSchedule(tenantsRepo.db, tenantId);
@@ -626,8 +662,8 @@ export class BillingWebhookService {
     }
     // A landing on Free: link verified sending domains to the shared subuser that will send its mail.
     await queueFreeTierDomainAssociation(tenantsRepo.db, tenantId);
-    // Same for addresses saved on a plan without geocoding: an upgrade to Movement looks them up.
-    await this.queueSkippedLookups(tenantId);
+    // Addresses saved without address lookups or boundary maps in the plan get them once it has them.
+    await catchUpAddresses(tenantsRepo.db, tenantId);
 
     if (!notify) return;
 
@@ -644,11 +680,17 @@ export class BillingWebhookService {
     // just shut off and what happens next — the Stripe-portal cancel path shows no warning
     // beforehand, so this message is the education (decision 2026-08-01).
     if ((getPlanDef(planName)?.key ?? 'free') === 'free') {
-      await this.sendDowngradeEducationEmail(tenantId, admin, isMock, tenant.subscription_status === UNPAID_STATUS);
+      await this.sendDowngradeEducationEmail(tenantId, admin, {
+        isMock,
+        isUnpaid: tenant.subscription_status === UNPAID_STATUS,
+        campaignAddonEnded,
+      });
       return;
     }
 
-    const { price, subscribers, seats, emails } = getPlanLimits(planName, quantity, interval);
+    const { price, subscribers, emails } = getPlanLimits(planName, quantity, interval);
+    // Set on a move to Grassroots, which has no inbox. The Stripe portal gives no warning of it.
+    const inboxDeletedOn = await this.inboxDeletionDate(tenantId);
     const mailService = new TransactionalEmailService({ defaultAudience: 'account' });
     await mailService.sendMail({
       to: admin.email,
@@ -657,10 +699,23 @@ export class BillingWebhookService {
         planName: getPlanDef(planName)?.name ?? planName,
         price,
         subscribers,
-        seats,
+        seats: currentSeatLimit(await readSeatColumns(tenantId, tenantsRepo.db)) ?? Number.POSITIVE_INFINITY,
         emails,
+        inboxDeletedOn,
         prefix: isMock ? MOCK_PREFIX : '',
       }),
+    });
+  }
+
+  /** The day the workspace's synced mail will be deleted, as an email states it. Null when none is due. */
+  private async inboxDeletionDate(tenantId: string): Promise<string | null> {
+    const row = await billingRepo.findInboxPurgeSchedule(tenantId);
+    if (row?.inbox_purge_scheduled_at == null) return null;
+    return new Date(row.inbox_purge_scheduled_at).toLocaleDateString('en-US', {
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: 'UTC',
     });
   }
 
@@ -675,8 +730,7 @@ export class BillingWebhookService {
   private async sendDowngradeEducationEmail(
     tenantId: string,
     admin: { email: string | null; first_name: string | null },
-    isMock: boolean,
-    isUnpaid: boolean,
+    { isMock, isUnpaid, campaignAddonEnded }: { isMock: boolean; isUnpaid: boolean; campaignAddonEnded: boolean },
   ): Promise<void> {
     if (!admin.email) return;
     const db = tenantsRepo.db;
@@ -684,11 +738,7 @@ export class BillingWebhookService {
     const impact = await this.getDowngradeImpact({ tenant_id: tenantId });
     const subscribers = await countEmailableSubscribers(tenantId, db);
     const overCap = exceededSubscriberCap('free', 1, subscribers);
-    const tenantRow = await billingRepo.findInboxPurgeSchedule(tenantId);
-    const purgeAt = tenantRow?.inbox_purge_scheduled_at ? new Date(tenantRow.inbox_purge_scheduled_at) : null;
-    const purgeDateLabel = purgeAt
-      ? purgeAt.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
-      : null;
+    const inboxDeletedOn = await this.inboxDeletionDate(tenantId);
 
     const usersToRemove = await countUsersBeyondFree(tenantId, db);
 
@@ -701,10 +751,14 @@ export class BillingWebhookService {
         overCap: overCap == null ? null : { subscribers, cap: overCap },
         tooManyUsers:
           usersToRemove === 0 ? null : { users: await countStaffSeats(tenantId, db), toRemove: usersToRemove },
-        inboxDeletedOn: purgeDateLabel,
+        inboxDeletedOn,
         publishedForms: impact.publishedForms,
+        openEvents: impact.openEvents,
+        openShifts: impact.openShifts,
         apiKeys: impact.apiKeys,
         activeAutomations: impact.activeAutomations,
+        boundaryMaps: impact.boundaryMaps,
+        campaignAddonEnded,
         prefix: isMock ? MOCK_PREFIX : '',
       }),
     });

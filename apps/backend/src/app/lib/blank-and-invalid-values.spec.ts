@@ -40,7 +40,10 @@ const codeOf = (call: Promise<unknown>): Promise<unknown> =>
 
 beforeAll(async () => {
   const by = { tenant_id: tenantId, createdby_id: ownerId, updatedby_id: ownerId };
-  await db.insertInto('tenants').values({ id: tenantId, name: 'Core', subscription_plan: 'movement' }).execute();
+  await db
+    .insertInto('tenants')
+    .values({ id: tenantId, name: 'Core', subscription_plan: 'movement', campaign_addon_status: 'active' })
+    .execute();
   const user = { ...by, password: 'x', verified: true };
   await db
     .insertInto('authusers')

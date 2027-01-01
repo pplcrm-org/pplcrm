@@ -19,7 +19,9 @@ import type { Models } from '../../../../../../../../libs/common/src/lib/kysely.
 @Component({
   selector: 'pc-dg-columns-dropdown',
   template: `
-    <ul class="dropdown-content pc-overlay pc-dropdown-sheet menu sm:rounded-box z-[1] sm:w-64 p-2">
+    <ul
+      class="dropdown-content pc-overlay pc-dropdown-sheet menu sm:rounded-box z-[1] flex-nowrap sm:max-h-[70vh] sm:w-64 sm:overflow-y-auto p-2"
+    >
       <!-- flex-row beats DaisyUI's .menu li column stacking so the three
            bulk actions sit on one row. -->
       <li class="px-2 py-1 flex flex-row flex-wrap gap-2">

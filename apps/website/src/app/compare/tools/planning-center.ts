@@ -1,0 +1,235 @@
+import type { ToolComparison } from '../compare-types';
+
+/** From Planning Center’s own pages. See `VERIFIED_ON` for the date they were read. */
+export const PLANNING_CENTER: ToolComparison = {
+  chooseThem: [
+    'You check children in on Sundays and need labels and pickup codes.',
+    'You plan services, teams and music in the same place.',
+    'You sell event places or take payment for camps.',
+    'You want an app for your members.',
+  ],
+  chooseUs: [
+    'You visit people at home and want volunteers to record visits on their phones.',
+    'You need a shared inbox for Gmail or Microsoft mail.',
+    'You want your records stored in Canada.',
+    'You also run a campaign or a constituency office, in a separate workspace.',
+  ],
+  readingNote:
+    'Planning Center is a set of products. People is free, and you subscribe to each of the others separately. We name the product you’d need under each answer.',
+  answers: {
+    free_plan: {
+      support: 'yes',
+      note: 'People is free. Each other product has a free level, such as ten donations a month or five signup attendees.',
+      plan: 'People; free level of each other product',
+      source: 'https://help.planningcenter.com/en/136588-planning-center-faq.html',
+    },
+    contact_billing: {
+      support: 'yes',
+      note: 'People records are free and unlimited. The other products are priced on their own usage.',
+      source: 'https://help.planningcenter.com/en/136790-planning-center-pricing.html',
+    },
+    households: {
+      support: 'yes',
+      note: 'Households group family members, with roles for parents or guardians, children and other adults. Limit is 20 people.',
+      plan: 'People',
+      source: 'https://help.planningcenter.com/en/138577-households.html',
+    },
+    organizations: {
+      support: 'unlisted',
+      note: 'We found no company record. The help article gives a business donor a second donor profile with a different email address.',
+    },
+    custom_fields: {
+      support: 'yes',
+      note: 'Managers add custom tabs and fields, including text, date, dropdown and checkbox types.',
+      plan: 'People',
+      source: 'https://help.planningcenter.com/en/138571-manage-custom-fields.html',
+    },
+    tags: {
+      support: 'partial',
+      note: 'People tags exist in Services only, plus member tags in Groups. In People, custom fields and lists do this job.',
+      plan: 'Services or Groups',
+      source: 'https://help.planningcenter.com/en/142861-organize-people-with-tags.html',
+    },
+    smart_lists: {
+      support: 'yes',
+      note: 'Rule-based lists use activity from every product. A list can refresh automatically on a chosen schedule.',
+      plan: 'People',
+      source: 'https://help.planningcenter.com/en/139198-list-settings.html',
+    },
+    duplicates: {
+      support: 'yes',
+      note: 'A duplicate detector suggests matches and managers merge the two profiles.',
+      plan: 'People',
+      source: 'https://help.planningcenter.com/en/138561-how-and-why-duplicate-profiles-are-created.html',
+    },
+    import_export: {
+      support: 'yes',
+      note: 'CSV import with field matching, and CSV export of the whole database or of one list.',
+      plan: 'People',
+      source: 'https://help.planningcenter.com/en/138570-export-data.html',
+    },
+    timeline: {
+      support: 'yes',
+      note: 'The Activity tab combines activity from all products. Emails and notes are on separate tabs of the profile.',
+      plan: 'People',
+      source: 'https://help.planningcenter.com/en/139169-track-a-person-s-activity.html',
+    },
+    newsletters: {
+      support: 'partial',
+      note: 'Basic-format list emails, scheduled up to one month ahead. Lists over 500 people, or styled designs, need the Mailchimp integration.',
+      plan: 'People',
+      source: 'https://help.planningcenter.com/en/139176-send-an-email-to-a-list.html',
+    },
+    resend_nonopeners: {
+      support: 'unlisted',
+      note: 'We found no mention in the list email or message history articles.',
+    },
+    email_automation: {
+      support: 'yes',
+      note: 'Lists and forms trigger template emails. Workflow steps can send emails automatically, with waiting time between steps.',
+      plan: 'People',
+      source: 'https://help.planningcenter.com/en/139179-automate-emails.html',
+    },
+    shared_inbox: {
+      support: 'unlisted',
+      note: 'We found no connected team mailbox. Replies to emails sent by hand from a workflow card show on that card.',
+    },
+    tasks: {
+      support: 'yes',
+      note: 'Tasks have a due date, can repeat, and can be assigned to a collaborator on the task list.',
+      plan: 'Home',
+      source: 'https://help.planningcenter.com/en/138489-use-tasks-for-to-do-lists.html',
+    },
+    casework: {
+      support: 'yes',
+      note: 'Workflows move a card for each person through steps, with assignees, notes, emails and snooze.',
+      plan: 'People',
+      source: 'https://help.planningcenter.com/en/139203-workflow-overview.html',
+    },
+    response_targets: {
+      support: 'yes',
+      note: 'Each workflow step can have an overdue timeframe. Late cards get a badge and the assignee gets one notification.',
+      plan: 'People',
+      source: 'https://help.planningcenter.com/en/139204-create-a-workflow.html',
+    },
+    donation_pages: {
+      support: 'yes',
+      note: 'Card donations through the Church Center web page and app, for churches in the US, Canada, Australia and New Zealand.',
+      plan: 'Giving',
+      source: 'https://help.planningcenter.com/en/138351-giving-overview.html',
+    },
+    recurring_gifts: {
+      support: 'yes',
+      note: 'Weekly, every other week, monthly or twice monthly, set up by the donor or an administrator.',
+      plan: 'Giving',
+      source: 'https://help.planningcenter.com/en/138387-recurring-donations.html',
+    },
+    donor_self_service: {
+      support: 'yes',
+      note: 'Donors see giving history, statements and pledges, and edit recurring donations, in Church Center.',
+      plan: 'Giving',
+      source: 'https://help.planningcenter.com/en/140951-manage-your-giving-information.html',
+    },
+    cra_receipts: {
+      support: 'yes',
+      note: 'Giving can generate official CRA donor receipts with a receipt number and replacement receipt number.',
+      plan: 'Giving',
+      source: 'https://help.planningcenter.com/en/138407-create-and-share-donor-statements.html',
+    },
+    giving_statements: {
+      support: 'yes',
+      note: 'Statements for any date range, sent by email or printed, with an optional cover letter.',
+      plan: 'Giving',
+      source: 'https://help.planningcenter.com/en/138407-create-and-share-donor-statements.html',
+    },
+    offline_gifts: {
+      support: 'yes',
+      note: 'Cash and cheques are entered by hand in batches. Cheque readers are supported.',
+      plan: 'Giving',
+      source: 'https://help.planningcenter.com/en/138396-cash-and-check-donations.html',
+    },
+    accounting_export: {
+      support: 'yes',
+      note: 'Sends payouts to QuickBooks Online as journal entries, one at a time, by hand. Cash and cheque gifts are not synced.',
+      plan: 'Giving or Registrations',
+      source: 'https://help.planningcenter.com/en/221742-sync-payouts-to-quickbooks-online.html',
+    },
+    event_registration: {
+      support: 'yes',
+      note: 'Public signups with attendee questions, capacity limits and waitlists, shown in Church Center.',
+      plan: 'Registrations',
+      source: 'https://help.planningcenter.com/en/139321-share-your-public-signups.html',
+    },
+    event_checkin: {
+      support: 'yes',
+      note: 'Registrations has an attendance roster. A signup synced with Check-Ins adds check-in stations and printed labels.',
+      plan: 'Registrations or Check-Ins',
+      source: 'https://help.planningcenter.com/en/139344-take-attendance-for-registrations-signups.html',
+    },
+    volunteer_shifts: {
+      support: 'yes',
+      note: 'Schedulers request volunteers for positions, or volunteers place themselves on the schedule with signup sheets.',
+      plan: 'Services',
+      source: 'https://help.planningcenter.com/en/142882-schedule-with-signup-sheets.html',
+    },
+    volunteer_teams: {
+      support: 'yes',
+      note: 'Teams have positions, leaders and members. Groups is a separate product for other kinds of groups.',
+      plan: 'Services',
+      source: 'https://help.planningcenter.com/en/140130-create-or-edit-a-team.html',
+    },
+    turf_cutting: { support: 'unlisted', note: 'We found no mention in the help centre or product pages.' },
+    electoral_districts: { support: 'unlisted', note: 'We found no mention in the help centre or product pages.' },
+    walk_sheets: {
+      support: 'unlisted',
+      note: 'We found no mention. Lists can be printed as a household report or mailing labels.',
+    },
+    canvass_app: { support: 'unlisted', note: 'We found no mention in the help centre or product pages.' },
+    offline_canvassing: { support: 'unlisted', note: 'We found no mention in the help centre or product pages.' },
+    sign_deliveries: { support: 'unlisted', note: 'We found no mention in the help centre or product pages.' },
+    web_forms: {
+      support: 'yes',
+      note: 'Form answers create or update profiles and can add the person to a workflow. Forms can be embedded.',
+      plan: 'People',
+      source: 'https://help.planningcenter.com/en/139191-forms-overview.html',
+    },
+    petitions: { support: 'unlisted', note: 'We found no petition feature. General forms are available.' },
+    website_builder: {
+      support: 'yes',
+      note: 'Church Center home page and custom pages with a drag-and-drop editor. Addresses always contain .churchcenter; custom domains are not supported.',
+      plan: 'Publishing; Plus or Premium for custom pages',
+      source: 'https://www.planningcenter.com/publishing',
+    },
+    roles: {
+      support: 'yes',
+      note: 'Permission levels are set separately in each product, for example manager, editor and viewer in People.',
+      source: 'https://help.planningcenter.com/en/136861-permissions-in-people.html',
+    },
+    two_factor: {
+      support: 'yes',
+      note: 'Text message or authenticator app codes. Required for organization administrators and billing managers, optional for others.',
+      source: 'https://help.planningcenter.com/en/136813-manage-two-step-verification.html',
+    },
+    audit_log: {
+      support: 'partial',
+      note: 'Giving logs every change and who made it. A separate history covers account access. We found no single log for all products.',
+      plan: 'Giving system logs; security history in Account settings',
+      source: 'https://help.planningcenter.com/en/138366-system-logs.html',
+    },
+    api: {
+      support: 'yes',
+      note: 'One public API with personal access tokens. The help article lists six products it covers.',
+      source: 'https://help.planningcenter.com/en/144877-the-planning-center-api.html',
+    },
+    zapier: {
+      support: 'yes',
+      note: 'Zapier integration built by Planning Center.',
+      source: 'https://www.planningcenter.com/integrations',
+    },
+    data_location: {
+      support: 'no',
+      note: 'Stored in the United States, in AWS data centres in Virginia. No choice of country is offered on the page.',
+      source: 'https://www.planningcenter.com/gdpr',
+    },
+  },
+};

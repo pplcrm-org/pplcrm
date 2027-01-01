@@ -1,6 +1,7 @@
 import { Component, input, output } from '@angular/core';
 import { Icon } from '@icons/icon';
 import { GRID_FILTER_OPERATORS, type GridFilterOption } from '@common';
+import type { GridFilterInput } from '../types';
 
 @Component({
   selector: 'pc-dg-filter-panel',
@@ -15,7 +16,8 @@ export class DataGridFilterPanelComponent {
   public closePanel = output<void>();
   public openAdvanced = output<void>();
   public hasActiveFilters = input<boolean>(false);
-  public inputTypeFor = input<(field: string) => 'number' | 'text'>((_f) => 'text');
+  public inputTypeFor = input<(field: string) => GridFilterInput>((_f) => 'text');
+  public isCount = input<(field: string) => boolean>((_f) => false);
   public labelFor = input<(field: string) => string>((f) => f);
   public optionsFor = input<(field: string) => readonly GridFilterOption[] | null>((_f) => null);
   public operatorsFor = input<(field: string) => readonly GridFilterOption[]>((_f) => GRID_FILTER_OPERATORS.text);

@@ -407,7 +407,7 @@ describe('Sidebar Component', () => {
     }
 
     const FREE: TestUser = { role: 'admin', tenant_plan: 'free' };
-    const GRASSROOTS: TestUser = { role: 'admin', tenant_plan: 'grassroots' };
+    const MOVEMENT: TestUser = { role: 'admin', tenant_plan: 'movement' };
 
     let user: WritableSignal<TestUser | null>;
     let storeCount: WritableSignal<number | null>;
@@ -492,7 +492,7 @@ describe('Sidebar Component', () => {
     });
 
     it('requests the count once and shows it on a plan with the inbox', async () => {
-      build(GRASSROOTS);
+      build(MOVEMENT);
       await settle();
 
       expect(countAssignedOpen).toHaveBeenCalledTimes(1);
@@ -510,7 +510,7 @@ describe('Sidebar Component', () => {
 
     it('leaves the badge empty and shows no error when the count request fails', async () => {
       countAssignedOpen.mockRejectedValue(new Error('Shared inbox (mailbox sync) requires the Grassroots plan'));
-      build(GRASSROOTS);
+      build(MOVEMENT);
       await settle();
 
       expect(countAssignedOpen).toHaveBeenCalledTimes(1);
@@ -524,13 +524,13 @@ describe('Sidebar Component', () => {
       expect(countAssignedOpen).not.toHaveBeenCalled();
       expect(inboxBadge()).toBeNull();
 
-      user.set(GRASSROOTS);
+      user.set(MOVEMENT);
       await settle();
       expect(countAssignedOpen).toHaveBeenCalledTimes(1);
       expect(inboxBadge()).toBe('4');
 
       // A user update that leaves the plan alone (a new avatar) must not ask again.
-      user.set({ ...GRASSROOTS, avatar_url: 'https://example.com/a.png' });
+      user.set({ ...MOVEMENT, avatar_url: 'https://example.com/a.png' });
       await settle();
       expect(countAssignedOpen).toHaveBeenCalledTimes(1);
     });
@@ -551,7 +551,7 @@ describe('Sidebar Component', () => {
       await settle();
       expect(countAssignedOpen).not.toHaveBeenCalled();
 
-      user.set(GRASSROOTS);
+      user.set(MOVEMENT);
       await settle();
 
       expect(countAssignedOpen).toHaveBeenCalledTimes(1);
@@ -559,7 +559,7 @@ describe('Sidebar Component', () => {
     });
 
     it('empties the badge on a downgrade, and a failed request after re-upgrading does not bring the old count back', async () => {
-      build(GRASSROOTS);
+      build(MOVEMENT);
       await settle();
       expect(inboxBadge()).toBe('4');
 
@@ -571,7 +571,7 @@ describe('Sidebar Component', () => {
 
       storeCount.set(null);
       countAssignedOpen.mockRejectedValue(new Error('offline'));
-      user.set(GRASSROOTS);
+      user.set(MOVEMENT);
       await settle();
 
       expect(countAssignedOpen).toHaveBeenCalledTimes(2);
@@ -583,7 +583,7 @@ describe('Sidebar Component', () => {
       const first = deferred();
       const second = deferred();
       countAssignedOpen.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
-      build(GRASSROOTS);
+      build(MOVEMENT);
       inbox.detectChanges();
       expect(countAssignedOpen).toHaveBeenCalledTimes(1);
 
@@ -594,7 +594,7 @@ describe('Sidebar Component', () => {
 
       // Back on a plan with the inbox, with the new request still unanswered: the count asked
       // for before the downgrade must not be on show.
-      user.set(GRASSROOTS);
+      user.set(MOVEMENT);
       inbox.detectChanges();
       await Promise.resolve();
       inbox.detectChanges();
@@ -608,7 +608,7 @@ describe('Sidebar Component', () => {
 
     // S7:UI-5, F3:INB-8
     it('counts again when another campaign is selected, and shows no number until the answer arrives', async () => {
-      build(GRASSROOTS);
+      build(MOVEMENT);
       await settle();
       activeCampaignId.set('office'); // The first load finished: the count already asked for is for this campaign.
       await settle();
@@ -631,7 +631,7 @@ describe('Sidebar Component', () => {
     it('ignores the count of the campaign selected before when it arrives last', async () => {
       const office = deferred();
       countAssignedOpen.mockReturnValueOnce(office.promise).mockResolvedValueOnce(1);
-      build(GRASSROOTS);
+      build(MOVEMENT);
       activeCampaignId.set('office');
       inbox.detectChanges();
       activeCampaignId.set('election');

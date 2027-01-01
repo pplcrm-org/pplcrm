@@ -2,8 +2,9 @@ import type { ExpressionBuilder, JoinBuilder, RawBuilder, Transaction } from 'ky
 import type { AnyEB, AnyQB } from '../../../lib/base.repo';
 import { sql } from 'kysely';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
-import type { SortModelType } from '../../../../../../../libs/common/src';
-import type { JoinedQueryParams, QueryParams } from '../../../lib/base.repo';
+import type { CustomField, SortModelType } from '../../../../../../../libs/common/src';
+import { CUSTOM_FIELD_KEY_PREFIX, customFieldKey, readCustomFieldValues } from '../../../../../../../libs/common/src';
+import type { ColumnMapping, JoinedQueryParams, QueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
 import type { FullScanBatch } from '../../../lib/paging';
 import { FULL_SCAN_BATCH_SIZE, resolvePageWindow } from '../../../lib/paging';
@@ -18,6 +19,7 @@ import {
   seatStatusSelect,
   referencesElectoralAreas,
 } from '../../households/electoral-areas';
+import { CustomFieldsRepo } from '../../../lib/custom-fields.repo';
 import { PERSON_OPTED_OUT_SQL } from '../../../lib/email-opt-outs.repo';
 import { listMemberIds } from '../../../lib/list-campaign';
 import { surveyIssueAnswers } from '../../../lib/survey-issues';
@@ -126,6 +128,37 @@ const PERSON_COMPUTED_FILTER_COLUMNS: Readonly<Record<string, string>> = {
 /** The activity-history columns, as the people queries select them from the stats lateral. */
 const PERSON_STATS_REFS = PERSON_STATS_RULE_FIELDS.map((field) => `pstats.${field}` as const);
 
+type CustomFieldColumns = Readonly<Record<string, ColumnMapping & { isText: boolean }>>;
+
+/** How filters, rules and sorts read each custom field. The id comes from the database, never from the request. */
+export function customFieldColumns(fields: readonly CustomField[]): CustomFieldColumns {
+  return Object.fromEntries(
+    fields.map(({ id, field_type }) => {
+      const value = `(persons.custom_fields->>'${BigInt(id)}')`;
+      const column = {
+        // YYYY-MM-DD text sorts as dates do. The C collation keeps that true in every database.
+        col: field_type === 'number' ? `${value}::numeric` : field_type === 'date' ? `${value} COLLATE "C"` : value,
+        isCast: true,
+        numeric: field_type === 'number',
+        date: field_type === 'date',
+        isText: field_type === 'text',
+      };
+      return [customFieldKey(id), column];
+    }),
+  );
+}
+
+/** The rows with a `custom_field_<id>` key for each custom field, and without the JSON column they came from. */
+function spreadCustomFields(
+  rows: Record<string, unknown>[],
+  fields: readonly CustomField[],
+): Record<string, unknown>[] {
+  return rows.map(({ custom_fields, ...row }) => {
+    const values = readCustomFieldValues(custom_fields);
+    return { ...row, ...Object.fromEntries(fields.map(({ id }) => [customFieldKey(id), values[id] ?? null])) };
+  });
+}
+
 /** The Name column shows first and last name together, so a sort on it is a sort on both. */
 function expandPersonSort(sortModel: SortModelType[] | undefined): SortModelType[] {
   return (sortModel ?? []).flatMap((term) =>
@@ -185,6 +218,8 @@ function idsOnlySortRef(resolved: string, areaSetFields: ReadonlySet<string>): s
 }
 
 export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
+  private readonly customFieldsRepo = new CustomFieldsRepo();
+
   constructor() {
     super('persons');
   }
@@ -259,6 +294,12 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
     // A backend full scan reads fixed-size batches walked by primary key; everything else — which
     // is every request that arrived over tRPC — is clamped to one page as before.
     const isFullScan = input.fullScan != null;
+    // A full scan returns no custom fields either, so it reads them only when a filter or rule names one.
+    const customFields =
+      isFullScan && !JSON.stringify([filterModel, advModel ?? null]).includes(CUSTOM_FIELD_KEY_PREFIX)
+        ? []
+        : await this.customFieldsRepo.list(tenantId, trx);
+    const customColumns = customFieldColumns(customFields);
     // The activity-history rule fields (engagement-stats.ts). Every query here attaches their
     // lateral only when a filter or rule reads one, because Postgres then computes it for every
     // matching person, before the sort and LIMIT. A normal page still returns the columns (the list
@@ -355,6 +396,7 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
       for (const [field, expression] of Object.entries(PERSON_COMPUTED_FILTER_COLUMNS)) {
         q = this.applyCastColumnFilter(q, sql.raw(expression), filterModel[field], { keepBlanks: true });
       }
+      q = this.applyCustomFieldFilters(q, customColumns, filterModel);
       // No `keepBlanks`: the menu's words are "is set, but not", the same rows a smart list matches.
       q = this.applyColumnFilter(q, 'cpf.support_level', filterModel['support_level']);
       q = this.applyColumnFilter(q, 'cpf.voting_status', filterModel['voting_status']);
@@ -448,6 +490,7 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
         // Activity history (days since last gift/knock/open/event/shift, dollars this year,
         // active pledge). Mapped only while the pstats lateral is present, same rule as above.
         ...(includeStats ? personStatsMapping() : {}),
+        ...customColumns,
       };
       q = this.applyAdvancedFilters(q, advModel, columnMapping);
 
@@ -481,6 +524,11 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
     if (input.idsOnly) {
       const sortTerms: { ref: string | RawBuilder<unknown>; groupBy: string[]; dir: 'asc' | 'desc' }[] = [];
       for (const term of expandPersonSort(options.sortModel)) {
+        const customColumn = customColumns[String(term.colId)];
+        if (customColumn) {
+          sortTerms.push({ ref: sql.raw(customColumn.col), groupBy: ['persons.custom_fields'], dir: term.sort });
+          continue;
+        }
         const resolved = resolvePersonSortColumn(term.colId, areaSetFields);
         if (resolved == null) continue;
         if (resolved === 'seat_status') {
@@ -549,6 +597,7 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
         'persons.do_not_contact',
         'persons.deceased_at',
         'persons.senior',
+        ...(customFields.length > 0 ? (['persons.custom_fields'] as const) : []),
         sql.raw<string | null>(PERSON_SUBSCRIPTION_STATUS_SQL).as('subscription_status'),
         // Selected as well as filtered on, because the list builder's live preview evaluates the
         // same rules client-side against these rows (see the pplcrm-lists skill).
@@ -616,6 +665,8 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
       // batches repeat and skip rows. Nothing reads the row order of a membership scan.
       .$if(!isFullScan && !!options.sortModel?.length, (qb) =>
         expandPersonSort(options.sortModel).reduce((acc, sort) => {
+          const customColumn = customColumns[String(sort.colId)];
+          if (customColumn) return acc.orderBy(sql.raw(customColumn.col), sort.sort);
           const col = resolvePersonSortColumn(sort.colId, areaSetFields);
           if (col == null) return acc;
           return acc.orderBy(col, sort.sort);
@@ -633,7 +684,8 @@ export class PersonsGridQueryRepo extends BaseRepository<'persons'> {
       .limit(page.limit)
       .execute();
 
-    const pageRows = isFullScan || needsStats ? rows : await this.withPersonStats(rows, tenantId, campaignId, trx);
+    const withStats = isFullScan || needsStats ? rows : await this.withPersonStats(rows, tenantId, campaignId, trx);
+    const pageRows = customFields.length > 0 ? spreadCustomFields(withStats, customFields) : withStats;
     return { count: totalCount ?? rows.length, rows: pageRows };
   }
 

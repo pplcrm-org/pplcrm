@@ -5,7 +5,7 @@ import type { z } from 'zod';
 import {
   CompaniesImportRowObj,
   HouseholdsImportRowObj,
-  PersonsImportRowObj,
+  PersonsImportFileRowObj,
   TasksImportRowObj,
   importRowLimitFor,
   PLANS_BY_KEY,
@@ -13,9 +13,12 @@ import {
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { ConflictError } from '../../errors/app-errors';
 import { logger } from '../../logger';
+import { contactLimitRefusal } from '../../modules/billing/contact-limit';
+import { subscriberLimitRefusal } from '../../modules/billing/import-subscribers';
 import { CompaniesController } from '../../modules/companies/controller';
 import { HouseholdsController } from '../../modules/households/controller';
 import { ImportsRepo } from '../../modules/imports/repositories/imports.repo';
+import { readImportedPerson } from '../../modules/persons/services/persons-import.stages';
 import { PersonsService } from '../../modules/persons/services/persons.service';
 import { TasksController } from '../../modules/tasks/controller';
 import { IMPORT_STOPPED_MESSAGE, IMPORT_UNREADABLE_MESSAGE, importFailureText } from '../../lib/failure-text';
@@ -343,7 +346,7 @@ export async function handleLegacyImportJob(payload: LegacyImportJobPayload, db:
 
 /** Which shared row schema validates a mapped record, by `data_imports.source`. */
 const CSV_IMPORT_ROW_SCHEMAS: Record<JobPayloadOf<'import_csv'>['source'], z.ZodType> = {
-  persons: PersonsImportRowObj,
+  persons: PersonsImportFileRowObj,
   households: HouseholdsImportRowObj,
   companies: CompaniesImportRowObj,
   tasks: TasksImportRowObj,
@@ -362,13 +365,13 @@ type CsvSkipReason = { row: number; email?: string; reason: string };
  * the counting pass resolves the importing tenant's own limit. An absent tenant/plan fails
  * closed to Free's cap, same as every other plan gate.
  */
-async function resolveTenantImportRowLimit(db: Kysely<Models>, tenantId: string): Promise<number> {
+async function readTenantPlan(db: Kysely<Models>, tenantId: string): Promise<string | null | undefined> {
   const tenant = await db
     .selectFrom('tenants')
     .select('subscription_plan')
     .where('id', '=', tenantId)
     .executeTakeFirst();
-  return importRowLimitFor(tenant?.subscription_plan);
+  return tenant?.subscription_plan;
 }
 
 /**
@@ -694,8 +697,13 @@ async function importNextRows(
   if (!resuming) {
     // Per-plan row cap (5,000 Free / 100,000 paid). Resolved before streaming so the cap the
     // failure message quotes is the tenant's own; a resumed run already passed this gate.
-    const rowLimit = await resolveTenantImportRowLimit(db, payload.tenant_id);
+    const plan = await readTenantPlan(db, payload.tenant_id);
+    const rowLimit = importRowLimitFor(plan);
     let rowCount = 0;
+    // People only: what the contact limit needs to know about the file.
+    let people = 0;
+    let rowsWithEmail = 0;
+    const emails = new Set<string>();
     try {
       const { stream } = await storageService.downloadStream(payload.storage_key);
       const opened = await openCsvStream(stream);
@@ -708,10 +716,18 @@ async function importNextRows(
         }
         if (isSameRecord(record, headers)) continue;
         rowCount += 1;
-        const failure = validateMappedCsvRow(rowSchema, applyColumnMapping(record, payload.mapping), rowCount);
+        const mapped = applyColumnMapping(record, payload.mapping);
+        const failure = validateMappedCsvRow(rowSchema, mapped, rowCount);
         if (failure) {
           preSkipped += 1;
           if (preSkipReasons.length < CSV_SKIP_REASONS_CAP) preSkipReasons.push(failure);
+        } else if (payload.source === 'persons' && rowCount <= rowLimit) {
+          const person = readImportedPerson(mapped);
+          if (person) people += 1;
+          if (person?.email) {
+            rowsWithEmail += 1;
+            emails.add(person.email);
+          }
         }
       }
     } catch (err) {
@@ -737,6 +753,39 @@ async function importNextRows(
     if (rowCount > rowLimit) {
       await failImport(payload, overCapMessage(rowCount, rowLimit));
       return;
+    }
+
+    // Before anything is saved: half a file would be hard to finish later, because rows without an
+    // email address cannot be recognised when the file is imported again.
+    if (payload.source === 'persons') {
+      const refusal = await contactLimitRefusal(
+        payload.tenant_id,
+        plan,
+        {
+          rows: people,
+          rowsWithEmail,
+          emails,
+          duplicateDecision: payload.duplicate_decision ?? 'skip',
+        },
+        db,
+      );
+      const tooManySubscribers =
+        refusal === null && payload.email_consent_at
+          ? await subscriberLimitRefusal(
+              payload.tenant_id,
+              plan,
+              {
+                emails,
+                duplicateDecision: payload.duplicate_decision ?? 'skip',
+                campaignId: payload.campaign_id ?? '',
+              },
+              db,
+            )
+          : null;
+      if (refusal ?? tooManySubscribers) {
+        await failImport(payload, refusal ?? tooManySubscribers ?? '');
+        return;
+      }
     }
 
     // The processors store the count with the rows they accept, so a file without any would show 0.
@@ -826,6 +875,7 @@ async function importNextRows(
       {
         duplicateDecision: payload.duplicate_decision ?? 'skip',
         listName: payload.list_name ?? undefined,
+        emailConsentAt: payload.email_consent_at ?? undefined,
         // The counting pass's validation skips ride the same machinery the wizard's
         // client-side skips used, so History's skipped-rows download covers them. On resume
         // they are already inside the persisted skip_reasons.

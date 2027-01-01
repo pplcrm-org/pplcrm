@@ -16,9 +16,16 @@ import type {
   CompanionVerifyConfirmResult,
   CompanionVerifyKind,
 } from '../../../../../../../libs/common/src';
-import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../../../errors/app-errors';
+import {
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  TooManyRequestsError,
+} from '../../../errors/app-errors';
 import { JOIN_LINK_MAX_LIMIT, joinLinkWarnAt, raisedJoinLinkLimit } from '../../../../../../../libs/common/src';
 import { notificationEnabled } from '../../../lib/profile-preferences';
+import { volunteerAppIsOn } from '../../../lib/plan-gate';
 import { publicOrgName } from '../../../lib/public-tenant';
 import { maskEmail, maskPhone, normalizeE164 } from '../../../lib/sms/phone';
 import { smsSafeName } from '../../../lib/sms/sms-safe-name';
@@ -63,6 +70,12 @@ const JOIN_LINK_FULL = 'This link is full. Ask your organizer for a new one.';
  */
 const JOIN_RESEND_REFUSAL =
   'We can only resend the code to the contact you joined with. Scan the join code again to use a different one.';
+
+/** A limit on texts is reached, so the code has to go by email. On the join path never says who has one. */
+const NO_TEXTS_JOIN = 'We can’t send codes by text right now. Use your email address instead.';
+const NO_TEXTS_USE_EMAIL = 'We can’t send codes by text right now. Get the code by email instead.';
+const NO_TEXTS_NO_EMAIL =
+  'We can’t send codes by text right now, and we have no email address for you. Ask your organizer to add your email address, then open this link again.';
 
 /** Stands for "no campaign" in the Approvals page's `campaign` query parameter. */
 const NO_CAMPAIGN_PARAM = 'none';
@@ -219,7 +232,7 @@ export class AccessSessionService extends CompanionAccessService {
           trx,
         );
       } else {
-        await this.smsService.enqueueSms(
+        const text = await this.smsService.enqueueSms(
           {
             to: destination,
             body: `${orgName} code: ${code}. Expires in 10 minutes.`,
@@ -227,6 +240,12 @@ export class AccessSessionService extends CompanionAccessService {
           },
           trx,
         );
+        // Also undoes the new code, so a code that was sent earlier still works.
+        if (text.status === 'limit') {
+          throw new TooManyRequestsError(
+            kind === 'join' ? NO_TEXTS_JOIN : person.email ? NO_TEXTS_USE_EMAIL : NO_TEXTS_NO_EMAIL,
+          );
+        }
       }
     });
 
@@ -381,13 +400,14 @@ export class AccessSessionService extends CompanionAccessService {
     return this.sessionService.resolveSession(sessionToken);
   }
 
-  /** Resolve either kind of capability token to its tenant + volunteer. */
+  /** Resolve either kind of capability token to its tenant + volunteer. Null without the Campaign add-on. */
   public async resolveLink(kind: CompanionLinkKind, token: string): Promise<ResolvedLink | null> {
     if (kind === 'turf') {
       const assignment = await this.turfAssignmentsRepo.resolveByToken(token);
       if (!assignment) return null;
       if (assignment.expires_at && assignment.expires_at < new Date()) return null;
       bindRequestTenant(assignment.tenant_id);
+      if (!(await volunteerAppIsOn(assignment.tenant_id))) return null;
       return {
         tenant_id: assignment.tenant_id,
         volunteer_person_id: assignment.volunteer_person_id,
@@ -413,6 +433,7 @@ export class AccessSessionService extends CompanionAccessService {
     if (!resolved) return { state: 'dead' };
     const { tenant_id, volunteer } = resolved;
     bindRequestTenant(tenant_id);
+    if (!(await volunteerAppIsOn(tenant_id))) return { state: 'dead' };
     const person = await this.lookups.personContacts(tenant_id, volunteer.person_id);
     const base = {
       volunteerName: person?.first_name ?? undefined,
@@ -457,6 +478,8 @@ export class AccessSessionService extends CompanionAccessService {
       };
     }
 
+    // After the session check: a phone that is signed in may still hold entries to upload.
+    if (!(await volunteerAppIsOn(joinCode.tenant_id))) return { state: 'dead' };
     if (!this.lookups.joinCodeTakesRequests(joinCode)) return { state: 'dead' };
     if (await this.lookups.campaignClosed(joinCode.tenant_id, joinCode.campaign_id)) {
       return { ...shared, state: 'need_identity', closed: true };
@@ -661,7 +684,8 @@ export class AccessSessionService extends CompanionAccessService {
    * blocked at a door is the costlier failure, so this defaults on.
    *
    * No mobile on file, or opted out, is not an error: the email and bell notification
-   * went out regardless, so there is nothing to recover from.
+   * went out regardless, so there is nothing to recover from. The same holds when a limit on
+   * texts is reached.
    */
   private async textInviterForApproval(
     input: { tenant_id: string; admin_id: string; volunteerName: string; orgName: string; token: string },

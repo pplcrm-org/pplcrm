@@ -73,10 +73,18 @@ export class CurrencyService {
 
   /** Format a whole-dollar USD price in the active currency; falls back to USD when no rate. */
   public format(usd: number): string {
-    const code = this.currency();
-    const rate = code === 'USD' ? 1 : this.rates()[code];
-    if (rate == null) return formatCurrency(usd, 'USD');
-    return formatCurrency(Math.round(usd * rate), code);
+    return this.formatConverted(this.convert(usd));
+  }
+
+  /** A USD amount in whole units of the currency on screen. Add and subtract these, not the USD
+   * amounts, so that a total is the sum of the parts shown beside it. */
+  public convert(usd: number): number {
+    return Math.round(usd * (this.shownRate() ?? 1));
+  }
+
+  /** Format an amount that is already in the currency on screen. */
+  public formatConverted(amount: number): string {
+    return formatCurrency(amount, this.shownRate() === null ? 'USD' : this.currency());
   }
 
   /** Rounded monthly-equivalent of an annual USD total, in the active currency (`$24`). The
@@ -84,10 +92,13 @@ export class CurrencyService {
    * showing it must keep the exact annual total alongside plus the rounding disclaimer, since
    * equivalent × 12 ≠ the billed total. */
   public formatMonthlyEquivalent(annualUsd: number): string {
+    return this.formatConverted(Math.round(this.convert(annualUsd) / 12));
+  }
+
+  /** The rate of the active currency, or null when prices stay in USD because no rate is known. */
+  private shownRate(): number | null {
     const code = this.currency();
-    const rate = code === 'USD' ? 1 : this.rates()[code];
-    if (rate == null) return formatCurrency(Math.round(annualUsd / 12), 'USD');
-    return formatCurrency(Math.round(Math.round(annualUsd * rate) / 12), code);
+    return code === 'USD' ? 1 : (this.rates()[code] ?? null);
   }
 
   private init(): void {

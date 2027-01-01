@@ -11,10 +11,10 @@ typography). Pick the right one, and never hand-roll a third table look.
 
 ## Which one?
 
-| Use                                                                    | When                                                                                                                                                                                                                                                            | It owns                                                                                                                                                  |
-| ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`pc-datagrid`** (`apps/frontend/src/app/shared/components/datagrid`) | A generic, homogeneous "rolodex" of records: persons, companies, households, lists, events, shifts, tasks, teams, campaigns, deliveries, forms, files, workflows.                                                                                               | Server-side fetch/sort/filter, inline editing + undo, selection → bulk actions, CSV export/import, grid→detail record-navigation. See `pplcrm-datagrid`. |
-| **`pc-table`** (`libs/uxcommon/src/components/table/table.ts`)         | A bespoke table whose interaction idiom does **not** fit a generic column grid — admin/vocabulary tables (Tags, Issues), a financial ledger (Donations, Pledges), anything with merge/rename actions, callouts, proportional bars, aggregates, or custom cells. | **Chrome only**: the bordered shell, the header style header row, cell density, the skeleton-loading idiom, an optional footer. Nothing else.            |
+| Use                                                                    | When                                                                                                                                                                                                                                                           | It owns                                                                                                                                                  |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`pc-datagrid`** (`apps/frontend/src/app/shared/components/datagrid`) | A generic, homogeneous "rolodex" of records. Today: people, households, companies, lists, events, shifts, donations (grep `<pc-datagrid` for the current pages).                                                                                               | Server-side fetch/sort/filter, inline editing + undo, selection → bulk actions, CSV export/import, grid→detail record-navigation. See `pplcrm-datagrid`. |
+| **`pc-table`** (`libs/uxcommon/src/components/table/table.ts`)         | A bespoke table whose interaction idiom does **not** fit a generic column grid — admin/vocabulary tables (Tags, Issues), a financial ledger (Pledges, Receipts), anything with merge/rename actions, callouts, proportional bars, aggregates, or custom cells. | **Chrome only**: the bordered shell, the header style header row, cell density, the skeleton-loading idiom, an optional footer. Nothing else.            |
 
 **Do not force a bespoke table into `pc-datagrid`** — you will re-implement its escape hatches
 and lose. **Do not hand-roll a raw `<table>`** — you will drift off the shared look (this is
@@ -26,14 +26,16 @@ shells, header styles, hovers and loading treatments before the 2026-07-09 unifi
 Defined **globally** in `apps/frontend/src/styles.css` — a `:root` custom-property block plus a
 `@layer components` block with `.pc-table-shell` and `.pc-table`:
 
-- `--pc-table-header-size` (`text-2xs`, 11px) → the header: medium weight, muted, in sentence case (no
+- `--pc-table-header-size` (`text-2xs`, 12px in the CRM) → the header: medium weight, muted, in sentence case (no
   capitals), on a `base-50` fill. Applied via `.pc-table thead th`.
-- `--pc-table-body-size` (0.75rem = `text-xs`) → **the default size of every body cell**,
+- `--pc-table-body-size` (`text-xs`, 13px in the CRM) → **the default size of every body cell**,
   applied via `.pc-table tbody`. DaisyUI's `.table` would otherwise leave bodies at `text-sm`.
   **Never add `text-sm` to a data cell** — that re-introduces the pre-contract drift. Prose
   inside a body (a guided empty state) may still opt up with a per-instance `text-sm` utility.
 - `--pc-table-header-py` (0.375rem) and `--pc-table-row-py` (0.56rem) → the padding above and below a
-  column heading and a body cell, in every table, the datagrid included.
+  column heading and a body cell, in every table, the datagrid included. The rule that applies them
+  stands in DaisyUI's own layer (`@layer utilities { @layer daisyui.l1 { … } }`), so it wins over
+  DaisyUI's padding and a `py-*` utility on a cell still wins over it.
 - `--pc-table-radius` (0.75rem) + `--color-panel-line` + `bg-base-100` → the `.pc-table-shell`.
 - `.pc-table tbody tr:hover` → a pale `base-200` row hover (80 ms).
 
@@ -107,23 +109,26 @@ Inputs: `columns` (required — colspan for skeleton rows), `loading` (default f
 
 1. **The `<pc-table>` component** — for a **standalone** table that owns its bordered shell.
    Gives you the shell + header slot + skeleton + footer. Use this by default.
-2. **The `.pc-table` class alone** — for a table **embedded in a card/panel** that already
-   supplies the border (e.g. canvassing's turf/coverage/team tables inside `card` sections, the
-   list-view newsletter table). Wrapping those in `<pc-table>` would double the border, so
-   instead put `class="table pc-table"` on the raw `<table>`: the global rules still give it the
-   shared header + density, and the card stays the container. Also the right choice
+2. **The classes alone** — for a table that writes its own `<thead>`/`<tbody>` markup. Put
+   `class="table pc-table"` on the raw `<table>`: the global rules still give it the shared
+   header + density. Where it needs the frame, wrap it in `<div class="pc-table-shell">` yourself
+   (canvassing's turf and team tables, the list-view newsletter table, the tables on a person's
+   page). Where it stands inside a part of a page that needs no frame, leave the shell out and wrap
+   it in `overflow-x-auto` only (canvassing's coverage table, the Dashboard's "Representative
+   performance"). Never both a shell and `<pc-table>`: that doubles the border. Also the right choice
    for a **non-list comparison matrix** (`duplicates/duplicate-group.html`: fields-as-rows, for people, households and companies), where the component's
    header slot doesn't fit — the class binds it to the density token without imposing list chrome.
 
-Rule of thumb: **has its own border → `<pc-table>`; lives inside a bordered card → `.pc-table`
-class.** Either way the header/density/typography come from the one contract.
+Rule of thumb: **a plain list with the shared loading skeleton → `<pc-table>`; a table that needs
+its own markup or no frame → the classes.** Either way the header/density/typography come from the
+one contract.
 
 ## Filter and sort when all rows are in the browser
 
 Use `createTableView({ rows, search, sort })` from `libs/uxcommon/src/components/table/table-view.ts`
 with `<th pcSortHeader="key" [view]="view">`, `<pc-table-filter noun="pledges" [view]="view" />` and
 `<pc-table-no-match>`, and loop over `view.rows()`. Never use it on one page of a server-paged list:
-it would hide rows without saying so. Live: Pledges, Approvals, Newsletters.
+it would hide rows without saying so. Live: Pledges, Donation pages, Approvals (`volunteer-access-page`), Newsletters.
 
 ## Per-row ⋯ actions — always `pc-row-actions`, never a hand-rolled dropdown
 
@@ -150,17 +155,22 @@ the menu as a native **`popover`** (top layer, from the shared `pcMenu` directiv
 - `position-try-fallbacks: flip-block`, so it escapes every `overflow` ancestor and flips above
   the trigger near the viewport bottom. Five pages had each hand-rolled the same DaisyUI dropdown
   and drifted on width/z-index/trigger element before this was unified (2026-07-17). The same
-  applies to the `.pc-table`-class-only / card-embedded case (canvassing) — the card is also an
-  `overflow` context, so use `pc-row-actions` there too.
+  applies to the class-only case (canvassing) — a hand-written `.pc-table-shell` or `overflow-x-auto`
+  wrapper is also an `overflow` context, so use `pc-row-actions` there too.
 
 ## Consumers today
 
-Component (`<pc-table>`): Tags, Issues, Donations, Pledges, Users (`users/ui/users-page.html` —
-summary line, inline role select, kebab menu, seat-aware invite dialog), deliveries-requests,
-deliveries-routes, imports/exports (`imports-page.html`, two tables), forms submissions
+Component (`<pc-table>`): Tags, Issues, Pledges (`donations/ui/pledges-grid.html`), Receipts & statements
+(`donations/ui/donation-receipts-page.html`), Donation pages (`donations/ui/donation-pages-page.ts`),
+Users (`users/ui/users-page.html` — summary line, inline role select, kebab menu, seat-aware invite
+dialog), Approvals (`volunteer-access/ui/volunteer-access-page.html`), deliveries-requests,
+imports/exports (`imports-page.html`, two tables), forms submissions
 (`forms-page.html`), donations tax-tier settings (`settings/donations/parts/donations-tiers-card.html`),
-newsletters (`newsletters/ui/newsletters-page.html` — stat tiles + campaign table with per-row
-Send…/View report actions).
-Class-only (`.pc-table`): canvassing (`canvassing-page.html`, three card-embedded tables),
-list-view newsletters (`lists/ui/list-view.html`), the duplicates comparison table (`duplicates/duplicate-group.html`). Read one
-of the matching kind before adding the next — copy the proven structure.
+the maps list (`settings/boundaries/parts/boundaries-list-view.html`), the turf walk sheet
+(`canvassing/ui/turf-walk-sheet.html`), the Dashboard's "Past their target" table (`summary/sla-details.html`),
+newsletters (`newsletters/ui/newsletters-page.html`).
+Class-only (`.pc-table`): canvassing (`canvassing-page.html`, three tables; also `turf-detail-page.html`,
+`live-tab.html`, `assign-turfs-page.html`), list-view newsletters (`lists/ui/list-view.html`), the record
+pages (`person-view.html`, `team-view.html`, `event-view.html`, `donation-view.html`), the Dashboard
+(`summary/summary.html`), the duplicates comparison table (`duplicates/duplicate-group.html`). Grep
+`pc-table` for the full list. Read one of the matching kind before adding the next — copy the proven structure.

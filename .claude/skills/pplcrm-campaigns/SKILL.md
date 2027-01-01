@@ -31,6 +31,12 @@ person columns, NULL = "not one". No system tags remain; the `system-tags.ts` ma
   must not wipe voting status). Enums live in `libs/common/src/lib/schemas/campaigns.schema.ts`.
 - `campaign_subscriptions` — per-campaign email CONSENT: `status subscribed|pending|unsubscribed`;
   express-vs-implied is `consent_source (form|import|manual|copied|canvass|donor_portal)`, not a status.
+  `import` rows are written by the people import when the user answers that everyone in the file agreed
+  (`subscribeImportedPersons`; who and when is in `data_imports.metadata.email_consent`). It never changes an
+  existing row and starts no `new_subscriber` automation. The wizard shows the new price first
+  (`billing/import-subscribers.ts`, `imports/ui/subscriber-price-note.ts`).
+- **Subscribed people are what a workspace pays for** (`billing/subscriber-count.ts`). A new code path that
+  subscribes people must end in `queueUsageLimitCheck`. Emitting `person.subscription_changed` (one person) or `people.subscribed` (many) does that.
 - `email_opt_outs` — the person's own unsubscribe, for the WHOLE organization. See the next section.
 - `email_suppressions` — GLOBAL address health per (tenant, email): hard_bounce / spam_complaint /
   manual. Fed by the SendGrid webhook route.
@@ -73,7 +79,8 @@ It replaces the older rule that a newsletter unsubscribe ended one campaign's su
 
 ## What office a campaign contests (nine columns, added 2026-08-02)
 
-`2026-08-02-a-campaign-jurisdiction.ts` added nine columns to `campaigns`. Three carry CHECK
+`campaigns` has nine office columns (now part of the `schema.sql` baseline; the dated migration
+that added them was folded in by the re-squash). Three carry CHECK
 constraints; keep those value lists in step with `JURISDICTION_IDS`, `SEAT_TYPES` and `CHAMBERS` in
 `libs/common/src/lib/jurisdictions/`.
 
@@ -143,12 +150,16 @@ layers a workspace's households are matched against.
 - **Membership is admin-assigned.** `authusers.campaign_id` (nullable FK; NULL = office) is the
   campaign an Editor/Viewer belongs to — set by an admin on the Users page / user detail page /
   invite dialog (`InviteAuthUserObj`/`UpdateAuthUserObj.campaign_id`, validated by
-  `AuthController.resolveAssignableCampaignId`: must be a live tenant campaign; office stores as
+  `resolveAssignableCampaignId` in `modules/auth/services/user-admin.service.ts`: must be a live
+  tenant campaign; office stores as
   NULL). Admins/owners are never scoped by it ("All campaigns"). Archiving a campaign clears its
-  members' `campaign_id` back to NULL and closes its deliveries — cancels live routes and declines
-  open yard-sign requests via `DeliveriesController.closeCampaignDeliveries` (the open-request slot
-  is per-household tenant-wide; see `pplcrm-deliveries`) — all in the same transaction
-  (`CampaignsController.archive`).
+  members' `campaign_id` back to NULL, closes its deliveries — retires its delivery turfs (links
+  revoked, undelivered requests back in the pool) and declines open yard-sign requests via
+  `DeliveryRequestsService.closeCampaignDeliveries` (the open-request slot
+  is per-household tenant-wide; see `pplcrm-deliveries`) — and unschedules its newsletters
+  (`unscheduleNewsletters`), all in the same transaction (`CampaignsController.archive`), which
+  first takes `lockForArchiving` so a send, a schedule or a public submission is either finished
+  before it or refused.
 - No campaign in the auth token. For **admins/owners** the active context lives in
   `profiles.preferences.active_campaign_id`; `campaigns.getContext` returns every campaign + active
   id (falls back to the office), `setActiveCampaign` (admin/owner-only) persists it. For

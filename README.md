@@ -141,9 +141,13 @@ migrates and truncates. Some share the queue and take an advisory lock — see
 
 ## 📦 Deployment
 
-Deployment is automated by `.github/workflows/deploy.yml`; there is nothing to run by hand.
+A release is started by hand and does the rest itself: "Run workflow" under Actions → Deploy, or
+`gh workflow run deploy.yml --ref main`. A merge to `main` publishes nothing.
+The list "What to publish" there offers everything, the website, the front end, the back end, or the front
+end and back end together.
 
-- Every PR runs `verify.yml` (lint → test → build → e2e); `main` is gated by the same workflow.
+- Every PR runs the parts of `verify.yml` (lint, tests, builds, e2e) that its files can break. A release
+  runs all of it first, and a release of only the website runs only the website's part.
 - The API ships as a container image to **Azure Container Apps**, with database migrations run as
   a job that gates the deploy.
 - The marketing site and the CRM ship to **Cloudflare Pages**; the edge routing (`go.pplcrm.com`,

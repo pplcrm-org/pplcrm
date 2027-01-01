@@ -83,7 +83,12 @@ async function seed(): Promise<void> {
   // gates all sit at or under it, so no plan gate can deny a call this spec means to be allowed.
   await db
     .insertInto('tenants')
-    .values({ id: tenantId, name: 'Campaign isolation probe', subscription_plan: 'movement' })
+    .values({
+      id: tenantId,
+      name: 'Campaign isolation probe',
+      subscription_plan: 'movement',
+      campaign_addon_status: 'active',
+    })
     .execute();
   await db
     .insertInto('authusers')

@@ -57,6 +57,7 @@ import { ApiKeysSettingsComponent } from './api-keys/api-keys-settings';
 import { BillingSettingsComponent } from './billing/billing-settings';
 import { BoundariesSettingsComponent } from './boundaries/boundaries-settings';
 import { CampaignsSettingsComponent } from './campaigns/campaigns-settings';
+import { CustomFieldsSettings } from './custom-fields/custom-fields-settings';
 import { ModulesSettings } from './modules/modules-settings';
 import { DomainSettingsComponent } from './domains/domains-settings';
 import { PhoneVerification } from './phone/phone-verification';
@@ -117,6 +118,7 @@ interface NavGroup {
     BillingSettingsComponent,
     BoundariesSettingsComponent,
     CampaignsSettingsComponent,
+    CustomFieldsSettings,
     DomainSettingsComponent,
     DonationsSettingsComponent,
     EmptyState,
@@ -290,7 +292,7 @@ export class SettingsPage implements OnInit {
   }
 
   /** Sections gated on a plan TIER (distinct from `isPlanLocked`'s "no plan settled yet"):
-   *  the shared inbox — and so mailbox sync — is Grassroots+, donations is Grassroots+, and
+   *  the shared inbox — and so mailbox sync — is Movement+, donations is Grassroots+, and
    *  deliveries route defaults are Movement+. Demo workspaces gate as the top tier
    *  (`effectivePlanKey`, mirroring the server), so no tier banner shows during the demo;
    *  email-sync and donations still show the demo banner, which wins in the template. */

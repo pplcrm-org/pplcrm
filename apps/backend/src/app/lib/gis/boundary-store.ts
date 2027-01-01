@@ -1,4 +1,3 @@
-import type { Kysely, Transaction } from 'kysely';
 import { createHash } from 'crypto';
 import { promises as fs } from 'fs';
 import path from 'path';
@@ -9,38 +8,32 @@ import {
   findPublishedBoundary,
   publishedBoundaryStorageKey,
 } from '../../../../../../libs/common/src/lib/boundaries/catalog';
-import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import type {
   BoundaryBBoxType,
   BoundaryGeometryType,
 } from '../../../../../../libs/common/src/lib/schemas/boundaries.schema';
-import {
-  boundaryBBoxOf,
-  boundaryGeometrySchema,
-} from '../../../../../../libs/common/src/lib/schemas/boundaries.schema';
+import { boundaryBBoxOf, countBoundaryVertices } from '../../../../../../libs/common/src/lib/schemas/boundaries.schema';
 import { logger } from '../../logger';
 import { StorageService } from '../storage.service';
+import { WorkSlots } from '../work-slots';
 import { isPointInMultiPolygon, isPointInPolygon } from './point-in-polygon';
 
-type Db = Kysely<Models> | Transaction<Models>;
+/**
+ * The outlines this process keeps in memory: the published maps, and a limited number of outlines from
+ * the maps of workspaces. `boundary-areas.ts` decides which outlines are needed.
+ */
 
-/** One named area of one layer, ready to be tested against a point. */
-export interface LoadedBoundaryFeature {
+/** What an area is called. A household's answer for a map consists of exactly this. */
+export interface BoundaryAreaName {
   name: string;
   code: string | null;
+}
+
+/** One named area of one layer, ready to be tested against a point. */
+export interface LoadedBoundaryFeature extends BoundaryAreaName {
   /** [minLng, minLat, maxLng, maxLat]. Tested before the ray cast; rejects almost every point. */
   bbox: BoundaryBBoxType;
   geometry: BoundaryGeometryType;
-}
-
-/** One boundary layer with its polygons in memory, areas sorted into a fixed order. */
-export interface LoadedBoundarySet {
-  id: string;
-  slug: string;
-  label: string;
-  role: string;
-  source: string;
-  features: readonly LoadedBoundaryFeature[];
 }
 
 /**
@@ -110,50 +103,23 @@ export function setCatalogFileReaderForTests(reader: CatalogFileReader | null): 
   storageService = reader;
 }
 
-/**
- * Cached layers, keyed by boundary set id.
- *
- * This replaces the single module-global GeoJSON cache the old matcher used, which could only ever
- * hold one map. Many layers are live at once now — a US state campaign needs congressional
- * districts, upper-chamber districts, lower-chamber districts and precincts simultaneously.
- *
- * The stored `version` is what makes the cache safe across processes. The tRPC process serves the
- * edit and the worker process runs the match, so an in-process invalidation on one would leave the
- * other holding a stale map. The version is built from the set row's `updated_at` and feature
- * count, both of which every write path bumps, and it is re-read from Postgres on every load — so a
- * layer edited anywhere is reloaded everywhere, without a shared cache or a guessed expiry.
- */
 interface CacheEntry<T> {
   version: string;
   value: T;
   estimatedBytes: number;
 }
 
-/**
- * A parsed coordinate graph occupies several times its serialized length in V8 heap (nested arrays
- * of positions). The serialized length times this factor approximates resident bytes — precision is
- * unimportant, only that a big layer costs proportionally more of the budget than a small one.
- */
-const JSON_BYTES_TO_HEAP_FACTOR = 6;
+/** The memory a published map takes for each byte of its file. Measured: 20 MB of outlines take 56 MB. */
+const FILE_BYTES_TO_HEAP_FACTOR = 3;
 
-/**
- * For sizing straight from a RAW GeoJSON file's byte length (the published cache): raw bytes
- * include the feature properties the parser drops, and coordinate text ("‑79.3832,43.6532") is
- * denser than its parsed float — so raw-bytes-to-heap runs well under the serialized-features
- * factor above.
- */
-const RAW_BYTES_TO_HEAP_FACTOR = 3;
-
-function estimateHeapBytes(features: readonly LoadedBoundaryFeature[]): number {
-  return JSON.stringify(features).length * JSON_BYTES_TO_HEAP_FACTOR;
-}
+/** The memory one point of an outline takes, however few digits it was written with. */
+const HEAP_BYTES_PER_POINT = 72;
 
 /**
  * Least-recently-used cache with both an entry count and a byte budget.
  *
- * The byte budget matters more than the entry count: layers vary from a few hand-drawn wards
- * (kilobytes) to a 20 MB statewide file, so counting entries alone would let a handful of large
- * layers exhaust the heap while the count looked healthy.
+ * The byte budget matters more than the entry count: an outline has from four to 50,000 points and a
+ * published map several megabytes, so a count alone would say little about the memory used.
  */
 class BoundaryLruCache<T> {
   private readonly entries = new Map<string, CacheEntry<T>>();
@@ -181,7 +147,7 @@ class BoundaryLruCache<T> {
     // estimate alone exceeded the budget permanently uncacheable — every nightly match pass then
     // re-downloaded, re-checksummed and re-parsed the same multi-megabyte file once per
     // 500-household page (REVIEW7 B2). One oversized entry may now hold the cache over budget;
-    // that is bounded by the largest single layer and far cheaper than the re-parse loop.
+    // that is bounded by the largest published map and far cheaper than the re-parse loop.
     while (this.entries.size > this.maxEntries || this.bytes > this.maxBytes) {
       const oldest = this.entries.keys().next();
       if (oldest.done || oldest.value === key) break;
@@ -203,16 +169,25 @@ class BoundaryLruCache<T> {
 }
 
 /**
- * Editable layers, keyed by boundary set id. One entry per workspace per layer, because an uploaded
- * or drawn layer genuinely belongs to one workspace and no two are the same bytes.
+ * Outlines of uploaded and drawn areas, keyed by area id. Matching goes through the households of a
+ * workspace page by page and meets the same areas again on each page.
+ *
+ * The version is the time of the row's last change, which a database trigger maintains. It is read from
+ * Postgres on every use, so an outline edited by any process is read again by all of them.
  */
-const BOUNDARY_CACHE_MAX_SETS = 64;
+const OUTLINE_CACHE_MAX_AREAS = 20_000;
 // 48 MB + 48 MB (published, below) in a container whose whole Node heap is capped at 768 MB (see
-// apps/backend/Dockerfile). The previous pair summed to 256 MB, which left cache + baseline app +
-// one large request as a plausible out-of-memory kill on the 1 GiB container. An evicted layer is
-// re-parsed on next use — slower, never wrong — so the budgets err small until the container grows.
-const BOUNDARY_CACHE_MAX_BYTES = 48 * 1024 * 1024;
-const editableSetCache = new BoundaryLruCache<LoadedBoundarySet>(BOUNDARY_CACHE_MAX_SETS, BOUNDARY_CACHE_MAX_BYTES);
+// apps/backend/Dockerfile). An evicted outline is read again on next use: slower, never wrong.
+const OUTLINE_CACHE_MAX_BYTES = 48 * 1024 * 1024;
+const outlineCache = new BoundaryLruCache<BoundaryGeometryType>(OUTLINE_CACHE_MAX_AREAS, OUTLINE_CACHE_MAX_BYTES);
+
+export function cachedOutline(areaId: string, version: string): BoundaryGeometryType | undefined {
+  return outlineCache.get(areaId, version);
+}
+
+export function rememberOutline(areaId: string, version: string, geometry: BoundaryGeometryType): void {
+  outlineCache.put(areaId, version, geometry, (countBoundaryVertices(geometry) + 1) * HEAP_BYTES_PER_POINT);
+}
 
 /**
  * Published layers, keyed by CATALOG SLUG rather than by boundary set id.
@@ -220,18 +195,14 @@ const editableSetCache = new BoundaryLruCache<LoadedBoundarySet>(BOUNDARY_CACHE_
  * This is the difference that makes the published catalog affordable. Every workspace that adds
  * "Canada — federal ridings" gets its own `boundary_sets` row with its own id, but all of those
  * rows name the same file with the same checksum. Keyed by set id, two hundred workspaces would
- * hold two hundred separately parsed copies of one national map — at the heap factor above, a 3 MB
- * file counts as roughly 18 MB, so about a dozen workspaces would exhaust the whole budget and
- * start evicting each other on every match pass. Keyed by slug there is exactly one parsed copy per
- * published layer per process, and the per-workspace `LoadedBoundarySet` wrapper around it costs a
- * handful of pointers.
+ * hold two hundred separately parsed copies of one national map. Keyed by slug there is exactly one
+ * parsed copy per published layer per process.
  *
  * The version is the catalog entry's SHA-256. A published file is never rewritten in place — a new
  * edition is a new slug — so this entry needs no invalidation, and a file whose bytes stopped
  * matching their checksum is refused before it ever reaches the cache.
  *
- * The two budgets are deliberately equal halves of a small total — see the note on
- * BOUNDARY_CACHE_MAX_BYTES for why the total shrank from 256 MB.
+ * The two budgets are deliberately equal halves of a small total.
  */
 const PUBLISHED_CACHE_MAX_SETS = 32;
 const PUBLISHED_CACHE_MAX_BYTES = 48 * 1024 * 1024;
@@ -240,23 +211,17 @@ const publishedFeatureCache = new BoundaryLruCache<readonly LoadedBoundaryFeatur
   PUBLISHED_CACHE_MAX_BYTES,
 );
 
+/** Published files are read and parsed one at a time, whoever asks. */
+const publishedLoads = new WorkSlots(1);
+
 /**
- * Drop a layer from this process's cache immediately.
- *
- * Not required for correctness — the version check above already catches every edit — but it keeps
- * a just-saved polygon from waiting on a round trip in the process that saved it.
- *
- * Only editable layers are addressed by set id. Published layers are keyed by catalog slug and are
- * immutable, so nothing can invalidate one; clearing everything clears them too, which is what a
- * test that swaps the storage client needs.
+ * Forget every outline held in memory. No write path needs it: a published file never changes under its
+ * slug, and an outline is kept together with the time of its last change. For tests that put another
+ * file under the same slug.
  */
-export function invalidateBoundarySetCache(setId?: string): void {
-  if (setId === undefined) {
-    editableSetCache.clear();
-    publishedFeatureCache.clear();
-  } else {
-    editableSetCache.delete(setId);
-  }
+export function invalidateBoundarySetCache(): void {
+  outlineCache.clear();
+  publishedFeatureCache.clear();
 }
 
 /**
@@ -273,22 +238,12 @@ export function invalidateBoundarySetCache(setId?: string): void {
  * differ between Node builds and ICU versions, which would reintroduce exactly the instability this
  * exists to remove.
  */
-function compareFeatures(a: LoadedBoundaryFeature, b: LoadedBoundaryFeature): number {
+export function compareAreas(a: BoundaryAreaName, b: BoundaryAreaName): number {
   if (a.name !== b.name) return a.name < b.name ? -1 : 1;
   const aCode = a.code ?? '';
   const bCode = b.code ?? '';
   if (aCode !== bCode) return aCode < bCode ? -1 : 1;
   return 0;
-}
-
-/** Narrow a jsonb column to a geometry, or return null and say which feature was unreadable. */
-function readGeometry(value: unknown, describe: string): BoundaryGeometryType | null {
-  const parsed = boundaryGeometrySchema.safeParse(value);
-  if (!parsed.success) {
-    logger.warn({ describe }, 'Boundary feature has unreadable geometry and was skipped');
-    return null;
-  }
-  return parsed.data;
 }
 
 /**
@@ -298,59 +253,13 @@ function readGeometry(value: unknown, describe: string): BoundaryGeometryType | 
  * what the preparation script produced — so running the per-vertex Zod schema over a national map
  * (hundreds of thousands of positions) re-verifies the script's output on the shared event loop,
  * for seconds, on every cache miss. This checks only what the matcher and the bbox pass index into:
- * a recognised type and an array where the rings belong. Editable sets keep full validation
- * (readGeometry) because their rows come from user uploads.
+ * a recognised type and an array where the rings belong. Stored outlines keep the full check
+ * (`isBoundaryGeometry`) because their rows come from user uploads.
  */
 function isChecksummedGeometry(value: unknown): value is BoundaryGeometryType {
   if (typeof value !== 'object' || value === null) return false;
   const geometry = value as { type?: unknown; coordinates?: unknown };
   return (geometry.type === 'Polygon' || geometry.type === 'MultiPolygon') && Array.isArray(geometry.coordinates);
-}
-
-function readBBox(value: unknown, geometry: BoundaryGeometryType): BoundaryBBoxType {
-  if (Array.isArray(value) && value.length === 4 && value.every((n) => typeof n === 'number')) {
-    const [minLng, minLat, maxLng, maxLat] = value;
-    if (minLng !== undefined && minLat !== undefined && maxLng !== undefined && maxLat !== undefined) {
-      return [minLng, minLat, maxLng, maxLat];
-    }
-  }
-  // A stored bbox that is missing or malformed is recomputed rather than treated as an error: it is
-  // only a pre-filter, and getting it wrong would silently exclude households from a real area.
-  return boundaryBBoxOf(geometry);
-}
-
-/** The set row's identity for cache purposes — any write to a layer changes one of these. */
-function versionOf(row: { updated_at: Date | string | null; feature_count: number | null }): string {
-  const updated = row.updated_at instanceof Date ? row.updated_at.getTime() : Date.parse(String(row.updated_at ?? ''));
-  return `${Number.isNaN(updated) ? 0 : updated}:${row.feature_count ?? -1}`;
-}
-
-/** Backend one: the polygons of an editable layer, stored as rows a person can rename and reshape. */
-async function loadFeaturesFromRows(db: Db, tenantId: string, setId: string): Promise<LoadedBoundaryFeature[] | null> {
-  const rows = await db
-    .selectFrom('boundary_features')
-    .select(['id', 'name', 'code', 'geometry', 'bbox'])
-    .where('tenant_id', '=', tenantId)
-    .where('set_id', '=', setId)
-    .execute();
-
-  const features: LoadedBoundaryFeature[] = [];
-  for (const row of rows) {
-    const geometry = readGeometry(row.geometry, `boundary_features.id=${row.id}`);
-    if (!geometry) continue;
-    features.push({ name: row.name, code: row.code, bbox: readBBox(row.bbox, geometry), geometry });
-  }
-  // Rows exist but none carried a usable geometry: that is "this set could not be consulted", not
-  // "this set has no areas" — returning [] here would let a re-match delete every household's rows
-  // for the set. Same contract as the published-file loader.
-  if (rows.length > 0 && features.length === 0) {
-    logger.error(
-      { setId, rows: rows.length },
-      'A boundary set has feature rows but none carried a usable geometry — treating the set as unconsultable',
-    );
-    return null;
-  }
-  return features;
 }
 
 /** Lowercase hex SHA-256, the same form the catalog records and the conversion script writes. */
@@ -478,7 +387,7 @@ function parsePublishedFeatures(entry: PublishedBoundaryEntry, bytes: Buffer): L
  * means "this map could not be consulted", and the caller must leave the household's existing area
  * for this map alone — a storage hiccup must not erase every household's riding.
  */
-async function loadPublishedFeatures(slug: string): Promise<readonly LoadedBoundaryFeature[] | null> {
+export async function loadPublishedFeatures(slug: string): Promise<readonly LoadedBoundaryFeature[] | null> {
   const entry = findPublishedBoundary(slug);
   if (!entry) {
     // Deliberately loud. A row naming a slug the catalog no longer publishes would otherwise match
@@ -489,7 +398,11 @@ async function loadPublishedFeatures(slug: string): Promise<readonly LoadedBound
 
   const cached = publishedFeatureCache.get(slug, entry.sha256);
   if (cached) return cached;
+  // Asked again when it is this caller's turn: the one before may have read the same map.
+  return publishedLoads.run(async () => publishedFeatureCache.get(slug, entry.sha256) ?? readPublishedMap(entry));
+}
 
+async function readPublishedMap(entry: PublishedBoundaryEntry): Promise<readonly LoadedBoundaryFeature[] | null> {
   const bytes = await readPublishedFile(entry);
   if (bytes === null) return null;
 
@@ -497,86 +410,16 @@ async function loadPublishedFeatures(slug: string): Promise<readonly LoadedBound
   // Null is deliberately not cached: a transient bad copy in storage must not pin "unconsultable"
   // until the process restarts — the next read retries the download.
   if (features === null) return null;
-  features.sort(compareFeatures);
+  features.sort(compareAreas);
   const frozen: readonly LoadedBoundaryFeature[] = Object.freeze(features);
-  // Sized from the file's own byte length — re-serializing the parsed features just to measure
-  // them cost a second full JSON.stringify of a national map on the event loop per cache miss.
-  // A smaller factor than the editable cache's: the raw GeoJSON includes per-feature properties
-  // the parser discards, so charging raw bytes at the parsed-heap factor over-billed a national
-  // map by several times (an 8 MB file charged 48 MB — the whole budget; REVIEW7 B2).
-  publishedFeatureCache.put(slug, entry.sha256, frozen, bytes.length * RAW_BYTES_TO_HEAP_FACTOR);
+  // Sized from the file's own byte length: re-serializing the parsed features just to measure
+  // them would cost a full JSON.stringify of a national map on the event loop per cache miss.
+  publishedFeatureCache.put(entry.slug, entry.sha256, frozen, bytes.length * FILE_BYTES_TO_HEAP_FACTOR);
   return frozen;
 }
 
-/**
- * Load several layers at once, from cache where possible.
- *
- * Batched on purpose. The per-point entry point below re-loads on every call, which is fine for one
- * household but is one query per household per pass when a job re-matches thousands of them; the
- * job calls this once and then matches every point in memory.
- *
- * Layers whose source is `import` are skipped: an imported layer has no polygons at all — its area
- * names arrived already assigned per household in a CSV — so there is nothing to match against.
- */
-export async function loadBoundarySets(db: Db, tenantId: string, setIds: string[]): Promise<LoadedBoundarySet[]> {
-  const ids = [...new Set(setIds.map(String).filter(Boolean))];
-  if (ids.length === 0) return [];
-
-  const rows = await db
-    .selectFrom('boundary_sets')
-    .select(['id', 'slug', 'label', 'role', 'source', 'name_property', 'code_property', 'feature_count', 'updated_at'])
-    .where('tenant_id', '=', tenantId)
-    .where('id', 'in', ids)
-    .execute();
-
-  const loaded: LoadedBoundarySet[] = [];
-  for (const row of rows) {
-    if (row.source === 'import') continue;
-
-    const setId = String(row.id);
-
-    // A published layer's polygons are shared, so it does not use the per-set cache at all: the
-    // features come from the slug-keyed cache and only the wrapper naming this workspace's set id
-    // is built here. The wrapper is what the matcher writes into `household_districts.set_id`.
-    //
-    // A layer whose file could not be read is left out of the result entirely rather than returned
-    // empty. Callers scope their replace to the layers this function actually returned, so omitting
-    // it is what stops a missing file or a failed download erasing every household's area for that
-    // map. It was not consulted, so it has no answer to overwrite the old one with.
-    if (row.source === 'bundled') {
-      const features = await loadPublishedFeatures(row.slug);
-      if (features === null) continue;
-      loaded.push({ id: setId, slug: row.slug, label: row.label, role: row.role, source: row.source, features });
-      continue;
-    }
-
-    const version = versionOf(row);
-    const cached = editableSetCache.get(setId, version);
-    if (cached) {
-      loaded.push(cached);
-      continue;
-    }
-
-    const features = await loadFeaturesFromRows(db, tenantId, setId);
-    if (features === null) continue;
-    features.sort(compareFeatures);
-    const set: LoadedBoundarySet = {
-      id: setId,
-      slug: row.slug,
-      label: row.label,
-      role: row.role,
-      source: row.source,
-      features,
-    };
-    editableSetCache.put(setId, version, set, estimateHeapBytes(features));
-    loaded.push(set);
-  }
-
-  return loaded;
-}
-
 /** True when the point is outside the area's bounding box — four comparisons instead of a ray cast. */
-function outsideBBox(lng: number, lat: number, bbox: BoundaryBBoxType): boolean {
+export function outsideBBox(lng: number, lat: number, bbox: BoundaryBBoxType): boolean {
   const [minLng, minLat, maxLng, maxLat] = bbox;
   return lng < minLng || lng > maxLng || lat < minLat || lat > maxLat;
 }

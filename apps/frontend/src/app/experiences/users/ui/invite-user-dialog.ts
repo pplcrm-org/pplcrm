@@ -4,6 +4,7 @@ import { type AuthRole, DEFAULT_AUTH_ROLE, isAuthRole, planDisplayName } from '@
 
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { Notice } from '@uxcommon/components/notice/notice';
 import { Input as PcInput } from '@uxcommon/components/input/input';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 import { Select as PcSelect } from '@uxcommon/components/select/select';
@@ -20,6 +21,8 @@ export interface SeatUsage {
   plan: string;
   seatLimit: number;
   seatsUsed: number;
+  /** What one more user costs, e.g. "$20 a month". Null while a seat is free, or when none can be bought. */
+  nextSeatCost: string | null;
 }
 
 /** Matches the role the backend falls back to when no default is configured. */
@@ -35,7 +38,7 @@ const EMPTY_INVITATION = { email: '', first_name: '', last_name: '', role: DEFAU
  */
 @Component({
   selector: 'pc-invite-user-dialog',
-  imports: [Icon, ModalShell, PcInput, PcNumberPipe, PcSelect],
+  imports: [Icon, ModalShell, Notice, PcInput, PcNumberPipe, PcSelect],
   templateUrl: './invite-user-dialog.html',
 })
 export class InviteUserDialog {
@@ -84,6 +87,9 @@ export class InviteUserDialog {
     return usage ? Math.max(0, usage.seatLimit - usage.seatsUsed) : null;
   });
 
+  /** All seats are in use, and this invitation buys one more. */
+  protected readonly extraCost = computed(() => this.seatUsage()?.nextSeatCost ?? null);
+
   protected readonly planLabel = computed(() => {
     const usage = this.seatUsage();
     return usage ? planDisplayName(usage.plan) : '';
@@ -117,6 +123,7 @@ export class InviteUserDialog {
         last_name: raw.last_name.trim(),
         role: raw.role,
         campaign_id: this.roleIsCampaignScoped() && raw.campaign_id ? raw.campaign_id : null,
+        ...(this.extraCost() ? { confirm_extra_seat: true } : {}),
       });
       this.alerts.showSuccess(`Invitation sent to ${raw.email.trim()}`);
       this.saved.emit();

@@ -1,19 +1,26 @@
-<pc-site-header variant="solid" [signupUrl]="signup" />
+<pc-site-header variant="solid" [signupUrl]="signup()" />
 <main>
-  <pc-audience-bar [current]="aud" />
-  <pc-network-hero [heading]="hero.h1" [summary]="hero.sub" [signupUrl]="signup" [audience]="aud">
+  <pc-audience-bar [current]="aud()" [inPlace]="true" />
+  <pc-network-hero [heading]="hero().h1" [summary]="hero().sub" [signupUrl]="signup()" [audience]="aud()">
     <figure class="relative mt-10">
-      <pc-browser-frame [url]="hero.url" [imageSrc]="hero.img" [imageAlt]="hero.alt" />
-      <figcaption class="mt-4 text-sm text-base-content/75">{{ caption }}</figcaption>
+      <pc-browser-frame [url]="hero().url" [imageSrc]="hero().img" [imageAlt]="hero().alt" />
+      <figcaption class="mt-4 text-sm text-base-content/75">{{ caption() }}</figcaption>
     </figure>
   </pc-network-hero>
 
-  <pc-person-map id="features" class="scroll-mt-16" [story]="story.person" />
-  <pc-chat-band [story]="story.chat" />
-  <pc-field-band [story]="story.field" />
-  <pc-feature-tiles [story]="story.tiles" />
-  <pc-plans-band [grassroots]="story.plans.grassroots" [movement]="story.plans.movement" />
+  @for (band of story().bands; track band) { @switch (band) { @case ('chat') {
+  <pc-chat-band [story]="story().chat" />
+  } @case ('record') {
+  <pc-record-story id="features" class="scroll-mt-16" [story]="story().record" />
+  } @case ('questions') {
+  <pc-questions-band [story]="story().questions" />
+  } @case ('field') {
+  <pc-field-band [story]="story().field" />
+  } @case ('features') {
+  <pc-feature-index [story]="story().features" />
+  } } }
+  <pc-price-band [audience]="aud()" [movement]="story().plans.movement" [campaign]="story().plans.campaign" />
   <pc-data-band />
-  <pc-closing-band [story]="story.closing" [signupUrl]="signup" />
+  <pc-closing-band [story]="story().closing" [signupUrl]="signup()" [showWalkthrough]="true" />
 </main>
-<pc-site-footer [signupUrl]="signup" />
+<pc-site-footer [signupUrl]="signup()" />

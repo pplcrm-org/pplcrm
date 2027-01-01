@@ -35,7 +35,10 @@ describe('EventCheckinLinkPanel', () => {
   };
   const alerts = { showSuccess: vi.fn(), showError: vi.fn() };
   const dialogs = { confirm: vi.fn() };
-  const user = signal<{ tenant_plan: string } | null>({ tenant_plan: 'movement' });
+  const user = signal<{ tenant_plan: string; tenant_campaign_addon: boolean } | null>({
+    tenant_plan: 'grassroots',
+    tenant_campaign_addon: true,
+  });
   const canWrite = signal(true);
 
   const text = (): string => (host.textContent ?? '').replace(/\s+/g, ' ');
@@ -60,7 +63,7 @@ describe('EventCheckinLinkPanel', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
-    user.set({ tenant_plan: 'movement' });
+    user.set({ tenant_plan: 'grassroots', tenant_campaign_addon: true });
     canWrite.set(true);
     svc.eventCheckinLink.mockResolvedValue(null);
     dialogs.confirm.mockResolvedValue(true);
@@ -180,12 +183,12 @@ describe('EventCheckinLinkPanel', () => {
     expect(button('Turn off link')).toBeUndefined();
   });
 
-  it('asks for nothing and names the plan when the workspace is below Movement', async () => {
-    user.set({ tenant_plan: 'grassroots' });
+  it('asks for nothing and names the add-on when the workspace does not have it', async () => {
+    user.set({ tenant_plan: 'movement', tenant_campaign_addon: false });
     await open();
 
     expect(svc.eventCheckinLink).not.toHaveBeenCalled();
-    expect(text()).toContain('Movement plan');
+    expect(text()).toContain('Campaign add-on');
     expect(button('Create check-in link')).toBeUndefined();
   });
 

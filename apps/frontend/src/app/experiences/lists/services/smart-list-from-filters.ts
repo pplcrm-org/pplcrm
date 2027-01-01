@@ -2,6 +2,7 @@ import type { GridFiltersInForce } from '@frontend/shared/components/datagrid/ty
 import type { QueryBuilderField } from '@frontend/shared/components/query-builder/query-builder';
 
 import {
+  type CustomField,
   type QueryBuilderGroupNode,
   type QueryBuilderNode,
   isValuelessFilterOperator,
@@ -42,8 +43,9 @@ export function smartListFromFilters(
   object: ListObject,
   seat: string,
   filters: GridFiltersInForce,
+  customFields: readonly CustomField[] = [],
 ): { rules: QueryBuilderGroupNode; cannot: string[] } {
-  const fields = new Map(listRuleFields(object, seat).map((field) => [field.name, field]));
+  const fields = new Map(listRuleFields(object, seat, customFields).map((field) => [field.name, field]));
   const cannot = [...filters.withoutRule];
   let made = 0;
   const id = (): string => `filter-${++made}`;

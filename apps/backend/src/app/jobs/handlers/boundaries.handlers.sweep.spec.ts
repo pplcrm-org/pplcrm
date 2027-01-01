@@ -44,7 +44,7 @@ let tenantIds: string[];
 /** A workspace with one user, who has the same id. */
 async function addWorkspace(): Promise<string> {
   const id = rand();
-  await fixtures.insertInto('tenants').values({ id, name: 'Boundary sweep' }).execute();
+  await fixtures.insertInto('tenants').values({ id, name: 'Boundary sweep', subscription_plan: 'movement' }).execute();
   tenantIds.push(id);
   await fixtures
     .insertInto('authusers')

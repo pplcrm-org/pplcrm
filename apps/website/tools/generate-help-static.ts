@@ -27,6 +27,7 @@ import { access, mkdir, rm, writeFile } from 'node:fs/promises';
 import type { HelpArticle } from '@common/help';
 import { HELP_ARTICLES, HELP_CATEGORIES, articleToMarkdown, toPublicLinks } from '@common/help';
 
+import { COMPARE_TOOLS } from '../src/app/compare/compare-tools';
 import { buildDocsPage } from '../src/app/docs/build-docs-page';
 import { GUIDES } from '../src/app/features/feature-list';
 import { AUDIENCE_CONTENT } from '../src/app/home/audience-content';
@@ -55,6 +56,7 @@ const MARKETING_PATHS: readonly string[] = [
   'for/nonprofits',
   'for/churches',
   'compare',
+  ...COMPARE_TOOLS.map((tool) => tool.href.slice(1)),
   'canvassing',
   'deliveries',
   'districts',
@@ -126,7 +128,7 @@ function buildLlmsTxt(): string {
   const lines: string[] = [
     '# pplCRM',
     '',
-    '> CRM software for constituency offices, campaigns, non-profits and churches. Start free with unlimited contacts and households. Workspace data is hosted in Canada.',
+    '> CRM software for constituency offices, campaigns, non-profits and churches. Start free with up to 10,000 contacts. Workspace data is hosted in Canada.',
     '',
     '## Product',
     '',
@@ -163,6 +165,7 @@ function sitemapHints(path: string): { changefreq: string; priority: string } {
   if (
     path === 'faq' ||
     path === 'compare' ||
+    path.startsWith('compare/') ||
     path === 'canvassing' ||
     path === 'deliveries' ||
     path === 'districts' ||

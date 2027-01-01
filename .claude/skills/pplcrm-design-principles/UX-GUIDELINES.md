@@ -91,8 +91,9 @@ The numeric scale behind SKILL.md §8. Weight is hierarchy — reach for it befo
   every app. Never capitals: don't write `uppercase tracking-*`.
 - **Sidebar:** headings 10.5px/500/.09em/68%; items 13px/.03em, active 600 + primary; count
   badges 10.5px/600 tabular-nums pills.
-- **Page titles** 22px/700 (record names on detail pages); list pages use the quiet
-  `pc-grid-header` title instead of a big h1. Card titles 15px/600; table text `text-xs`;
+- **Page titles** `text-xl font-semibold` (record names on detail pages, `detail-header.ts`); list
+  pages use the quiet `pc-grid-header` title instead of a big h1. Titles of `pc-section` and `pc-card`
+  `text-sm font-semibold`; table text `text-xs`;
   chips, counts, captions and timestamps `text-2xs` (12px in the CRM, 11px
   elsewhere: `themes.css`), never a sentence. Do not write one-off pixel sizes such as `text-[10px]`.
 - Tabular numerals on every count, range, and money value. Touch targets ≥44px: `readable.css` gives
@@ -107,8 +108,9 @@ Cases where the doctrine states a principle and this is the specific answer.
 
 - **A nameless record still answers "where am I?"** — the title falls back to "Unnamed person";
   it never goes blank.
-- **The name is the door.** Record-opening text is underlined **at rest** (22%-opacity underline,
-  3px offset), primary on hover. Not a hover-revealed affordance.
+- **The name is the door.** Record-opening text is a real link in medium weight, always in its
+  column (`doorColumn`): primary while the pointer is on its row, underlined (3px offset) while the
+  pointer is on the name. Not a hover-revealed affordance.
 - **Explained-disabled has two forms:** a state-aware tooltip on desktop ("Select exactly 2 people
   to merge — 3 selected"), and **inline sub-text on touch**, where no hover exists.
 - **Read-only is a surface with a reason and an exit**, never a disabled input — "Addresses belong

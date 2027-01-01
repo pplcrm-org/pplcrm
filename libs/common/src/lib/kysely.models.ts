@@ -14,6 +14,7 @@ import type {
   Selectable,
   Updateable,
 } from 'kysely';
+import type { CustomFieldType, CustomFieldValues } from './custom-fields';
 import type { EmailStatus } from './emails';
 import type { WorkflowTriggerType } from './schemas/workflows.schema';
 import type { SystemListKey } from './system-lists';
@@ -46,6 +47,7 @@ export interface Models {
   campaign_person_facts: CampaignPersonFacts;
   campaign_subscriptions: CampaignSubscriptions;
   campaigns: Campaigns;
+  custom_fields: CustomFieldRows;
   email_opt_outs: EmailOptOuts;
   email_suppressions: EmailSuppressions;
   households: Households;
@@ -281,6 +283,17 @@ interface AuthUsers extends Omit<RecordType, 'tenant_id' | 'createdby_id' | 'upd
   campaign_id: string | null;
 }
 
+/** The fields an organization adds to its people. The values are in Persons.custom_fields. */
+interface CustomFieldRows extends Omit<RecordType, 'createdby_id' | 'updatedby_id'> {
+  name: string;
+  field_type: CustomFieldType;
+  /** Empty unless `field_type` is 'choice'. */
+  choices: Generated<string[]>;
+  position: number;
+  createdby_id: string | null;
+  updatedby_id: string | null;
+}
+
 /**
  * Who unsubscribed from ALL email of the organization. Counts when the address or the person matches,
  * and overrides every row in CampaignSubscriptions. Read and written through EmailOptOutsRepo.
@@ -501,6 +514,8 @@ export interface BoundaryFeatures {
   geometry: Json;
   /** [minLng, minLat, maxLng, maxLat] — tested before the point-in-polygon ray cast. */
   bbox: Json;
+  /** Length of `geometry` as JSON without spaces, computed by the database. 0 when it is no outline. */
+  geometry_bytes: Computed<number>;
   createdby_id: string;
   updatedby_id: string | null;
   created_at: Generated<Timestamp>;
@@ -1016,6 +1031,8 @@ export interface Persons extends Omit<RecordType, 'createdby_id' | 'updatedby_id
   do_not_contact_channels: string[] | null;
   /** Global volunteer standing (§15); null = not a volunteer. Retired the volunteer system tag (2026-07-12). */
   volunteer_status: string | null;
+  /** Values of the organization's own fields, by CustomFieldRows id. Written as JSON text. */
+  custom_fields: Generated<ColumnType<CustomFieldValues, string, string>>;
   /** Global staff standing (§15); null = not staff. Retired the staff system tag (2026-07-12). */
   staff_status: string | null;
   /**
@@ -1416,6 +1433,25 @@ interface Tenants
   subscription_paid_quantity: number | null;
   /** End of the period `subscription_paid_quantity` is paid for. After this time the pair means nothing. */
   subscription_paid_until: Timestamp | null;
+  /** The Campaign add-on's own monthly Stripe subscription. */
+  campaign_addon_subscription_id: string | null;
+  /** Its Stripe status; NULL without the add-on. Read it through `campaignAddonIsOn`. */
+  campaign_addon_status: string | null;
+  /** End of the month that is paid for. */
+  campaign_addon_ends_at: Timestamp | null;
+  /** The add-on ends at `campaign_addon_ends_at` instead of renewing. */
+  campaign_addon_cancelled: Generated<boolean>;
+  /** Staff seats bought beyond the included ones (`staffSeatLimit`). Follows Stripe. */
+  extra_staff_seats: Generated<number>;
+  /** First day of the month `address_lookup_count` counts Google lookups for. */
+  address_lookup_month: Timestamp | null;
+  address_lookup_count: Generated<number>;
+  /** First day of the month `sms_count` counts text messages for. */
+  sms_month: Timestamp | null;
+  sms_count: Generated<number>;
+  /** Limits on texts for this workspace, set by the operator. Null = the standard limit. */
+  sms_monthly_limit: number | null;
+  sms_daily_limit: number | null;
   deletion_scheduled_at: Timestamp | null;
   suspended_at: Timestamp | null;
   paused_at: Timestamp | null;
@@ -1446,7 +1482,7 @@ interface Tenants
   phone_verification_expires_at: Timestamp | null;
   phone_verification_attempts: Generated<number>;
   /** When the synced shared-inbox mail is due for permanent deletion (30 days after a downgrade
-   * to Free — the inbox is Grassroots+). NULL = nothing scheduled. Written only by
+   * to Free — the inbox is Movement+). NULL = nothing scheduled. Written only by
    * `syncInboxPurgeSchedule` (billing/inbox-purge.ts); executed by the purge cron. */
   inbox_purge_scheduled_at: Timestamp | null;
   /** START time of the last duplicate check of this workspace that finished without an error. */

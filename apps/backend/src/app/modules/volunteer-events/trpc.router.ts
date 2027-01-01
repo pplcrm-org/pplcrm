@@ -13,7 +13,7 @@ import { VolunteerEventsController } from './controller';
 
 const ctrl = new VolunteerEventsController();
 
-// FEATURE_MATRIX plan gate: volunteer management is Grassroots-and-up; mutations below are blocked on Free.
+// Plan gate: volunteer management is Grassroots-and-up; mutations below are blocked on Free.
 const authProcedure = baseAuthProcedure.use(planFeatureGate('volunteers'));
 
 export const VolunteerRouter = router({

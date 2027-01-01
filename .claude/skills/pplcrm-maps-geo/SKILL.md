@@ -1,6 +1,6 @@
 ---
 name: pplcrm-maps-geo
-description: Maps and geocoding — the single `<pc-map>` Google Maps primitive (placeholder-safe, and the only thing that draws boundaries), the household geocoding transactional-outbox job, the `geocode_cache` memo, the boundary-set/feature/household_districts tables and the point-in-polygon matcher, and the geocode-status chip contract. USE WHEN adding a map to any page (household card, canvassing turfs, delivery routes), drawing or uploading boundaries, reading a household's electoral areas, surfacing geocode status, wiring a geocoding/boundary background job, or configuring the Google Maps API key. EXAMPLES: 'draw turf polygons on a map', 'why is my map a grey placeholder in tests', 'what does geocoding_status mean', 'which district is this household in'.
+description: Maps and geocoding — the single `<pc-map>` Google Maps primitive (placeholder-safe, and the only thing that draws boundaries), the household geocoding transactional-outbox job, the `geocode_cache` memo, the boundary-set/feature/household_districts tables and the point-in-polygon matcher, and the geocode-status chip contract. USE WHEN adding a map to any page (household card, canvassing turfs, delivery outings), drawing or uploading boundaries, reading a household's electoral areas, surfacing geocode status, wiring a geocoding/boundary background job, or configuring the Google Maps API key. EXAMPLES: 'draw turf polygons on a map', 'why is my map a grey placeholder in tests', 'what does geocoding_status mean', 'which district is this household in'.
 ---
 
 # Maps & geocoding (§6 / §13 / §14)
@@ -72,7 +72,7 @@ Every drawing payload is plain `PcLatLng` values and string ids — no Google SD
 object ever leaves the component.
 
 **There is no `DrawingManager`.** Google removed it: `@types/google.maps`
-(pinned at Maps JS API **3.65**) marks `google.maps.drawing.DrawingManager`
+(`^3.67.1` in `package.json`) marks `google.maps.drawing.DrawingManager`
 `@deprecated` — "no longer available in the Maps JavaScript API as of version
 3.65". `<pc-map>` therefore places vertices from raw map `click` events itself
 and renders the shape in progress as a `Polyline` plus one marker per vertex.
@@ -116,22 +116,38 @@ helper — **never invent your own labels**, and never hide the row:
 | `failed`         | **Address problem** | warning (attention)  |
 | `skipped`        | **Not geocoded**    | neutral (plan-gated) |
 
+A `pending` / null address reads **Waiting: daily limit** (still info) when the chip's second
+argument `overLimit` is true: today's paid lookups are used up and the address is looked up on a
+later day. The backend answers that with `isWaitingForGeocodeLimit` (`lib/gis/geocode-queue.ts`).
+
 Canvassing readiness and delivery coverage read these same states.
 
-**`skipped` = plan-gated, not broken.** Real (paid) geocoding is Movement-only
+**`skipped` = plan-gated, not broken.** Real (paid) geocoding comes with Movement (500 lookups a month) and the Campaign add-on (10,000 more)
 (cost control): households on lower tiers are never sent to the Google Geocoding
 API — the enqueue helper marks them `skipped`. Mock/test/no-key geocoding is free
-and stays ungated (demo/dev/CI still get pins). The gate + per-tenant daily budget
-(`GEOCODE_DAILY_BUDGET`, spreads big imports over days) live in the ONE enqueue
-helper `apps/backend/src/app/lib/gis/geocode-queue.ts` — both `HouseholdRepo.addMany`
-and the single-address update path call it. The plan check is `planAllowsGeocoding`
-(`@common`, min plan `GEOCODING_MIN_PLAN = 'movement'`).
+and stays ungated (demo/dev/CI still get pins). The gate lives in the ONE enqueue
+helper `apps/backend/src/app/lib/gis/geocode-queue.ts` (`enqueueGeocodeJobs`) — both
+`HouseholdRepo.addMany` and the single-address update path call it. The plan check is
+`workspaceAllowsGeocoding` (`@common`). After a billing change `queueSkippedHouseholds`
+also starts what waited for the next month.
+
+**Three limits on paid requests**, counted when a request is about to be made, not when a
+job is queued (`lib/gis/geocode-limits.ts`, `takeGeocodeRequest`). Two are per UTC day: one per
+workspace (`GEOCODE_DAILY_BUDGET`, default 25,000) and one for all workspaces together
+(`GEOCODE_DAILY_BUDGET_ALL_WORKSPACES`, default 50,000). One is per calendar month (UTC) and per
+workspace: `addressLookupsPerMonth` (`@common`), what the plan and the Campaign add-on include,
+read by `geocodeLimitsFor`. The daily counts are `rate_limits` rows; the monthly count is on the
+`tenants` row. A count that cannot be written means no request. When a limit is used up,
+`handleGeocodeHousehold` moves the waiting jobs to later days in turn order, or to the next month
+for the monthly limit (`moveGeocodeJobsToLaterDays`), so they wait and never fail. A workspace
+that is suspended, paused or scheduled for deletion is `on_hold` (`geocodeStanding`) and its jobs
+are postponed.
 
 ## Geocoding runs as a transactional-outbox job
 
 A household address change enqueues `geocode_household` **inside the write's
 transaction** (see `households/controller.ts` + `households.repo.ts`). The worker
-handler `handleGeocodeHousehold` calls `geocodeAndMapHousehold`
+handler `handleGeocodeHousehold` (`jobs/handlers/maintenance.handlers.ts`) calls `geocodeAndMapHousehold`
 (`apps/backend/src/app/lib/gis/geocoding.ts`), which:
 
 1. Skips + marks `failed` if the address is blank/incomplete.
@@ -141,8 +157,13 @@ handler `handleGeocodeHousehold` calls `geocodeAndMapHousehold`
    (`lib/gis/geocode-address.ts`) — **unless** `isMockOrTestGeocode()`
    (`!apiKey || apiKey.includes('mock') || NODE_ENV==='test'`), which returns
    deterministic dev coordinates, skips the cache and never touches the network.
-   `null` (ZERO_RESULTS) marks the household `failed`; a transient error
-   re-throws so the worker retries.
+   `null` (ZERO_RESULTS) marks the household `failed`. `geocodeAddress` throws one
+   of three errors (`lib/gis/geocode-errors.ts`) and none of them marks the household
+   failed: `GeocodeLimitReachedError` (a daily limit is used up), `GeocodePausedError`
+   (Google refuses the key or account, or failed 5 times in a row over all workspaces;
+   the state is one `ops_heartbeats` row, `lib/gis/geocode-provider-state.ts`, and the
+   handler moves every waiting lookup past the pause) and `GeocodeTemporaryError`
+   (no answer this time; the handler rethrows it as `OutsideServiceError`).
 3. Sets lat/lng, `formatted_address`, `type` and `geocoding_status = 'success'`.
 4. Calls `matchHouseholdBoundaries` (`lib/gis/boundary-match.ts`) to write one
    `household_districts` row per required boundary layer — point-in-polygon in
@@ -153,12 +174,24 @@ they were derived from coordinates now known to be wrong or unobtainable.
 
 ### The cost split — memorise this before touching either half
 
-**Geocoding costs money; boundary matching is free.** Geocoding is billed per
+**Geocoding costs money per address; boundary matching does not.** Geocoding is billed per
 Google request, so it is plan-gated, metered per tenant per day, and memoised by
-address. Matching a coordinate to polygons is pure CPU in this process, so it
-may be re-run as often as anyone likes — every time a map is drawn, redrawn,
-uploaded or deleted. Do not add a gate or a budget to matching, and do not
-bypass the cache/queue on the geocoding side.
+address. Matching a coordinate to polygons is CPU and memory in this process, so it
+has no meter: it runs again every time a map is drawn, redrawn, uploaded or deleted.
+Do not bypass the cache/queue on the geocoding side.
+
+**Both need the same thing: Movement or the Campaign add-on** (`GATED_FEATURES.boundaryMaps`,
+owner decision 2026-12-31).
+
+- Router: `mapProcedure` in `modules/boundaries/trpc.router.ts` gates add, upload, draw, every change to an
+  area, and rematch. Viewing, validating and deleting stay open on every plan.
+- Matching: the one check is in `requiredSetIdsForTenant`, which returns no maps without the plan. So a save
+  or a job does nothing and does not fail. Do not add a second check in a caller.
+- Existing `household_districts` rows stay after a downgrade, with two exceptions that would otherwise be
+  wrong for ever: a home that moves loses its matched areas, and deleting an area removes it from its homes.
+- A purchase or an upgrade calls `catchUpAddresses` (`modules/billing/address-catch-up.ts`), which queues the
+  skipped lookups and an `unmatched` pass.
+- `source = 'import'` sets, filters and columns are never gated.
 
 `geocode_cache` (per tenant, keyed on `fingerprintGeocodeRequest` in
 `lib/address-normalize.ts` — not on `households.address_fp_full`, whose spelling
@@ -179,8 +212,8 @@ re-run even when already enriched; the first-load auto-queue does not.
 ## Electoral geography — `boundary_sets` / `boundary_features` / `household_districts`
 
 `households.district`, `households.precinct` and `households.ward` **no longer
-exist** (dropped in `2026-08-02-e-drop-legacy-geography.ts`, along with
-`turfs.ward`). Three text columns could hold three answers, but one US address
+exist** (dropped, along with `turfs.ward`, by a migration since folded into the
+`schema.sql` baseline). Three text columns could hold three answers, but one US address
 is simultaneously in a congressional district, both state legislative districts,
 a council district and a precinct — so each pass overwrote the last.
 
@@ -196,8 +229,8 @@ headed with the campaign's word for its areas (`electoral_area`), then one
 column per other map, headed with that map's own `label` and carrying the field
 name `area_set_<boundary set id>`. Built by `listAreaSetColumns` /
 `areaSetLateralSelects` / `areaSetOuterSelects` / `areaSetRefs` in
-`modules/households/electoral-areas.ts`, selected by both `persons.repo.ts` and
-`households.repo.ts`, and served to the browser by the `boundaries.areaColumns`
+`modules/households/electoral-areas.ts`, selected by both `persons-grid-query.repo.ts` and
+`households-grid-query.repo.ts`, and served to the browser by the `boundaries.areaColumns`
 tRPC query (frontend: `services/area-columns.service.ts`). Seat-area maps are
 visible by default and subdivision/locality maps start hidden — decided by
 `role`, never by the map's name. The CSV export already did the same thing
@@ -210,7 +243,7 @@ the outgoing and incoming maps on the same household on the same day. Never
 infer meaning from a layer's **name** — an Ontario "ward" is a seat area, a
 Massachusetts "ward" is not. Read `boundary_sets.role`.
 
-**Four ways a workspace gets a map, and all four work.** A CSV import that
+**Four ways a workspace gets a map. Three need Movement or the Campaign add-on; the import works on every plan.** A CSV import that
 already carries district columns (`source = 'import'` — those sets hold no
 polygons and are skipped by the matcher), an uploaded GeoJSON (`'upload'`),
 polygons drawn on the map (`'drawn'`), or a map picked from the published
@@ -250,7 +283,7 @@ Four rules that are load-bearing rather than stylistic:
 - **Published features are cached by CATALOG SLUG, not by set id.** Every
   workspace holding the same map shares one parsed, frozen copy. Keyed by set id
   a dozen workspaces would exhaust the whole cache budget with one national map.
-- **A layer whose file cannot be read is OMITTED from `loadBoundarySets`, not
+- **A layer whose file cannot be read is OMITTED from the answer of `findAreasAt`, not
   returned empty**, and callers scope `applyHouseholdMatchesBatch` to the layers
   they actually got back. "We could not open that map" must never be stored as
   "that map places this household nowhere" — that would erase every household's
@@ -267,17 +300,30 @@ It refuses any source whose `licenceVerified` is false.
 
 ### The functions in `apps/backend/src/app/lib/gis/`
 
-| File                  | What to call                                                                                                                                                                                                      |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `boundary-match.ts`   | `requiredSetIdsForTenant`, `matchHouseholdBoundaries` (one household, already geocoded), `matchPointToSets` / `matchPointToLoadedSets`, `applyHouseholdMatches(Batch)`, `countContainingFeatures`, `asCoordinate` |
-| `boundary-store.ts`   | `loadBoundarySets` (batched, process-cached, version-checked), `featureContainsPoint` (bbox reject, then ray cast), `invalidateBoundarySetCache`                                                                  |
-| `point-in-polygon.ts` | `isPointInPolygon`, `isPointInMultiPolygon` — pure ray casting, holes honoured                                                                                                                                    |
-| `boundary-jobs.ts`    | `enqueueBoundaryMatch`, `enqueueBoundaryMatchContinuation`, `runningBoundaryMatchCount`, `BOUNDARY_MATCH_BATCH_SIZE`                                                                                              |
-| `geocode-cache.ts`    | `geocodeAddressCached`, `lookupGeocodeCache`, `rememberGeocode`                                                                                                                                                   |
+| File                  | What to call                                                                                                                                                                          |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `boundary-areas.ts`   | `findAreasAt` (points against maps, `'first'` area or `'all'` with a count), `findBoundarySets`, `listAreaNames` and `listStoredAreas` (no outlines), `readOutlines`, `mapReadSlots`  |
+| `boundary-match.ts`   | `requiredSetIdsForTenant`, `matchHouseholdBoundaries` (one household, already geocoded), `matchPointsToSets`, `applyHouseholdMatches(Batch)`, `asCoordinate`                          |
+| `boundary-store.ts`   | `loadPublishedFeatures` (one file at a time, cached by catalog slug), the cache of single outlines, `featureContainsPoint` (bbox reject, then ray cast), `invalidateBoundarySetCache` |
+| `geojson-size.ts`     | `measureGeoJson`: counts the points and values of an uploaded file before `JSON.parse` sees it                                                                                        |
+| `point-in-polygon.ts` | `isPointInPolygon`, `isPointInMultiPolygon` — pure ray casting, holes honoured                                                                                                        |
+| `boundary-jobs.ts`    | `enqueueBoundaryMatch`, `enqueueBoundaryMatchContinuation`, `runningBoundaryMatchCount`, `BOUNDARY_MATCH_BATCH_SIZE`                                                                  |
+| `geocode-cache.ts`    | `geocodeAddressCached`, `lookupGeocodeCache`, `rememberGeocode`                                                                                                                       |
 
-Batch vs single matters: `matchPointToSets` reloads the layers on every call
-(right for one household saved in the UI, wrong for thousands). A sweep calls
-`loadBoundarySets` once and `matchPointToLoadedSets` per point.
+**Never read a whole map into memory.** The API has a heap of 768 MB, which every workspace shares, and a
+workspace may hold 100 MB of outlines. `findAreasAt` asks the database which areas have a box (`bbox`)
+around a point and reads only those outlines, in groups of at most 2 MB (`boundary_features.geometry_bytes`,
+a generated column). Outlines it used are kept in a cache of 48 MB, by area id and version. Work over
+many homes runs inside `mapReadSlots.run(...)` (two at once in one process) and handles one map after
+another. Do not wait for that slot while you hold a database connection.
+
+**A map that cannot be read is left out of the answer.** `matchPointsToSets` returns the ids of the maps it
+consulted. Pass exactly those to `applyHouseholdMatchesBatch`, so stored answers of the other maps stay.
+
+**Limits of uploads and drawings** (`libs/common/src/lib/schemas/boundaries.schema.ts`): 20 MB and 1,000,000
+points per file, 5,000 areas per map, 50,000 points per area, 50 maps, and 100 MB of outlines per workspace
+together (`assertTotalSize`, under an advisory lock, published maps not counted). One upload is read at a
+time; the next one waits up to 30 seconds. An edit that makes an outline smaller is always allowed.
 
 `requiredSetIdsForTenant` derives the layers to match from the workspace's
 **active campaigns** (jurisdiction + region + chamber must agree), **plus** every
@@ -312,8 +358,8 @@ moved to `point-in-polygon.ts` and are re-exported from `geocoding.ts`.
 ## Adding a new geo/Google background job
 
 Same rules as `pplcrm-trpc-backend`'s outbox section: add the payload to the
-discriminated union in `lib/jobs/job-payloads.ts`, a handler, wire it in
-`lib/jobs/job-handlers.ts`, and insert the job row inside the triggering
+discriminated union in `lib/jobs/job-payloads.ts`, a handler in `jobs/handlers/`, wire it in
+`jobs/job-handlers.ts`, and insert the job row inside the triggering
 transaction. Always gate real API calls behind the `isMockOrTest` check so tests
 and un-keyed environments never hit the network.
 

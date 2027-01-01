@@ -1,6 +1,7 @@
 import type Stripe from 'stripe';
 import {
   bracketIndexForSubscribers,
+  campaignAddonIsOn,
   getPlanDef,
   hasSettledPlan,
   maxQuantity,
@@ -18,21 +19,38 @@ import { WebhookEventsRepo } from './repositories/webhook-events.repo';
 import { isPaymentFailure } from '../../lib/stripe-errors';
 import { assertMockModeAllowed, getStripe, isMockMode, stripe } from '../../lib/stripe-platform-client';
 import { allowanceQuantity, NOTHING_PAID_BEYOND, paidColumnsAfterChange } from './paid-quantity';
+import {
+  cancelCampaignAddon,
+  endCampaignAddonWithoutPlan,
+  isCampaignAddon,
+  resumeCampaignAddon,
+  startCampaignAddon,
+  syncCampaignAddon,
+} from './campaign-addon';
+import { catchUpAddresses } from './address-catch-up';
+import { currentSeatLimit, extraSeatChange, extraSeatsNeeded, readSeatColumns } from './extra-seats';
 import { restorePaidQuantity, syncSubscriptionQuantity } from './subscription-sync';
 import { queueFreeTierDomainAssociation } from '../settings/free-tier-domains';
 import { syncInboxPurgeSchedule } from './inbox-purge';
 import { assertStaffFitPlan, countStaffSeats, endSessionsHeldForOwners } from './staff-seats';
+import { countContacts } from './contact-limit';
 import { countEmailableSubscribers, getPlanLimits } from './usage-limits';
 import {
   asBillingInterval,
   asTenantBillingRow,
+  billingPageUrl,
   cancelSupersededSubscription,
+  createSubscriptionCheckout,
+  extraSeatItem,
+  extraSeatPriceId,
   isAlreadyCancelledInStripe,
   isModifiableSubscriptionStatus,
   plannedCancellation,
   planForPriceId,
+  planItem,
   PRICE_ID_BY_PLAN,
   subscriptionPeriodEnd,
+  type TenantBillingRow,
   tenantsRepo,
   UNPAID_PLAN_COLUMNS,
   UNPAID_STATUS,
@@ -41,6 +59,9 @@ import {
 import { BillingWebhookService } from './services/billing-webhook.service';
 
 const webhookEventsRepo = new WebhookEventsRepo();
+
+/** How many of a customer's subscriptions are read, newest first. Each bought month of the add-on can be one. */
+const SUBSCRIPTIONS_PER_CUSTOMER = 100;
 
 const PAYMENT_FAILED_ON_SWITCH_MESSAGE =
   'Your card was declined, so the plan was not changed. Update your payment method in Billing, then try again.';
@@ -58,10 +79,6 @@ export class BillingController {
     }
   }
 
-  private getFrontendUrl(): string {
-    return env.appUrl.replace(/\/+$/, '');
-  }
-
   /**
    * What would actually stop working if this workspace moved to Free — counts, not opinions.
    *
@@ -77,6 +94,9 @@ export class BillingController {
   public getDowngradeImpact(auth: { tenant_id: string }): Promise<{
     activeAutomations: number;
     apiKeys: number;
+    boundaryMaps: number;
+    openEvents: number;
+    openShifts: number;
     publishedForms: number;
   }> {
     return this.webhookService.getDowngradeImpact(auth);
@@ -125,6 +145,15 @@ export class BillingController {
       canModifySubscription:
         !!tenant.stripe_subscription_id && isModifiableSubscriptionStatus(tenant.subscription_status),
       cancelAtPeriodEnd: cancellation.planned,
+      campaignAddon: campaignAddonIsOn(tenant.campaign_addon_status)
+        ? {
+            /** The end of the month that is paid for: the next charge, or the last day when `cancelled`. */
+            endsAt: tenant.campaign_addon_ends_at ? new Date(tenant.campaign_addon_ends_at) : null,
+            cancelled: tenant.campaign_addon_cancelled,
+            paymentFailed: tenant.campaign_addon_status === 'past_due',
+          }
+        : null,
+      extraSeats: tenant.extra_staff_seats,
       isMockMode,
     };
   }
@@ -195,6 +224,9 @@ export class BillingController {
     interval: BillingInterval;
     tierMax: number;
     staffSeats: number;
+    /** The plan's staff seats with those of the add-on and the extra ones. Infinity = no limit. */
+    seatLimit: number;
+    contacts: number;
   }> {
     const tenant = asTenantBillingRow(
       await tenantsRepo.getOneBy('id', {
@@ -224,6 +256,8 @@ export class BillingController {
       interval: tenant.subscription_interval,
       tierMax: plan.pricing ? maxQuantity(plan.key) : Number.POSITIVE_INFINITY,
       staffSeats,
+      seatLimit: currentSeatLimit(await readSeatColumns(auth.tenant_id, tenantsRepo.db)) ?? Number.POSITIVE_INFINITY,
+      contacts: await countContacts(auth.tenant_id, tenantsRepo.db),
     };
   }
 
@@ -243,8 +277,6 @@ export class BillingController {
 
     await assertStaffFitPlan(auth.tenant_id, plan, tenantsRepo.db);
 
-    const frontendUrl = this.getFrontendUrl();
-
     const subscribers = await countEmailableSubscribers(auth.tenant_id, tenantsRepo.db);
     const quantity = bracketIndexForSubscribers(plan, subscribers);
     if (quantity === null) {
@@ -253,7 +285,7 @@ export class BillingController {
 
     if (isMockMode) {
       // In Mock Mode, direct them to a simulated callback
-      const mockSuccessUrl = `${frontendUrl}/workspace/billing?mock_checkout_success=true&plan=${plan}&qty=${quantity}&interval=${interval}`;
+      const mockSuccessUrl = `${billingPageUrl()}?mock_checkout_success=true&plan=${plan}&qty=${quantity}&interval=${interval}`;
       return { url: mockSuccessUrl };
     }
 
@@ -296,38 +328,38 @@ export class BillingController {
       throw new Error(`Stripe Price ID is not configured for plan: ${plan} (${interval})`);
     }
 
-    // Stripe Tax: `customer_update.address: 'auto'` saves the checkout billing address onto the
-    // Customer (we always pass an existing `customer`, so Checkout needs explicit permission to
-    // write it back) — renewal invoices reuse it as the tax location. `name: 'auto'` is required
-    // by Stripe for tax_id_collection with an existing customer. Tax is only charged in
-    // jurisdictions with an active registration in the Dashboard; elsewhere it computes to zero.
-    const session = await getStripe().checkout.sessions.create({
-      customer: stripeCustomerId,
-      payment_method_types: ['card'],
-      line_items: [
-        {
-          price: priceId,
-          quantity,
-        },
+    const extraSeats = await this.extraSeatsFor(tenant.id, plan);
+    const url = await createSubscriptionCheckout({
+      tenantId: auth.tenant_id,
+      customerId: stripeCustomerId,
+      lineItems: [
+        { price: priceId, quantity },
+        ...(extraSeats > 0 ? [{ price: extraSeatPriceId(interval), quantity: extraSeats }] : []),
       ],
-      mode: 'subscription',
-      automatic_tax: { enabled: true },
-      billing_address_collection: 'required',
-      customer_update: { address: 'auto', name: 'auto' },
-      tax_id_collection: { enabled: true },
-      success_url: `${frontendUrl}/workspace/billing?checkout_success=true`,
-      cancel_url: `${frontendUrl}/workspace/billing`,
-      subscription_data: {
-        metadata: {
-          tenantId: auth.tenant_id,
-        },
-      },
-      metadata: {
-        tenantId: auth.tenant_id,
-      },
+      successQuery: 'checkout_success=true',
     });
 
-    return { url: session.url };
+    return { url };
+  }
+
+  /** How many extra staff seats the workspace has to buy with `plan`, for the users it has now. */
+  private async extraSeatsFor(tenantId: string, plan: PurchasablePlanKey): Promise<number> {
+    if (!PLANS_BY_KEY[plan].sellsExtraSeats) return 0;
+    const row = await readSeatColumns(tenantId, tenantsRepo.db);
+    const users = await countStaffSeats(tenantId, tenantsRepo.db);
+    return extraSeatsNeeded(plan, users, campaignAddonIsOn(row?.campaign_addon_status));
+  }
+
+  public startCampaignAddon(auth: { tenant_id: string }): Promise<{ url: string }> {
+    return startCampaignAddon(auth.tenant_id);
+  }
+
+  public cancelCampaignAddon(auth: { tenant_id: string }): Promise<{ endsAt: string | null }> {
+    return cancelCampaignAddon(auth.tenant_id);
+  }
+
+  public resumeCampaignAddon(auth: { tenant_id: string }): Promise<void> {
+    return resumeCampaignAddon(auth.tenant_id);
   }
 
   /**
@@ -384,7 +416,7 @@ export class BillingController {
 
     const subscriptionId = String(tenant.stripe_subscription_id);
     const current = await getStripe().subscriptions.retrieve(subscriptionId);
-    const item = current.items.data[0];
+    const item = planItem(current.items.data);
     if (!item) {
       throw new BadRequestError(
         'We couldn’t read what your subscription contains, so nothing was changed. Contact support.',
@@ -398,10 +430,15 @@ export class BillingController {
     // unpaid invoice, and the workspace would have the new plan's features without paying. Sent on
     // every switch, because a move to yearly billing is charged too; a change that costs nothing
     // cannot fail this way.
+    const extraSeats = await this.extraSeatsFor(tenant.id, plan);
     let updated: Stripe.Subscription;
     try {
       updated = await getStripe().subscriptions.update(subscriptionId, {
-        items: [{ id: item.id, price: priceId, quantity }],
+        // Every line of a subscription has the same interval, so the seats change with the plan.
+        items: [
+          { id: item.id, price: priceId, quantity },
+          ...extraSeatChange(current.items.data, extraSeats, interval),
+        ],
         proration_behavior: 'always_invoice',
         payment_behavior: 'error_if_incomplete',
         ...withoutCancellation(current),
@@ -421,6 +458,7 @@ export class BillingController {
         subscription_ends_at: subscriptionPeriodEnd(updated),
         subscription_quantity: quantity,
         subscription_interval: interval,
+        extra_staff_seats: extraSeats,
         ...NOTHING_PAID_BEYOND,
       },
     });
@@ -453,10 +491,8 @@ export class BillingController {
       throw new Error('We couldn’t find this workspace.');
     }
 
-    const frontendUrl = this.getFrontendUrl();
-
     if (isMockMode) {
-      return { url: `${frontendUrl}/workspace/billing?mock_portal_success=true` };
+      return { url: `${billingPageUrl()}?mock_portal_success=true` };
     }
 
     const stripeCustomerId = tenant.stripe_customer_id;
@@ -469,7 +505,7 @@ export class BillingController {
       // `portal_return` tells the billing page to pull the live subscription state from Stripe
       // (syncSubscriptionFromStripe) — a plan switched in the Portal is reflected immediately
       // instead of waiting on webhook delivery.
-      return_url: `${frontendUrl}/workspace/billing?portal_return=true`,
+      return_url: `${billingPageUrl()}?portal_return=true`,
     });
 
     return { url: session.url };
@@ -502,17 +538,32 @@ export class BillingController {
       return { synced: false, plan: currentPlan };
     }
 
-    const subscriptions = await getStripe().subscriptions.list({
+    const all = await getStripe().subscriptions.list({
       customer: tenant.stripe_customer_id,
       status: 'all',
-      limit: 10,
+      limit: SUBSCRIPTIONS_PER_CUSTOMER,
     });
-    const live = subscriptions.data.find((s) => ['active', 'trialing', 'past_due'].includes(s.status));
+    const result = await this.syncPlanFromStripe(
+      tenant,
+      all.data.filter((s) => !isCampaignAddon(s)),
+    );
+    // After the plan: without a paid one there is no add-on.
+    await syncCampaignAddon(tenant.id, all.data);
+    return result;
+  }
 
-    const unpaid = subscriptions.data.find((s) => s.id === tenant.stripe_subscription_id && s.status === UNPAID_STATUS);
+  private async syncPlanFromStripe(
+    tenant: TenantBillingRow,
+    subscriptions: Stripe.Subscription[],
+  ): Promise<{ synced: boolean; plan: string }> {
+    const currentPlan = tenant.subscription_plan ?? 'free';
+    const live = subscriptions.find((s) => ['active', 'trialing', 'past_due'].includes(s.status));
+
+    const unpaid = subscriptions.find((s) => s.id === tenant.stripe_subscription_id && s.status === UNPAID_STATUS);
     if (!live && unpaid) {
       await tenantsRepo.update({ tenant_id: tenant.id, id: tenant.id, row: UNPAID_PLAN_COLUMNS });
       logger.info(`[syncSubscriptionFromStripe] Subscription is unpaid — tenant ${tenant.id} set to free`);
+      await endCampaignAddonWithoutPlan(tenant.id);
       await syncInboxPurgeSchedule(tenantsRepo.db, tenant.id);
       await endSessionsHeldForOwners(tenant.id, tenantsRepo.db);
       await queueFreeTierDomainAssociation(tenantsRepo.db, tenant.id);
@@ -537,17 +588,19 @@ export class BillingController {
           subscription_ends_at: new Date().toISOString(),
           subscription_quantity: 1,
           subscription_interval: 'month',
+          extra_staff_seats: 0,
           ...NOTHING_PAID_BEYOND,
         },
       });
       logger.info(`[syncSubscriptionFromStripe] No live subscription — tenant ${tenant.id} set to free`);
+      await endCampaignAddonWithoutPlan(tenant.id);
       await syncInboxPurgeSchedule(tenantsRepo.db, tenant.id);
       await endSessionsHeldForOwners(tenant.id, tenantsRepo.db);
       await queueFreeTierDomainAssociation(tenantsRepo.db, tenant.id);
       return { synced: true, plan: 'free' };
     }
 
-    const item = live.items.data[0];
+    const item = planItem(live.items.data);
     const priceMatch = planForPriceId(item?.price.id);
     if (item && !priceMatch) {
       logger.warn(
@@ -593,6 +646,7 @@ export class BillingController {
       row: {
         ...size,
         ...paidColumnsAfterChange(tenant, size, periodEnd, new Date()),
+        extra_staff_seats: extraSeatItem(live.items.data)?.quantity ?? 0,
         subscription_status: live.status,
         subscription_ends_at: periodEnd,
       },
@@ -602,7 +656,7 @@ export class BillingController {
     // The checkout webhook cancels the subscription it replaces by comparing ids, and the row above
     // already holds the new id. When this sync runs first, the older one must be cancelled here, or
     // it would keep writing invoices. After the row is saved, so its `deleted` event is ignored.
-    const replaced = subscriptions.data.find((s) => s.id === tenant.stripe_subscription_id && s.id !== live.id);
+    const replaced = subscriptions.find((s) => s.id === tenant.stripe_subscription_id && s.id !== live.id);
     if (replaced && (replaced.status === UNPAID_STATUS || isModifiableSubscriptionStatus(replaced.status))) {
       await cancelSupersededSubscription(tenant.id, replaced.id);
     }
@@ -625,7 +679,7 @@ export class BillingController {
     }
 
     await syncInboxPurgeSchedule(tenantsRepo.db, tenant.id);
-    await this.webhookService.queueSkippedLookups(tenant.id);
+    await catchUpAddresses(tenantsRepo.db, tenant.id);
     return { synced: true, plan: planName };
   }
 
@@ -730,12 +784,14 @@ export class BillingController {
         subscription_status: 'active',
         subscription_quantity: 1,
         subscription_interval: 'month',
+        extra_staff_seats: 0,
         ...NOTHING_PAID_BEYOND,
         // Free never lapses, so there is no renewal or end date to show.
         subscription_ends_at: null,
       },
     });
     logger.info(`[selectFreePlan] Tenant ${auth.tenant_id} chose the Free plan`);
+    await endCampaignAddonWithoutPlan(auth.tenant_id);
     await syncInboxPurgeSchedule(tenantsRepo.db, auth.tenant_id);
     await queueFreeTierDomainAssociation(tenantsRepo.db, auth.tenant_id);
 
@@ -773,6 +829,7 @@ export class BillingController {
         subscription_ends_at: expiry.toISOString(),
         subscription_quantity: clampedQuantity,
         subscription_interval: interval,
+        extra_staff_seats: await this.extraSeatsFor(auth.tenant_id, plan),
         ...NOTHING_PAID_BEYOND,
       },
     });
@@ -800,6 +857,7 @@ export class BillingController {
         subscription_ends_at: null,
         subscription_quantity: 1,
         subscription_interval: 'month',
+        extra_staff_seats: 0,
         ...NOTHING_PAID_BEYOND,
       },
     });

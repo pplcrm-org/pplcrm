@@ -1,5 +1,5 @@
 import type { WritableSignal } from '@angular/core';
-import { Component, computed, effect, inject, input, linkedSignal, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, linkedSignal, output, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { createRequestGuard } from '@uxcommon/request-guard';
@@ -46,6 +46,17 @@ import { supportDotClass } from './support-level-tone';
  * they very much have volunteers, and email consent is the most load-bearing control on the page.
  * Hiding the whole card for them would take the unsubscribe button with it.
  */
+/** A change to a person's own standing that has been saved. */
+export interface SavedStanding {
+  personId: string;
+  change: {
+    do_not_contact?: boolean;
+    volunteer_status?: VolunteerStatus | null;
+    staff_status?: StaffStatus | null;
+    senior?: boolean | null;
+  };
+}
+
 @Component({
   selector: 'pc-person-campaign-facts',
   imports: [StatusBadge, Notice, CanWriteDirective, RouterLink, YardSignStanding, PcDatePipe],
@@ -107,6 +118,9 @@ export class PersonCampaignFacts {
   protected readonly volunteerLabels = VOLUNTEER_STATUS_LABELS;
   protected readonly staffStatuses = STAFF_STATUSES;
   protected readonly staffLabels = STAFF_STATUS_LABELS;
+
+  /** A do-not-contact, volunteer, staff or age change reached the server. The page updates its own copy. */
+  public readonly standingSaved = output<SavedStanding>();
 
   private readonly _loading = createLoadingGate();
   protected readonly loading = this._loading.visible;
@@ -281,6 +295,7 @@ export class PersonCampaignFacts {
     this.saving.set(true);
     try {
       await this.personsSvc.update(personId, { do_not_contact: next });
+      this.standingSaved.emit({ personId, change: { do_not_contact: next } });
       this.personsSvc.triggerRefresh();
       // The card may show another person by now; leave that one alone.
       if (this.personId() === personId) this.doNotContact.set(next);
@@ -320,6 +335,7 @@ export class PersonCampaignFacts {
         deceased_at: next ? new Date() : null,
         ...(next ? { do_not_contact: true } : {}),
       });
+      if (next) this.standingSaved.emit({ personId, change: { do_not_contact: true } });
       this.personsSvc.triggerRefresh();
       if (this.personId() === personId) {
         this.deceased.set(next);
@@ -375,6 +391,7 @@ export class PersonCampaignFacts {
     this.saving.set(true);
     try {
       await this.personsSvc.update(personId, change);
+      this.standingSaved.emit({ personId, change });
       this.personsSvc.triggerRefresh();
       this.alerts.showSuccess('Saved');
     } catch (err) {

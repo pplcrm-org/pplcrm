@@ -3,7 +3,13 @@ import { join } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { GATED_FEATURES, planAllowsFeature, type GatedFeature } from '../../../../../libs/common/src';
+import {
+  GATED_FEATURES,
+  isCampaignAddonFeature,
+  isPlanOrAddonFeature,
+  planAllowsFeature,
+  type GatedFeature,
+} from '../../../../../libs/common/src';
 import { adminOrOwnerProcedure, authProcedure, publicProcedure } from '../../trpc';
 import { BaseRepository } from '../lib/base.repo';
 import { hashToken } from '../lib/token-hash';
@@ -91,6 +97,7 @@ const ADMIN_OR_OWNER_PROCEDURES: readonly string[] = [
   'authusers.resendInvite',
   'authusers.resumeTenant',
   'billing.activateMockPlan',
+  'billing.cancelCampaignAddon',
   'billing.cancelMockPlan',
   'billing.cancelSubscription',
   'billing.createCheckout',
@@ -98,8 +105,10 @@ const ADMIN_OR_OWNER_PROCEDURES: readonly string[] = [
   'billing.getDetails',
   'billing.getDowngradeImpact',
   'billing.getUsage',
+  'billing.resumeCampaignAddon',
   'billing.resumeSubscription',
   'billing.selectFree',
+  'billing.startCampaignAddon',
   'billing.switchPlan',
   'billing.syncSubscription',
   'boundaries.addFeature',
@@ -135,6 +144,11 @@ const ADMIN_OR_OWNER_PROCEDURES: readonly string[] = [
   'companionAccess.approve',
   'companionAccess.revoke',
   'companionAccess.setRoam',
+  'customFields.add',
+  'customFields.delete',
+  'customFields.reorder',
+  'customFields.update',
+  'customFields.usesOf',
   'demo.exit',
   'demo.summary',
   'donationReceipts.cancelReceipt',
@@ -356,6 +370,8 @@ const SIGNED_IN_MUTATIONS: readonly string[] = [
   'persons.add',
   'persons.attachTag',
   'persons.attachTagToMany',
+  'persons.checkDuplicateEmails',
+  'persons.countNewSubscribers',
   'persons.delete',
   'persons.deleteMany',
   'persons.detachTag',
@@ -429,6 +445,7 @@ const FEATURE_OF_PATH: Record<string, GatedFeature> = { 'newsletters.sendAutomat
 
 /** The plan feature that every mutation of a router needs. A router that is not listed has no plan gate. */
 const FEATURE_OF_ROUTER: Readonly<Record<string, GatedFeature>> = {
+  boundaries: 'boundaryMaps',
   canvassing: 'canvassing',
   companionAccess: 'companions',
   deliveries: 'deliveries',
@@ -436,6 +453,7 @@ const FEATURE_OF_ROUTER: Readonly<Record<string, GatedFeature>> = {
   donations: 'donations',
   donorPortal: 'donations',
   emails: 'inbox',
+  events: 'volunteers',
   joinCodes: 'companions',
   lists: 'lists',
   stallLinks: 'companions',
@@ -444,8 +462,21 @@ const FEATURE_OF_ROUTER: Readonly<Record<string, GatedFeature>> = {
   webForms: 'forms',
   workflows: 'automations',
 };
-/** Open on every plan: a workspace that went back to Free can still close the links its donors hold. */
-const OPEN_ON_EVERY_PLAN: readonly string[] = ['donorPortal.revokeLinks'];
+/**
+ * Open on every plan: a workspace that went back to Free can still close the links its donors hold, and
+ * delete its boundary maps.
+ */
+const OPEN_ON_EVERY_PLAN: readonly string[] = [
+  'boundaries.deleteFeature',
+  'boundaries.deleteSet',
+  'donorPortal.revokeLinks',
+];
+
+/** How the refusal of a feature goes on after its name. */
+function refusalOf(feature: GatedFeature): string {
+  if (isCampaignAddonFeature(feature)) return 'is part of the Campaign add-on';
+  return isPlanOrAddonFeature(feature) ? 'need the Movement plan or the Campaign add-on' : 'requires the ';
+}
 
 // ── Router introspection ──────────────────────────────────────────────────────────────────────
 
@@ -889,7 +920,7 @@ describe('trpcRouter permission matrix', () => {
               (error: unknown) => String((error as Error).message),
             );
             const feature = featureOf(path);
-            return feature && message.startsWith(`${GATED_FEATURES[feature].label} requires the `)
+            return feature && message.startsWith(`${GATED_FEATURES[feature].label} ${refusalOf(feature)}`)
               ? null
               : `${path}: ${message}`;
           },

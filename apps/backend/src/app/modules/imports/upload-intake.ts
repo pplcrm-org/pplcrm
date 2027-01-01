@@ -5,6 +5,7 @@ import { MAX_IMPORT_FILE_BYTES } from '../../../../../../libs/common/src';
 import { BadRequestError, InternalError } from '../../errors/app-errors';
 import { verifyUploadHandle } from '../../lib/signed-download';
 import type { StorageService } from '../../lib/storage.service';
+import { uploadedFileSize } from '../../lib/uploaded-file-size';
 import type { ImportsRepo } from './repositories/imports.repo';
 
 /** `data_imports.source` vocabulary — which entity's importer owns the rows. */
@@ -35,6 +36,8 @@ interface CreateUploadImportArgs {
     tags?: string[] | null;
     duplicate_decision?: 'merge' | 'skip' | 'import_new' | null;
     list_name?: string | null;
+    /** Persons only: the importing user confirmed that everyone in the file agreed to get email. */
+    email_consent_confirmed?: boolean;
   };
 }
 
@@ -69,7 +72,7 @@ export async function createUploadImport(
 
   // Never trust a client-declared size: the browser PUT the file straight to storage, so the
   // only honest byte count is the one the storage account reports.
-  const sizeBytes = await args.storageService.getSizeBytes(storageKey);
+  const sizeBytes = await uploadedFileSize(args.storageService, storageKey);
   if (sizeBytes == null || sizeBytes === 0) {
     throw new BadRequestError('We couldn’t find the uploaded file. Upload it again before importing.');
   }
@@ -80,6 +83,8 @@ export async function createUploadImport(
 
   const requestedFileName = (input.file_name ?? '').trim();
   const fileName = requestedFileName || args.fallbackFileName;
+
+  const consentAt = args.jobExtras?.email_consent_confirmed ? new Date().toISOString() : null;
 
   const importId = await args.importsRepo.transaction().execute(async (trx) => {
     const importRow = {
@@ -96,7 +101,10 @@ export async function createUploadImport(
       skipped_count: 0,
       households_created: 0,
       status: 'pending',
-      metadata: null,
+      // Kept as evidence of who said so and when.
+      metadata: consentAt
+        ? JSON.stringify({ email_consent: { confirmed_by: auth.user_id, confirmed_at: consentAt } })
+        : null,
       source_file_key: storageKey,
       source_file_size: sizeBytes,
       processed_at: new Date(),
@@ -127,6 +135,7 @@ export async function createUploadImport(
           file_name: fileName,
           duplicate_decision: args.jobExtras?.duplicate_decision ?? null,
           list_name: args.jobExtras?.list_name ?? null,
+          email_consent_at: consentAt,
         }),
         run_at: new Date(),
       })

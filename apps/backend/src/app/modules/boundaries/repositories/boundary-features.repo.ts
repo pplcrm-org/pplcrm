@@ -15,26 +15,6 @@ export class BoundaryFeaturesRepo extends BaseRepository<'boundary_features'> {
     super('boundary_features');
   }
 
-  /**
-   * Every area of one layer, in the same fixed name order the matcher uses.
-   *
-   * The order matters beyond tidiness: when hand-drawn areas overlap, the matcher takes the first
-   * one in this order, so the list a person sees and the list the matcher walks have to agree or
-   * the reported match will look arbitrary.
-   */
-  public async listForSet(tenantId: string, setId: string, trx?: Transaction<Models>) {
-    // COLLATE "C" (byte-wise) with nulls coalesced to '' matches `compareFeatures` in
-    // lib/gis/boundary-store.ts; a locale collation would order some names differently than the
-    // matcher's precedence, making an overlap's reported winner look arbitrary.
-    return this.getSelect(trx)
-      .select(['id', 'set_id', 'name', 'code', 'geometry', 'bbox'])
-      .where('tenant_id', '=', tenantId)
-      .where('set_id', '=', setId)
-      .orderBy(sql`name COLLATE "C"`, 'asc')
-      .orderBy(sql`coalesce(code, '') COLLATE "C"`, 'asc')
-      .execute();
-  }
-
   public async findById(tenantId: string, id: string, trx?: Transaction<Models>) {
     return this.getSelect(trx).selectAll().where('tenant_id', '=', tenantId).where('id', '=', id).executeTakeFirst();
   }
@@ -58,6 +38,15 @@ export class BoundaryFeaturesRepo extends BaseRepository<'boundary_features'> {
     return Number(row?.cnt ?? 0);
   }
 
+  /** How much outline data the areas of the whole workspace hold. Published maps have no rows here. */
+  public async totalBytes(tenantId: string, trx: Transaction<Models>): Promise<number> {
+    const row = await this.getSelect(trx)
+      .select(({ fn }) => [fn.sum('geometry_bytes').as('bytes')])
+      .where('tenant_id', '=', tenantId)
+      .executeTakeFirst();
+    return Number(row?.bytes ?? 0);
+  }
+
   /** Insert a parsed upload's areas. Chunked, because one file may carry thousands of them. */
   public async insertForSet(
     rows: OperationDataType<'boundary_features', 'insert'>[],
@@ -70,6 +59,33 @@ export class BoundaryFeaturesRepo extends BaseRepository<'boundary_features'> {
   public async deleteById(tenantId: string, id: string, trx?: Transaction<Models>): Promise<boolean> {
     const result = await this.getDelete(trx).where('tenant_id', '=', tenantId).where('id', '=', id).executeTakeFirst();
     return Number(result?.numDeletedRows ?? 0) > 0;
+  }
+
+  /**
+   * Take a deleted area away from the households that were in it. Call this after the area itself was
+   * deleted: when another area of the layer has the same name and code, the answers stay.
+   */
+  public async removeAreaFromHouseholds(
+    input: { tenant_id: string; set_id: string; area: AreaIdentity },
+    trx: Transaction<Models>,
+  ): Promise<void> {
+    const { tenant_id, set_id, area } = input;
+    const same = await this.getSelect(trx)
+      .select('id')
+      .where('tenant_id', '=', tenant_id)
+      .where('set_id', '=', set_id)
+      .where('name', '=', area.name)
+      .where('code', 'is not distinct from', area.code)
+      .limit(1)
+      .executeTakeFirst();
+    if (same) return;
+    await trx
+      .deleteFrom('household_districts')
+      .where('tenant_id', '=', tenant_id)
+      .where('set_id', '=', set_id)
+      .where('name', '=', area.name)
+      .where('code', 'is not distinct from', area.code)
+      .execute();
   }
 
   /**

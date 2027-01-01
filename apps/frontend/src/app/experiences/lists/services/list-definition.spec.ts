@@ -1,3 +1,4 @@
+import { MEMBER_NUMBER, PAID, RENEWAL, SHIRT } from '@frontend/testing/custom-fields';
 import { describe, expect, it } from 'vitest';
 
 import { describeListDefinition } from './list-definition';
@@ -12,6 +13,19 @@ const smith = rule('3', 'last_name', 'Smith');
 
 /** The Definition column on the Lists page. */
 describe('describeListDefinition', () => {
+  it.each([
+    ['custom_field_8', 'lte', '2027-01-31', "Renewal is on or before '2027-01-31'"],
+    ['custom_field_7', 'gt', '100', "Member number is more than '100'"],
+    ['custom_field_10', 'eq', 'false', "Paid is 'No'"],
+    ['custom_field_9', 'neq', 'M', "Shirt is set, but not 'M'"],
+    ['custom_field_9', 'isEmpty', undefined, 'Shirt is not set'],
+    ['custom_field_404', 'isEmpty', undefined, 'Custom field is empty'],
+  ])('names a custom field and words its rule by its type: %s %s', (field, op, value, text) => {
+    const rule = { kind: 'rule', id: 'a', field, op, value };
+    const definition = { advancedFilterModel: { kind: 'group', id: 'root', conjunction: 'AND', rules: [rule] } };
+    expect(describeListDefinition(definition, 'Ward', [MEMBER_NUMBER, RENEWAL, PAID, SHIRT])).toBe(text);
+  });
+
   it('control: joins the rules of one group without brackets', () => {
     expect(sentence(group('AND', ottawa, smith))).toBe("City equals 'Ottawa' and Last name equals 'Smith'");
   });

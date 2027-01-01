@@ -1,3 +1,5 @@
+import { signal } from '@angular/core';
+import { CustomFieldsService } from '../../../services/custom-fields.service';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -66,6 +68,10 @@ describe('WorkflowFormComponent save guard for unloaded steps', () => {
         },
         { provide: ConfirmDialogService, useValue: dialogSvc },
         { provide: UserService, useValue: { getUsers: vi.fn().mockResolvedValue([]) } },
+        {
+          provide: CustomFieldsService,
+          useValue: { fields: signal([]), load: () => Promise.resolve([]) },
+        },
         { provide: Router, useValue: { navigate: vi.fn().mockResolvedValue(true) } },
         {
           provide: ActivatedRoute,

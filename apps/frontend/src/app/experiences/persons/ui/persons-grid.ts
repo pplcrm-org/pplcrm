@@ -1,7 +1,7 @@
 import type { GridRow } from '../../../shared/components/datagrid/types';
 import { Component, inject, input, OnInit, output, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
-import type { BoundaryAreaColumnType } from '@common';
+import { type BoundaryAreaColumnType, type CustomField, customFieldKey, withCustomFieldFilters } from '@common';
 import { DataGrid } from '@frontend/shared/components/datagrid/datagrid';
 import { TagOptionsService } from '@frontend/shared/components/datagrid/services/tag-options.service';
 import { DataGridUtilsService } from '@frontend/shared/components/datagrid/services/utils.service';
@@ -27,11 +27,13 @@ import {
 } from '@frontend/shared/components/datagrid/datagrid.tokens';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
+import { avatarStatusOf } from '@uxcommon/components/user-avatar/user-avatar';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { keepSetup } from '../../../layout/setup-return-bar';
 import { AbstractAPIService } from '../../../services/api/abstract-api.service';
 import { PartialBulkError } from '../../../services/api/api-error';
 import { AreaColumnsService } from '../../../services/area-columns.service';
+import { CustomFieldsService } from '../../../services/custom-fields.service';
 import { CampaignContextService } from '../../../services/campaign-context.service';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 import { seatStatusShortLabelFor } from '../../households/services/household-areas';
@@ -40,6 +42,8 @@ import { AddToListDialog } from '../../lists/ui/add-to-list-dialog';
 import { DATA_TYPE, PersonsService } from '../services/persons-service';
 import { getUserErrorMessage } from '../../../services/api/user-message';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
+import { DateFormatService } from '../../../shared/services/date-format.service';
+import { customFieldDisplay } from '../services/custom-field-display';
 import { supportDotClass } from './support-level-tone';
 
 @Component({
@@ -71,6 +75,7 @@ export class PersonsGrid implements OnInit {
   private readonly personsService = inject(PersonsService);
   private readonly campaignCtx = inject(CampaignContextService);
   private readonly areaColumnsSvc = inject(AreaColumnsService);
+  private readonly dates = inject(DateFormatService);
 
   private readonly grid = viewChild<DataGrid<DATA_TYPE, UpdatePersonsType>>('grid');
   private readonly grainTabs = viewChild(GrainTabs);
@@ -84,7 +89,9 @@ export class PersonsGrid implements OnInit {
   }
 
   public inline = input<boolean>(false);
-  protected readonly filterFields = PEOPLE_FILTER_FIELDS;
+  private readonly customFieldsSvc = inject(CustomFieldsService);
+  /** The columns the page can filter on. The organization's own fields are added before the grid is created. */
+  protected filterFields = PEOPLE_FILTER_FIELDS;
 
   /**
    * Flipped once the campaign context and the workspace's boundary maps have answered, which is
@@ -107,6 +114,7 @@ export class PersonsGrid implements OnInit {
       editable: false,
       doorColumn: true,
       initials: true,
+      avatarStatus: avatarStatusOf,
       noHide: true,
       width: 220,
       minWidth: 160,
@@ -429,6 +437,22 @@ export class PersonsGrid implements OnInit {
     this.col.splice(anchor < 0 ? this.col.length : anchor, 0, ...extras);
   }
 
+  /** One column per custom field, at the end and hidden until somebody chooses it. */
+  private applyCustomFields(fields: readonly CustomField[]): void {
+    this.filterFields = withCustomFieldFilters(PEOPLE_FILTER_FIELDS, fields);
+    this.col.push(
+      ...fields.map((field): ColDef => ({
+        field: customFieldKey(field.id),
+        headerName: field.name,
+        editable: false,
+        hide: true,
+        minWidth: 140,
+        cellClass: SECONDARY_CELL_CLASS,
+        valueFormatter: (params: CellParams) => customFieldDisplay(field, params.value, this.dates),
+      })),
+    );
+  }
+
   private async initializeComponent(): Promise<void> {
     try {
       await this.campaignCtx.ensureLoaded();
@@ -438,6 +462,12 @@ export class PersonsGrid implements OnInit {
       console.error('Failed to load campaign context for person column headings', err);
     }
     this.applyAreaLabels();
+    // Asked for now, so that the page waits for both answers and not for one after the other.
+    const customFields = this.customFieldsSvc.load().catch((err: unknown) => {
+      // As with the maps: a failed read costs these columns, not the grid.
+      console.error('Failed to load the custom fields for the person columns', err);
+      return [];
+    });
     try {
       this.applyAreaColumns(await this.areaColumnsSvc.list(this.campaignCtx.activeCampaignId()));
     } catch (err) {
@@ -445,6 +475,7 @@ export class PersonsGrid implements OnInit {
       // and the rows still arrive with every field they always had.
       console.error('Failed to load boundary maps for person area columns', err);
     }
+    this.applyCustomFields(await customFields);
     this.columnsReady.set(true);
     await Promise.all([this.loadTagOptions(), this.loadIssueOptions()]);
   }

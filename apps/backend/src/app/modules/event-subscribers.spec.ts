@@ -13,6 +13,7 @@ import { WorkflowsController } from './workflows/controller';
 const mocks = vi.hoisted(() => ({
   queueZapierTrigger: vi.fn(() => Promise.resolve()),
   queueZapierTriggers: vi.fn(() => Promise.resolve()),
+  queueUsageLimitCheck: vi.fn(() => Promise.resolve()),
 }));
 
 vi.mock('./zapier/zapier.service', async (importOriginal) => ({
@@ -21,12 +22,15 @@ vi.mock('./zapier/zapier.service', async (importOriginal) => ({
   queueZapierTriggers: mocks.queueZapierTriggers,
 }));
 
+vi.mock('./billing/usage-limits', () => ({ queueUsageLimitCheck: mocks.queueUsageLimitCheck }));
+
 describe('domain event subscribers', () => {
   let triggerWorkflow: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
     mocks.queueZapierTrigger.mockClear();
     mocks.queueZapierTriggers.mockClear();
+    mocks.queueUsageLimitCheck.mockClear();
     triggerWorkflow = vi.spyOn(WorkflowsController.prototype, 'triggerWorkflow').mockResolvedValue(undefined);
   });
 
@@ -50,6 +54,16 @@ describe('domain event subscribers', () => {
       'person_created',
       expect.objectContaining({ id: '20', first_name: 'Ada', email: 'ada@example.com' }),
     );
+  });
+
+  it('counts the subscribers of the plan again when there are more of them, not when there are fewer', async () => {
+    const one = { type: 'person.subscription_changed', tenantId: '10', personId: '20' } as const;
+    await emitDomainEvent({ ...one, status: 'unsubscribed' });
+    expect(mocks.queueUsageLimitCheck).not.toHaveBeenCalled();
+    await emitDomainEvent({ ...one, status: 'subscribed' });
+    await emitDomainEvent({ type: 'people.subscribed', tenantId: '11' });
+    expect(mocks.queueUsageLimitCheck).toHaveBeenNthCalledWith(1, '10', expect.anything());
+    expect(mocks.queueUsageLimitCheck).toHaveBeenNthCalledWith(2, '11', expect.anything());
   });
 
   /** A stand-in transaction whose every query returns `row`, recording which tables were read. */

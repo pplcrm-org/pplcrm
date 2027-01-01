@@ -21,7 +21,8 @@ one activity entry, and queues `trigger_list_joined` for the newly added people 
 list's page (`[inline]`) those grids offer no Delete, Merge or Clone.
 
 Refresh happens four ways: a `refresh_list` background job (on create and on definition
-update), the explicit Refresh button, a lazy enqueue in `ListsController.getOneById`
+update), the explicit Refresh button, a lazy enqueue in `ListsService.getOneById`
+(`modules/lists/services/lists.service.ts`, which `ListsController` delegates to)
 when a smart list is >24h stale, and the newsletter send job, which refreshes every targeted
 smart list and waits for it before the first email (`refreshTargetLists`; a resend refreshes only
 its excluded lists, and a send that has started refreshes none). `getCurrentMembers()` bypasses the cache entirely and
@@ -31,9 +32,14 @@ import) should call.
 ## Adding a field to the rule builder — both sides, or it silently disappears
 
 `BaseRepository.buildGroupExpression` **drops any rule whose field is not in the repo's
-`columnMapping`** (`base.repo.ts`, ~line 690). No error, no warning: the rule just stops
+`columnMapping`** (`base.repo.ts`, ~line 1034). No error, no warning: the rule just stops
 constraining the query, so the list quietly matches _more_ people than the UI promised.
 That is the single most important trap in this feature.
+
+Two other incomplete rules are refused, not dropped. A rule with no value is refused when the
+definition is saved (`hasUnfinishedRule` in `libs/common/src/lib/schemas/lists.schema.ts`), and
+`getCurrentMembers` throws for a smart list stored with one before that check existed. A rule on a
+number field whose value is not a number throws `BadRequestError` in `base.repo.ts`.
 
 A new field needs all of:
 
@@ -60,9 +66,10 @@ numeric: true }` instead: the compiler then supports `gt/gte/lt/lte/equals/notEq
    add here appears there too. A rule that cannot be read means nobody is enrolled.
 2. **A join, if the column is not already reachable.** Campaign-scoped facts join on
    `options.campaignId` (see below).
-3. **The selected columns + GROUP BY** in the same query — the list-builder's live preview
-   filters the returned rows client-side (`list-form.ts` → `evalRule`, which reads
-   `row[field]`), so a field that is filtered server-side but not _selected_ previews wrong.
+3. **The live count needs nothing more.** The list-builder asks the server
+   (`list-form.ts` → `matchCountResource` calls `getAll({ advancedFilterModel, limit: 1 })` and
+   reads `count`), and the Preview step is a server-filtered grid. There is no client-side rule
+   evaluator any more.
 4. **Frontend field entry** — `listRuleFields` in
    `apps/frontend/src/app/experiences/lists/services/list-rule-builder-fields.ts`.
 5. **Label (and choices, if it is an enum)** — `experiences/lists/services/list-rule-fields.ts`.
@@ -72,15 +79,20 @@ picker, the in-builder Summary line (`query-builder.ts`), and the Lists table's 
 sentence (`list-definition.ts`). Do not add a label anywhere else — those three used to
 drift.
 
+**Custom fields (2026-12-31) need none of these steps.** The fields an organization adds to its
+people are read from `custom_fields` for each tenant: `persons-grid-query.repo.ts` maps
+`custom_field_<id>` on the server, and the list form adds the same keys, with the field's name as
+label, on the client. A rule on a deleted field is refused, not dropped, so a field cannot be
+deleted while a list uses it.
+
 Status/enum fields use `inputType: 'select'` with `choices`, and the operator set
 `is / is not / is set / is not set` — "is empty" is wrong for a NULL status, which means
 "not a volunteer", not "an empty string".
 
 Numeric fields use `inputType: 'number'` with `NUMERIC_OPERATORS` (list-rule-builder-fields.ts) and are
-listed in `NUMERIC_RULE_FIELDS` (list-rule-fields.ts), which the client-side preview
-evaluator (`evalRule`) reads to compare as numbers — add a numeric field to that list or
-the preview will string-compare it. NULL on these fields means "never happened", so they
-use the is set / is not set wording too. Campaign scoping: donations, knocks and event
+listed in `NUMERIC_RULE_FIELDS` (list-rule-fields.ts), which `ruleOpUsesSetWording` reads:
+NULL on these fields means "never happened", so they use the is set / is not set wording
+too — add a numeric field to that list or it gets the "is empty" wording. Campaign scoping: donations, knocks and event
 registrations filter on `options.campaignId` ('0' = match nothing); newsletter opens and
 volunteer shifts are deliberately tenant-wide (`volunteer_events` has no campaign column).
 
@@ -141,13 +153,20 @@ workspace holds. A stored smart list still expresses "everyone in Ward 4" with
 
 ## Campaign scoping: why a rule on a campaign-scoped fact needs help
 
-`persons.repo.getAllWithAddress` joins `campaign_person_facts` and
+`getAllWithAddress` (`persons-grid-query.repo.ts`) joins `campaign_person_facts` and
 `campaign_subscriptions` on `options.campaignId`, defaulting to `'0'` (matches nothing). A person who
 unsubscribed from the organization has `subscription_status` 'unsubscribed' in every campaign, whatever their row says.
 The frontend stamps `campaignId` from `CampaignContextService`, but a **stored definition
-does not carry one** — so when the backend re-runs a list's rules, `ListsController` merges
-the list's own `campaign_id` in via `scopedDefinition()`. Any new code path that runs a
+does not carry one** — so when the backend re-runs a list's rules, `ListsController` and
+`ListsService` merge the list's own `campaign_id` in via `scopedDefinition()`
+(`services/lists.service.ts`). Any new code path that runs a
 stored definition must do the same, or subscription/support/voting rules match zero rows.
+
+**A list that is only named follows the caller's campaign too** (`lib/list-campaign.ts`). As a
+filter on the People or Households grid, in a CSV file and in a later export, `listMemberIds`
+gives a list of another campaign no members for a caller who belongs to one campaign.
+`assertListsInCallersCampaign` answers NOT_FOUND where such a list is saved by id (an automation,
+an import). Administrators and owners are not limited.
 
 ## Built-in lists
 

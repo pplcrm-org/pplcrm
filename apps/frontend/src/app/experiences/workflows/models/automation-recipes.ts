@@ -150,7 +150,7 @@ export const AUTOMATION_RECIPES: readonly AutomationRecipe[] = [
     icon: 'calendar',
     title: 'Re-engage quiet supporters',
     description:
-      'Check in after 90 days without a recorded open. Follow up five days later unless they open or click an email.',
+      'Check in after 90 days without any activity. Follow up five days later unless they open or click an email.',
     name: 'Re-engage lapsed supporters',
     trigger_type: 'supporter_lapsed',
     trigger_event_id: '90',

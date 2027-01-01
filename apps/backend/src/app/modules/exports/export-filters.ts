@@ -6,12 +6,14 @@ import {
   DONATION_FILTER_FIELDS,
   HOUSEHOLD_FILTER_FIELDS,
   PEOPLE_FILTER_FIELDS,
+  customFieldIdOf,
   gridFilterFieldNames,
   isOfferedGridFilter,
 } from '../../../../../../libs/common/src';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { HOUSEHOLD_STATS_RULE_FIELDS, PERSON_STATS_RULE_FIELDS } from '../../lib/engagement-stats';
 import type { JobPayloadOf } from '../../lib/jobs/job-payloads';
+import { CustomFieldsRepo } from '../../lib/custom-fields.repo';
 import { listAreaSetColumns } from '../households/electoral-areas';
 
 /**
@@ -237,6 +239,17 @@ async function ignoredExportFilters(
     return mapFields.has(field);
   };
 
+  // The people query refuses a custom field that was deleted. Named here, the refusal comes sooner.
+  let customFieldIds: ReadonlySet<string> | undefined;
+  const namesCustomField = async (name: string): Promise<boolean> => {
+    const id = customFieldIdOf(name);
+    if (table !== 'persons' || id === null) return false;
+    customFieldIds ??= new Set((await new CustomFieldsRepo().list(tenantId)).map((field) => field.id));
+    return customFieldIds.has(id);
+  };
+  const namesOwnField = async (name: string): Promise<boolean> =>
+    (await namesBoundaryMap(name)) || (await namesCustomField(name));
+
   const { [RULES_IN_FILTER_MODEL]: rulesInFilterModel, ...columnFilters } = opts.filterModel ?? {};
   for (const [column, raw] of Object.entries(columnFilters)) {
     const filter: GridColumnFilter = isRecord(raw)
@@ -244,7 +257,7 @@ async function ignoredExportFilters(
       : { value: raw };
     if (!isActive(filter)) continue;
     const applies = isRecord(raw) && columnApplies(support.columns[column], filter);
-    if (!applies && !(isRecord(raw) && (await namesBoundaryMap(column)))) ignored.add(column);
+    if (!applies && !(isRecord(raw) && (await namesOwnField(column)))) ignored.add(column);
   }
 
   // The list queries read one rule filter: their own field first, then the one in `filterModel`.
@@ -253,7 +266,7 @@ async function ignoredExportFilters(
   // A single rule outside a group is skipped by the list queries as well.
   const grouped = isRecord(rules) && Array.isArray(rules['rules']);
   for (const { field, rule } of activeRules(rules)) {
-    if (!grouped || !(ruleApplies(support, field, rule) || (await namesBoundaryMap(field)))) ignored.add(field);
+    if (!grouped || !(ruleApplies(support, field, rule) || (await namesOwnField(field)))) ignored.add(field);
   }
   for (const { field } of activeRules(unread)) ignored.add(field);
 

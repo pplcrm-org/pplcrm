@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BaseRepository } from '../../../lib/base.repo';
 import { DB_TEST_LOCKS, useExclusiveDbLock } from '../../../lib/test-utils/exclusive-db-lock';
 import { DonationsController } from '../controller';
+import { torontoYear } from '../donation-time';
 import { ReceiptsRepo } from '../repositories/receipts.repo';
 import { DonationReceiptsController } from './controller';
 
@@ -249,7 +250,7 @@ describe('DonationReceiptsController — cancel/reissue refusals', () => {
 
   it('refuses to cancel a statement, leaving the row untouched', async () => {
     await insertDonation(db, seed, 10000);
-    const year = new Date().getFullYear();
+    const year = torontoYear(new Date());
     const statement = await controller.generateStatementForDonor(seed.tenantId, seed.personId, year, seed.userId);
     if (!statement) throw new Error('expected a statement');
     expect(statement.kind).toBe('statement');
@@ -265,7 +266,7 @@ describe('DonationReceiptsController — cancel/reissue refusals', () => {
 
   it('refuses to reissue a statement, leaving the row untouched', async () => {
     await insertDonation(db, seed, 10000);
-    const year = new Date().getFullYear();
+    const year = torontoYear(new Date());
     const statement = await controller.generateStatementForDonor(seed.tenantId, seed.personId, year, seed.userId);
     if (!statement) throw new Error('expected a statement');
 
@@ -357,7 +358,7 @@ describe('DonationReceiptsController — cancel/reissue refusals', () => {
   it('refuses to reissue a cumulative receipt whose only covered gift was refunded', async () => {
     const paymentIntentId = `pi_allref_${seed.tenantId}`;
     await insertDonation(db, seed, 8000, { stripe_payment_intent_id: paymentIntentId });
-    const year = new Date().getFullYear();
+    const year = torontoYear(new Date());
     const cumulative = await controller.issueCumulativeReceipt(auth(), seed.personId, year, {});
 
     await new DonationsController().reverseDonation(seed.tenantId, seed.userId, {
@@ -390,7 +391,7 @@ describe('DonationReceiptsController — cancel/reissue refusals', () => {
     const [first, second] = [`pi_first_${seed.tenantId}`, `pi_second_${seed.tenantId}`];
     await insertDonation(db, seed, 8000, { stripe_payment_intent_id: first });
     await insertDonation(db, seed, 2000, { stripe_payment_intent_id: second });
-    const cumulative = await controller.issueCumulativeReceipt(auth(), seed.personId, new Date().getFullYear(), {});
+    const cumulative = await controller.issueCumulativeReceipt(auth(), seed.personId, torontoYear(new Date()), {});
     const reverse = async (paymentIntentId: string, status: 'refunded' | 'disputed'): Promise<boolean> => {
       await new DonationsController().reverseDonation(seed.tenantId, seed.userId, {
         paymentIntentId,
@@ -410,7 +411,7 @@ describe('DonationReceiptsController — cancel/reissue refusals', () => {
     const [disputed, refunded] = [`pi_disputed_${seed.tenantId}`, `pi_refunded_${seed.tenantId}`];
     await insertDonation(db, seed, 8000, { stripe_payment_intent_id: disputed });
     await insertDonation(db, seed, 2000, { stripe_payment_intent_id: refunded });
-    const cumulative = await controller.issueCumulativeReceipt(auth(), seed.personId, new Date().getFullYear(), {});
+    const cumulative = await controller.issueCumulativeReceipt(auth(), seed.personId, torontoYear(new Date()), {});
     const donations = new DonationsController();
     const reverse = (paymentIntentId: string, status: 'refunded' | 'disputed') =>
       donations.reverseDonation(seed.tenantId, seed.userId, { paymentIntentId, invoiceId: null, status });
@@ -457,7 +458,7 @@ describe('DonationReceiptsController — cancel/reissue refusals', () => {
     const paymentIntentId = `pi_partial_${seed.tenantId}`;
     const d1 = await insertDonation(db, seed, 6000, { stripe_payment_intent_id: paymentIntentId });
     await insertDonation(db, seed, 6000);
-    const year = new Date().getFullYear();
+    const year = torontoYear(new Date());
     // 8000 < 12000 total, so issuance's own validateAdvantage passes.
     const cumulative = await controller.issueCumulativeReceipt(auth(), seed.personId, year, { advantageCents: 8000 });
     expect(cumulative.advantage_cents).toBe(8000);
@@ -547,7 +548,7 @@ describe('DonationReceiptsController — cancel/reissue refusals', () => {
     const paymentIntentId = `pi_flagged_${seed.tenantId}`;
     await insertDonation(db, seed, 10000);
     await insertDonation(db, seed, 5000, { stripe_payment_intent_id: paymentIntentId });
-    const cumulative = await controller.issueCumulativeReceipt(auth(), seed.personId, new Date().getFullYear(), {});
+    const cumulative = await controller.issueCumulativeReceipt(auth(), seed.personId, torontoYear(new Date()), {});
     expect(cumulative.amount_cents).toBe(15000);
 
     await new DonationsController().reverseDonation(seed.tenantId, seed.userId, {
@@ -572,7 +573,7 @@ describe('DonationReceiptsController — cancel/reissue refusals', () => {
   // ── Partial refunds ───────────────────────────────────────────────────────────
 
   describe('after a partial refund', () => {
-    const year = new Date().getFullYear();
+    const year = torontoYear(new Date());
     const GIFT_CENTS = 10000;
     let paymentIntentId: string;
     let donationId: string;

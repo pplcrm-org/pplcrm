@@ -54,6 +54,7 @@ export const TENANT_SCOPED_TABLES = [
   'companion_ops',
   'companion_sessions',
   'companion_volunteers',
+  'custom_fields',
   'dashboard_stats_snapshots',
   'data_exports',
   'data_imports',
@@ -314,7 +315,7 @@ async function wipeDueTenant(db: Kysely<Models>, tenantId: string, now: Date): P
   return withStatementTimeout(db, WHOLE_WORKSPACE_STATEMENT_TIMEOUT_MS, async (trx) => {
     const tenant = await trx
       .selectFrom('tenants')
-      .select('stripe_subscription_id')
+      .select(['stripe_subscription_id', 'campaign_addon_subscription_id'])
       .where('id', '=', tenantId)
       .where('deletion_scheduled_at', '<=', now)
       .forUpdate()
@@ -341,7 +342,9 @@ async function wipeDueTenant(db: Kysely<Models>, tenantId: string, now: Date): P
     await wipeTenant(trx, tenantId);
     await enqueueWipedTenantCleanup(trx, {
       tenantId,
-      subscriptionId: tenant.stripe_subscription_id,
+      subscriptionIds: [tenant.stripe_subscription_id, tenant.campaign_addon_subscription_id].filter(
+        (id) => id != null,
+      ),
       accountId,
       giftSubscriptionIds: pledges.map((pledge) => pledge.stripe_subscription_id).filter((id) => id != null),
       fileKeys,

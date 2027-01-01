@@ -133,6 +133,7 @@ describe('export column allow-list', () => {
     expect(resolveExportColumns('persons', ['name', 'address', 'tags'])).toEqual({
       columns: ['name', 'address'],
       dropped: ['tags'],
+      everything: false,
     });
     expect(resolveExportColumns('persons', []).columns).not.toContain('name');
     expect(resolveExportColumns('households', ['address', 'city']).columns).toEqual(['city']);

@@ -862,6 +862,7 @@ describe('HouseholdsController', () => {
   });
 
   it('replaces only the layers an address edit actually loaded — not an import, not an unreadable published map', async () => {
+    await db.updateTable('tenants').set({ subscription_plan: 'movement' }).where('id', '=', tenantId).execute();
     const created = (await controller.addHousehold({ street1: '7 Rematch Rd' }, auth)) as { id: string };
 
     const addSet = (slug: string, source: string, jurisdiction: string) =>
@@ -1088,6 +1089,23 @@ describe('HouseholdsController', () => {
 
     const tags = await controller.getTags(created.id, auth, 'tag');
     expect(tags.map((t) => t.name)).not.toContain('follow-up');
+  });
+
+  it('detaches one tag, and leaves the other tags of the household and the same tag on another one', async () => {
+    const [one, two] = [
+      (await controller.addHousehold({ street1: '32 Cedar Ct' }, auth)) as { id: string },
+      (await controller.addHousehold({ street1: '33 Cedar Ct' }, auth)) as { id: string },
+    ];
+    for (const { id } of [one, two]) {
+      await controller.attachTag(id, 'follow-up', 'tag', auth);
+      await controller.attachTag(id, 'yard sign', 'tag', auth);
+    }
+
+    await controller.detachTag(tenantId, one.id, 'follow-up', 'tag', userId);
+
+    const namesOf = async (id: string) => (await controller.getTags(id, auth, 'tag')).map((t) => t.name).sort();
+    expect(await namesOf(one.id)).toEqual(['yard sign']);
+    expect(await namesOf(two.id)).toEqual(['follow-up', 'yard sign']);
   });
 
   it('should count people in a household via getPeopleCount and getAllWithPeopleCount', async () => {

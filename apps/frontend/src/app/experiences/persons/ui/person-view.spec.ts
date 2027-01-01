@@ -1,3 +1,4 @@
+import { PAID, provideCustomFields, RENEWAL, setCustomFields, SHIRT } from '@frontend/testing/custom-fields';
 import { DONATION_RECEIPT_STATE_LABELS } from '@common';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
@@ -153,6 +154,7 @@ describe('PersonView', () => {
     await TestBed.configureTestingModule({
       imports: [PersonView],
       providers: [
+        provideCustomFields(),
         provideRouter([]),
         { provide: CAN_WRITE, useValue: canWrite },
         { provide: AlertService, useValue: mockAlertSvc },
@@ -190,6 +192,22 @@ describe('PersonView', () => {
     await vi.waitFor(() => expect(component['person']()).not.toBeNull());
     await vi.waitFor(() => expect(component['sectionsLoading']()).toBe(false));
   }
+
+  it('shows the custom fields that have a value, and no section when none has', async () => {
+    await personLoaded();
+    const section = (): string | undefined => {
+      fixture.detectChanges();
+      return [...(fixture.nativeElement as HTMLElement).querySelectorAll('pc-section')]
+        .find((s) => s.querySelector('h2')?.textContent?.includes('Custom fields'))
+        ?.textContent?.replace(/\s+/g, ' ')
+        .trim();
+    };
+    setCustomFields([RENEWAL, PAID, SHIRT]);
+    expect(section()).toBeUndefined();
+
+    component['person'].update((p) => (p ? { ...p, custom_fields: { '8': '2027-05-31', '10': false } } : p));
+    expect(section()).toBe('Custom fieldsRenewal May 31, 2027 Paid No');
+  });
 
   describe('vCard export', () => {
     let saved: Blob[];
@@ -367,11 +385,19 @@ describe('PersonView', () => {
     expect(mockVolunteerSvc.getHistoryForPerson).toHaveBeenCalledWith('p1', QUIET);
 
     expect(component['fullName']()).toBe('John A Doe');
-    expect(component['initials']()).toBe('JD');
     expect(component['tags']()).toContain('volunteer');
     expect(component['issues']()).toContain('environment');
     expect(component['activityData']().emails).toHaveLength(1);
     expect(component['activityData']().newsletters).toHaveLength(1);
+  });
+
+  it('moves the badge beside the name when the standing of this person is saved', async () => {
+    await fixture.whenStable();
+    component['onStandingSaved']({ personId: 'someone-else', change: { do_not_contact: true } });
+    expect(component['avatarStatus']()).not.toBe('do-not-contact');
+
+    component['onStandingSaved']({ personId: 'p1', change: { do_not_contact: true } });
+    expect(component['avatarStatus']()).toBe('do-not-contact');
   });
 
   describe('tags and issues', () => {

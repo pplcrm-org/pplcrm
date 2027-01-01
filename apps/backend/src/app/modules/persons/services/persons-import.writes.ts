@@ -4,6 +4,7 @@ import type { Transaction } from 'kysely';
 import { slugAfterRename } from '@common';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { isBlankAddress } from '../../../lib/address-normalize';
+import { personNotOptedOut } from '../../../lib/email-opt-outs.repo';
 import { RecordGoneError } from '../../../lib/run-again';
 import { ensureImportedBoundarySets, writeImportedAreas } from '../../households/electoral-areas';
 import { lockHouseholdAddresses } from '../../households/submitted-address';
@@ -447,6 +448,7 @@ export async function insertPersons(
       company_id: companyIdFor(entry),
       file_id: import_id,
       notes: sanitized.notes ?? null,
+      custom_fields: JSON.stringify(entry.customFields),
     };
   });
   const insertedPersons = personRows.length
@@ -506,6 +508,8 @@ export async function fillBlankFieldsOfMatchedPersons(
         home_phone: fillIfBlank('home_phone', entry.sanitized.home_phone),
         company_id: sql`COALESCE(persons.company_id, ${companyIdFor(entry)})`,
         notes: fillIfBlank('notes', entry.sanitized.notes),
+        // Of a field in both, the value on the right is kept: the stored one.
+        custom_fields: sql`${JSON.stringify(entry.customFields)}::jsonb || persons.custom_fields`,
         updated_at: sql`now()`,
         updatedby_id: user_id,
       })
@@ -629,4 +633,59 @@ export async function queueAutomationTriggers(
   if (triggerJobRows.length > 0) {
     await trx.insertInto('background_jobs').values(triggerJobRows).execute();
   }
+}
+
+/**
+ * Subscribes the imported and merged people of this chunk to the importing campaign, on the word of the
+ * user who imported them. Never changes a row that exists: someone who unsubscribed stays unsubscribed,
+ * and someone who has not confirmed a sign-up yet still has to. Leaves out people without an address,
+ * those marked do-not-contact and those who unsubscribed from all email of the organization.
+ *
+ * No `new_subscriber` automation starts: these people signed up elsewhere, some of them years ago, and a
+ * welcome series to a whole list at once is not what anyone importing one expects.
+ */
+export async function subscribeImportedPersons(
+  trx: Transaction<Models>,
+  ctx: PersonsImportContext,
+  personIds: string[],
+  consentAt: string,
+): Promise<void> {
+  const { tenant_id, user_id, campaign_id } = ctx;
+  if (personIds.length === 0 || !campaign_id) return;
+  await trx
+    .insertInto('campaign_subscriptions')
+    .columns([
+      'tenant_id',
+      'campaign_id',
+      'person_id',
+      'email',
+      'status',
+      'consent_source',
+      'consent_at',
+      'createdby_id',
+      'updatedby_id',
+    ])
+    .expression(
+      trx
+        .selectFrom('persons')
+        .select([
+          'persons.tenant_id',
+          sql<string>`${campaign_id}::bigint`.as('campaign_id'),
+          'persons.id as person_id',
+          'persons.email',
+          sql<'subscribed'>`'subscribed'`.as('status'),
+          sql<'import'>`'import'`.as('consent_source'),
+          sql<Date>`${consentAt}::timestamptz`.as('consent_at'),
+          sql<string>`${user_id}::bigint`.as('createdby_id'),
+          sql<string>`${user_id}::bigint`.as('updatedby_id'),
+        ])
+        .where('persons.tenant_id', '=', tenant_id)
+        .where('persons.id', 'in', personIds)
+        .where('persons.email', 'is not', null)
+        .where('persons.email', '<>', '')
+        .where('persons.do_not_contact', '=', false)
+        .where(personNotOptedOut()),
+    )
+    .onConflict((oc) => oc.columns(['tenant_id', 'campaign_id', 'person_id']).doNothing())
+    .execute();
 }

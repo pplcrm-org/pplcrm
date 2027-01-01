@@ -5,6 +5,7 @@ import { UserActivityRepo } from '../../lib/user-activity.repo';
 import { torontoDateString } from '../../lib/pdf/pdf-common';
 import { runWithTenant } from '../../lib/tenant-context';
 import { DonationsController, parseGiftDate } from './controller';
+import { torontoYear } from './donation-time';
 
 /** "YYYY-MM-DD" shifted by whole calendar days, without dragging in a timezone library. */
 function shiftDays(isoDate: string, days: number): string {
@@ -462,6 +463,23 @@ describe('DonationsController Unit & Integration', () => {
       expect(check.reason).toContain('allowed provinces/states: ON');
     });
 
+    // No region list here: the country rule alone has to refuse.
+    it.each([
+      ['another country', { country: 'US', state: 'NY' }],
+      ['another country written as a name', { country: 'United States' }],
+      ['an empty country', { country: '', state: 'ON' }],
+      ['no country', {}],
+    ])('refuses a donor with %s when only the country is restricted', async (_donor, address) => {
+      await setResidency('CA', '');
+
+      const check = await controller.checkEligibility(tenantId, personId, 10000, address);
+      expect(check).toMatchObject({
+        eligible: false,
+        reason: 'Donor must reside in one of the allowed countries: CA.',
+      });
+      expect((await controller.checkEligibility(tenantId, personId, 10000, { country: 'CA' })).eligible).toBe(true);
+    });
+
     // The Record-donation dialog and older household records spell the country out; the settings
     // page writes ISO codes. The check folds the name to its code before comparing.
     it('accepts a country written as a name against a country list written in codes', async () => {
@@ -641,7 +659,7 @@ describe('DonationsController Unit & Integration', () => {
   });
 
   describe('Refunds & chargebacks', () => {
-    const year = new Date().getFullYear();
+    const year = torontoYear(new Date());
 
     async function seedSucceededDonation(paymentIntentId: string, amount = 50000): Promise<string> {
       const row = await db

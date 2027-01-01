@@ -45,7 +45,10 @@ async function seed(db: Db, opts: { geocoded: number; ungeocoded: number }): Pro
   const campaignId = rand();
   const listId = rand();
 
-  await db.insertInto('tenants').values({ id: tenantId, name: 'Canvass Test' }).execute();
+  await db
+    .insertInto('tenants')
+    .values({ id: tenantId, name: 'Canvass Test', subscription_plan: 'grassroots', campaign_addon_status: 'active' })
+    .execute();
   await db
     .insertInto('authusers')
     .values({
@@ -942,7 +945,7 @@ describe('CanvassingController', () => {
     expect(token.length).toBeGreaterThan(10);
 
     // Assignment sends the personal link — the volunteer has an email on file (no mobile).
-    expect(sent).toEqual({ email: true, sms: false });
+    expect(sent).toEqual({ email: true, sms: false, sms_limit_reached: false });
     const jobs = await db.selectFrom('background_jobs').select('payload').where('tenant_id', '=', s.tenantId).execute();
     const linkMail = jobs
       .map((j) => (typeof j.payload === 'string' ? JSON.parse(j.payload) : j.payload))

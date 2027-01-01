@@ -21,9 +21,9 @@ import {
   NotFoundError,
   UnauthorizedError,
 } from '../../../errors/app-errors';
-import { assertSeatAvailable, countStaffSeats } from '../../billing/staff-seats';
-import { getPlanLimits } from '../../billing/usage-limits';
+import { buyExtraSeats, getSeatUsage, requireSeat } from '../../billing/staff-seats';
 import { hashPassword } from '../../../lib/password-hash';
+import { assertStaffAccountMailAllowed } from '../../../lib/staff-account-mail-limit';
 import { tombstoneAuthUser } from '../../../lib/tombstone-user';
 import { logger } from '../../../logger';
 import { DEMO_MODE_INVITES_BLOCKED_MESSAGE, assertNotDemoMode } from '../../demo/demo-guard';
@@ -99,7 +99,7 @@ export class AuthUserAdminService extends AuthServiceBase {
   }
 
   /** Reverses admin deactivation; also clears a self-scheduled deletion so there is one way back. */
-  public async adminReactivateUser(auth: IAuthKeyPayload, userId: string) {
+  public async adminReactivateUser(auth: IAuthKeyPayload, userId: string, confirmExtraSeat = false) {
     const callerRole = auth.role;
     if (callerRole !== 'admin' && callerRole !== 'owner') {
       throw new ForbiddenError('Only admins and owners can reactivate users.');
@@ -123,7 +123,12 @@ export class AuthUserAdminService extends AuthServiceBase {
     // A deactivated account holds no seat, so bringing it back takes one, like an invitation. An
     // account that is only due for deletion still holds its seat (countStaffSeats).
     if (authUser.deactivated_at) {
-      await assertSeatAvailable(auth.tenant_id, 'reactivating this one', this.getRepo().db);
+      const extraSeats = await requireSeat(
+        auth.tenant_id,
+        { action: 'reactivating this one', confirmed: confirmExtraSeat },
+        this.getRepo().db,
+      );
+      await buyExtraSeats(auth.tenant_id, extraSeats);
     }
 
     await repo.transaction().execute(async (trx) => {
@@ -193,6 +198,7 @@ export class AuthUserAdminService extends AuthServiceBase {
     if (authUser.deactivated_at) {
       throw new BadRequestError('This account is deactivated. Reactivate it before resending the invitation.');
     }
+    await assertStaffAccountMailAllowed(auth.tenant_id, authUser.email);
 
     const tempPassword = this.generateTempPassword();
     const password = await hashPassword(tempPassword);
@@ -253,6 +259,7 @@ export class AuthUserAdminService extends AuthServiceBase {
     if (authUser.deactivated_at != null) {
       throw new BadRequestError('This user is deactivated. Reactivate them before you send a password reset.');
     }
+    await assertStaffAccountMailAllowed(auth.tenant_id, authUser.email);
 
     return await this.getRepo()
       .transaction()
@@ -452,21 +459,9 @@ export class AuthUserAdminService extends AuthServiceBase {
     };
   }
 
-  /** Seat usage for the invite/users UI: plan name, seat limit, and seats consumed (invited counts too). */
-  public async getSeatUsage(auth: IAuthKeyPayload) {
-    const db = this.getRepo().db;
-
-    const tenant = await db
-      .selectFrom('tenants')
-      .select(['subscription_plan', 'subscription_quantity'])
-      .where('id', '=', auth.tenant_id)
-      .executeTakeFirst();
-    if (!tenant) throw new NotFoundError('We couldn’t find this workspace.');
-
-    const plan = (tenant.subscription_plan as string | null) || 'free';
-    const limits = getPlanLimits(plan, tenant.subscription_quantity ?? 1);
-
-    return { plan, seatLimit: limits.seats, seatsUsed: await countStaffSeats(auth.tenant_id, db) };
+  /** Seat usage for the invite/users UI: plan name, seat limit, seats consumed (invited counts too), next price. */
+  public getSeatUsage(auth: IAuthKeyPayload): ReturnType<typeof getSeatUsage> {
+    return getSeatUsage(auth.tenant_id, this.getRepo().db);
   }
 
   /**
@@ -526,7 +521,11 @@ export class AuthUserAdminService extends AuthServiceBase {
     // including still-pending invites, holds a seat (matches getSeatUsage and the billing usage
     // check), so a full workspace must free or buy a seat before adding another — otherwise the
     // limit is only ever measured after the fact by the async usage job.
-    await assertSeatAvailable(auth.tenant_id, 'inviting another', this.getRepo().db);
+    const extraSeats = await requireSeat(
+      auth.tenant_id,
+      { action: 'inviting another', confirmed: input.confirm_extra_seat === true },
+      this.getRepo().db,
+    );
 
     // Fall back to the tenant's configured default invite role when the caller didn't specify
     // one, and to the least-privileged working role when the tenant has not configured one.
@@ -545,10 +544,13 @@ export class AuthUserAdminService extends AuthServiceBase {
 
     // Campaigns §15 — the invitee's admin-assigned campaign; null = office context.
     const campaignId = await this.resolveAssignableCampaignId(auth.tenant_id, input.campaign_id);
+    await assertStaffAccountMailAllowed(auth.tenant_id, email);
 
     const tempPassword = this.generateTempPassword();
     const password = await hashPassword(tempPassword);
     const repo = this.getRepo();
+    // Last, after everything that can refuse the invitation. If saving it fails, the seat stays theirs.
+    await buyExtraSeats(auth.tenant_id, extraSeats);
 
     const created = await this.refusingTakenEmail(EMAIL_HAS_ACCOUNT_MESSAGE, () =>
       repo.transaction().execute(async (trx) => {

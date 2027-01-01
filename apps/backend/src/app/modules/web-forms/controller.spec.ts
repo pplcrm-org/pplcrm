@@ -1474,7 +1474,11 @@ describe('WebFormsController — yard-sign intake', () => {
     userId = seed.userId;
     campaignId = seed.campaignId;
     // Deliveries is a Movement-plan feature; the Grassroots-plan skip is asserted separately.
-    await db.updateTable('tenants').set({ subscription_plan: 'movement' }).where('id', '=', tenantId).execute();
+    await db
+      .updateTable('tenants')
+      .set({ subscription_plan: 'movement', campaign_addon_status: 'active' })
+      .where('id', '=', tenantId)
+      .execute();
   });
 
   afterEach(async () => {
@@ -1571,7 +1575,11 @@ describe('WebFormsController — yard-sign intake', () => {
   });
 
   it('on a plan without deliveries the answer is stored but no request is created', async () => {
-    await db.updateTable('tenants').set({ subscription_plan: 'grassroots' }).where('id', '=', tenantId).execute();
+    await db
+      .updateTable('tenants')
+      .set({ subscription_plan: 'grassroots', campaign_addon_status: null })
+      .where('id', '=', tenantId)
+      .execute();
     await seedYardSignForm('sign-intake-plan-gate');
     await controller.submitFormPublic(
       tenant(),

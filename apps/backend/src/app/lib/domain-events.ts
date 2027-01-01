@@ -77,6 +77,8 @@ export type DomainEvent =
   /** One tag removed from many people at once. `personIds` holds only those who had it. */
   | { personIds: string[]; tagName: string; tagType: string; tenantId: string; type: 'people.tag_removed' }
   | (PersonEvent & { status: 'subscribed' | 'unsubscribed'; type: 'person.subscription_changed' })
+  /** Many people became subscribers at once. Starts no automation; only the plan's subscriber count reacts. */
+  | { tenantId: string; type: 'people.subscribed' }
   | (PersonEvent & { listId: string; type: 'person.joined_list' })
   | (PersonEvent & { eventId: string; type: 'volunteer.signed_up' })
   | (PersonEvent & { status: string; type: 'volunteer.shift_status_changed' })

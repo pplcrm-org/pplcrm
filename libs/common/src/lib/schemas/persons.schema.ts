@@ -9,6 +9,7 @@ import {
   addressSchema,
 } from './core.schema';
 import { COMPANION_VOLUNTEER_STATUSES } from './companion-access.schema';
+import { CustomFieldValuesObj } from './custom-fields.schema';
 
 /**
  * Do-not-contact channels (Campaigns §15). The flag lives on the person — it is a
@@ -103,6 +104,7 @@ export const UpdatePersonsObj = z.object({
   deceased_at: z.coerce.date().nullable().optional(),
   /** 65 or older. Null = never asked, which is not the same as false. */
   senior: z.boolean().nullable().optional(),
+  custom_fields: CustomFieldValuesObj.optional(),
 });
 
 /**

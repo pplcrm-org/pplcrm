@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { BoundaryGeometryType } from '../../../../../../libs/common/src/lib/schemas/boundaries.schema';
 import { BaseRepository } from '../base.repo';
-import { invalidateBoundarySetCache, loadBoundarySets, setCatalogFileReaderForTests } from './boundary-store';
+import { matchPointsToSets } from './boundary-match';
+import { invalidateBoundarySetCache, loadPublishedFeatures, setCatalogFileReaderForTests } from './boundary-store';
 
 const db = BaseRepository.dbInstance;
 const rand = (): string => String(Math.floor(Math.random() * 100000000) + 10000000);
@@ -50,6 +51,14 @@ function featureCollection(areas: { name: string; code: string; geometry: Bounda
     })),
   });
 }
+
+const INSIDE_AND_OUTSIDE = [
+  { lat: 45.5, lng: -75.5 },
+  { lat: 10, lng: 10 },
+];
+
+/** What matching gives for a map that could not be read: it is not among the maps consulted. */
+const NOT_CONSULTED = { setIds: [], matches: [[], []] };
 
 describe('loading a published boundary map from its file', () => {
   let dataDir: string;
@@ -129,7 +138,10 @@ describe('loading a published boundary map from its file', () => {
     tenantId = rand();
     otherTenantId = rand();
     userId = rand();
-    await db.insertInto('tenants').values({ id: tenantId, name: 'Published Map Tenant' }).execute();
+    await db
+      .insertInto('tenants')
+      .values({ id: tenantId, name: 'Published Map Tenant', subscription_plan: 'movement' })
+      .execute();
     await db.insertInto('tenants').values({ id: otherTenantId, name: 'Second Published Map Tenant' }).execute();
     await db
       .insertInto('authusers')
@@ -167,12 +179,13 @@ describe('loading a published boundary map from its file', () => {
     await publishEntry(slug, featureCollection([{ name: 'Riding 1', code: '35001', geometry: box(-76, 45, -75, 46) }]));
     const setId = await makePublishedSet(tenantId, slug);
 
-    const [layer] = await loadBoundarySets(db, tenantId, [setId]);
-    expect(layer?.features).toHaveLength(1);
-    expect(layer?.features[0]?.name).toBe('Riding 1');
-    expect(layer?.features[0]?.code).toBe('35001');
-    // The wrapper names THIS workspace's set, which is what the matcher writes to household_districts.
-    expect(layer?.id).toBe(setId);
+    const features = await loadPublishedFeatures(slug);
+    expect(features?.map(({ name, code }) => ({ name, code }))).toEqual([{ name: 'Riding 1', code: '35001' }]);
+    // The answer names THIS workspace's set, which is what is stored in household_districts.
+    expect(await matchPointsToSets(db, tenantId, INSIDE_AND_OUTSIDE, [setId])).toEqual({
+      setIds: [setId],
+      matches: [[{ set_id: setId, name: 'Riding 1', code: '35001' }], []],
+    });
   });
 
   it('refuses a file whose bytes do not match the checksum the catalog records', async () => {
@@ -187,14 +200,14 @@ describe('loading a published boundary map from its file', () => {
     // Left out of the result entirely, not returned empty. A caller scopes its replace to the
     // layers it got back, so omitting this one is what stops a re-match erasing every household's
     // area for a map it could not open.
-    expect(await loadBoundarySets(db, tenantId, [setId])).toEqual([]);
+    expect(await matchPointsToSets(db, tenantId, INSIDE_AND_OUTSIDE, [setId])).toEqual(NOT_CONSULTED);
   });
 
   it('omits a layer whose slug the catalog does not publish, rather than failing', async () => {
     // A row left behind by an older release naming a map this release dropped. It must not throw:
     // the boundaries page has to render, and every other layer has to keep matching.
     const setId = await makePublishedSet(tenantId, `unknown-${rand()}`);
-    expect(await loadBoundarySets(db, tenantId, [setId])).toEqual([]);
+    expect(await matchPointsToSets(db, tenantId, INSIDE_AND_OUTSIDE, [setId])).toEqual(NOT_CONSULTED);
   });
 
   it('parses one copy of a published map however many workspaces hold it', async () => {
@@ -205,22 +218,20 @@ describe('loading a published boundary map from its file', () => {
     const mine = await makePublishedSet(tenantId, slug);
     const theirs = await makePublishedSet(otherTenantId, slug);
 
-    const [minelayer] = await loadBoundarySets(db, tenantId, [mine]);
-    const [theirLayer] = await loadBoundarySets(db, otherTenantId, [theirs]);
-
-    // Same array instance, not merely equal contents.
-    expect(minelayer?.features).toBe(theirLayer?.features);
-    // …while each workspace's layer still names its own set.
-    expect(minelayer?.id).toBe(mine);
-    expect(theirLayer?.id).toBe(theirs);
+    // Same array instance, not merely equal contents, also when both ask at the same moment.
+    const [first, second] = await Promise.all([loadPublishedFeatures(slug), loadPublishedFeatures(slug)]);
+    expect(first).toHaveLength(1);
+    expect(second).toBe(first);
+    // …while each workspace's answer names its own set.
+    expect((await matchPointsToSets(db, tenantId, INSIDE_AND_OUTSIDE, [mine])).setIds).toEqual([mine]);
+    expect((await matchPointsToSets(db, otherTenantId, INSIDE_AND_OUTSIDE, [theirs])).setIds).toEqual([theirs]);
+    expect(await loadPublishedFeatures(slug)).toBe(first);
   });
 
   it('shares a frozen list, so one workspace cannot reshape every other workspace’s map', async () => {
     const slug = `frozen-${rand()}`;
     await publishEntry(slug, featureCollection([{ name: 'Riding 1', code: '1', geometry: box(-76, 45, -75, 46) }]));
-    const setId = await makePublishedSet(tenantId, slug);
 
-    const [layer] = await loadBoundarySets(db, tenantId, [setId]);
-    expect(Object.isFrozen(layer?.features)).toBe(true);
+    expect(Object.isFrozen(await loadPublishedFeatures(slug))).toBe(true);
   });
 });

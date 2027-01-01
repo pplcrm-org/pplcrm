@@ -107,8 +107,8 @@ async function seed(db: typeof BaseRepository.dbInstance): Promise<Seed> {
       .execute();
   }
 
-  // Donations for the active person in campaign A: $150.00 five days ago (this year) and an
-  // old gift 400 days ago — so last-donation recency and this-year total diverge.
+  // Donations for the active person in campaign A: $150.00 today, so that it is in this year on
+  // every day of the year, and an old gift 400 days ago — so last-donation recency and this-year total diverge.
   await db
     .insertInto('donations')
     .values([
@@ -118,7 +118,7 @@ async function seed(db: typeof BaseRepository.dbInstance): Promise<Seed> {
         person_id: personActive,
         amount: 15000,
         status: 'succeeded',
-        created_at: daysAgo(5),
+        created_at: daysAgo(0),
       },
       {
         tenant_id: tenantId,
@@ -327,7 +327,7 @@ describe('activity-history rule fields (engagement-stats laterals + numeric oper
   });
 
   it('donation_total_year sums only this calendar year, in dollars', async () => {
-    // $150 five days ago counts; the $50 gift 400 days ago does not.
+    // $150 today counts; the $50 gift 400 days ago does not.
     expect(await matchingPersonIds('donation_total_year', 'gte', '100')).toEqual([s.personActive]);
     expect(await matchingPersonIds('donation_total_year', 'gte', '151')).toEqual([]);
   });
@@ -570,7 +570,8 @@ describe('activity-history rule fields (engagement-stats laterals + numeric oper
     });
     const row = res.rows.find((r) => String(r['id']) === s.personActive);
     expect(row).toBeDefined();
-    expect(Number(row?.['last_donation_days'])).toBe(5);
+    // Without Number(), which turns a missing value (null) into 0 too.
+    expect(row?.['last_donation_days']).toBe(0);
     expect(Number(row?.['donation_total_year'])).toBe(150);
     expect(row?.['has_active_pledge']).toBe(true);
     expect(Number(row?.['last_knock_days'])).toBe(3);

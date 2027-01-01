@@ -70,7 +70,11 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'The record’s facts stand in sections beside the tabs, or above them on a narrow window. **Contact** holds the essentials: email, phone, address (which links to the household), and preferred contact channel. **Tags, issues and notes** holds the tags, the issues of interest and your notes. Type a tag or issue there and press Enter to add it, or select its × to remove it. Each change is saved at once.',
+        text: 'The circle beside a name shows the person’s initials. Its color only helps you tell people apart. In the People list and on the profile, a small badge on the circle marks some people: a red bar for **do not contact**, a heart for a **volunteer**, a star for **staff**. Each person gets one badge at most, and **do not contact** always comes first. Hold the pointer over the badge to read what it means.',
+      },
+      {
+        kind: 'p',
+        text: 'The record’s facts stand in sections beside the tabs, or above them on a narrow window. **Contact** holds the essentials: email, phone, address (which links to the household), and preferred contact channel. **Custom fields** holds the values of [fields your organization added](/help/custom-fields), if the person has any. **Tags, issues and notes** holds the tags, the issues of interest and your notes. Type a tag or issue there and press Enter to add it, or select its × to remove it. Each change is saved at once.',
       },
       {
         kind: 'p',
@@ -104,6 +108,75 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
         tone: 'info',
         title: 'Assign a household from the profile',
         text: 'If the person doesn’t belong to a household yet, select **Edit person**. Under **Address**, choose a household you have or enter a new address.',
+      },
+    ],
+  },
+  {
+    id: 'custom-fields',
+    category: 'contacts',
+    title: 'Custom fields',
+    summary: 'Add up to 20 fields of your own to people, such as a membership number or a renewal date.',
+    keywords: [
+      'custom field',
+      'own field',
+      'extra field',
+      'additional information',
+      'membership number',
+      'dropdown',
+      'attribute',
+      'property',
+    ],
+    related: ['person-profile', 'tags-issues', 'import', 'lists'],
+    blocks: [
+      {
+        kind: 'p',
+        text: 'Use a custom field for a detail that has a different value for each person, such as a membership number, a renewal date or a shirt size. For something a person simply is or isn’t, a [tag](/help/tags-issues) is quicker. Every plan includes **20 custom fields**. They belong to people only, not to households or companies.',
+      },
+      { kind: 'h2', id: 'add', text: 'Add a field' },
+      {
+        kind: 'steps',
+        items: [
+          {
+            title: 'Open Workspace settings → [Custom fields](/workspace/custom-fields)',
+            detail: 'Only owners and Admins can add, change or delete fields. Everybody else can use them.',
+          },
+          { title: 'Select Add field', detail: 'Enter a name. Two fields cannot have the same name.' },
+          {
+            title: 'Choose the type',
+            detail:
+              'Choose **Text**, **Number**, **Date**, **Yes or no** or **Dropdown**. For a dropdown, enter its choices, one per line, up to 50. You cannot change the type later.',
+          },
+        ],
+      },
+      {
+        kind: 'p',
+        text: 'Use the arrows to change the order of the fields. You can rename a field at any time. You can add a choice to a dropdown, but you cannot rename or remove a choice that people still have.',
+      },
+      { kind: 'h2', id: 'use', text: 'Where you use them' },
+      {
+        kind: 'list',
+        items: [
+          '**On a person**: select **Edit** and fill in the **Custom fields** section. The profile shows the fields that have a value.',
+          '**In the People list**: open **Columns** to show a field. You can sort by it and [filter](/help/filters) by it. To change a value, edit the person.',
+          '**In lists**: use a field in a rule, such as a renewal date before 2027-01-01. See [Smart and static lists](/help/lists). Lists need a paid plan.',
+          '**In CSV files**: match a column to a field when you [import people](/help/import). An [export](/help/export) holds the fields whose columns you show.',
+          '**In merges**: the person you keep keeps their values, and blank fields are filled from the other person. See [Find and merge duplicates](/help/duplicates).',
+        ],
+      },
+      {
+        kind: 'p',
+        text: 'Custom fields are not available on public forms, in automations, in newsletter text, through the API or in the volunteer app.',
+      },
+      {
+        kind: 'callout',
+        tone: 'info',
+        title: 'Everybody in your organization sees them',
+        text: 'Everybody who can open a person can read their custom fields. Don’t use them for health details, passwords or payment information.',
+      },
+      { kind: 'h2', id: 'delete', text: 'Delete a field' },
+      {
+        kind: 'p',
+        text: 'Deleting a field also deletes its value on every person, and you cannot undo it. Export those values first if you may need them. You cannot delete a field while a list or an automation uses it: change its rules first.',
       },
     ],
   },
@@ -161,7 +234,7 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'address-map', text: 'The address, the map, and electoral boundaries' },
       {
         kind: 'p',
-        text: 'Editing a household, search for an address and pick a suggestion. It fills every field below and geocodes the household, so its electoral areas fill in automatically. Prefer to type it yourself? Open **Enter address manually**; manual edits save as typed, geocode in the background, and the map pin appears once the address verifies. Until then the household has no pin, and its electoral areas are blank unless they came from an import. Changing only the unit number keeps the pin.',
+        text: 'Editing a household, search for an address and pick a suggestion. It fills every field below and geocodes the household. If your workspace has a boundary map, and the **Movement** plan or the **Campaign add-on**, its electoral areas fill in automatically. Prefer to type it yourself? Open **Enter address manually**; manual edits save as typed, geocode in the background, and the map pin appears once the address verifies. Until then the household has no pin, and its electoral areas are blank unless they came from an import. Changing only the unit number keeps the pin.',
       },
       {
         kind: 'p',
@@ -169,7 +242,7 @@ export const CONTACTS_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'The household page shows a map. Clicking it opens the location in your maps app, with the address and its area labelled on top. A status chip always tells you where geocoding stands: **Located** (the pin is set), **Locating…** (still working in the background), **Waiting: daily limit** (today’s address lookups are used up; this one runs on a later day), **Address problem** (the address could not be found or looked up; open Edit, correct it and save, or press **Try again** if it is already right), or **Not geocoded** (geocoding is a Movement feature and your plan is below it — the address is saved and fine, it just wasn’t placed on the map). Geocoded households power canvassing turfs and delivery coverage, so a clean address pays off downstream. What each state costs and when a **Locating…** household resolves is spelled out in [Geocoding, boundary matching, and what each costs](/help/geocoding-and-costs). Below the map are the household’s details, **Campaign standing** with this home’s **yard sign** request in the campaign you are working in, and the door notes. Set the yard sign right there if a sign went up outside the app (see [Deliveries](/help/deliveries)).',
+        text: 'The household page shows a map. Clicking it opens the location in your maps app, with the address and its area labelled on top. A status chip always tells you where geocoding stands: **Located** (the pin is set), **Locating…** (still working in the background), **Waiting: lookup limit** (your address lookups are used up for now; this one runs on a later day), **Address problem** (the address could not be found or looked up; open Edit, correct it and save, or press **Try again** if it is already right), or **Not geocoded** (address lookups are part of Movement and the Campaign add-on, and you have neither — the address is saved and fine, it just wasn’t placed on the map). Geocoded households power canvassing turfs and delivery coverage, so a clean address pays off downstream. What each state costs and when a **Locating…** household resolves is spelled out in [Geocoding, boundary matching, and what each costs](/help/geocoding-and-costs). Below the map are the household’s details, **Campaign standing** with this home’s **yard sign** request in the campaign you are working in, and the door notes. Set the yard sign right there if a sign went up outside the app (see [Deliveries](/help/deliveries)).',
       },
       {
         kind: 'p',

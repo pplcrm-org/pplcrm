@@ -20,8 +20,8 @@ defined in this repo:
 
 ```ts
 // user-view.ts
-import { form, required, email } from '@angular/forms/signals';
-// profile-page.ts additionally imports `disabled` and `FormField`
+import { form, required, email, disabled } from '@angular/forms/signals';
+// profile-page.ts additionally imports `validate` and `FormField`
 ```
 
 The same module also provides `submit`, `minLength`, `pattern`, `validate`,
@@ -80,7 +80,10 @@ Validate on submit by **calling** the form to get its root state. From `user-vie
 
 ```ts
 this.form().markAsTouched(); // force-show validation before first blur
-if (this.form().invalid() || !this.id()) return;
+if (this.form().invalid()) {
+  focusFirstInvalidField(this.host.nativeElement);
+  return false;
+}
 // ... after a successful save:
 this.form().reset(); // clears dirty/touched, re-syncs to payload
 ```
@@ -127,7 +130,8 @@ number. Do not add counts of appearance (text sizes, frames, colors): the owner 
 
 ## Loading gate: suppress spinner flicker on sub-300ms responses
 
-`createLoadingGate()` (`libs/uxcommon/src/loading-gate.ts`) returns `{ begin, visible, loaded, active }`.
+`createLoadingGate()` (`libs/uxcommon/src/loading-gate.ts`) returns
+`{ begin, visible, loaded, active, fail, failed, failedReason }`.
 `begin()` returns a disposer; the spinner only appears if the work outlasts `delay` (default
 300ms) and, once shown, stays at least `minDuration` (default 300ms). This is why you must use
 its begin/end contract instead of a naked boolean signal.
@@ -150,15 +154,22 @@ the gate's `active` signal is the ungated "a fetch is in flight right now" flag:
 `@if (active()) { skeleton } @else { empty state }` inside the empty branch so an empty
 mid-refetch list never claims "no data" (live example: the email list's `@empty` block).
 
+**A load that failed is not an empty list.** Call `gate.fail(reason?)` in the `catch` of a load,
+before the operation ends (not for a failed save). That run does not set `loaded`, and `failed`
+stays true until a later run ends without it. Where nothing is on screen to keep, show
+`pc-load-failed` (`libs/uxcommon/src/components/load-failed/load-failed.ts`: `message`, `reason`,
+`compact`, `busy`, `(retry)`) instead of the empty state, e.g. `@if (gate.failed() && !loaded())`
+in `canvassing/ui/assign-turfs-page.html`; pass `gate.failedReason()` as `reason`. After a failed
+refetch the old rows are still there and a toast is enough.
+
 Wire-up and call site from `user-view.ts`:
 
 ```ts
 import { createLoadingGate } from '@uxcommon/loading-gate';
 
-private readonly _loading = createLoadingGate();
-protected readonly loading = this._loading.visible;   // signal<boolean> for the template
+protected readonly _loading = createLoadingGate(); // protected: the template hands it to pc-detail-layout
 
-private async load() {
+protected async load() {
   using _ = this._loading.begin(); // ends when load() is left: return, throw or last line
   this.error.set(null);
   const user = await this.users.getById(this.id());
@@ -167,12 +178,15 @@ private async load() {
 }
 ```
 
+A page without `pc-detail-layout` publishes the signal it needs instead, e.g.
+`protected readonly loading = this._loading.visible;`.
+
 `using` ends the operation when the enclosing block is left, so declare it at the level whose end is
 the end of the loading. A bare `this._loading.begin();` never ends: `pendingCount` stays above zero
 and the gate never hides. `begin()` also returns a function, for the few methods where the loading must
 end before the block does (a redirect, a dialog or another `await` follows): `const end = …begin(); try { … } finally { end(); }`.
 Calling it twice is safe. A fake gate in a spec must return something with `[Symbol.dispose]`.
-Note: `loading` gates the initial skeleton; use a separate `saving`/`resettingPassword`
+Note: the gate is for reading the record; use a separate `saving`/`resettingPassword`
 boolean signal (see `saving`/`resettingPassword` in `user-view.ts`) to disable buttons during
 in-progress actions — don't reuse the gate for both.
 
@@ -198,7 +212,9 @@ protected async loadAllData(id: string) {
 ```
 
 Check `isCurrent()` after **every** await before writing signals (see `person-view.ts` for the
-multi-await shape). All `*-view` detail components use this; `people-in-household.ts` keeps its
+multi-await shape). Pass the component's `DestroyRef` (`createRequestGuard(inject(DestroyRef))`, as
+in `user-view.ts`) when a late answer would do something outside the component (change the address,
+show a message, open a page): the request then also stops being current once the component is destroyed. All `*-view` detail components use this; `people-in-household.ts` keeps its
 own richer sequence counter because it also guards pagination appends.
 
 ## pc-icon: required `name`, integer `[size]` only
@@ -220,8 +236,8 @@ width/height/`size-*` utilities on `<pc-icon>` — its class-scrubber strips the
 
 **Size values are Tailwind spacing units, not pixels** (`[size]="4"` = 16px, `6` = 24px,
 `10` = 40px). Because the classes are built at runtime, Tailwind's scanner can't see them —
-every size in use must be in the `@source inline("{w,h}-{2,3,4,...}")` safelist near the top of
-`apps/frontend/src/styles.css`. Using a size outside that list silently renders an unsized
+every size in use must be in the `@source inline("{w,h}-{2,3,4,...}")` safelist in
+`libs/uxcommon/src/styles/themes.css` (shared by the CRM and the companion app). Using a size outside that list silently renders an unsized
 icon; add the new value to the safelist in the same change. Sizes in use: 2–8, 10, 12, 16.
 
 **An icon that carries meaning alone needs a name:** set `label` (`<pc-icon name="…" label="Opened" />`),
@@ -273,7 +289,7 @@ private readonly alerts = inject(AlertService);              // field-level inje
 private readonly users = inject(UserAdminService);
 
 protected readonly detail = signal<IAuthUserDetail | null>(null);
-protected readonly currentUserRole = computed(() => this.auth.getUser()?.role);
+protected readonly currentUserRole = computed(() => this.auth.getUser()?.role ?? null);
 ```
 
 Reserve the constructor for `effect()` wiring, and use `untracked()` inside an effect when the

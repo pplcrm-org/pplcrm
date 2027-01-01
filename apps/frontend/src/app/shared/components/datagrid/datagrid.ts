@@ -39,6 +39,7 @@ import {
 import {
   GRID_FILTER_OPERATORS,
   type GridFilterField,
+  type GridFilterKind,
   type GridFilterFields,
   type GridFilterMenu,
   type GridFilterOption,
@@ -53,6 +54,7 @@ import {
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { EmptyState } from '@uxcommon/components/empty-state/empty-state';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
+import { UserAvatarComponent } from '@uxcommon/components/user-avatar/user-avatar';
 import { CAN_WRITE } from '@uxcommon/write-access';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { DateFormatService } from '../../services/date-format.service';
@@ -66,7 +68,7 @@ import { PinningController } from './controllers/pinning.controller';
 import { RecordLinksController } from './controllers/record-links.controller';
 import { DATA_GRID_CONFIG, DEFAULT_DATA_GRID_CONFIG, type DataGridConfig } from './datagrid.tokens';
 import { type ColumnDef as ColDef, SELECTION_COLUMN } from './grid-defaults';
-import type { GridBulkAction, GridFiltersInForce, GridRow } from './types';
+import type { GridBulkAction, GridFilterInput, GridFiltersInForce, GridRow } from './types';
 import { DataGridDataService } from './services/data.service';
 import { DataGridFiltersService, type SelectEditorOptions } from './services/filters.service';
 import { GridAdvancedFilterService } from './services/grid-advanced-filter.service';
@@ -84,6 +86,17 @@ import type { SingleSelectOption } from './ui/singleselect-filter';
 
 /** The most existing tags offered while typing in the bulk tag box. */
 const MAX_TAG_SUGGESTIONS = 8;
+
+/** Values of a fixed set and tags are picked; where they are typed after all, they are text. */
+const FILTER_INPUTS: Readonly<Record<GridFilterKind, GridFilterInput>> = {
+  text: 'text',
+  choice: 'text',
+  status: 'text',
+  tag: 'text',
+  number: 'number',
+  amount: 'number',
+  date: 'date',
+};
 /** On a phone the pinned name column is no wider than this, so that other columns fit beside it. */
 const PHONE_NAME_WIDTH_PX = 150;
 
@@ -136,6 +149,7 @@ import { UndoManager } from './undo-redo-mgr';
     DataGridFilterChipsComponent,
     DataGridBulkBarComponent,
     ModalShell,
+    UserAvatarComponent,
   ],
   templateUrl: './datagrid.html',
   host: { '(document:pointerdown)': 'onDocumentPointerDown($event)' },
@@ -397,8 +411,11 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   };
 
   /** The kind of box a typed filter value goes in. */
-  public readonly filterInputTypeFor = (field: string): 'number' | 'text' =>
-    this.declaredFilter(field, 'columns')?.kind === 'number' ? 'number' : 'text';
+  public readonly filterInputTypeFor = (field: string): GridFilterInput =>
+    FILTER_INPUTS[this.declaredFilter(field, 'columns')?.kind ?? 'text'];
+
+  /** Counts are whole numbers from 0. Other numbers may be negative and have decimals. */
+  public readonly filterIsCount = (field: string): boolean => this.declaredFilter(field, 'columns')?.kind === 'number';
 
   private isUsableFilter(field: string, op: string, value: string): boolean {
     return this.filterChipsCtrl.isUsableFilter(field, op, value);
@@ -911,11 +928,12 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
         const isTagCol = fieldName === 'tags' || fieldName === 'issues' || c.tagColumn === true;
         const declared = this.declaredFilter(fieldName, 'rules');
         const choices = declared?.choices;
+        const typed = FILTER_INPUTS[declared?.kind ?? 'text'];
         return {
           name: fieldName,
           label: c.headerName || fieldName,
           operators: [...GRID_FILTER_OPERATORS[declared?.kind ?? 'text']],
-          inputType: choices ? ('select' as const) : isTagCol ? ('autocomplete' as const) : ('text' as const),
+          inputType: choices ? ('select' as const) : isTagCol ? ('autocomplete' as const) : typed,
           ...(choices ? { choices: [...choices] } : {}),
         };
       });
@@ -1430,11 +1448,9 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
     return col.dot?.(this.getCellValue(row, col)) ?? null;
   }
 
-  /** The first letters of the first and the last word of a name. */
-  protected initialsOf(name: unknown): string {
-    const words = typeof name === 'string' ? name.trim().split(/\s+/).filter(Boolean) : [];
-    const last = words.length > 1 ? words.at(-1) : '';
-    return `${words[0]?.charAt(0) ?? '?'}${last?.charAt(0) ?? ''}`.toUpperCase();
+  /** A door cell's text as a name, for the circle before it. */
+  protected nameOf(value: unknown): string {
+    return typeof value === 'string' ? value : '';
   }
 
   // canNext/canPrev are computed
@@ -2047,7 +2063,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   public onHeaderFilterInput(field: string, value: unknown) {
     const v = String(value ?? '').trim();
     const next = { ...this.filterValues() };
-    const op = this.filterInputTypeFor(field) === 'number' ? 'equals' : 'contains';
+    const op = this.filterInputTypeFor(field) === 'text' ? 'contains' : 'equals';
     if (!v || (op === 'equals' && !this.isUsableFilter(field, op, v))) delete next[field];
     else next[field] = { op, value: v };
     this.filterValues.set(next);

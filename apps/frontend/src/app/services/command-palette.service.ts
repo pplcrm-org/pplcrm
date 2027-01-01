@@ -2,14 +2,7 @@ import type { PcIconNameType } from '@icons/icons.index';
 import { Service, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { CAN_WRITE } from '@uxcommon/write-access';
-import {
-  ORG_MODE_IS_ELECTORAL,
-  effectivePlanKey,
-  isPrivilegedRole,
-  planAllowsFeature,
-  type GatedFeature,
-  type ModuleId,
-} from '@common';
+import { ORG_MODE_IS_ELECTORAL, isPrivilegedRole, type GatedFeature, type ModuleId } from '@common';
 
 import { AuthService } from '../auth/auth-service';
 import { SidebarItems, flattenSidebarItems, sidebarLabel } from '../layout/sidebar/sidebar-items';
@@ -18,6 +11,7 @@ import { CUSTOM_SECTIONS, SETTINGS_SECTIONS, WORKSPACE_NAV_GROUPS } from '../exp
 import { BugReportDialogService } from './bug-report-dialog.service';
 import { PersonalSettingsDialogService } from './personal-settings-dialog.service';
 import { OrgModeService } from './org-mode.service';
+import { workspaceHasFeature } from '../auth/workspace-access';
 
 /** A single command-palette action. `run` performs it; the palette closes afterward. */
 export interface CommandAction {
@@ -54,7 +48,7 @@ const CREATE_COMMANDS: readonly CreateCommand[] = [
   },
   { label: 'New newsletter', url: '/newsletters/add', keywords: 'campaign send email' },
   { label: 'New list', url: '/lists/add', keywords: 'segment', feature: 'lists' },
-  { label: 'New event', url: '/events/add', feature: 'volunteers' },
+  { label: 'New event', url: '/events/pages/add', feature: 'volunteers' },
   { label: 'New shift', url: '/shifts/add', keywords: 'volunteer', feature: 'volunteers' },
   { label: 'New form', url: '/forms/add', keywords: 'signup petition survey', feature: 'forms' },
 ];
@@ -95,7 +89,7 @@ export class CommandPaletteService {
     const privileged = isPrivilegedRole(user?.role);
     const visibilities = this.orgMode.moduleVisibilities();
     const terms = this.orgMode.terms();
-    const inboxAllowed = planAllowsFeature(effectivePlanKey(user?.tenant_plan, user?.tenant_demo_mode_at), 'inbox');
+    const inboxAllowed = workspaceHasFeature(user, 'inbox');
 
     const flat = flattenSidebarItems(SidebarItems);
 
@@ -161,10 +155,9 @@ export class CommandPaletteService {
   private readonly createActions = computed<CommandAction[]>(() => {
     if (!this.canWrite()) return [];
     const user = this.auth.getUserSignal()();
-    const plan = effectivePlanKey(user?.tenant_plan, user?.tenant_demo_mode_at);
     return CREATE_COMMANDS.filter(
       ({ feature, module }) =>
-        (!feature || planAllowsFeature(plan, feature)) && (!module || this.orgMode.isEnabled(module)),
+        (!feature || workspaceHasFeature(user, feature)) && (!module || this.orgMode.isEnabled(module)),
     ).map(({ label, url, keywords }) => ({
       id: `create-${url}`,
       label,

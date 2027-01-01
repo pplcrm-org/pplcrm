@@ -74,7 +74,9 @@ const COMPLETED_JOBS_RETENTION_DAYS = 7;
 // Failed jobs are the only dead-letter record of what went wrong — kept far longer than
 // completed jobs so there's still something to diagnose against days (or weeks) after the fact.
 const FAILED_JOBS_RETENTION_DAYS = 30;
-const WEBHOOK_EVENTS_RETENTION_DAYS = 90;
+// Must stay longer than Stripe lists events (FIRST_PERIOD_DAYS): the daily check for missed events would
+// otherwise store a deleted one again, and its gift or email would be handled twice.
+export const WEBHOOK_EVENTS_RETENTION_DAYS = 90;
 const EXPIRED_SESSION_GRACE_DAYS = 30;
 // A dead giving-portal link (expired or revoked) lingers this long so the staff panel can still
 // answer "when was it last used", then goes. Live links are governed by their own expires_at
@@ -120,8 +122,8 @@ const DETACHED_EMAIL_RETENTION_DAYS = 90;
  * `pplcrm-website-claims` skill.
  */
 const IMPORT_SOURCE_FILE_RETENTION_DAYS = 90;
-/** Where the browser uploads to; the next part of the key is the workspace's id. */
-const UPLOAD_KEY_PREFIXES = ['imports/source/', 'uploads/'] as const;
+/** Where the browser uploads to, and where receipt PDFs go; the next part of the key is the workspace's id. */
+const UPLOAD_KEY_PREFIXES = ['imports/source/', 'uploads/', 'receipts/'] as const;
 /**
  * Automation run history (workflow_runs). The /automations page counts 30 days and shows the most
  * recent run; the abuse tripwires read a shorter rolling window; nothing user-facing reads older
@@ -329,8 +331,8 @@ async function isUploadUsed(db: Kysely<Models>, tenantId: string, storageKey: st
 }
 
 /**
- * Delete a file that was uploaded and then never used, because the import or the registration that
- * should have followed never came. Queued when the upload address is given out, for a day later (see
+ * Delete a file that was uploaded and then never used, because the import, the registration or the
+ * receipt that should have named it never came. Queued before the upload, for a day later (see
  * lib/jobs/unused-upload-queue.ts). The sweeps above find files through the rows that name them, so
  * they cannot find this one. A file that was never uploaded at all counts as deleted.
  */

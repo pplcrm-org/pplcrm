@@ -29,7 +29,10 @@ describe('Seats at an event', () => {
     const campaign_id = rand();
     by = { createdby_id: user, updatedby_id: user };
     auth = { tenant_id, user_id: user, name: 'T U', session_id: 'sess' };
-    await db.insertInto('tenants').values({ id: tenant_id, name: 'Seats at an event' }).execute();
+    await db
+      .insertInto('tenants')
+      .values({ id: tenant_id, name: 'Seats at an event', subscription_plan: 'grassroots' })
+      .execute();
     await db
       .insertInto('authusers')
       .values({
@@ -251,6 +254,19 @@ describe('Seats at an event', () => {
     expect(await reminders()).toEqual([REMINDER_AT, REMINDER_AT]);
     await controller.deleteRegistration(String(registration.id), auth);
     expect(await reminders()).toEqual([REMINDER_AT]);
+  });
+
+  it('deletes one registration and leaves the others, of the same event and of another one', async () => {
+    const [event, otherEvent] = [await addEvent(null), await addEvent(null)];
+    const person = await addPerson();
+    const deleted = await add(event.id, person);
+    const colleague = await add(event.id, await addPerson());
+    const elsewhere = await add(otherEvent.id, person);
+
+    expect(await controller.deleteRegistration(String(deleted.id), auth)).toBe(true);
+
+    expect((await rows(event.id)).map((row) => String(row.id))).toEqual([String(colleague.id)]);
+    expect((await rows(otherEvent.id)).map((row) => String(row.id))).toEqual([String(elsewhere.id)]);
   });
 
   it('takes a seat for a returning person like anyone else, with the ticket they choose now', async () => {

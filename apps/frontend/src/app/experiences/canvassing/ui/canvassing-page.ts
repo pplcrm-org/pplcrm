@@ -46,6 +46,8 @@ import {
   type TurfListItem,
 } from '../services/canvassing-service';
 import { AuthService } from '../../../auth/auth-service';
+import { workspaceHasFeature } from '../../../auth/workspace-access';
+import { PlanNotice } from '../../../shared/components/plan-notice';
 import { saveCsvText } from '../../../shared/csv-download';
 import { pollWhileVisible } from './poll-while-visible';
 import { AssignTurfDialog } from './assign-turf-dialog';
@@ -193,6 +195,7 @@ const RANGES: { key: ReportRange; label: string }[] = [
     GridHeaderComponent,
     Icon,
     PcMap,
+    PlanNotice,
     RouterLink,
     RowActions,
     StatusBadge,
@@ -251,6 +254,8 @@ export class CanvassingPage implements OnInit {
    */
   protected readonly canSeeLive = computed<boolean>(() => this.isAdmin());
   /** An admin or the owner. The server refuses the live board and the survey settings to everyone else. */
+  /** Without the Campaign add-on the page shows what is there, and the server refuses changes. */
+  protected readonly hasCampaignTools = computed(() => workspaceHasFeature(this.auth.getUserSignal()(), 'canvassing'));
   protected readonly isAdmin = computed<boolean>(() => isPrivilegedRole(this.auth.getUserSignal()()?.role));
 
   /** The open tab. An address can name a tab this person or workspace does not have. */

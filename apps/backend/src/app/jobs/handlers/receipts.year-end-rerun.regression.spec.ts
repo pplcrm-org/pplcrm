@@ -10,6 +10,7 @@ import { BaseRepository } from '../../lib/base.repo';
 import { StorageService } from '../../lib/storage.service';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { DB_TEST_LOCKS, useExclusiveDbLock } from '../../lib/test-utils/exclusive-db-lock';
+import { torontoYear } from '../../modules/donations/donation-time';
 import { handleRunYearEndStatements } from './receipts.handlers';
 
 // Issues numbered receipts (receipt_counters) and enqueues render jobs (background_jobs).
@@ -17,7 +18,7 @@ useExclusiveDbLock(DB_TEST_LOCKS.RECEIPT_COUNTERS);
 useExclusiveDbLock(DB_TEST_LOCKS.BACKGROUND_JOB_QUEUE);
 
 const rand = () => String(Math.floor(Math.random() * 900000000) + 100000000);
-const COVERED_YEAR = new Date().getFullYear() - 1;
+const COVERED_YEAR = torontoYear(new Date()) - 1;
 
 const FULL_CRA_SETTINGS: Record<string, string> = {
   'receipts.regime': 'cra_charity',

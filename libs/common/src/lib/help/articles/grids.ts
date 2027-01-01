@@ -108,7 +108,7 @@ export const GRIDS_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'On [People](/people) you can filter by name, address, email, mobile, company, support level, voting status, electoral area, and the separate address columns. On [Households](/households) you can filter by address (the **Household** column), city and electoral area. A column that is not in the list can be shown and sorted, but not filtered.',
+        text: 'On [People](/people) you can filter by name, address, email, mobile, company, support level, voting status, electoral area, your [custom fields](/help/custom-fields), and the separate address columns. On [Households](/households) you can filter by address (the **Household** column), city and electoral area. A column that is not in the list can be shown and sorted, but not filtered.',
       },
       {
         kind: 'p',

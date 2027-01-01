@@ -1,179 +1,93 @@
-<pc-site-header variant="solid" />
+<pc-site-header variant="solid" [signupUrl]="signupUrl()" />
 <main>
-  <pc-audience-bar />
+  <pc-audience-bar [choose]="true" [current]="choices.audience()" (chosen)="choices.setAudience($event)" />
   <pc-network-hero
-    heading="Every plan has unlimited contacts"
-    summary="Your price depends on the features you need and how many email subscribers you have."
-  />
+    [slim]="true"
+    [heading]="headline.headline()"
+    summary="Keep everyone in your database. Only newsletter subscribers count toward your price."
+  >
+    <p heroNote class="mt-1 text-[15px] font-semibold">{{ headline.basis() }}</p>
+  </pc-network-hero>
 
-  <!-- The slider sets the prices in the three plans below. -->
-  <section class="story story-wrap px-6 pb-20 pt-16 md:pb-28 md:pt-[88px]">
-    <div class="rounded-[28px] bg-mist p-[clamp(24px,4vw,48px)]">
-      <div class="flex flex-wrap items-end justify-between gap-5">
-        <label for="subscriber-slider" class="text-lg font-semibold"
-          >How many email subscribers do you have?<span
-            class="block text-[clamp(44px,6vw,76px)] font-extrabold leading-[1.15] tracking-[-0.04em] tabular-nums"
-            >{{ subscribersLabel() }}</span
-          ></label
-        >
-        <div class="flex flex-col items-start gap-3 md:items-end">
-          <div role="group" aria-label="Billing interval" class="flex gap-1 rounded-xl bg-white p-1.5">
+  <section class="story story-wrap px-6 pb-16 pt-8 md:pb-20 md:pt-10">
+    <h2 class="sr-only">Calculate your price</h2>
+    <div class="rounded-[28px] bg-mist p-[clamp(22px,3vw,36px)]">
+      <div class="grid gap-x-12 gap-y-7 md:grid-cols-2">
+        <pc-people-input
+          inputId="contacts"
+          label="Total contacts"
+          [value]="choices.contacts()"
+          [stops]="contactStops"
+          (valueChange)="choices.setContacts($event)"
+        />
+        <pc-people-input
+          inputId="subscribers-count"
+          label="Newsletter subscribers"
+          [value]="choices.subscribers()"
+          [stops]="subscriberStops"
+          (valueChange)="choices.setSubscribers($event)"
+        />
+      </div>
+      <div class="mt-6 flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
+        <p class="text-lg font-semibold leading-snug" aria-live="polite" data-counted>
+          {{ counted() }} @if (atMaximum()) {
+          <a class="text-primary underline" href="mailto:hello@pplcrm.com"
+            >Contact us if you have more than {{ maxSubscribers }}.</a
+          >
+          }
+        </p>
+        <div class="flex flex-wrap items-center gap-3">
+          <div role="group" aria-label="Billing interval" class="flex gap-1 rounded-xl bg-white p-1">
+            @for (interval of intervals; track interval.value) {
             <button
               type="button"
-              class="min-h-11 cursor-pointer whitespace-nowrap rounded-lg px-2.5 text-sm font-semibold sm:px-5 sm:text-base"
-              [attr.aria-pressed]="interval() === 'month'"
-              [class.bg-mint]="interval() === 'month'"
-              (click)="setInterval('month')"
+              class="min-h-10 cursor-pointer whitespace-nowrap rounded-lg px-3 text-[15px] font-semibold"
+              [attr.aria-pressed]="choices.interval() === interval.value"
+              [class.bg-mint]="choices.interval() === interval.value"
+              (click)="choices.interval.set(interval.value)"
             >
-              Monthly
+              {{ interval.label }}
             </button>
-            <button
-              type="button"
-              class="min-h-11 cursor-pointer whitespace-nowrap rounded-lg px-2.5 text-sm font-semibold sm:px-5 sm:text-base"
-              [attr.aria-pressed]="interval() === 'year'"
-              [class.bg-mint]="interval() === 'year'"
-              (click)="setInterval('year')"
-            >
-              Annual, {{ annualBadge }}
-            </button>
+            }
           </div>
           <pc-currency-switcher />
         </div>
       </div>
-      <input
-        id="subscriber-slider"
-        type="range"
-        min="0"
-        [max]="maxStopIndex"
-        step="1"
-        class="range range-primary mt-6 w-full"
-        [value]="stopIndex()"
-        [attr.aria-valuetext]="subscribersLabel() + ' subscribers'"
-        (input)="onSlide($event)"
-      />
-      <div class="mt-2 flex justify-between text-sm tabular-nums text-base-content/75">
-        <span>{{ firstStop }}</span>
-        <span>{{ lastStop }}</span>
-      </div>
     </div>
 
-    <div class="mt-16 grid gap-x-10 gap-y-12 md:grid-cols-3">
-      @for (tier of tiers; track tier.key) {
-      <div class="border-t-4 pt-6" [class]="planBorder(tier)">
-        <h2 class="text-[22px] font-bold">{{ tier.name }}</h2>
-        @if (overMax(tier) && tier.key !== 'free') {
-        <div class="text-[clamp(40px,4.6vw,52px)] font-extrabold leading-[106px] tracking-[-0.05em]">Contact us</div>
-        <div class="min-h-12 text-base-content/75">For more than {{ maxSubscribersLabel(tier) }} subscribers</div>
-        } @else {
-        <div
-          class="whitespace-nowrap text-[clamp(56px,7vw,96px)] font-extrabold leading-[106px] tracking-[-0.05em] tabular-nums"
-        >
-          {{ overMax(tier) ? zeroPrice() : priceLabel(tier) }}
-        </div>
-        <div class="min-h-12 text-base-content/75">
-          @if (overMax(tier)) { Up to {{ maxSubscribersLabel(tier) }} subscribers } @else {
-          <span class="block">{{ cadence(tier) }}</span>
-          @if (annualNote(tier); as note) {
-          <span class="block">{{ note }}</span>
-          } }
-        </div>
-        }
-        <p class="mt-4 text-lg leading-normal">{{ stepUpLabel(tier) }}</p>
-        @if (monthlyAllowance(tier); as allowance) {
-        <p class="mt-2.5 font-semibold">{{ allowance }} emails per month</p>
-        }
-      </div>
-      }
-    </div>
-
-    <div class="mt-12 flex flex-wrap items-center gap-x-7 gap-y-4">
-      <a [href]="signupUrl" class="btn btn-primary btn-lg rounded-[10px] text-[17px] font-bold"
-        >Start free with sample data</a
-      >
-      <p class="text-base-content/75" aria-live="polite">Billed in USD plus applicable taxes. {{ conversionNote() }}</p>
-    </div>
-  </section>
-
-  <section class="story story-wrap px-6 pb-20 md:pb-28">
-    <h2 class="story-display">What’s in each plan</h2>
-    <div class="mt-12 grid gap-5 lg:grid-cols-3">
-      @for (card of included; track card.key) {
-      <div class="rounded-[28px] p-[clamp(24px,3.4vw,40px)]" [class]="card.card">
-        <h3 class="text-3xl font-bold tracking-[-0.03em]">{{ card.title }}</h3>
-        <ul class="mt-6 flex flex-wrap gap-2.5 text-[15px] font-semibold">
-          @for (feature of card.features; track feature) {
-          <li class="rounded-full px-4 py-2.5" [class]="card.chip">{{ feature }}</li>
-          }
-        </ul>
-      </div>
-      }
-    </div>
-  </section>
-
-  <section class="story story-wrap px-6 pb-20 md:pb-[120px]">
-    <h2 class="story-tile-title">Compare the limits</h2>
-    <div class="mt-8 overflow-x-auto" role="region" aria-label="Plan comparison" tabindex="0">
-      <table
-        aria-label="Limits by plan"
-        class="w-full min-w-[640px] border-separate border-spacing-0 text-left text-[17px] leading-snug"
-      >
-        <thead>
-          <tr class="align-top text-lg">
-            <th scope="col" class="w-1/4 border-b border-[#b9d3e6] py-4.5 pr-4">Limit</th>
-            @for (tier of tiers; track tier.key) {
-            <th scope="col" class="w-1/4 border-b border-[#b9d3e6] py-4.5 pr-4">{{ tier.name }}</th>
-            }
-          </tr>
-        </thead>
-        <tbody>
-          @for (row of limits; track row.label) {
-          <tr class="align-top">
-            <th scope="row" class="border-b border-[#b9d3e6] py-4.5 pr-4 font-semibold">
-              {{ featureLabel(row.label) }}
-            </th>
-            @for (tier of tiers; track tier.key) {
-            <td class="border-b border-[#b9d3e6] py-4.5 pr-4">{{ limitValue(row, tier) }}</td>
-            }
-          </tr>
-          }
-        </tbody>
-      </table>
-    </div>
-    <p class="mt-6">
-      Do you have more than {{ lastStop }} subscribers?
-      <a class="font-semibold text-primary hover:underline" [href]="mailto">Contact us</a> or
-      <a class="font-semibold text-primary hover:underline" routerLink="/faq">read the FAQ</a>.
+    <pc-plan-cards class="mt-6" [signupUrl]="signupUrl()" />
+    <p class="mt-5 text-[15px] leading-normal text-base-content/75">
+      Billed in US dollars plus applicable taxes. {{ note() }} You start with sample data and choose a plan later.
     </p>
   </section>
 
-  <section id="subscribers" class="story scroll-mt-16 bg-mint">
-    <div class="story-wrap px-6 py-20 md:py-[104px]">
-      <h2 class="story-display">How billing works</h2>
-      <div class="mt-12 grid gap-x-10 gap-y-11 text-[17px] leading-relaxed md:grid-cols-3">
-        <div>
-          <h3 class="mb-3 text-2xl font-bold leading-tight tracking-[-0.02em]">Who counts as a subscriber?</h3>
-          <p>
-            Each contact with a primary email address, even if two people share it or haven’t signed up for newsletters.
-            We don’t count people who unsubscribed from all your emails, suppressed addresses or anyone marked “Do not
-            contact”.
-          </p>
-        </div>
-        <div>
-          <h3 class="mb-3 text-2xl font-bold leading-tight tracking-[-0.02em]">What if my list changes?</h3>
-          <p>
-            If you move up a bracket on a paid plan, we charge the difference for the rest of the billing period right
-            away. If you move down, your price changes when you renew. Annual plans are paid up front, and the monthly
-            prices shown for them are rounded.
-          </p>
-        </div>
-        <div>
-          <h3 class="mb-3 text-2xl font-bold leading-tight tracking-[-0.02em]">Is there a fee on donations?</h3>
-          <p>We take 1% of each card donation. Stripe charges its own processing fees as well.</p>
-        </div>
-      </div>
-    </div>
+  <section id="campaign" class="story story-wrap scroll-mt-20 px-6 pb-16 md:pb-20">
+    <pc-campaign-calculator />
   </section>
 
-  <pc-closing-band [story]="closing" [showCrowd]="false" [showWalkthrough]="true" />
+  <section id="separate-tools" class="story story-wrap scroll-mt-20 px-6 pb-16 md:pb-20">
+    <pc-savings-comparison />
+    <pc-donation-estimate class="mt-8" />
+  </section>
+
+  <pc-connected-band />
+
+  <section id="subscribers" class="story story-wrap scroll-mt-16 px-6 py-16 md:py-20">
+    <h2 class="story-display story-display-sm">How billing works</h2>
+    <div class="mt-7 grid items-start gap-x-12 md:grid-cols-2">
+      @for (item of questions; track item.q) {
+      <details class="border-t border-[#b9d3e6] py-4" [open]="$first">
+        <summary class="cursor-pointer text-xl font-bold leading-snug tracking-[-0.01em]">{{ item.q }}</summary>
+        <p class="mt-2.5 text-[17px] leading-relaxed">{{ item.a }}</p>
+      </details>
+      }
+    </div>
+    <p class="mt-6 text-[17px]">
+      More questions? <a class="font-semibold text-primary hover:underline" routerLink="/faq">Read the FAQ</a> or
+      <a class="font-semibold text-primary hover:underline" href="mailto:hello@pplcrm.com">contact us</a>.
+    </p>
+  </section>
+
+  <pc-closing-band [story]="closing" [signupUrl]="signupUrl()" [showCrowd]="false" [showWalkthrough]="true" />
 </main>
-<pc-site-footer />
+<pc-site-footer [signupUrl]="signupUrl()" />

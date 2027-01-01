@@ -64,11 +64,17 @@ example: `interface Teams`) and add `<table>: <Entity>;` to the `Models` interfa
 ### 4. Migration (`apps/backend/src/app/_migrations/YYYY-MM-DD-<description>.ts`)
 
 New timestamped file exporting `up(db)` and `down(db)`. For the `up()`/`down()` shape see
-`apps/backend/src/app/_migrations/2026-07-27-y-rate-limits.ts` (uses ``sql`...`.execute(db)``, and
-shows both a `CREATE TABLE` and an `ALTER TABLE` in one file). A new entity needs a `CREATE TABLE`
+`apps/backend/src/app/_migrations/2026-12-26-email-opt-outs.ts` (uses ``sql`...`.execute(db)``, and
+shows a `CREATE TABLE` with its indexes, foreign keys and row-level security policy). A new entity needs a `CREATE TABLE`
 including the standard `RecordType` base columns (`id`, `tenant_id`, `createdby_id`, `updatedby_id`, `created_at`,
 `updated_at` — see `RecordType` in `kysely.models.ts`, and copy a real table's DDL from
 `_migrations/schema.sql` for defaults/indexes). Never edit an already-applied migration.
+
+The table also needs `ENABLE` + `FORCE ROW LEVEL SECURITY` with the `tenant_isolation` policy,
+foreign keys to other workspace tables on `(id, tenant_id)`, and an entry in
+`TENANT_SCOPED_TABLES` (`apps/backend/src/app/jobs/handlers/deletions.handlers.ts`). Specs fail
+when the policy or the entry is missing, and `apps/backend/src/app/lib/kysely-models.spec.ts`
+fails when the model of step 3 does not match the migrated table.
 → Naming convention, the `schema.sql` baseline, the runner: `pplcrm-migrations`.
 
 ### 5. Backend module (`apps/backend/src/app/modules/<entity>/`)
@@ -83,7 +89,9 @@ including the standard `RecordType` base columns (`id`, `tenant_id`, `createdby_
   - `createCrudRouter(controller, Add<Entity>Obj, Update<Entity>Obj)` for standard CRUD, then spread
     it: real example `tags/trpc.router.ts` using `apps/backend/src/app/lib/crud-router.ts`.
     `crud-router` already injects `tenant_id`/`createdby_id`/`updatedby_id` from `ctx.auth`.
-    → TRPCError codes, correlationId+Pino sanitization, transactions, transactional outbox:
+    A plan-gated or admin-only module passes its procedure as the fourth argument
+    (`lists/trpc.router.ts`, `campaigns/trpc.router.ts`).
+    → Which error to throw, the request id and Pino sanitization, transactions, transactional outbox:
     `pplcrm-trpc-backend`.
 
 ### 6. Register the router (`apps/backend/src/app/modules/trpc.ts`)

@@ -5,12 +5,16 @@ import { z } from 'zod';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../env';
 import { logger } from '../../logger';
+import { html } from '../../lib/html-escape';
+import type { EmailContent } from '../../lib/mail/email-content';
+import { NewsletterEmailService } from '../../lib/mail/newsletter-mail.service';
 import type { MailAttachment } from '../../lib/mail/transactional-mail.service';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { StorageService } from '../../lib/storage.service';
 import { CRON_JOBS } from '../../lib/jobs/cron-registry';
 import { GEOCODE_PRIORITY } from '../../lib/jobs/job-claim';
 import type { JobPayloadOf } from '../../lib/jobs/job-payloads';
+import { describeMissedEvents } from '../../lib/jobs/missed-event-checks';
 import { scheduleNextRun } from '../../lib/jobs/reschedule';
 
 const mailService = new TransactionalEmailService({ defaultAudience: 'account' });
@@ -19,7 +23,7 @@ const HEARTBEAT_NAME = 'ops_watchdog';
 // First run (or lost details) looks back this far for failures.
 const DEFAULT_LOOKBACK_MS = 15 * 60 * 1000;
 // Oldest eligible pending job older than this = the queue is jammed/backlogged.
-const BACKLOG_ALERT_MS = 15 * 60 * 1000;
+const BACKLOG_ALERT_MS = 10 * 60 * 1000;
 // A persistent condition (the queue backlog) is re-alerted at most once per this window. New
 // failures found in a cycle are never suppressed — see handleOpsWatchdog.
 const ALERT_SUPPRESSION_MS = 6 * 60 * 60 * 1000;
@@ -47,7 +51,7 @@ interface FailureGroup {
  *
  * Every cycle it:
  *   1. digests NEW failures since the last cycle (failed background_jobs / webhook_events, a
- *      backlogged queue, newly sending-paused tenants) and emails them to OPS_ALERT_EMAIL;
+ *      backlogged queue, newly sending-paused tenants, missed Stripe or SendGrid events) and emails them to OPS_ALERT_EMAIL;
  *   2. updates the `ops_heartbeats` row that `GET /healthz/worker` reads — the dead-man beat.
  *      The beat happens ONLY when a full claim→execute→complete cycle works, which is exactly
  *      what makes the external probe catch a wedged worker while the API stays healthy.
@@ -115,6 +119,9 @@ export async function handleOpsWatchdog(db: Kysely<Models>): Promise<void> {
     .where('sending_paused_at', '>', watermark)
     .execute();
 
+  // What the daily check for missed Stripe and SendGrid events found, or could not check.
+  const missedEvents = await describeMissedEvents(db, watermark);
+
   const sections: string[] = [];
   if (failedJobs.length > 0) {
     sections.push(formatFailureSection('Failed background jobs', failedJobs));
@@ -131,23 +138,25 @@ export async function handleOpsWatchdog(db: Kysely<Models>): Promise<void> {
     const lines = newlyPausedTenants.map((t) => `  - ${t.name} (tenant ${t.id})`);
     sections.push(`Tenants newly paused from sending:\n${lines.join('\n')}`);
   }
+  if (missedEvents) sections.push(missedEvents.section);
 
   let alertFingerprint = details.last_alert_fingerprint;
   let alertedAt = details.last_alerted_at;
-  // If the alert email throws (e.g. a Postmark outage — exactly when the watchdog has findings),
+  // If the alert cannot be sent by either route (see sendOperatorReport),
   // the failure is held here so the heartbeat write and next-run scheduling below still happen,
   // then rethrown at the end so the job is still recorded as failed.
   let mailFailure: { error: unknown } | undefined;
   if (sections.length > 0) {
     // Two kinds of finding, suppressed differently:
-    //  - Window findings (failed jobs, failed webhooks, newly paused tenants) are events that
+    //  - Window findings (failed jobs, failed webhooks, newly paused tenants, missed events) are events that
     //    happened since the watermark. The watermark moves on after this cycle, so a later cycle
     //    never sees them again — suppressing one means it is never reported at all. They always
     //    alert.
     //  - State findings (the queue backlog) describe a condition that is still true on the next
     //    cycle. Only these are fingerprinted and suppressed for ALERT_SUPPRESSION_MS, so a
     //    persistent backlog does not re-alert every 5 minutes.
-    const hasNewEvents = failedJobs.length > 0 || failedWebhooks.length > 0 || newlyPausedTenants.length > 0;
+    const hasNewEvents =
+      failedJobs.length > 0 || failedWebhooks.length > 0 || newlyPausedTenants.length > 0 || missedEvents !== null;
     const stateFingerprint = backlogged ? STATE_FINGERPRINT_BACKLOG : '';
     const suppressed =
       !hasNewEvents &&
@@ -165,10 +174,10 @@ export async function handleOpsWatchdog(db: Kysely<Models>): Promise<void> {
       // Send directly (not via the mail queue): if the queue is the sick component, the alert
       // would sit behind the very backlog it is reporting.
       try {
-        await mailService.sendMail({
+        await sendOperatorReport({
           to: env.opsAlertEmail,
           ...operationsReport({
-            subject: `pplCRM ops: ${summarize(failedJobs, failedWebhooks, backlogged, newlyPausedTenants.length)}`,
+            subject: `pplCRM ops: ${summarize(failedJobs, failedWebhooks, backlogged, newlyPausedTenants.length, missedEvents?.summary)}`,
             body,
           }),
         });
@@ -208,6 +217,42 @@ export async function handleOpsWatchdog(db: Kysely<Models>): Promise<void> {
   // reschedule.ts), so this rethrow path — where the worker's rescheduleCronJobOnFailure also
   // runs — cannot double-queue the chain.
   if (mailFailure) throw mailFailure.error;
+}
+
+/**
+ * Send the problem report by Postmark, and by SendGrid when Postmark does not take it. The report is
+ * often about Postmark itself: then every sign-in and receipt email fails, and so would the message
+ * that says so. Throws only when neither service took it, so the caller reports the findings again.
+ */
+async function sendOperatorReport(mail: { to: string } & EmailContent): Promise<void> {
+  try {
+    await mailService.sendMail(mail);
+  } catch (postmarkError) {
+    logger.error({ err: postmarkError }, 'Ops watchdog: Postmark did not take the report, trying SendGrid');
+    // Without a key the newsletter service only writes to the log and reports success.
+    if (!env.sendgridApiKey) throw postmarkError;
+    const cause = postmarkError instanceof Error ? (postmarkError.cause ?? postmarkError) : postmarkError;
+    const notice =
+      'Postmark did not take this report, so it was sent by SendGrid. Sign-in, account and receipt emails go by ' +
+      `Postmark and probably fail too. Postmark error: ${cause instanceof Error ? cause.message : String(cause)}`;
+    try {
+      await new NewsletterEmailService().sendNewsletter({
+        fromName: env.postmarkFromName,
+        fromEmail: env.postmarkFromEmail,
+        recipients: [{ email: mail.to }],
+        subject: mail.subject,
+        text: `${notice}\n\n${mail.text}`,
+        html: html`<p>${notice}</p>
+          ${mail.html}`.value,
+      });
+    } catch (sendgridError) {
+      throw new AggregateError(
+        [postmarkError, sendgridError],
+        'The operator report could not be sent by Postmark or by SendGrid',
+        { cause: sendgridError },
+      );
+    }
+  }
 }
 
 // Postmark's total-message cap is 10 MB; leave headroom for the body + inline logo.
@@ -306,6 +351,7 @@ function summarize(
   failedWebhooks: FailureGroup[],
   backlogged: boolean,
   pausedCount: number,
+  missedEvents: string | undefined,
 ): string {
   const parts: string[] = [];
   const jobCount = failedJobs.reduce((sum, g) => sum + g.count, 0);
@@ -314,5 +360,6 @@ function summarize(
   if (webhookCount > 0) parts.push(`${webhookCount} failed webhook${webhookCount === 1 ? '' : 's'}`);
   if (backlogged) parts.push('queue backlog');
   if (pausedCount > 0) parts.push(`${pausedCount} tenant${pausedCount === 1 ? '' : 's'} paused`);
+  if (missedEvents) parts.push(missedEvents);
   return parts.join(', ');
 }

@@ -2,6 +2,8 @@ import { exportReadyEmail } from '../../lib/mail/messages/staff';
 import type { AliasedRawBuilder, ExpressionBuilder, JoinBuilder, Kysely, RawBuilder, Transaction } from 'kysely';
 import { sql } from 'kysely';
 import { Readable } from 'stream';
+import type { CustomField } from '../../../../../../libs/common/src';
+import { customFieldIdOf, customFieldKey } from '../../../../../../libs/common/src';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { logger } from '../../logger';
 import type { AnyQB } from '../../lib/base.repo';
@@ -26,6 +28,7 @@ import type { JobPayloadOf } from '../../lib/jobs/job-payloads';
 import {
   ALLOWED_EXPORT_TABLES,
   ELECTORAL_AREA_EXPORT_TABLE,
+  EXPORT_COMPUTED_COLUMNS,
   EXPORT_TABLE_COLUMNS,
   electoralExportColumns,
   isComputedPersonColumn,
@@ -39,7 +42,12 @@ import { exportFilterProblem } from '../../modules/exports/export-filters';
 import { resolveCampaignPin } from '../../lib/campaign-pin';
 import { runWithTenant } from '../../lib/tenant-context';
 import { FULL_SCAN_BATCH_SIZE } from '../../lib/paging';
-import { PERSON_ADDRESS_SQL, PERSON_NAME_SQL } from '../../modules/persons/repositories/persons-grid-query.repo';
+import { CustomFieldsRepo } from '../../lib/custom-fields.repo';
+import {
+  PERSON_ADDRESS_SQL,
+  PERSON_NAME_SQL,
+  customFieldColumns,
+} from '../../modules/persons/repositories/persons-grid-query.repo';
 import { PersonsRepo } from '../../modules/persons/repositories/persons.repo';
 import { householdNotPlaceholderCondition } from '../../modules/households/repositories/households-grid-query.repo';
 import { HouseholdRepo } from '../../modules/households/repositories/households.repo';
@@ -320,6 +328,33 @@ async function resolveElectoralExportColumns(
   );
 }
 
+/** One custom field of a person as a column of the file: its key, its heading and its SQL. */
+interface CustomFieldExportColumn {
+  readonly key: string;
+  readonly header: string;
+  readonly value: RawBuilder<string | null>;
+}
+
+/** The headings are made as those of boundary maps are, and differ from every column of the people table. */
+function customFieldExportColumns(fields: readonly CustomField[]): CustomFieldExportColumn[] {
+  const reserved = [...(EXPORT_TABLE_COLUMNS['persons'] ?? []), ...EXPORT_COMPUTED_COLUMNS.persons];
+  const named = electoralExportColumns(
+    fields.map(({ id, name }) => ({ id, label: name })),
+    reserved,
+  );
+  return fields.map(({ id, name, field_type }, index) => {
+    const stored = sql<string | null>`persons.custom_fields->>${sql.lit(id)}`;
+    return {
+      key: customFieldKey(id),
+      header: named[index]?.header ?? name,
+      value:
+        field_type === 'boolean'
+          ? sql<string | null>`CASE ${stored} WHEN 'true' THEN 'Yes' WHEN 'false' THEN 'No' END`
+          : stored,
+    };
+  });
+}
+
 /** One value of the household of the person being exported. `value` is a constant from this file or the People grid. */
 const ofPersonsHousehold = (value: string): RawBuilder<string | null> =>
   sql<string | null>`(SELECT ${sql.raw(value)} FROM households
@@ -344,7 +379,13 @@ const PERSON_COMPUTED_COLUMNS: Readonly<Record<ComputedPersonColumn, RawBuilder<
  * export query does not have, such as a count or a tag list: an unknown name would make Postgres
  * refuse the query and fail the whole export, so the file is left in its default order instead.
  */
-function exportSortTargets(table: string, colId: string): Array<string | RawBuilder<string | null>> {
+function exportSortTargets(
+  table: string,
+  colId: string,
+  customFields: readonly CustomField[],
+): Array<string | RawBuilder<string | null>> {
+  const customColumn = customFieldColumns(customFields)[colId];
+  if (customColumn) return [sql.raw(customColumn.col)];
   if (EXPORT_TABLE_COLUMNS[table]?.includes(colId)) return [colId];
   if (table === 'persons' && colId === 'name') return ['first_name', 'last_name'];
   if (table === 'persons' && colId === 'address') return [ofPersonsHousehold('households.street1')];
@@ -354,7 +395,8 @@ function exportSortTargets(table: string, colId: string): Array<string | RawBuil
 
 /**
  * The export's column query, run on `db`: allow-listed columns, tenant and campaign scope, sort.
- * Appends one entry to `csvColumns` per boundary map for a households export.
+ * Changes `csvColumns`: a households export gets one more entry per boundary map, and in a people export
+ * the names of the custom fields replace their keys.
  */
 async function buildExportQuery(
   db: Kysely<Models>,
@@ -379,6 +421,7 @@ async function buildExportQuery(
   // The export query is assembled dynamically across heterogeneous tables and joins,
   // which Kysely cannot express statically — the builder is intentionally untyped here.
   let query: AnyQB;
+  const customFields = table === 'persons' ? await new CustomFieldsRepo().list(tenantId) : [];
 
   if (table === 'user_activity') {
     query = db
@@ -421,14 +464,27 @@ async function buildExportQuery(
   } else {
     // The table and its column list are both resolved at runtime, so Kysely cannot type the
     // selection — hence AnyQB, the workspace's alias for a deliberately untyped query builder.
+    const customColumns = customFieldExportColumns(customFields);
+    const { everything } = resolveExportColumns(table, Array.isArray(payload.columns) ? payload.columns : []);
+    // A field that was deleted has no column. A file of everything ends with all the custom fields.
+    const wanted = csvColumns.filter(
+      (name) => customFieldIdOf(name) === null || customColumns.some(({ key }) => key === name),
+    );
+    if (everything) wanted.push(...customColumns.map(({ key }) => key));
+    csvColumns.splice(0, csvColumns.length, ...wanted);
     // `csvColumns` is not free-form: it comes from EXPORT_TABLE_COLUMNS, which the export-tables
     // spec checks against information_schema on every run.
     let dynamic: AnyQB = db.selectFrom(table as keyof Models);
     // The columns to select. Starts as the allow-listed table columns; a households export then
     // appends one aggregate per boundary map.
-    const selectList: Array<string | AliasedRawBuilder<string | null, string>> = csvColumns.map((column) =>
-      isComputedPersonColumn(table, column) ? PERSON_COMPUTED_COLUMNS[column].as(column) : column,
-    );
+    const selectList: Array<string | AliasedRawBuilder<string | null, string>> = csvColumns.map((column, index) => {
+      const custom = customColumns.find(({ key }) => key === column);
+      if (custom) {
+        csvColumns[index] = custom.header;
+        return custom.value.as(custom.header);
+      }
+      return isComputedPersonColumn(table, column) ? PERSON_COMPUTED_COLUMNS[column].as(column) : column;
+    });
 
     // A households CSV used to carry `district`, `precinct` and `ward` as plain columns of the
     // table, and lost them when electoral geography moved into `household_districts`. Restore
@@ -498,7 +554,7 @@ async function buildExportQuery(
 
   // Apply sort
   const sortTerms = (opts.sortModel ?? []).flatMap((term) =>
-    exportSortTargets(table, term?.colId ?? '').map((target) => ({ target, desc: term.sort === 'desc' })),
+    exportSortTargets(table, term?.colId ?? '', customFields).map((target) => ({ target, desc: term.sort === 'desc' })),
   );
   if (sortTerms.length > 0) {
     for (const { target, desc } of sortTerms) query = query.orderBy(target, desc ? 'desc' : 'asc');
@@ -536,7 +592,7 @@ export async function handleExportCsv(payload: JobPayloadOf<'export_csv'>, db: K
     // emitted verbatim.
     const requestedCols: string[] = Array.isArray(payload.columns) ? payload.columns : [];
     const isQuickBooks = payload.entity === QUICKBOOKS_EXPORT_ENTITY;
-    const { columns: csvColumns, dropped } = isQuickBooks
+    const { columns: csvColumns, dropped }: { columns: string[]; dropped: string[] } = isQuickBooks
       ? { columns: [...QUICKBOOKS_JOURNAL_COLUMNS], dropped: [] }
       : resolveExportColumns(table, requestedCols);
     if (csvColumns.length === 0) throw new Error(`No exportable columns for: ${table}`);

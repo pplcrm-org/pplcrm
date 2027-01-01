@@ -1,0 +1,102 @@
+@if (!loaded() && !failed()) {
+<div class="skeleton h-48 w-full max-w-2xl"></div>
+} @else if (!loaded()) {
+<pc-load-failed
+  message="We couldn’t load your custom fields."
+  [compact]="true"
+  [reason]="_loading.failedReason()"
+  [busy]="reading()"
+  (retry)="refresh()"
+/>
+} @else {
+<div class="flex max-w-2xl flex-col gap-4">
+  @if (fields().length) {
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <p class="text-sm text-muted">{{ fields().length }} of {{ limit }} used</p>
+    @if (!isFull() && editing() === null) {
+    <button type="button" class="btn btn-sm btn-primary" [disabled]="saving()" (click)="openForm('new')">
+      <pc-icon name="plus" [size]="4" />
+      Add field
+    </button>
+    }
+  </div>
+  @if (isFull()) {
+  <p class="text-sm text-muted">Delete a field you no longer use to make room for another.</p>
+  }
+  <ul class="divide-y divide-line rounded-box border border-line" aria-label="Custom fields, in display order">
+    @for (field of fields(); track field.id; let i = $index; let first = $first; let last = $last) {
+    <li class="flex items-center gap-3 p-3">
+      <div class="min-w-0 flex-1">
+        <p class="text-sm font-medium wrap-anywhere">{{ field.name }}</p>
+        <p class="text-xs text-muted wrap-anywhere">{{ describe(field) }}</p>
+      </div>
+      <div class="flex shrink-0 items-center gap-1">
+        <button
+          type="button"
+          class="btn btn-ghost btn-xs btn-square"
+          [attr.aria-label]="'Move ' + field.name + ' up'"
+          [disabled]="first || saving()"
+          (click)="move(i, -1)"
+        >
+          <pc-icon name="chevron-up" [size]="4" />
+        </button>
+        <button
+          type="button"
+          class="btn btn-ghost btn-xs btn-square"
+          [attr.aria-label]="'Move ' + field.name + ' down'"
+          [disabled]="last || saving()"
+          (click)="move(i, 1)"
+        >
+          <pc-icon name="chevron-down" [size]="4" />
+        </button>
+        <pc-row-actions [label]="'Actions for ' + field.name">
+          <li><button type="button" [disabled]="saving()" (click)="openForm(field)">Edit</button></li>
+          <li>
+            <button type="button" class="text-error" [disabled]="saving()" (click)="remove(field)">Delete</button>
+          </li>
+        </pc-row-actions>
+      </div>
+    </li>
+    }
+  </ul>
+  } @else if (editing() === null) {
+  <pc-empty-state
+    icon="identification"
+    title="No custom fields yet"
+    [hint]="'Add up to ' + limit + ' fields of your own. Everybody in your organization sees them on each person.'"
+  >
+    <button type="button" class="btn btn-sm btn-primary" (click)="openForm('new')">
+      <pc-icon name="plus" [size]="4" />
+      Add field
+    </button>
+  </pc-empty-state>
+  } @if (editing(); as field) {
+  <form class="pc-panel flex flex-col gap-4 p-5" novalidate (submit)="save($event)">
+    <h3 class="text-sm font-semibold">{{ field === 'new' ? 'New field' : 'Edit field' }}</h3>
+    <pc-input label="Field name" placeholder="Membership number" autocomplete="off" [formField]="form.name" />
+    @if (field === 'new') {
+    <pc-select label="Type" hint="The type cannot be changed later." [formField]="form.field_type">
+      @for (type of types; track type.value) {
+      <option [value]="type.value">{{ type.label }}</option>
+      }
+    </pc-select>
+    } @if (payload().field_type === 'choice') {
+    <pc-textarea
+      label="Choices"
+      [hint]="'One per line, up to ' + choicesMax + '. A choice that people already have can be neither renamed nor removed.'"
+      [rows]="5"
+      [formField]="form.choices"
+    />
+    }
+    <div class="flex justify-end gap-2">
+      <button type="button" class="btn btn-sm btn-outline btn-primary" [disabled]="saving()" (click)="closeForm()">
+        Cancel
+      </button>
+      <button type="submit" class="btn btn-sm btn-primary" [disabled]="saving()">
+        {{ field === 'new' ? 'Add field' : 'Save field' }}
+      </button>
+    </div>
+  </form>
+  }
+</div>
+}

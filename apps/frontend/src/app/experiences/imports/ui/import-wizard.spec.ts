@@ -1,3 +1,4 @@
+import { provideCustomFields } from '@frontend/testing/custom-fields';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, DefaultUrlSerializer, Router, convertToParamMap } from '@angular/router';
@@ -54,15 +55,20 @@ describe('ImportWizard', () => {
   let fetchMock: ReturnType<typeof vi.fn>;
   let queryParams: Record<string, string>;
   /** The signed-in user the wizard reads `tenant_plan` from — per-plan row limit mirror. */
-  let userSignal: ReturnType<typeof signal<{ tenant_plan?: string } | null>>;
+  let userSignal: ReturnType<typeof signal<{ tenant_plan?: string; tenant_campaign_addon?: boolean } | null>>;
   let mockAuthSvc: any;
 
   beforeEach(() => {
     queryParams = {};
-    userSignal = signal<{ tenant_plan?: string } | null>({ tenant_plan: 'free' });
+    userSignal = signal<{ tenant_plan?: string; tenant_campaign_addon?: boolean } | null>({ tenant_plan: 'free' });
     mockAuthSvc = { getUserSignal: vi.fn(() => userSignal) };
     mockPersonsSvc = {
+      count: vi.fn().mockResolvedValue(0),
       checkDuplicateEmails: vi.fn().mockResolvedValue([]),
+      getSubscriberAllowance: vi
+        .fn()
+        .mockResolvedValue({ plan: 'grassroots', subscribers: 0, paidQuantity: 1, interval: 'month' }),
+      countNewSubscribers: vi.fn(async (emails: string[]) => emails.length),
       import: vi.fn().mockResolvedValue({ import_id: 'imp-1', status: 'pending' }),
     };
     mockCompaniesSvc = { import: vi.fn().mockResolvedValue({ import_id: 'imp-1', status: 'pending' }) };
@@ -101,6 +107,7 @@ describe('ImportWizard', () => {
     await TestBed.configureTestingModule({
       imports: [ImportWizard],
       providers: [
+        provideCustomFields(),
         { provide: PersonsService, useValue: mockPersonsSvc },
         { provide: CompaniesService, useValue: mockCompaniesSvc },
         { provide: HouseholdsService, useValue: mockHouseholdsSvc },
@@ -141,6 +148,86 @@ describe('ImportWizard', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     }
   }
+
+  describe('asking whether the people agreed to get email', () => {
+    const sent = () => mockPersonsSvc.import.mock.calls[0]?.[0];
+
+    async function toReview(sizeBytes?: number): Promise<void> {
+      await createComponent();
+      await uploadSampleFile(sizeBytes);
+      component['goToStep']('review');
+      await flushAsync();
+      fixture.detectChanges();
+    }
+
+    it('imports contacts only unless the user says yes, and asks nothing about the price', async () => {
+      await toReview();
+      expect(fixture.nativeElement.textContent).toContain('Did these people agree to get email from you?');
+      await component['runImport']();
+      expect(sent().email_consent_confirmed).toBe(false);
+      expect(mockPersonsSvc.countNewSubscribers).not.toHaveBeenCalled();
+    });
+
+    it('does not ask when the file has no email column', async () => {
+      await createComponent();
+      await uploadFile('First Name\nAmira\n');
+      component['goToStep']('review');
+      await flushAsync();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.textContent).not.toContain('Did these people agree');
+    });
+
+    it('after yes, waits for the tick and the price before it subscribes anyone', async () => {
+      await toReview();
+      component['setEmailConsent'](true);
+      await flushAsync();
+      await component['runImport']();
+      expect(sent()).toBeUndefined();
+
+      component['emailConsentConfirmed'].set(true);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.textContent).toContain('This adds 2 email subscribers.');
+      await component['runImport']();
+      expect(sent().email_consent_confirmed).toBe(true);
+    });
+
+    it('stops when the price is not known, and goes on after another try', async () => {
+      mockPersonsSvc.getSubscriberAllowance.mockRejectedValueOnce(new Error('offline'));
+      await toReview();
+      component['setEmailConsent'](true);
+      component['emailConsentConfirmed'].set(true);
+      await flushAsync();
+      expect(component['subscriberCheckFailed']()).toBe(true);
+      expect(component['consentIncomplete']()).toBe(true);
+      await component['checkSubscribers']();
+      expect(component['consentIncomplete']()).toBe(false);
+    });
+
+    it('reads a large file in full, which can raise the price the most', async () => {
+      await toReview(PREVIEW_MODE_SIZE);
+      const rows = Array.from({ length: 6000 }, (_, i) => ['P', `P${i}@example.com`]);
+      (component as any).parseCsv = vi
+        .fn()
+        .mockResolvedValue({ headers: [], rows: [...rows, ['P', 'p0@example.com']] });
+      component['setEmailConsent'](true);
+      await flushAsync();
+      expect(mockPersonsSvc.countNewSubscribers).toHaveBeenCalledTimes(2);
+      expect(component['subscriberNote']()?.kind).toBe('raises');
+      expect(component['subscriberNote']()?.text).toContain('This adds 6,000 email subscribers.');
+    });
+
+    it('asks again about another file, and counts again after another choice about duplicates', async () => {
+      await toReview();
+      component['setEmailConsent'](true);
+      component['emailConsentConfirmed'].set(true);
+      component['setDuplicateDecision']('skip');
+      await flushAsync();
+      expect(mockPersonsSvc.countNewSubscribers).toHaveBeenLastCalledWith(expect.any(Array), 'skip');
+      component['chooseAnotherFile']();
+      expect(component['emailConsent']()).toBe(false);
+      expect(component['emailConsentConfirmed']()).toBe(false);
+    });
+  });
 
   // UX-18. Leaving the page lost the file, the column mapping and the choices without a question.
   describe('leaving the wizard', () => {
@@ -396,6 +483,40 @@ describe('ImportWizard', () => {
     await flushAsync();
   }
 
+  describe('the contact limit of the Free plan', () => {
+    /** Opens the last step with a file of two people, `onFile` people already being there. */
+    async function openConfirm(onFile: number): Promise<void> {
+      mockPersonsSvc.count.mockResolvedValue(onFile);
+      await createComponent();
+      await uploadSampleFile();
+      await component['goToReview']();
+      await flushAsync();
+      component['goToStep']('confirm');
+      fixture.detectChanges();
+    }
+
+    it('stops an import that would go over it, before the file is uploaded', async () => {
+      await openConfirm(9_999);
+      expect(fixture.nativeElement.textContent).toContain('This file would bring you to 10,001 contacts');
+      await component['runImport']();
+      expect(mockImportsSvc.getUploadUrl).not.toHaveBeenCalled();
+    });
+
+    it('counts only the people the file adds', async () => {
+      mockPersonsSvc.checkDuplicateEmails.mockResolvedValue([{ email: 'amira@example.com' }]);
+      await openConfirm(9_999);
+      expect(component['contactLimitMessage']()).toBeNull();
+      component['duplicateDecision'].set('import_new');
+      expect(component['contactLimitMessage']()).toContain('10,001');
+    });
+
+    it('does not hold for a paid plan', async () => {
+      userSignal.set({ tenant_plan: 'grassroots' });
+      await openConfirm(50_000);
+      expect(component['contactLimitMessage']()).toBeNull();
+    });
+  });
+
   it('rejects a Free-plan file over 5,000 rows, naming the limit and the plan that raises it', async () => {
     await createComponent();
     await uploadParsedRows(importRowLimitFor('free') + 1);
@@ -430,20 +551,22 @@ describe('ImportWizard', () => {
     expect(component['fileName']()).toBeNull();
   });
 
-  it('shows the address-locating note only for address-mapped people/household imports on a geocoding plan', async () => {
-    userSignal.set({ tenant_plan: 'movement' });
+  it('shows the address-locating note only for address-mapped people/household imports on a plan with lookups', async () => {
+    userSignal.set({ tenant_plan: 'grassroots', tenant_campaign_addon: true });
     await createComponent();
     await uploadFile('First Name,Street\nAmira,12 Main St\n');
 
     expect(component['mapping']()).toContain('street1');
     expect(component['showGeocodePacingNote']()).toBe(true);
 
-    // Below Movement the note is absent — those imports skip geocoding by design.
+    // Without address lookups the note is absent — those imports skip geocoding by design.
     userSignal.set({ tenant_plan: 'grassroots' });
     expect(component['showGeocodePacingNote']()).toBe(false);
+    userSignal.set({ tenant_plan: 'movement' });
+    expect(component['showGeocodePacingNote']()).toBe(true);
 
     // No address column mapped → nothing to locate → no note.
-    userSignal.set({ tenant_plan: 'movement' });
+    userSignal.set({ tenant_plan: 'grassroots', tenant_campaign_addon: true });
     await uploadSampleFile();
     expect(component['showGeocodePacingNote']()).toBe(false);
   });

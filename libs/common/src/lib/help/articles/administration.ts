@@ -125,7 +125,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'invite', text: 'Inviting someone' },
       {
         kind: 'p',
-        text: '**Invite user** opens a dialog asking for the person’s email, first and last name, and role — plus, when your workspace has more than one campaign, the campaign the new Editor or Viewer will work in. The invitation arrives by email with an activation link that **expires after 7 days**, and it takes a plan seat right away. The dialog tells you how many seats remain. If an invitation lapses, open the person’s page and click **Resend invite** to send a fresh link. When every seat is in use, the button explains that too; free a seat or upgrade under **Workspace → Billing**.',
+        text: '**Invite user** opens a dialog asking for the person’s email, first and last name, and role — plus, when your workspace has more than one campaign, the campaign the new Editor or Viewer will work in. The invitation arrives by email with an activation link that **expires after 7 days**, and it takes a plan seat right away. The dialog tells you how many seats remain. If an invitation lapses, open the person’s page and click **Resend invite** to send a fresh link. A workspace can send 30 invitations and password resets an hour and 100 a day, and three an hour to one address. When every seat is in use, the button explains that too; free a seat or upgrade under **Workspace → Billing**.',
       },
       { kind: 'h2', id: 'roles', text: 'The roles' },
       {
@@ -201,7 +201,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
           '**Organization**: your name, contact details, and mailing address, plus the settings everyone sees the effect of — **time zone**, **currency**, **date format**, and the **default theme** for people who have not picked their own. Time zone is the one worth setting first: it decides what “9am” means for service levels and working hours, and which day a date belongs to across the app, and event and shift times are typed and shown in it. Date format decides whether dates across the app are written with the month or the day first, such as 01/10/2025 or 10/01/2025. In lists and charts the month is a short word, and a date in this year is written without the year. Currency is used for donations, pledges, and event pricing — both what a donor is charged and what you see. Each donation and tax receipt also records its own currency when it is created, and a receipt is always printed in that currency. A workspace accepts gifts in one currency, so choose it before you take your first gift. You cannot change it while the workspace has gifts or monthly gifts in that currency; the sample gifts of a new workspace do not prevent it. If Stripe has already taken a payment in another currency, the gift is recorded in that currency and is not converted. It is shown separately in totals, and it does not count toward the contribution limit or the **Donated this year** rule of a list.',
           '**Modules** lets administrators select Constituency office, Political campaign, Non-profit or Church. The type sets labels and defaults. Donations starts off for constituency offices. Hiding a module changes navigation, not user permissions. Keep constituency and campaign records in separate workspaces.',
           '**Campaigns** lets administrators manage campaign contexts and assignments. See [Campaigns and contexts](/help/campaigns-contexts) and [Campaign jurisdictions](/help/campaign-jurisdictions).',
-          '**Boundaries** lets you select a published map, import district columns from CSV, upload GeoJSON or draw areas. See [Boundary maps](/help/district-boundaries).',
+          '**Boundaries** lets you select a published map, import district columns from CSV, upload GeoJSON or draw areas. Boundary maps need the **Movement** plan or the **Campaign add-on**, and importing names works on every plan. See [Boundary maps](/help/district-boundaries).',
           '**Teams & access**: default role for invitations, and whether everyone must use two-factor authentication.',
           '**Data & duplicates**: **Check addresses** compares every household address again. Use it if households at the same address are not listed as duplicates. You can do this once a month.',
           '**Communications**: default from-name and from-address (only an address on a domain you have verified, or your workspace’s own pplCRM address), reply-to, the newsletter footer disclaimer, and double opt-in for web-form subscribers.',
@@ -219,20 +219,21 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'billing', text: 'Plans and billing' },
       {
         kind: 'p',
-        text: 'Choose Free, Grassroots or Movement for the features you need. All plans include unlimited contacts and households. Paid subscriptions are billed in **USD** by subscriber bracket.',
+        text: 'Choose Free, Grassroots or Movement for the features you need, and add the **Campaign add-on** to a paid plan while you go door to door. Free holds up to **10,000 contacts**; paid plans have no contact limit. Households are unlimited on every plan. Paid subscriptions are billed in **USD** by subscriber bracket.',
       },
       {
         kind: 'list',
         items: [
-          '**Free** includes contact management, CSV import and export, reports and newsletters. The shared inbox and mobile field tools require a paid plan.',
-          '**Grassroots** adds shared inboxes, forms, donations, automations, lists, volunteer teams, events and API access.',
-          '**Movement** adds unlimited staff and companion volunteers, canvassing, delivery outings, address lookups and field reporting.',
+          '**Free** includes contact management, CSV import and export, reports and newsletters. The shared inbox requires **Movement**, and the mobile field tools require the **Campaign add-on**.',
+          '**Grassroots** adds a third staff seat, forms, donations, automations, lists, volunteer teams, events and API access.',
+          '**Movement** adds the shared inbox and includes **5** staff seats. Each seat after that is **$20 a month**, or $200 a year with annual billing. It also has **boundary maps** and **500 address lookups a month**, which show the riding or district of a household.',
+          '**Campaign add-on** adds canvassing, delivery outings, field reports, the volunteer app for unlimited volunteers, **boundary maps**, **10,000** more address lookups a month and **5** more staff seats. It costs **$99 a month** with either paid plan.',
           '**Enterprise**: for federations, parties, and multi-office operations with custom needs. Pricing is negotiated directly. Reach out from the [Billing](/workspace/billing) page.',
         ],
       },
       {
         kind: 'p',
-        text: 'The [Billing](/workspace/billing) page shows current prices and limits for subscribers, sending volume, staff and storage.',
+        text: 'The [Billing](/workspace/billing) page shows current prices and limits for contacts, subscribers, sending volume, staff and storage.',
       },
       {
         kind: 'p',
@@ -240,16 +241,30 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Moving between the paid tiers (Grassroots ↔ Movement) happens right on the plan cards too: click the other tier’s button and confirm. The change applies immediately to your existing subscription — an upgrade charges the prorated difference for the rest of the current period and unlocks the new features right away; a downgrade turns the higher tier’s features off immediately and credits the unused amount toward future invoices. The confirmation dialog lists exactly which features turn off before you commit. Your billing interval stays the same: annual billing stays annual and monthly stays monthly. To change the interval at the same time, select the other one in the Monthly/Annual toggle first; the dialog then says that your billing interval changes too. If you have more users than the smaller plan includes, deactivate or delete the extra users first. Moving to **Free** is different — it is a cancellation; see **Canceling a paid plan (moving to Free)** below.',
+        text: 'Moving between the paid tiers (Grassroots ↔ Movement) happens right on the plan cards too: click the other tier’s button and confirm. The change applies immediately to your existing subscription — an upgrade charges the prorated difference for the rest of the current period and unlocks the new features right away; a downgrade turns the higher tier’s features off immediately and credits the unused amount toward future invoices. The confirmation dialog lists exactly which features turn off before you commit. Your billing interval stays the same: annual billing stays annual and monthly stays monthly. To change the interval at the same time, select the other one in the Monthly/Annual toggle first; the dialog then says that your billing interval changes too. If you have more users than Grassroots includes, deactivate or delete the extra users first. Moving to **Free** is different — it is a cancellation; see **Canceling a paid plan (moving to Free)** below.',
       },
       {
         kind: 'p',
         text: 'Plan prices exclude tax. Where your jurisdiction requires it, sales tax, VAT, or GST is calculated and added at checkout based on the billing address you enter there, and appears as its own line on every invoice and receipt. If your organization has a business tax number (VAT, GST, or similar), you can enter it at checkout so it appears on your invoices and any business-to-business tax treatment applies automatically.',
       },
+      { kind: 'h2', id: 'campaign-addon', text: 'Adding and removing the Campaign add-on' },
+      {
+        kind: 'p',
+        text: 'On [Billing](/workspace/billing), select **Add to my plan** on the **Campaign add-on** card and pay on the Stripe page. It is billed one month at a time, also when your plan is annual. Select **Remove add-on** when the campaign is over. You keep it until the end of the month you paid for, and until then you can select **Keep the add-on**. A month that has started isn’t refunded.',
+      },
+      {
+        kind: 'p',
+        text: 'When it ends, canvassing, deliveries and volunteer links stop working. Everything your team collected stays, and you can view and export it. If you add it again, you continue where you left off. The add-on also ends when you move to Free. Its 5 staff seats go with it: on Movement, any users beyond the included seats are then charged for as extra users, and on Grassroots you deactivate or delete them before you remove it.',
+      },
+      { kind: 'h2', id: 'extra-seats', text: 'Paying for more staff seats' },
+      {
+        kind: 'p',
+        text: 'On Movement, you can invite people after all your seats are in use. The invitation shows what the extra seat costs, and you’re charged for the rest of the billing period when you send it. If you deactivate or delete a user, the lower price applies from the next renewal. Volunteers don’t use a staff seat.',
+      },
       { kind: 'h2', id: 'billing-bumps', text: 'What happens when your list grows or shrinks' },
       {
         kind: 'p',
-        text: 'On paid plans, moving into a higher subscriber bracket automatically triggers a prorated charge for the rest of the current period, including annual subscriptions. Every owner and admin gets an email when this happens, and when the workspace reaches 90% and 100% of a plan limit. If your list shrinks, the lower bracket applies at renewal: the renewal charges the lower price, and until then you keep the limits you paid for. The new size is set in the week before the renewal, so remove contacts a day or more before that date.',
+        text: 'Your price follows your **email subscribers**: people subscribed to newsletters in at least one campaign that isn’t archived, each counted once. Contacts who aren’t subscribed are free. On paid plans, moving into a higher subscriber bracket automatically triggers a prorated charge for the rest of the current period, including annual subscriptions. Every owner and admin gets an email when this happens, and when the workspace reaches 90% and 100% of a plan limit. If your list shrinks, the lower bracket applies at renewal: the renewal charges the lower price, and until then you keep the limits you paid for. The new size is set in the week before the renewal, so unsubscribe people a day or more before that date.',
       },
       { kind: 'h2', id: 'payment-failed', text: 'If a payment fails' },
       {
@@ -271,11 +286,15 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'When the downgrade takes effect, you keep your contacts. Published forms stop accepting responses, API keys, webhooks and automations stop working, and the shared inbox locks. If you have more than **1,000 emailable subscribers**, reduce the list to the Free limit or upgrade before sending newsletters.',
+        text: 'When the downgrade takes effect, you keep your contacts. With more than **10,000 contacts** you can still view, edit and export all of them, but you can’t add or import more people until you are under the limit or upgrade. Published forms stop accepting responses, API keys, webhooks and automations stop working, and the shared inbox locks if you had Movement. You can still view your teams, shifts and events, but you can’t change them or check anyone in, and the public pages of your events and shifts stop taking sign-ups. If you have more than **1,000 email subscribers**, unsubscribe people to get down to the Free limit or upgrade before sending newsletters.',
       },
       {
         kind: 'p',
-        text: '**Synced mailbox messages are scheduled for deletion 30 days after the downgrade.** Upgrading after deletion won’t restore them.',
+        text: 'Without Movement or the Campaign add-on, you can still view and delete your boundary maps, but you can’t add or change them, and pplCRM stops matching addresses to them. Households keep the ridings and wards they already have.',
+      },
+      {
+        kind: 'p',
+        text: '**Synced mailbox messages are scheduled for deletion 30 days after the downgrade.** This also applies when you move from Movement to Grassroots. Upgrading after deletion won’t restore them.',
       },
       {
         kind: 'callout',
@@ -656,12 +675,21 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
         title: 'Old and new maps live side by side',
         text: 'Canada redrew its federal ridings for the 2023 representation order, the United States redraws congressional and legislative districts after each census, and several states redraw again mid-decade by court order. You often need the outgoing map to compare with past results and the incoming one to target. Each is its own set with its own **vintage** label, and one household holds both without either being wrong.',
       },
+      { kind: 'h2', id: 'plan', text: 'Which plans include boundary maps' },
+      {
+        kind: 'p',
+        text: 'Adding a published map, uploading, drawing, changing areas and matching households to a map all need the **Movement** plan or the **Campaign add-on**. The add-on works with Grassroots too. Importing district names from a CSV works on every plan, and so do the filters and columns that use those names.',
+      },
+      {
+        kind: 'p',
+        text: 'If your workspace no longer has either one, your maps stay. You can still open, check and delete them, and each household keeps the areas it already has. The exception is a household whose address moves, or an area you delete: those areas are removed from the household. When you get Movement or the add-on again, pplCRM matches the addresses it skipped.',
+      },
       { kind: 'h2', id: 'ways-to-get-a-map', text: 'Four ways to get a map' },
       {
         kind: 'list',
         items: [
-          '**Select a published map.** The fastest option when one covers your seat. pplCRM keeps ready-made maps for Canadian federal ridings, Ontario and Alberta provincial ridings, and US congressional, state senate and state house districts. Pick it from a list and it is downloaded and matched for you — nothing to find, convert or upload, and no cost. Municipal wards and precincts are not among them.',
-          '**Import the names you already have.** Cheapest and fastest when no published map covers you. If your rows already carry a district, ward or precinct column — a purchased voter file almost always does — the import wizard writes those names straight onto each household. No shapes to find, no lookups, no cost. See [Import district, ward and precinct columns](/help/importing-districts).',
+          '**Select a published map.** The fastest option when one covers your seat. pplCRM keeps ready-made maps for Canadian federal ridings, Ontario and Alberta provincial ridings, and US congressional, state senate and state house districts. Pick it from a list and it is downloaded and matched for you, with nothing to find, convert or upload. Municipal wards and precincts are not among them.',
+          '**Import the names you already have.** Cheapest and fastest when no published map covers you. If your rows already carry a district, ward or precinct column — a purchased voter file almost always does — the import wizard writes those names straight onto each household. No shapes to find and no lookups, on every plan. See [Import district, ward and precinct columns](/help/importing-districts).',
           '**Upload a map file.** A GeoJSON file from whoever publishes it: an elections body, a provincial commission, a city open-data portal. You name the set, declare its role, and say which property in the file holds each area’s name.',
           '**Draw it yourself.** If your municipality doesn’t publish a usable map, draw boundaries around the household pins. See [Drawing boundaries on the map](/help/drawing-boundaries).',
         ],
@@ -673,7 +701,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'select-published', text: 'Selecting a published map' },
       {
         kind: 'p',
-        text: 'Open **Boundaries** in [Workspace settings](/workspace) and choose to add a published map. Maps that match a campaign you are already running are listed first. Each row names the body that publishes it, the edition, and how many areas it holds; adding one shows the licence and the attribution the publisher requires. The areas are then matched against every household that has coordinates, which costs nothing.',
+        text: 'Open **Boundaries** in [Workspace settings](/workspace) and choose to add a published map. Maps that match a campaign you are already running are listed first. Each row names the body that publishes it, the edition, and how many areas it holds; adding one shows the licence and the attribution the publisher requires. The areas are then matched against every household that has coordinates, which uses none of your address lookups.',
       },
       {
         kind: 'p',
@@ -705,18 +733,18 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
           {
             title: 'Save',
             detail:
-              'The areas are listed, the original file is kept in your workspace files, and every household already on the map is matched against the new set straight away. Matching costs nothing.',
+              'The areas are listed, the original file is kept in your workspace files, and every household already on the map is matched against the new set straight away. Matching uses none of your address lookups.',
           },
         ],
       },
       {
         kind: 'p',
-        text: 'Each file can be up to **20 MB**. A set can contain up to **5,000** areas, and each outline can have up to **50,000** points. You can have **50** sets per workspace. If an upload exceeds a limit, the error message identifies which one. Try splitting a large national file by province or state.',
+        text: 'Each file can be up to **20 MB** and have up to **1,000,000** points. A set can contain up to **5,000** areas, and each outline can have up to **50,000** points. You can have **50** sets per workspace, and the outlines you upload and draw can take up to **100 MB** together. Published maps do not count toward the 100 MB. If an upload exceeds a limit, the error message identifies which one. Try splitting a large national file by province or state, simplify the outlines, or delete a set you no longer use.',
       },
       { kind: 'h2', id: 'matching', text: 'How a household gets its areas' },
       {
         kind: 'p',
-        text: 'Matching compares a household’s coordinates against each area’s outline and records the ones it falls inside. It is arithmetic on our own servers: it calls no outside service and costs nothing, so it re-runs whenever coordinates change, whenever a map changes, and whenever a new map arrives. A household with no coordinates yet has no areas yet — see [Geocoding, boundary matching, and what each costs](/help/geocoding-and-costs).',
+        text: 'Matching compares a household’s coordinates against each area’s outline and records the ones it falls inside. It is arithmetic on our own servers: it calls no outside service and uses none of your address lookups. On Movement or with the Campaign add-on it re-runs whenever coordinates change, whenever a map changes, and whenever a new map arrives. A household with no coordinates yet has no areas yet — see [Geocoding, boundary matching, and what each costs](/help/geocoding-and-costs).',
       },
       {
         kind: 'p',
@@ -736,7 +764,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'housekeeping', text: 'Renaming, replacing and deleting' },
       {
         kind: 'p',
-        text: 'Rename a set or any single area at any time. The turfs cut from an area and the campaigns that represent it take the new name at once; the households in it follow when they are matched again, usually within a few minutes. Deleting a set removes it and every household’s membership in it, and changes nothing else about those households. Because matching is free, deleting a set and adding a better one costs nothing but a little of our own processing, so there is no reason to live with a map you have outgrown.',
+        text: 'Rename a set or any single area at any time. The turfs cut from an area and the campaigns that represent it take the new name at once; the households in it follow when they are matched again, usually within a few minutes. Deleting a set removes it and every household’s membership in it, and changes nothing else about those households. Matching uses none of your address lookups, so you can replace a map you have outgrown as often as you like. Deleting a set works on every plan. Renaming an area needs the **Movement** plan or the **Campaign add-on**.',
       },
     ],
   },
@@ -765,7 +793,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'If your municipality doesn’t publish a usable ward or precinct map, you can draw approximate boundaries for free. The map shows your geocoded households as pins so you can see which addresses fall inside each area as you draw.',
+        text: 'If your municipality doesn’t publish a usable ward or precinct map, you can draw approximate boundaries. Drawing needs the **Movement** plan or the **Campaign add-on**. The map shows your geocoded households as pins so you can see which addresses fall inside each area as you draw.',
       },
       {
         kind: 'callout',
@@ -849,7 +877,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'info',
         title: 'Cost of drawing boundaries',
-        text: 'Drawing, reshaping, renaming, deleting and re-matching call no paid service at all. They only re-read coordinates that are already on file for your households. The one thing that does cost money is turning a brand-new address into coordinates in the first place — see [Geocoding, boundary matching, and what each costs](/help/geocoding-and-costs).',
+        text: 'Drawing, reshaping, renaming, deleting and re-matching use none of your address lookups. They only re-read coordinates that are already on file for your households. The one thing that uses a lookup is turning a brand-new address into coordinates in the first place — see [Geocoding, boundary matching, and what each costs](/help/geocoding-and-costs).',
       },
       { kind: 'h2', id: 'tips', text: 'Tips for drawing boundaries' },
       {

@@ -124,6 +124,10 @@ export function paymentFailedEmail(input: { firstName: string | null; amountCent
   });
 }
 
+/** The same words whichever plan the workspace moved down to. */
+const inboxClosed = (deletedOn: string): string =>
+  `The shared inbox is closed. We'll delete the email synced from your mailbox on ${deletedOn}, and it can't be recovered after that. Upgrade before then to keep it.`;
+
 export function planChangedEmail(input: {
   firstName: string | null;
   planName: string;
@@ -131,6 +135,8 @@ export function planChangedEmail(input: {
   subscribers: number;
   seats: number;
   emails: number;
+  /** The day synced mail is deleted, when the new plan has no shared inbox. */
+  inboxDeletedOn: string | null;
   /** "[MOCK] " where Stripe is not connected. */
   prefix: string;
 }): EmailContent {
@@ -146,6 +152,51 @@ export function planChangedEmail(input: {
         ['Team members', upTo(input.seats)],
         ['Emails a month', upTo(input.emails)],
       ]),
+      input.inboxDeletedOn !== null && inboxClosed(input.inboxDeletedOn),
+      button('View your plan', billingUrl()),
+    ],
+  });
+}
+
+export function campaignAddonEndedEmail(input: {
+  firstName: string | null;
+  /** The last payment failed, as opposed to an add-on that somebody removed. */
+  unpaid: boolean;
+  /** What the users beyond the plan's seats now cost, e.g. "3 users at $60 a month". */
+  seatCharge: string | null;
+  /** Staff seats of the plan without the add-on. */
+  seats: number | null;
+  /** The plan has no boundary maps of its own, so they stop with the add-on. */
+  boundaryMapsEnd: boolean;
+}): EmailContent {
+  return composeEmail({
+    subject: 'Your Campaign add-on has ended',
+    heading: 'Your Campaign add-on has ended',
+    greet: input.firstName,
+    body: [
+      input.unpaid
+        ? "We couldn't collect the payment for your Campaign add-on, so it has ended. Your plan hasn't changed."
+        : "Your last month of the Campaign add-on is over, and we won't charge you for it again. Your plan hasn't changed.",
+      'Canvassing, deliveries and the volunteer app are off. Everything your team collected is still there, and you can view and export it.',
+      input.boundaryMapsEnd &&
+        'New addresses are no longer matched to ridings, wards and districts. Your boundary maps, and the areas already found, stay.',
+      input.seats !== null &&
+        input.seatCharge !== null &&
+        `Your plan includes ${plural(input.seats, 'user')}. You have more than that, so we now charge for ${input.seatCharge}. To pay less, deactivate users who no longer need access.`,
+      'You can add it again at any time.',
+      button('Open billing', billingUrl()),
+    ],
+  });
+}
+
+export function extraSeatsEmail(input: { firstName: string | null; users: number; price: string }): EmailContent {
+  return composeEmail({
+    subject: `Your plan now includes ${plural(input.users, 'extra user')}`,
+    heading: `You're now paying for ${plural(input.users, 'extra user')}`,
+    greet: input.firstName,
+    body: [
+      `You have more users than your plan includes. The extra ones cost ${input.price}, and we've charged you for the rest of this billing period.`,
+      'If you deactivate users who no longer need access, your price goes down at your next renewal.',
       button('View your plan', billingUrl()),
     ],
   });
@@ -162,8 +213,15 @@ export interface MovedToFreeInput {
   /** The day synced mail is deleted, or null when there is none. */
   inboxDeletedOn: string | null;
   publishedForms: number;
+  /** Published events, and volunteer shifts, that have not ended. */
+  openEvents: number;
+  openShifts: number;
   apiKeys: number;
   activeAutomations: number;
+  /** Maps of ridings, wards and districts that the workspace has. */
+  boundaryMaps: number;
+  /** The workspace had the Campaign add-on, which ended with its plan. */
+  campaignAddonEnded: boolean;
   prefix: string;
 }
 
@@ -176,14 +234,19 @@ export function movedToFreeEmail(input: MovedToFreeInput): EmailContent {
   const changes = [
     tooManyUsers &&
       `Only owners can sign in. You have ${plural(tooManyUsers.users, 'user')}, including pending invitations, and the Free plan allows ${count(tooManyUsers.users - tooManyUsers.toRemove)}. To let everyone else sign in, restore your paid plan. Or deactivate or delete ${plural(tooManyUsers.toRemove, 'user')}, and those who remain can sign in.`,
-    inboxDeletedOn &&
-      `The shared inbox is closed. We'll delete the email synced from your mailbox on ${inboxDeletedOn}, and it can't be recovered after that. Upgrade before then to keep it.`,
+    inboxDeletedOn && inboxClosed(inboxDeletedOn),
     overCap &&
       `You can't send newsletters yet. You have ${count(overCap.subscribers)} email subscribers and the Free plan allows ${count(overCap.cap)}. To send again, upgrade or shorten your list.`,
+    input.campaignAddonEnded &&
+      'The Campaign add-on ended with your plan. Canvassing, deliveries and the volunteer app are off, and what your team collected is still there.',
     input.publishedForms > 0 && `${plural(input.publishedForms, 'published form')} stopped accepting responses.`,
+    input.openEvents > 0 && `${plural(input.openEvents, 'published event')} stopped taking registrations.`,
+    input.openShifts > 0 && `${plural(input.openShifts, 'upcoming volunteer shift')} stopped taking sign-ups.`,
     input.activeAutomations > 0 && `${plural(input.activeAutomations, 'automation')} stopped running.`,
     input.apiKeys > 0 &&
       `${plural(input.apiKeys, 'API key')} stopped working, along with anything connected through ${input.apiKeys === 1 ? 'it' : 'them'}.`,
+    input.boundaryMaps > 0 &&
+      `New addresses are not matched to your ${plural(input.boundaryMaps, 'boundary map')}. The areas already found stay.`,
   ].filter((change): change is string => typeof change === 'string');
 
   return composeEmail({
@@ -207,10 +270,12 @@ export function movedToFreeEmail(input: MovedToFreeInput): EmailContent {
 
 // ── Limits ────────────────────────────────────────────────────────────────────
 
-export type LimitedResource = 'subscribers' | 'seats' | 'emails' | 'storage';
+export type LimitedResource = 'contacts' | 'subscribers' | 'seats' | 'emails' | 'storage';
 
 const amountOf = (resource: LimitedResource, n: number): string => {
   switch (resource) {
+    case 'contacts':
+      return plural(n, 'contact');
     case 'subscribers':
       return plural(n, 'email subscriber');
     case 'seats':
@@ -228,6 +293,7 @@ const amountOf = (resource: LimitedResource, n: number): string => {
 
 const usedSoFar = (resource: LimitedResource, n: number): string => {
   switch (resource) {
+    case 'contacts':
     case 'subscribers':
     case 'seats':
       return `you have ${count(n)}`;
@@ -245,6 +311,10 @@ const usedSoFar = (resource: LimitedResource, n: number): string => {
 /** What the reader will run into, in the terms of the page where it happens. */
 function limitEffect(resource: LimitedResource, reached: boolean, paidPlan: boolean): string {
   switch (resource) {
+    case 'contacts':
+      return reached
+        ? "To add more people, upgrade or delete some you no longer need. Everyone you've added stays on file."
+        : "Once you reach it, you'll need to upgrade or delete some before you can add more people.";
     case 'subscribers':
       if (paidPlan)
         return 'The price of your plan depends on the size of your list, so growing past this can raise it.';

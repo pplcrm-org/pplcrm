@@ -52,7 +52,10 @@ async function seed(db: Db, opts?: { email?: string | null; mobile?: string | nu
   const personId = rand();
   const token = generateTurfToken();
 
-  await db.insertInto('tenants').values({ id: tenantId, name: 'Companion Test' }).execute();
+  await db
+    .insertInto('tenants')
+    .values({ id: tenantId, name: 'Companion Test', subscription_plan: 'grassroots', campaign_addon_status: 'active' })
+    .execute();
   for (const [id, role, first] of [
     [adminId, 'admin', 'Avery'],
     [organizerId, 'user', 'Sam'],
@@ -1322,6 +1325,129 @@ describe('CompanionAccessController', () => {
     const verifyCode = await lastCodeFromOutbox(db, s.tenantId);
     await controller.verifyConfirm('join', started.claim, verifyCode, null);
   }
+
+  describe('when the workspace has used its text messages', () => {
+    const useLimit = (sms_monthly_limit: number): Promise<unknown> =>
+      db.updateTable('tenants').set({ sms_monthly_limit }).where('id', '=', s.tenantId).execute();
+    const people = () =>
+      db.selectFrom('persons').select(['id', 'email', 'mobile']).where('tenant_id', '=', s.tenantId).execute();
+    const refusal = (action: Promise<unknown>): Promise<unknown> =>
+      action.then(
+        () => null,
+        (err: unknown) => err,
+      );
+    const assign = (volunteer_person_id: string) =>
+      new CanvassingController().assignTurf(adminAuth, { turf_id: s.turfId, team_id: null, volunteer_person_id });
+
+    it('someone at a join link is told to use email, is not signed up by the refused try, and can join by email', async () => {
+      const { code } = await controller.createJoinCode(adminAuth, {});
+      const join = (contact: { mobile?: string; email?: string }) =>
+        controller.joinStart({ code, first_name: 'Priya', ...contact }, `203.0.113.${rand().slice(0, 2)}`);
+      const phone = (): string => `+1613555${rand().slice(0, 4)}`;
+      const household = await db
+        .selectFrom('households')
+        .select('id')
+        .where('tenant_id', '=', s.tenantId)
+        .executeTakeFirst();
+      await db
+        .updateTable('tenants')
+        .set({ placeholder_household_id: household?.id })
+        .where('id', '=', s.tenantId)
+        .execute();
+      await useLimit(1);
+      expect(await join({ mobile: phone() })).toMatchObject({ channel: 'sms' });
+      const before = await people();
+
+      const err = await refusal(join({ mobile: phone() }));
+
+      expect(err).toBeInstanceOf(TooManyRequestsError);
+      expect(String(err)).toContain('Enter your email address instead');
+      expect(await people()).toEqual(before);
+      expect(await outboxTypes(db, s.tenantId)).toEqual(['send-sms']);
+      expect(await join({ email: `priya-${rand()}@example.com` })).toMatchObject({ channel: 'email' });
+    });
+
+    it('a resend at a join link says to use email and does not say who has one', async () => {
+      const { code } = await controller.createJoinCode(adminAuth, {});
+      const { claim } = await controller.joinStart(
+        { code, first_name: 'Jordan', mobile: '(613) 555-0142' },
+        `203.0.113.${rand().slice(0, 2)}`,
+      );
+      await useLimit(1);
+      expect(String(await refusal(controller.verifyStart('join', claim, 'sms')))).toContain(
+        'Use your email address instead.',
+      );
+    });
+
+    it('a personal link says to get the code by email, and the code that was sent before still works', async () => {
+      await controller.verifyStart('turf', s.token, 'sms');
+      const code = await lastCodeFromOutbox(db, s.tenantId);
+      await useLimit(1);
+
+      const err = await refusal(controller.verifyStart('turf', s.token, 'sms'));
+
+      expect(err).toBeInstanceOf(TooManyRequestsError);
+      expect(String(err)).toContain('Get the code by email instead.');
+      expect(await outboxTypes(db, s.tenantId)).toEqual(['send-sms']);
+      expect(await controller.verifyConfirm('turf', s.token, code, null)).toMatchObject({ status: 'pending_approval' });
+      expect(await controller.verifyStart('turf', s.token, 'email')).toEqual({ masked: 'j•••@example.com' });
+    });
+
+    it('a personal link of someone without an email says to ask the organizer', async () => {
+      await db.updateTable('persons').set({ email: null }).where('id', '=', s.personId).execute();
+      await useLimit(0);
+      expect(String(await refusal(controller.verifyStart('turf', s.token, 'sms')))).toContain('Ask your organizer');
+    });
+
+    it('assigning a turf still works: the link goes by email, and the answer says that no text goes', async () => {
+      await useLimit(1);
+      expect((await assign(s.personId)).sent).toEqual({ email: true, sms: true, sms_limit_reached: false });
+      const { token, sent } = await assign(s.personId);
+
+      expect(sent).toEqual({ email: true, sms: false, sms_limit_reached: true });
+      expect((await controller.getAccess('turf', token, null)).state).toBe('need_verification');
+      expect((await outboxTypes(db, s.tenantId)).sort()).toEqual([
+        'send-sms',
+        'send-transactional-email',
+        'send-transactional-email',
+      ]);
+    });
+
+    it('someone with only a mobile number is assigned and the answer says that nothing goes', async () => {
+      await db.updateTable('persons').set({ email: null }).where('id', '=', s.personId).execute();
+      await useLimit(0);
+      expect((await assign(s.personId)).sent).toEqual({ email: false, sms: false, sms_limit_reached: true });
+      // No number at all is not a matter of the limit.
+      await db.updateTable('persons').set({ mobile: null }).where('id', '=', s.personId).execute();
+      expect((await assign(s.personId)).sent).toEqual({ email: false, sms: false, sms_limit_reached: false });
+    });
+
+    it('a volunteer who waits for approval is still announced by email and in the bell', async () => {
+      await optInviterIntoSms();
+      await useLimit(0);
+      await controller.verifyStart('turf', s.token, 'email');
+      await controller.verifyConfirm('turf', s.token, await lastCodeFromOutbox(db, s.tenantId), null);
+
+      expect(await outboxTypes(db, s.tenantId)).toEqual(['send-transactional-email', 'send-transactional-email']);
+      const bell = await db.selectFrom('notifications').select('id').where('tenant_id', '=', s.tenantId).execute();
+      expect(bell).toHaveLength(1);
+    });
+
+    it('"Send to my phone" says that no text goes and makes no link', async () => {
+      await optInviterIntoSms();
+      const { id } = await controller.createJoinCode(adminAuth, {});
+      await useLimit(0);
+      expect(String(await refusal(controller.sendJoinCodeToPhone(adminAuth, id)))).toContain(
+        'reached its limit for text messages this month',
+      );
+      const links = await db
+        .selectFrom('companion_organizer_tokens')
+        .select('id')
+        .where('tenant_id', '=', s.tenantId)
+        .execute();
+      expect(links).toEqual([]);
+    });
+  });
 
   it('guides rather than errors when the admin has no mobile on file', async () => {
     const created = await controller.createJoinCode(adminAuth, {});

@@ -131,7 +131,8 @@ Set the backend env on `pplcrm-api` (from `.env.production.example`). Required f
 - [ ] Integration keys (most mock silently if unset; **the backend refuses to start in production without
       `SENDGRID_API_KEY` and `POSTMARK_SERVER_TOKEN`**, as it does for the Stripe keys and the two mail webhook
       keys): Stripe (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
-      `STRIPE_PLAN_GRASSROOTS_PRICE_ID`, `STRIPE_PLAN_MOVEMENT_PRICE_ID`), Postmark
+      `STRIPE_PLAN_GRASSROOTS_PRICE_ID`, `STRIPE_PLAN_MOVEMENT_PRICE_ID`, `STRIPE_CAMPAIGN_ADDON_PRICE_ID`,
+      `STRIPE_EXTRA_SEAT_PRICE_ID`, `STRIPE_EXTRA_SEAT_ANNUAL_PRICE_ID`), Postmark
       (`POSTMARK_SERVER_TOKEN`, `POSTMARK_FROM_EMAIL`, `POSTMARK_WEBHOOK_TOKEN`), SendGrid
       (`SENDGRID_API_KEY`, `SENDGRID_WEBHOOK_VERIFICATION_KEY`, `SENDGRID_FREE_TIER_SUBUSER`,
       `SENDGRID_SHARED_SENDING_DOMAIN` — see "Platform sending domain" below), Twilio
@@ -268,7 +269,7 @@ Dashboard, **live checkout-session creation fails**. One-time setup in the platf
 - [ ] Set the **preset product tax code** to the SaaS (business-use) code and **default tax
       behavior = exclusive** (tax is added on top of listed plan prices — decided 2026-07-16).
 - [ ] Set `tax_behavior = exclusive` on both live plan Prices (`STRIPE_PLAN_GRASSROOTS_PRICE_ID`,
-      `STRIPE_PLAN_MOVEMENT_PRICE_ID`).
+      `STRIPE_PLAN_MOVEMENT_PRICE_ID`) and on the add-on and extra-user Prices.
 - [ ] Add **tax registrations** for every jurisdiction where we're registered to collect.
       Everywhere else Stripe calculates zero tax and charges no Tax fee — that is correct behavior,
       not a bug.
@@ -343,6 +344,23 @@ live separately):
   lists the failed events and changes nothing; add event ids, or `--all`, to queue them again.
   Re-processing an event does not record a payment twice.
 
+- **After a long outage, or after a wrong webhook secret, wait for the check for missed events.** Stripe
+  stops delivering an event after three days, and SendGrid after 24 hours. The daily job
+  `recover_missed_events` asks both for what never arrived. It starts by itself when the backend runs
+  again, if its last run is a day ago. The ops email then says how many events were found, or which
+  account could not be asked and why. An account that could not be asked is asked for the same time on
+  the next day. Then:
+  1. Check that the `status` of the Stripe events in `webhook_events` becomes `processed`. For failed
+     ones, see the item above.
+  2. If the outage was longer than 30 days, the email names a time that Stripe no longer has events of.
+     Compare the payments, refunds and disputes of that time in the Stripe dashboard with the donations
+     in pplCRM, for the platform account and each connected account, and correct them by hand.
+  3. SendGrid gives only the bounced addresses and the spam complaints. pplCRM stops sending to them. The
+     delivered, opened, clicked and bounced numbers of newsletters sent just before or during the outage
+     stay too low, and the automatic pause for many bounces does not count these. If the email reports
+     many, look at the workspaces that sent in that time.
+  4. Postmark events are not checked.
+
 - **Go back to an earlier build: the web apps first, then the backend.** The CRM app, the public forms
   site and the volunteer app are published separately from the backend. A release publishes the backend
   first, so older apps work with a newer backend. The other way round is not safe: an older backend
@@ -383,6 +401,29 @@ live separately):
   If the file is already gone from `main`, bring it back unchanged with
   `git restore --source=<faulty commit> -- apps/backend/src/app/_migrations/<file>`, commit and push.
 
+- **Text message limits.** One workspace can queue 500 texts a day and 1,500 a month; all workspaces
+  together 1,500 a day. Days and months are in UTC. The code is `apps/backend/src/app/lib/sms/sms-limits.ts`.
+  `OPS_ALERT_EMAIL` gets one email when a workspace reaches 80% of its month, one when it reaches its
+  monthly or daily limit, and one a day when the total is reached. At a limit, links and codes go by email.
+
+  **Raise the limits of one workspace** (for a large volunteer drive). It works at once, without a release.
+  The tenant number is in the email. From an IP allowed through the Postgres firewall, connect with `psql`
+  as the owner role and run:
+
+  ```sql
+  BEGIN;
+  UPDATE tenants SET sms_monthly_limit = 5000, sms_daily_limit = 1200 WHERE id = <tenant number>;
+  -- It must say "UPDATE 1". Check the name and the numbers, then COMMIT; otherwise ROLLBACK.
+  SELECT id, name, sms_month, sms_count, sms_monthly_limit, sms_daily_limit FROM tenants WHERE id = <tenant number>;
+  COMMIT;
+  ```
+
+  Set both columns back to `NULL` for the standard limits. `0` turns texts off for the workspace.
+
+  **Raise the total for all workspaces** when the daily limit of one workspace comes near 1,500, because the
+  total also applies to it. Set `SMS_DAILY_LIMIT_ALL_WORKSPACES` on the Container App (this restarts it):
+  `az containerapp update -n <api app> -g <resource group> --set-env-vars SMS_DAILY_LIMIT_ALL_WORKSPACES=3000`
+
 - [ ] Turn on recovery of deleted files on the production storage account (7 days). It is in
       `infra/azure/main.bicep`, which is deployed by hand, so either deploy that or run:
       `az storage account blob-service-properties update --account-name <storage account> -g <resource group> --enable-delete-retention true --delete-retention-days 7 --enable-container-delete-retention true --container-delete-retention-days 7`
@@ -390,7 +431,7 @@ live separately):
 - [x] Set up alerting on `/healthz` failures, Container App restarts, and DB connection saturation
       (keep `DB_POOL_MAX` under Postgres `max_connections`). **Done in bicep, deployed by CI** —
       `infra/azure/monitoring.bicep` provisions an action group (Azure app push + email + SMS to
-      `opsAlertEmail` / `OPS_ALERT_SMS_NUMBER`) and metric alerts (Container App restarts/replicas,
+      `opsAlertEmail` / `OPS_ALERT_SMS_NUMBER`) and metric alerts (Container App restarts/replicas/memory/CPU,
       Postgres cpu/storage/connections). The external `/healthz` + `/healthz/worker` probes are the
       Cloudflare Worker in `infra/uptime-edge` (every 2 min, pages via Twilio + Postmark; replaced
       the per-execution-billed App Insights web tests 2026-09-16). The `deploy-infra.yml` workflow
@@ -399,7 +440,220 @@ live separately):
       secret plus the Twilio/Postmark secrets listed in `infra/uptime-edge/README.md`, and fails
       the job if any is missing. Test with the action group's "Test action group" button and the
       workflow's \_Send a test alert* input.
-- [ ] Verify DB backups / point-in-time restore are enabled on the Flexible Server.
+- [ ] Verify DB backups / point-in-time restore are enabled on the Flexible Server, and do one restore to a temporary
+      server with the steps of section 10.
 - [ ] Establish the migration workflow going forward: **new timestamped migration files only**, never edit applied ones.
 - [ ] Plan secret rotation (`SHARED_SECRET`, `OAUTH_TOKEN_ENC_KEY` — rotating the latter forces mailbox re-consent).
 - [ ] Decide scale-out policy (safe via `SELECT … FOR UPDATE SKIP LOCKED`, but start at 1 replica).
+
+## 10. Restore the database to an earlier moment
+
+Azure keeps seven days of database backups. A restore always makes a **new** server and leaves the old one
+as it is. Everything that was waiting to be sent at that earlier moment waits again on the new server, and
+most of it has been sent since. So the job workers start last, in step 8. Follow the steps in order.
+
+These steps have not been tried on production. The SQL and the command of step 4 were run on a test
+database. Do one restore to a temporary server before you need it.
+
+**1. Stop the job workers.** The website, the CRM and the forms keep working on the old database, but what
+people enter from now on is lost, apart from what step 6 copies. Tell the customers.
+
+```bash
+RG=pplcrm-cad-prod
+az containerapp update -n pplcrm-api -g $RG --set-env-vars PROCESS_ROLE=api --output none
+az containerapp revision list -n pplcrm-api -g $RG --query "[].{name:name,active:properties.active,replicas:properties.replicas}" -o table
+```
+
+Repeat the second command until only the new revision has a replica. Then set the times, both in UTC:
+
+```bash
+STOPPED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)   # or when the workers stopped, if they failed earlier
+RESTORE_TO=2026-01-31T13:00:00Z             # the moment to go back to
+echo "$STOPPED_AT $RESTORE_TO"              # write both down
+```
+
+After about 20 minutes an SMS says that the job worker does not run. That is expected until step 8. Do not
+merge anything to `main` until then.
+
+**2. Restore to a new server.** This takes minutes to a few hours.
+
+```bash
+NEW=pplcrm-pg-restored
+az postgres flexible-server restore -g $RG -n $NEW --source-server pplcrm-pg --restore-time "$RESTORE_TO"
+```
+
+**3. Repeat the settings that a restore does not copy.** They are the ones in `infra/azure/main.bicep`.
+
+```bash
+az postgres flexible-server firewall-rule create -g $RG -s $NEW -n AllowAzureServices \
+  --start-ip-address 0.0.0.0 --end-ip-address 0.0.0.0
+MY_IP=$(curl -4 -fsS https://api.ipify.org)
+for s in pplcrm-pg $NEW; do
+  az postgres flexible-server firewall-rule create -g $RG -s $s -n restore-operator \
+    --start-ip-address "$MY_IP" --end-ip-address "$MY_IP"
+done
+while read -r name value; do
+  az postgres flexible-server parameter set -g $RG -s $NEW --name "$name" --value "$value" --output none </dev/null
+done <<'EOF'
+azure.extensions PG_TRGM,PGCRYPTO,PG_STAT_STATEMENTS
+pg_stat_statements.track top
+log_min_duration_statement 1000
+log_parameter_max_length 0
+logfiles.download_enable on
+logfiles.retention_days 7
+EOF
+```
+
+**4. Stop what would be sent a second time.** Run this from the repository, with the production settings
+file. The first command changes nothing. Read its list, then run the second one.
+
+```bash
+NEW_HOST=$NEW.postgres.database.azure.com
+DB_HOST=$NEW_HOST node --env-file=.env.production --import tsx \
+  apps/backend/src/app/after-restore-cli.ts --restored-to "$RESTORE_TO" --workers-stopped-at "$STOPPED_AT" | tee after-restore.txt
+DB_HOST=$NEW_HOST node --env-file=.env.production --import tsx \
+  apps/backend/src/app/after-restore-cli.ts --restored-to "$RESTORE_TO" --workers-stopped-at "$STOPPED_AT" --apply
+```
+
+Check that the first line names the new server. The command refuses a database whose workers ran after
+`RESTORE_TO`, which the old one is. It treats everything that was due before
+`STOPPED_AT` as done:
+
+- Account emails, SMS, automation emails, notices and Zapier calls that were waiting are dropped.
+- Receipts are still made and stored, but not emailed.
+- A newsletter that was being sent or was planned becomes "sent". Step 7 checks these.
+- People whose automation step was due leave that automation, and do not get its later steps.
+- Automations that start on a date, for a lapsed supporter or for a late task are switched off, because
+  they would start again for the same people. Step 9 switches them on.
+- A year-end statement run that was waiting ends as failed. Its workspace can start it again.
+
+What was due later stays, and is sent at its own time.
+
+**5. Move the backend to the new server, still without workers.** The release first brings the new
+database up to date. Wait until it is finished before the last command.
+
+```bash
+gh secret set PROD_DB_HOST --env production --body "$NEW_HOST"   # without --env if it is a repository secret
+gh workflow run deploy.yml --ref main
+gh run watch
+az containerapp update -n pplcrm-api -g $RG --set-env-vars DB_HOST=$NEW_HOST PROCESS_ROLE=api --output none
+curl https://api.pplcrm.com/healthz
+```
+
+`/healthz` answers 200, and you can sign in to the CRM.
+
+**6. Copy from the old server what must not be lost.** Skip this if the old server does not answer, and
+then tell the customers that people who unsubscribed after `RESTORE_TO` must be unsubscribed again. The
+files hold personal details: delete them at the end.
+
+```bash
+export PGOPTIONS='-c app.all_tenants=on'   # without it every query finds nothing
+OLD_DB="host=pplcrm-pg.postgres.database.azure.com port=5432 dbname=pplcrm user=pplcrm_app sslmode=require"
+NEW_DB="host=$NEW_HOST port=5432 dbname=pplcrm user=pplcrm_app sslmode=require"
+psql "$OLD_DB" -v ON_ERROR_STOP=1 <<EOF
+\copy (SELECT tenant_id, email, opted_out_at FROM email_opt_outs WHERE resubscribed_at IS NULL AND opted_out_at >= '$RESTORE_TO') TO 'opt-outs.csv' CSV
+\copy (SELECT tenant_id, email, reason, occurred_at FROM email_suppressions WHERE created_at >= '$RESTORE_TO') TO 'suppressions.csv' CSV
+\copy (SELECT tenant_id, year, kind, n FROM receipt_counters) TO 'receipt-counters.csv' CSV
+\copy (SELECT tenant_id, kind, receipt_number, donor_name, amount_cents, currency, issued_at FROM donation_receipts WHERE created_at >= '$RESTORE_TO' ORDER BY tenant_id, id) TO 'lost-receipts.csv' CSV HEADER
+\copy (SELECT id, name, created_at FROM tenants WHERE created_at >= '$RESTORE_TO') TO 'lost-workspaces.csv' CSV HEADER
+\copy (SELECT tenant_id, id, name, status, send_date FROM newsletters WHERE updated_at >= '$RESTORE_TO' AND status IN ('queuing', 'sending', 'sent', 'paused')) TO 'newsletters-since.csv' CSV HEADER
+\copy (SELECT e.tenant_id, e.workflow_id, w.name, w.trigger_type, count(*) AS people FROM workflow_enrollments e JOIN workflows w ON w.id = e.workflow_id WHERE e.created_at >= '$RESTORE_TO' GROUP BY 1, 2, 3, 4) TO 'automations-since.csv' CSV HEADER
+EOF
+psql "$NEW_DB" -v ON_ERROR_STOP=1 --single-transaction <<'EOF'
+CREATE TEMP TABLE old_opt_outs (tenant_id bigint, email text, opted_out_at timestamptz);
+CREATE TEMP TABLE old_suppressions (tenant_id bigint, email text, reason text, occurred_at timestamptz);
+CREATE TEMP TABLE old_counters (tenant_id bigint, year integer, kind text, n integer);
+\copy old_opt_outs FROM 'opt-outs.csv' CSV
+\copy old_suppressions FROM 'suppressions.csv' CSV
+\copy old_counters FROM 'receipt-counters.csv' CSV
+-- People who unsubscribed stay unsubscribed.
+INSERT INTO email_opt_outs (tenant_id, email, opted_out_at)
+SELECT o.tenant_id, o.email, max(o.opted_out_at)
+FROM old_opt_outs o JOIN tenants t ON t.id = o.tenant_id
+WHERE NOT EXISTS (
+  SELECT 1 FROM email_opt_outs n
+  WHERE n.tenant_id = o.tenant_id AND n.email = o.email AND n.resubscribed_at IS NULL)
+GROUP BY o.tenant_id, o.email;
+-- Addresses that bounced or complained get no email.
+INSERT INTO email_suppressions (tenant_id, email, reason, occurred_at)
+SELECT o.tenant_id, o.email, o.reason, o.occurred_at
+FROM old_suppressions o JOIN tenants t ON t.id = o.tenant_id
+ON CONFLICT (tenant_id, email, reason) DO NOTHING;
+-- A receipt number that a donor already has is not used again.
+INSERT INTO receipt_counters (tenant_id, year, kind, n)
+SELECT o.tenant_id, o.year, o.kind, o.n
+FROM old_counters o JOIN tenants t ON t.id = o.tenant_id
+ON CONFLICT (tenant_id, year, kind) DO UPDATE SET n = GREATEST(receipt_counters.n, EXCLUDED.n);
+EOF
+```
+
+Give each customer in `lost-receipts.csv` its rows: donors have these receipts, but pplCRM does not know
+them any more. The workspaces in `lost-workspaces.csv` do not exist any more. Look in Stripe whether they
+have a subscription or a connected account.
+
+**7. Compare with SendGrid and Stripe.**
+
+- **SendGrid.** For each newsletter in `after-restore.txt` and `newsletters-since.csv`, search Email
+  Activity for its subject. Then correct the ones that are wrong, with `psql "$NEW_DB"`:
+
+  ```sql
+  -- It did not go out to anybody: back to draft. Tell the customer.
+  UPDATE newsletters SET status = 'draft', send_date = NULL WHERE tenant_id = <tenant> AND id = <newsletter>;
+  -- It went out, but pplCRM shows it as a draft or as planned: it must not be sent again.
+  UPDATE newsletters SET status = 'sent', send_date = '<when it went out>' WHERE tenant_id = <tenant> AND id = <newsletter>;
+  ```
+
+  Leave one that went out to a part of the people as "sent", and tell the customer.
+
+- **Stripe.** Payments, refunds and subscriptions made since `RESTORE_TO` are missing. The job
+  `recover_missed_events` gets their events from Stripe again. Its saved position comes from the restored
+  database, so it is from before the lost time. This makes it start as soon as the workers run:
+
+  ```sql
+  UPDATE ops_heartbeats SET beat_at = beat_at - interval '1 day' WHERE name LIKE 'missed\_events:%';
+  UPDATE background_jobs SET run_at = now()
+  WHERE status = 'pending' AND payload->>'type' = 'recover_missed_events';
+  ```
+
+  A workspace that connected Stripe after `RESTORE_TO` must connect it again. Gifts that were entered by
+  hand must be entered again.
+
+**8. Start the workers.** Look at what they start with. Every line except the recurring jobs must be
+something that may go out:
+
+```sql
+SELECT payload->>'type' AS type, count(*), min(run_at) AS first_due
+FROM background_jobs WHERE status IN ('pending', 'processing') GROUP BY 1 ORDER BY 3;
+```
+
+An `import_csv` line is a file import that runs again. Its people start the workspace's "contact created"
+automations again, so switch those off until the import is finished.
+
+```bash
+az containerapp update -n pplcrm-api -g $RG --set-env-vars PROCESS_ROLE=all --output none
+curl https://api.pplcrm.com/healthz/worker   # 200 after about five minutes
+```
+
+A gift that comes back from Stripe gets a new receipt, and its donor gets the receipt and thank-you emails
+again, perhaps with another receipt number. Staff can get one daily summary twice.
+
+**9. Afterwards.**
+
+- The ops email says how many missed events were found. When `webhook_events` has none waiting, compare
+  the payments and refunds since `RESTORE_TO` in the Stripe dashboard with the donations in pplCRM, for the
+  platform account and each connected account.
+- Switch the automations on again that step 4 switched off, in the CRM or with
+  `UPDATE workflows SET status = 'active' WHERE tenant_id = <tenant> AND id = <automation>;`.
+  - One that starts on a date: two full days after `STOPPED_AT`, because it also looks two days back.
+  - The other two: at once if they are not in `automations-since.csv`. If they are, those people would get
+    the automation again, so ask the customer first.
+- Set `pgServerName` in `infra/azure/canadacentral-monitoring.bicepparam` to the new name and merge it, or
+  the database alerts keep watching the old server. Change the name in `canadacentral.bicepparam` too.
+- Remove your own access and the files with personal details:
+
+  ```bash
+  for s in pplcrm-pg $NEW; do az postgres flexible-server firewall-rule delete -g $RG -s $s -n restore-operator --yes; done
+  rm opt-outs.csv suppressions.csv receipt-counters.csv lost-receipts.csv lost-workspaces.csv newsletters-since.csv automations-since.csv after-restore.txt
+  ```
+
+- Keep the old server until all of this is checked. Its backups are deleted with it.

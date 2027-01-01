@@ -552,6 +552,30 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'p',
         text: 'To stop automated abuse, your public forms together accept up to 10,000 responses a day, and up to 30 an hour from one internet address. Visitors past a limit see a message asking them to try again later. Responses sent with your API key have their own limit.',
       },
+      { kind: 'h2', id: 'zapier', text: 'Connect pplCRM in Zapier' },
+      {
+        kind: 'steps',
+        items: [
+          {
+            title: 'Create an API key in pplCRM',
+            detail:
+              'Open Workspace settings → **API keys** and create a key. Copy it before you leave the page, because it is shown only once.',
+          },
+          { title: 'Choose pplCRM in Zapier', detail: 'Create a Zap and choose **pplCRM** as the app.' },
+          {
+            title: 'Connect your workspace',
+            detail: 'When Zapier asks you to connect your account, paste the key into **Workspace API key**.',
+          },
+          {
+            title: 'Set up and turn on the Zap',
+            detail: 'Choose what starts the Zap, or what it does in pplCRM. Test it, then turn it on.',
+          },
+        ],
+      },
+      {
+        kind: 'p',
+        text: 'A Zap can start with **New Person**, **Updated Person**, **Deleted Person**, **Tag Added to Person** or **Tag Removed from Person**. It can also use **Create or Update Person**, **Add Tag to Person**, **Remove Tag from Person** and **Find Person**, which all identify the person by email address. You need a Zapier account, and pplCRM on **Grassroots** or above.',
+      },
       { kind: 'h2', id: 'api-endpoints', text: 'API endpoints' },
       {
         kind: 'list',
@@ -635,7 +659,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'A sign-up sheet shows one of your published [forms](/help/forms) on a volunteer’s tablet. A member of the public types their own details and submits. The tablet thanks them and shows an empty form for the next person. It keeps working with no connection and uploads the entries when it is back online. Sign-up sheets use the volunteer app, which is part of the Movement plan. Donation pages can’t be used as a sign-up sheet.',
+        text: 'A sign-up sheet shows one of your published [forms](/help/forms) on a volunteer’s tablet. A member of the public types their own details and submits. The tablet thanks them and shows an empty form for the next person. It keeps working with no connection and uploads the entries when it is back online. Sign-up sheets use the volunteer app, which is part of the Campaign add-on. Donation pages can’t be used as a sign-up sheet.',
       },
       { kind: 'h2', id: 'create', text: 'Create a link' },
       {
@@ -761,7 +785,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'A door check-in link opens the guest list of one event on a volunteer’s phone. The volunteer searches by name and taps **Check in**. It keeps working with no signal and sends the check-ins when the connection returns. The volunteer needs no pplCRM account. Door check-in uses the volunteer app, which is part of the Movement plan. On other plans, check guests in on the event’s **Attendees** tab, as described in [Events and shifts](/help/events-shifts).',
+        text: 'A door check-in link opens the guest list of one event on a volunteer’s phone. The volunteer searches by name and taps **Check in**. It keeps working with no signal and sends the check-ins when the connection returns. The volunteer needs no pplCRM account. Door check-in uses the volunteer app, which is part of the Campaign add-on. Without it, check guests in on the event’s **Attendees** tab, as described in [Events and shifts](/help/events-shifts).',
       },
       { kind: 'h2', id: 'create', text: 'Create the link' },
       {
@@ -915,7 +939,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Which line that is depends on the maps your workspace holds for this campaign. Cutting uses the finest voting subdivision available — a precinct, a polling division, a poll — and falls back to the seat area (the ward, riding or congressional district) when there is no subdivision map. With no boundary map at all, doors are grouped purely by which ones sit near each other, and those turfs are labelled as unbounded so nobody mistakes the grouping for a real line. Getting a map in is quick and free: see [Boundary maps](/help/district-boundaries), or [draw one yourself](/help/drawing-boundaries) if your municipality publishes nothing usable.',
+        text: 'Which line that is depends on the maps your workspace holds for this campaign. Cutting uses the finest voting subdivision available — a precinct, a polling division, a poll — and falls back to the seat area (the ward, riding or congressional district) when there is no subdivision map. With no boundary map at all, doors are grouped purely by which ones sit near each other, and those turfs are labelled as unbounded so nobody mistakes the grouping for a real line. Boundary maps come with the Campaign add-on, like canvassing: see [Boundary maps](/help/district-boundaries), or [draw one yourself](/help/drawing-boundaries) if your municipality publishes nothing usable.',
       },
       { kind: 'h2', id: 'gotv', text: 'Get out the vote: remind supporters to vote' },
       {
@@ -1003,7 +1027,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'You can send links to as many different volunteers as you need. There are limits on repeats: three links an hour to one person for the same turf, and five an hour to one mobile number. If your workspace has emailed its contacts more than 200 times in an hour, the remaining link emails wait and go out later, within 24 hours.',
+        text: 'You can send links to as many different volunteers as you need. There are limits on repeats: three links an hour to one person for the same turf, and five an hour to one mobile number. If your workspace has emailed its contacts more than 200 times in an hour, the remaining link emails wait and go out later, within 24 hours. A workspace can send 500 text messages a day and 1,500 a month, codes included. After that, links and codes go by email only, and the page shows who did not get a text. To raise the limit for a large volunteer drive, contact support a few days before.',
       },
       { kind: 'h2', id: 'refresh', text: 'Refresh addresses after a list changes' },
       {
@@ -1052,7 +1076,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'To prevent misuse, one phone number or email address can be sent at most five sign-up codes an hour and ten a day through join links. Someone who reaches that limit can try again later or sign up with their other contact.',
+        text: 'To prevent misuse, one phone number or email address can be sent at most five sign-up codes an hour and ten a day through join links. Someone who reaches that limit can try again later or sign up with their other contact. If codes can’t go by text because your workspace has used its text messages, the app asks people to use their email address instead.',
       },
       { kind: 'h2', id: 'join-link-limit', text: 'How many people one link accepts' },
       {
@@ -1281,7 +1305,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Every request is tied to a household, so its map location comes from the household’s address. The **Readiness** chip tells you the geocode state (**Located**, **Locating…**, **Waiting: daily limit**, or **Address problem**), and a request must be approved and located before it can go out. A red **Do not contact** beside the status means that the household asked not to be contacted: the request waits until staff remove that mark on the household page. Select rows and use **Approve** or **Decline** in the selection bar; the count is repeated on every button. The **Kind** column says what the household is owed — a yard sign or a flyer.',
+        text: 'Every request is tied to a household, so its map location comes from the household’s address. The **Readiness** chip tells you the geocode state (**Located**, **Locating…**, **Waiting: lookup limit**, or **Address problem**), and a request must be approved and located before it can go out. A red **Do not contact** beside the status means that the household asked not to be contacted: the request waits until staff remove that mark on the household page. Select rows and use **Approve** or **Decline** in the selection bar; the count is repeated on every button. The **Kind** column says what the household is owed — a yard sign or a flyer.',
       },
       {
         kind: 'p',

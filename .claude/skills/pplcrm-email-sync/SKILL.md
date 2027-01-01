@@ -25,13 +25,15 @@ Two provider adapters feed one ingester:
 | `apps/backend/src/app/modules/emails/services/email-ingester.service.ts`  | provider-agnostic writer (dedupe, bodies, attachments) |
 | `apps/backend/src/app/modules/emails/services/attachment-materializer.ts` | on-demand attachment fetch                             |
 | `apps/backend/src/app/modules/emails/services/email-body-text.ts`         | text extraction + inline-body threshold                |
+| `apps/backend/src/app/modules/emails/services/sync-retry-list.ts`         | run checkpointing, retry list, unfinished starts       |
+| `apps/backend/src/app/modules/emails/services/mailbox-reconnect.ts`       | the "Reconnect required" mark and its notices          |
 | `libs/common/src/lib/emails.ts`                                           | the folder payload policy, shared with the frontend    |
 
-**Plan gate (2026-08-01): the shared inbox is Grassroots+** (`GATED_FEATURES.inbox`, demo mode
-exempt). Connecting, manual sync and ALL emails-module access (reads included) are refused on
-Free; `schedule_sync_jobs` skips unentitled tenants at fan-out and the handlers re-check at run
+**Plan gate: the shared inbox is Movement+ (Grassroots+ until 2026-12-30)** (`GATED_FEATURES.inbox`, demo mode
+exempt). Connecting, manual sync and ALL emails-module access (reads included) are refused
+below it; `schedule_sync_jobs` skips unentitled tenants at fan-out and the handlers re-check at run
 time, so a downgrade stops syncing with tokens left in place (an upgrade resumes on the next cron
-tick — no user action). A downgrade to Free also schedules a **30-day purge** of all synced mail +
+tick — no user action). A downgrade to Grassroots or Free also schedules a **30-day purge** of all synced mail +
 the OAuth tokens (`tenants.inbox_purge_scheduled_at` → `purge_downgraded_inboxes` cron →
 `EmailIngesterService.purgeAllTenantEmails`); upgrading within the window cancels it. See
 `pplcrm-sending-guards` → plan gates for the full map.
@@ -39,11 +41,20 @@ the OAuth tokens (`tenants.inbox_purge_scheduled_at` → `purge_downgraded_inbox
 Jobs: `google_sync` / `ms_sync`, enqueued by the `schedule_sync_jobs` cron every 10 minutes
 (`lib/jobs/cron-registry.ts`) and by the OAuth callback inside the token-upsert transaction.
 
+**A mailbox whose stored permission no longer works is marked, not retried.** When the provider
+refuses for good to renew access (Google `invalid_grant`; the Microsoft equivalents in
+`ms-oauth.service.ts`), the token row's `last_sync_error` is set to `RECONNECT_REQUIRED`
+(`'Reconnect required'`) and `schedule_sync_jobs` skips the row until the user connects again,
+which clears the column. `reportReconnectRequired` runs only when the mark is newly set: a warning
+to Sentry, and one bell entry plus one email for each verified Admin and Owner, linking to
+`/workspace/email-sync?campaign=<id>`. A refusal that may pass (`renewalFailedError`) sets no mark.
+
 ## The 48-hour initial window
 
 `INITIAL_SYNC_WINDOW_HOURS = 48` in **both** adapters. Change one, change the other, and update the
 help article (`libs/common/src/lib/help/articles/outreach.ts`, the `inbox` article's "What syncs"
-section) plus the connect-screen copy in both `*-sync-settings.html`.
+section) plus the connect-screen copy in
+`apps/frontend/src/app/experiences/settings/mailbox-sync/mailbox-sync-settings.html`.
 
 - **Gmail**: every query carries `after:`. Incremental uses `watermark - 60s`; first sync uses
   `now - 48h`. There is deliberately **no unbounded branch** — a spec asserts this.
@@ -83,7 +94,7 @@ path.
 | `detached_at` | the **provider** stopped listing it in the synced folder | `EmailIngesterService.detachMessage`                   |
 
 Setting `deleted_at` for an archived message would file it into the user's CRM trash, which is a
-different and wrong claim. Added by `_migrations/2026-08-01-emails-detached-at.ts`.
+different and wrong claim.
 
 ### Where a detached message does and does not show up
 
@@ -94,6 +105,9 @@ Decided in **one place**: `EmailRepo.buildFolderPredicate` (and mirrored, filter
   (All open, Closed, Unassigned) — a message archived in Outlook must not still sit in the CRM inbox.
 - **Still shown**: **Assigned to me** and **Favourites**, because those exist only because somebody
   in the CRM acted on the message. Archiving upstream must not quietly clear an assignee's list.
+  **Trash** also shows a detached message that the user deleted here (`deleted_at` set): deleting
+  took it off those worklists, and it would otherwise be in no list at all. Moving a message to
+  another folder in the CRM, or restoring it from Trash, clears `detached_at`.
 - **Always reachable by id**: `getEmailWithHeadersAndRecipients`, `getEmailBody`, `getEmailHeader`
   do not filter on `detached_at`, so an assignment notification, a mention link or an activity entry
   still opens the message and its comments.
@@ -164,13 +178,13 @@ clock mismatch is its own task.
 
 Leave these hard-deleting — each one means the user asked for the data to be gone:
 
-| Path                                                 | Trigger                                            |
-| ---------------------------------------------------- | -------------------------------------------------- |
-| `EmailIngesterService.removeAllLocalEmails`          | mailbox disconnect with "remove local emails"      |
-| `EmailsController.deleteMany` (ids already in Trash) | deleting from the CRM Trash                        |
-| `EmailRepo.emptyTrash`                               | Empty Trash                                        |
-| `wipeTenant` in `jobs/handlers/deletions.handlers`   | scheduled workspace deletion                       |
-| `pruneDetachedEmails`                                | 90-day sweep of detached rows carrying no CRM data |
+| Path                                               | Trigger                                            |
+| -------------------------------------------------- | -------------------------------------------------- |
+| `EmailIngesterService.removeAllLocalEmails`        | mailbox disconnect with "remove local emails"      |
+| `EmailsController.deleteMany` with `permanent`     | deleting from the CRM Trash (only ids still there) |
+| `EmailRepo.emptyTrash`                             | Empty Trash                                        |
+| `wipeTenant` in `jobs/handlers/deletions.handlers` | scheduled workspace deletion                       |
+| `pruneDetachedEmails`                              | 90-day sweep of detached rows carrying no CRM data |
 
 ## Checkpointing
 
@@ -194,19 +208,29 @@ the sweep.
 
 **One message cannot stop a mailbox for good.** `MessageStarts` (same file) stores under `_started`, in
 the stored position, which message is being processed and how often that was begun without an end. A
-message that ended the process `MAX_UNFINISHED_STARTS` times is left out and logged.
+message that ended the process `MAX_UNFINISHED_STARTS` (3) times is left out and logged.
+
+**A message that cannot be saved does not hold up the folder.** The folder's position moves on, and
+`FolderRetryList` (same file, stored under `_retry` beside the position) remembers the message by
+id. Later runs fetch it by id until it is saved, has left the folder, or has used `MAX_SAVE_TRIES`
+(10 runs, so well over an hour at one run per 10 minutes).
 
 ## Body and attachment decoding
 
 - **HTML is measured before it is cleaned** (`lib/mail/html-limits.ts`: depth, parts, attributes per
-  element), and the cleaning is stopped after 5 seconds (`lib/time-limit.ts`), because no count holds
-  every kind of slow HTML. Without this one message can block the API for minutes. Received
+  element), and the cleaning runs in a separate thread that is ended after 5 seconds
+  (`lib/mail/html-cleaning-threads.ts`; the program of the thread is `src/html-cleaning.worker.ts`), because no
+  count holds every kind of slow HTML. The API goes on answering meanwhile. Workspaces take turns, and the
+  functions in `sanitize-util.ts` need the workspace and `'request'` or `'job'`. Received
   mail above a limit is stored as text with a notice; mail that a user writes is refused
-  (`sanitizeComposedHtml`), never altered silently. Address headers go through
+  (`sanitizeComposedHtml` in `lib/mail/sanitize-util.ts`), never altered silently. Address headers go through
   `lib/mail/address-list.ts`, which reads them once; do not split them with a regular expression.
-- Pictures inside a body are linked when it is read (`linkInlineImages` in `getEmailBody`), not only when
+- Pictures inside a body are linked when it is read (`linkInlineImages` from
+  `services/inline-image-urls.ts`, called in `getEmailBody`), not only when
   it is stored, so a message that leaves Spam shows them. This runs AFTER cleaning: match double quotes
-  only, or a quote in the sender's `cid:` value adds an attribute to the element.
+  only, or a quote in the sender's `cid:` value adds an attribute to the element. The same read then
+  gives each of those addresses a short-lived signed token (`signInlineImageUrls`): a browser
+  loading an `<img>` cannot send the app's Authorization header, and a stored token would expire.
 - Plain-text-only bodies are escaped and wrapped (`plainTextToHtml` in `email-body-text.ts`) before
   being treated as HTML — DOMPurify used to strip `<jane@x.org>` and collapse line breaks. Graph is
   also sent `Prefer: outlook.body-content-type="html"`.
@@ -250,6 +274,9 @@ download is free, and the file then survives the message being deleted upstream.
   payload inline and "lazy" attachments would have been downloaded anyway.
 - Unreachable (token revoked, message deleted) → `{status:'unavailable'}` → 404 with
   _"no longer available from the mailbox"_, never a generic 500.
+- A row that records more than `MAX_MATERIALIZED_ATTACHMENT_BYTES` (100 MB) → `{status:'too_large'}`,
+  refused before the provider is asked (`ATTACHMENT_TOO_LARGE_MESSAGE`). Stored files are sent to
+  the browser as a stream (`storageService.downloadStream`), not read into memory.
 - Graph: a 404 on the stored attachment id (the row's message id was re-pointed after a move, but
   `remote_ref` still names the old message's attachment) re-lists the current message's attachments
   and accepts exactly one name + size match. Uses `ATTACHMENT_FETCH_TIMEOUT_MS`, not the 30s client.
@@ -325,21 +352,24 @@ and go through `purgeOrphanedFiles`.
 
 `purgeOrphanedFiles` (both copies) now delegates to `purgeUnreferencedFiles` in
 `apps/backend/src/app/lib/file-references.ts`. Do not reintroduce a local "is any email attachment
-still using this?" check: that is what it used to ask, and it was wrong. Seven columns across the
-schema hold a `files.id` (`email_attachments.file_id`, `profiles.avatar_file_id`,
-`bug_reports.screenshot_file_id`, and `file_id` on `companies`, `households`, `persons`, `tasks`),
-and only the first two have a real foreign key — so deleting an email could silently destroy an
-avatar or a person photo that resolved to the same row, with nothing in Postgres objecting.
-Newsletter images and team logos are worse: nothing points at them at all, they are owned only by
-the `files.entity_type` / `entity_id` tag, so a column-only check deletes them too. The shared
+still using this?" check: that is what it used to ask, and it was wrong. Five columns across the
+schema hold a `files.id` (`FILE_REFERENCE_COLUMNS`: `email_attachments.file_id`,
+`profiles.avatar_file_id`, `bug_reports.screenshot_file_id`, `boundary_sets.file_id`,
+`newsletter_images.file_id`), and not all of them have a real foreign key — so deleting an email
+could silently destroy another feature's file that resolved to the same row, with nothing in
+Postgres objecting. The `file_id` on `persons`, `households`, `companies` and `tasks` is **not**
+one of them, whatever its name says: it holds the id of the `data_imports` row that created the
+record. Files owned only by the `files.entity_type` / `entity_id` tag (written by
+`FilesController.registerFile`) are worse: no column points at them at all, so a column-only
+check deletes them too. The shared
 helper covers all of it and is schema-drift-tested in `lib/file-references.spec.ts`.
 
 Ordering rule, kept deliberately: the `files` row delete runs inside a transaction and the blob is
 deleted only **after** that transaction commits. A failed blob delete leaks bytes; a blob deleted
 before a rolled-back row delete leaves a permanently broken download.
 
-No search UI consumes `body_text` yet; the column and index exist so search can be added without a
-backfill.
+No search UI consumes `body_text` yet; the column exists so search can be added without a
+backfill. Its full-text index was dropped (`2026-12-24-drop-unused-search-indexes.ts`).
 
 ### Blob-leak ordering (do not regress)
 
@@ -365,16 +395,14 @@ user.
 
 `emails.preview` is **not** a body snippet — it is the dedupe key, `google:<id>` / `ms:<id>`. All
 provider reconciliation and the materializer's provider detection key off it. **Never render it.**
-The user-facing snippet is `emails.preview_text`, added by
-`2026-07-28-zzzz-emails-preview-text.ts` and written by every path that creates a message
-(`previewTextFrom(extractBodyText(html))`). Until that migration the inbox list bound
+The user-facing snippet is `emails.preview_text`, written by every path that creates a message
+(`previewTextFrom(extractBodyText(html))`). Until that column existed the inbox list bound
 `{{ email.preview }}`, so synced mail displayed `google:18f3a…` under every subject — masked in
 demo workspaces because the seeder wrote snippet text into the dedupe column. Two columns, two
 jobs; keep them apart.
 
 `emails.date_sent` is a **denormalized copy** of `email_headers.date_sent` (falling back to the
-row's own `created_at`), added by the 2026-07-26 sort-indexes-hot-lists migration so the inbox can
-sort on one indexed column. Writers must keep the two in step. The sweep still joins
+row's own `created_at`), so the inbox can sort on one indexed column (`idx_emails_inbox_sort`). Writers must keep the two in step. The sweep still joins
 `email_headers`, which is the source of truth.
 
 ### Demo mail

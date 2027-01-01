@@ -275,7 +275,7 @@ describe('BillingController.processWebhookEvent — subscription_quantity persis
     // check lowers the size shortly before the next renewal instead (renewal-size.spec.ts).
     ({ tenantId, customerId } = await seedBillingTenant(db, { subscription_quantity: 5 }));
     stripeSubscriptionsRetrieve.mockResolvedValue({
-      items: { data: [{ id: 'si_1', quantity: 5 }] },
+      items: { data: [{ id: 'si_1', quantity: 5, price: { id: 'price_test_grassroots' } }] },
     });
 
     await controller.processWebhookEvent({
@@ -427,7 +427,7 @@ describe('syncSubscriptionQuantity (live mode) — idempotency + proration_behav
 
   it('is a no-op (does not call subscriptions.update) when the live quantity already matches', async () => {
     stripeSubscriptionsRetrieve.mockResolvedValue({
-      items: { data: [{ id: 'si_1', quantity: 3 }] },
+      items: { data: [{ id: 'si_1', quantity: 3, price: { id: 'price_test_grassroots' } }] },
     });
 
     await syncSubscriptionQuantity(tenantId, 3);
@@ -437,7 +437,9 @@ describe('syncSubscriptionQuantity (live mode) — idempotency + proration_behav
 
   // money2-4: callers tell the workspace it was charged only when this is true.
   it('reports whether the subscription is now at the requested quantity', async () => {
-    stripeSubscriptionsRetrieve.mockResolvedValue({ items: { data: [{ id: 'si_1', quantity: 3 }] } });
+    stripeSubscriptionsRetrieve.mockResolvedValue({
+      items: { data: [{ id: 'si_1', quantity: 3, price: { id: 'price_test_grassroots' } }] },
+    });
     expect(await syncSubscriptionQuantity(tenantId, 3)).toBe(true);
     expect(await syncSubscriptionQuantity(tenantId, 6)).toBe(true);
 
@@ -451,7 +453,7 @@ describe('syncSubscriptionQuantity (live mode) — idempotency + proration_behav
 
   it('calls subscriptions.update when the quantity differs, and writes the column optimistically', async () => {
     stripeSubscriptionsRetrieve.mockResolvedValue({
-      items: { data: [{ id: 'si_1', quantity: 2 }] },
+      items: { data: [{ id: 'si_1', quantity: 2, price: { id: 'price_test_grassroots' } }] },
     });
 
     await syncSubscriptionQuantity(tenantId, 6);
@@ -467,7 +469,9 @@ describe('syncSubscriptionQuantity (live mode) — idempotency + proration_behav
 
   // Q3: the larger size is the larger email allowance, so it is stored only when it was paid for.
   it('keeps the stored size and reports false when the payment for a larger size fails', async () => {
-    stripeSubscriptionsRetrieve.mockResolvedValue({ items: { data: [{ id: 'si_1', quantity: 2 }] } });
+    stripeSubscriptionsRetrieve.mockResolvedValue({
+      items: { data: [{ id: 'si_1', quantity: 2, price: { id: 'price_test_grassroots' } }] },
+    });
     stripeSubscriptionsUpdate.mockRejectedValue(
       Object.assign(new Error('Your card was declined.'), { type: 'StripeCardError', statusCode: 402 }),
     );
@@ -480,19 +484,25 @@ describe('syncSubscriptionQuantity (live mode) — idempotency + proration_behav
   });
 
   it('calling it twice in a row with the same target quantity only updates Stripe once (idempotent)', async () => {
-    stripeSubscriptionsRetrieve.mockResolvedValueOnce({ items: { data: [{ id: 'si_1', quantity: 1 }] } });
+    stripeSubscriptionsRetrieve.mockResolvedValueOnce({
+      items: { data: [{ id: 'si_1', quantity: 1, price: { id: 'price_test_grassroots' } }] },
+    });
     await syncSubscriptionQuantity(tenantId, 8);
     expect(stripeSubscriptionsUpdate).toHaveBeenCalledTimes(1);
 
     // Second call: the "live" retrieve now reflects the already-applied quantity.
-    stripeSubscriptionsRetrieve.mockResolvedValueOnce({ items: { data: [{ id: 'si_1', quantity: 8 }] } });
+    stripeSubscriptionsRetrieve.mockResolvedValueOnce({
+      items: { data: [{ id: 'si_1', quantity: 8, price: { id: 'price_test_grassroots' } }] },
+    });
     await syncSubscriptionQuantity(tenantId, 8);
     expect(stripeSubscriptionsUpdate).toHaveBeenCalledTimes(1);
   });
 
   it('invoices a quantity INCREASE on an annual subscription immediately (proration always_invoice)', async () => {
     stripeSubscriptionsRetrieve.mockResolvedValue({
-      items: { data: [{ id: 'si_1', quantity: 2, price: { recurring: { interval: 'year' } } }] },
+      items: {
+        data: [{ id: 'si_1', quantity: 2, price: { id: 'price_test_grassroots', recurring: { interval: 'year' } } }],
+      },
     });
 
     await syncSubscriptionQuantity(tenantId, 6);
@@ -506,7 +516,9 @@ describe('syncSubscriptionQuantity (live mode) — idempotency + proration_behav
 
   it('keeps proration "none" for a quantity DECREASE on an annual subscription', async () => {
     stripeSubscriptionsRetrieve.mockResolvedValue({
-      items: { data: [{ id: 'si_1', quantity: 6, price: { recurring: { interval: 'year' } } }] },
+      items: {
+        data: [{ id: 'si_1', quantity: 6, price: { id: 'price_test_grassroots', recurring: { interval: 'year' } } }],
+      },
     });
 
     await syncSubscriptionQuantity(tenantId, 2);
@@ -519,7 +531,9 @@ describe('syncSubscriptionQuantity (live mode) — idempotency + proration_behav
 
   it('invoices a quantity INCREASE on a monthly subscription immediately too (proration always_invoice)', async () => {
     stripeSubscriptionsRetrieve.mockResolvedValue({
-      items: { data: [{ id: 'si_1', quantity: 2, price: { recurring: { interval: 'month' } } }] },
+      items: {
+        data: [{ id: 'si_1', quantity: 2, price: { id: 'price_test_grassroots', recurring: { interval: 'month' } } }],
+      },
     });
 
     await syncSubscriptionQuantity(tenantId, 6);
@@ -626,12 +640,12 @@ describe('BillingController.switchPlan — in-place subscription change', () => 
   it('updates the existing subscription in place — never a second Checkout', async () => {
     stripeSubscriptionsRetrieve.mockResolvedValue({
       id: `sub_${tenantId}`,
-      items: { data: [{ id: 'si_switch', current_period_end: 1_900_000_000 }] },
+      items: { data: [{ id: 'si_switch', price: { id: 'price_test_grassroots' }, current_period_end: 1_900_000_000 }] },
     });
     stripeSubscriptionsUpdate.mockResolvedValue({
       id: `sub_${tenantId}`,
       status: 'active',
-      items: { data: [{ id: 'si_switch', current_period_end: 1_900_000_000 }] },
+      items: { data: [{ id: 'si_switch', price: { id: 'price_test_grassroots' }, current_period_end: 1_900_000_000 }] },
     });
 
     const result = await controller.switchPlan({ tenant_id: tenantId, user_id: tenantId }, 'movement');
@@ -654,12 +668,12 @@ describe('BillingController.switchPlan — in-place subscription change', () => 
   it('switches the billing interval of the same plan using the annual price id', async () => {
     stripeSubscriptionsRetrieve.mockResolvedValue({
       id: `sub_${tenantId}`,
-      items: { data: [{ id: 'si_switch', current_period_end: 1_900_000_000 }] },
+      items: { data: [{ id: 'si_switch', price: { id: 'price_test_grassroots' }, current_period_end: 1_900_000_000 }] },
     });
     stripeSubscriptionsUpdate.mockResolvedValue({
       id: `sub_${tenantId}`,
       status: 'active',
-      items: { data: [{ id: 'si_switch', current_period_end: 1_900_000_000 }] },
+      items: { data: [{ id: 'si_switch', price: { id: 'price_test_grassroots' }, current_period_end: 1_900_000_000 }] },
     });
 
     await controller.switchPlan({ tenant_id: tenantId, user_id: tenantId }, 'grassroots', 'year');
@@ -679,7 +693,7 @@ describe('BillingController.switchPlan — in-place subscription change', () => 
   it('stores nothing and says why when the card is declined', async () => {
     stripeSubscriptionsRetrieve.mockResolvedValue({
       id: `sub_${tenantId}`,
-      items: { data: [{ id: 'si_switch', current_period_end: 1_900_000_000 }] },
+      items: { data: [{ id: 'si_switch', price: { id: 'price_test_grassroots' }, current_period_end: 1_900_000_000 }] },
     });
     stripeSubscriptionsUpdate.mockRejectedValue(
       Object.assign(new Error('Your card was declined.'), { type: 'StripeCardError', statusCode: 402 }),
@@ -700,7 +714,7 @@ describe('BillingController.switchPlan — in-place subscription change', () => 
   it('passes on a Stripe failure that is not about the payment', async () => {
     stripeSubscriptionsRetrieve.mockResolvedValue({
       id: `sub_${tenantId}`,
-      items: { data: [{ id: 'si_switch', current_period_end: 1_900_000_000 }] },
+      items: { data: [{ id: 'si_switch', price: { id: 'price_test_grassroots' }, current_period_end: 1_900_000_000 }] },
     });
     stripeSubscriptionsUpdate.mockRejectedValue(Object.assign(new Error('Stripe is down'), { statusCode: 503 }));
     await expect(controller.switchPlan({ tenant_id: tenantId, user_id: tenantId }, 'movement')).rejects.toThrow(
@@ -895,7 +909,10 @@ describe('BillingController.getDowngradeImpact', () => {
   });
 
   afterEach(async () => {
+    await db.deleteFrom('boundary_sets').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('workflows').where('tenant_id', '=', tenantId).execute();
+    await db.deleteFrom('events').where('tenant_id', '=', tenantId).execute();
+    await db.deleteFrom('volunteer_events').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('web_forms').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('workspace_api_keys').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('campaigns').where('tenant_id', '=', tenantId).execute();
@@ -918,10 +935,45 @@ describe('BillingController.getDowngradeImpact', () => {
       .execute();
   }
 
+  const by = () => ({ tenant_id: tenantId, createdby_id: userId, updatedby_id: userId });
+  const times = (ended: boolean) =>
+    ended
+      ? { start_time: '2020-06-10T18:00:00Z', end_time: '2020-06-10T20:00:00Z' }
+      : { start_time: '2099-06-10T18:00:00Z', end_time: '2099-06-10T20:00:00Z' };
+
+  async function addEvent(name: string, { is_published = true, ended = false } = {}): Promise<void> {
+    await db
+      .insertInto('events')
+      .values({ ...by(), ...times(ended), campaign_id: campaignId, name, slug: name, is_published })
+      .execute();
+  }
+
+  async function addShift(name: string, ended = false): Promise<void> {
+    await db
+      .insertInto('volunteer_events')
+      .values({ ...by(), ...times(ended), name, slug: name })
+      .execute();
+  }
+
   async function addWorkflow(name: string, status: 'draft' | 'active' | 'paused'): Promise<void> {
     await db
       .insertInto('workflows')
       .values({ tenant_id: tenantId, name, trigger_type: 'manual', status, createdby_id: userId, updatedby_id: userId })
+      .execute();
+  }
+
+  async function addMap(source: 'drawn' | 'upload' | 'import'): Promise<void> {
+    await db
+      .insertInto('boundary_sets')
+      .values({
+        tenant_id: tenantId,
+        slug: `${source}-map`,
+        label: source,
+        jurisdiction: 'other',
+        role: 'seat_area',
+        source,
+        createdby_id: userId,
+      })
       .execute();
   }
 
@@ -931,6 +983,9 @@ describe('BillingController.getDowngradeImpact', () => {
     expect(await controller.getDowngradeImpact({ tenant_id: tenantId })).toEqual({
       activeAutomations: 0,
       apiKeys: 0,
+      boundaryMaps: 0,
+      openEvents: 0,
+      openShifts: 0,
       publishedForms: 0,
     });
   });
@@ -943,6 +998,24 @@ describe('BillingController.getDowngradeImpact', () => {
 
     const impact = await controller.getDowngradeImpact({ tenant_id: tenantId });
     expect(impact.publishedForms).toBe(2);
+  });
+
+  it('counts published events and shifts that have not ended, since their public pages close', async () => {
+    await addEvent('coming', { is_published: true });
+    await addEvent('not-live', { is_published: false });
+    await addEvent('over', { is_published: true, ended: true });
+    await addShift('coming');
+    await addShift('over', true);
+
+    expect(await controller.getDowngradeImpact({ tenant_id: tenantId })).toMatchObject({
+      openEvents: 1,
+      openShifts: 1,
+    });
+  });
+
+  it('counts the maps with outlines, and not the area names that a CSV file brought', async () => {
+    for (const source of ['drawn', 'upload', 'import'] as const) await addMap(source);
+    expect((await controller.getDowngradeImpact({ tenant_id: tenantId })).boundaryMaps).toBe(2);
   });
 
   it('counts only ACTIVE automations — a paused or draft one is already not sending', async () => {
@@ -1035,6 +1108,10 @@ describe('BillingController.getDowngradeImpact', () => {
       await addForm('live-one', 'published');
       await addForm('live-two', 'published');
       await addWorkflow('running', 'active');
+      await addEvent('coming');
+      await addShift('first');
+      await addShift('second');
+      await addMap('drawn');
       await db
         .insertInto('workspace_api_keys')
         .values({ tenant_id: tenantId, slot: 1, key_hash: `hash-${tenantId}`, key_preview: 'ws_p1' })
@@ -1051,15 +1128,18 @@ describe('BillingController.getDowngradeImpact', () => {
       expect(text).toContain('You have 1,001 email subscribers and the Free plan allows 1,000');
       expect(text).toContain('delete the email synced from your mailbox on March 1, 2027');
       expect(text).toContain('2 published forms stopped accepting responses.');
+      expect(text).toContain('1 published event stopped taking registrations.');
+      expect(text).toContain('2 upcoming volunteer shifts stopped taking sign-ups.');
       expect(text).toContain('1 API key stopped working');
       expect(text).toContain('1 automation stopped running.');
+      expect(text).toContain('New addresses are not matched to your 1 boundary map.');
     });
 
     it('claims nothing stopped for a workspace that used none of it and fits the Free plan', async () => {
       subscribers.count = 1000;
       const text = await end();
       expect(text).toContain('Your paid plan has ended');
-      expect(text).not.toMatch(/what changed|can't send|delete the email|stopped/);
+      expect(text).not.toMatch(/what changed|can't send|delete the email|stopped|boundary map/);
     });
   });
 });
@@ -1206,7 +1286,11 @@ describe('BillingController — the size a plan is bought at', () => {
     const live = {
       id: `sub_${tenantId}`,
       status: 'active',
-      items: { data: [{ id: 'si_size', quantity: 1, current_period_end: 1_900_000_000 }] },
+      items: {
+        data: [
+          { id: 'si_size', price: { id: 'price_test_grassroots' }, quantity: 1, current_period_end: 1_900_000_000 },
+        ],
+      },
     };
     stripeSubscriptionsRetrieve.mockResolvedValue(live);
     stripeSubscriptionsUpdate.mockResolvedValue(live);

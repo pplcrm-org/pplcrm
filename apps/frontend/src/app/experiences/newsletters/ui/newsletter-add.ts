@@ -264,7 +264,7 @@ export class NewsletterAddComponent implements OnInit {
   /** null until loaded (or when the load failed — the server still enforces the gate). */
   protected readonly sendQuota = signal<SendQuota | null>(null);
   /** Free-plan subscriber-cap block, mirrored from the server's pre-send gate: set when the
-   * workspace has more emailable subscribers than its plan allows, so no audience narrowing
+   * workspace has more email subscribers than its plan allows, so no audience narrowing
    * fixes it — only trimming the list or upgrading does. */
   protected readonly subscriberCapBlock = computed(() => this.sendQuota()?.subscriberCapBlock ?? null);
   /** Why the Send button is disabled, if it is (§2 explained-disabled): demo mode, a missing
@@ -281,7 +281,7 @@ export class NewsletterAddComponent implements OnInit {
     if (settingsBlocker) return settingsBlocker;
     const capBlock = this.subscriberCapBlock();
     if (capBlock && this.regularPayload().timingMode === 'now') {
-      return `Your workspace has ${this.numberFormatter.format(capBlock.emailableCount)} emailable subscribers. The Free plan includes ${this.numberFormatter.format(capBlock.cap)}.`;
+      return `Your workspace has ${this.numberFormatter.format(capBlock.emailableCount)} email subscribers. The Free plan includes ${this.numberFormatter.format(capBlock.cap)}.`;
     }
     return null;
   });

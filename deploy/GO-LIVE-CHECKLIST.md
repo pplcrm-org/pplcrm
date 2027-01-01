@@ -41,15 +41,18 @@ The tasks only the owner can do, or must decide, in the suggested order. The sec
 
 - [ ] 14. **Run donations and subscriptions in the Stripe sandbox** together with an agent, and check what Stripe is set
       to do when a subscription payment keeps failing.
-- [ ] 15. **Switch Stripe to live**: keys, monthly and yearly prices, webhooks and the Stripe Tax address. See §2 and §7.
+- [ ] 15. **Switch Stripe to live**: webhooks, the Stripe Tax address and Connect, then the one command in §2 for the
+      keys and prices.
 
 **Final checks**
 
 - [ ] 16. **Try the volunteer app on real phones**, including an iPhone (Safari).
 - [ ] 17. **Read the privacy policy's wording** on Turnstile and on visit counting.
-- [ ] 18. **Decide whether to delete the test data** in production. See §8.
+- [ ] 18. **Delete all test data** in production before the first real user. Required (decided 2026-12-30). See §8.
 - [ ] 19. **Send a test alert from the uptime checker** and confirm that one text and one email arrive. See §10.
-- [ ] 20. **Publish the Zapier app.**
+- [ ] 20. **Publish the Zapier app. Required before launch** (decided 2026-12-31). The comparison page and the forms
+      help article already say that customers can choose pplCRM in Zapier, which is not true until Zapier lists the
+      app. Zapier reviews the app first, so start early. See §10.
 
 **Not decided:** whether to limit releases to two a day once the repository is private.
 
@@ -68,9 +71,27 @@ The tasks only the owner can do, or must decide, in the suggested order. The sec
 | Object storage                  | Azure Blob               | account `pplcrmcadstorage`, container `uploads`                                      |
 | Cloudflare account              | —                        | one account owns both zones + all Workers/Pages (id: `CLOUDFLARE_ACCOUNT_ID` secret) |
 
-**CI/CD:** `.github/workflows/deploy.yml`. Every push to `main` runs: build 4 apps → backend image to
+**CI/CD:** `.github/workflows/deploy.yml`, started by hand: Actions → Deploy → "Run workflow" on `main`, or
+`gh workflow run deploy.yml --ref main`. A merge to `main` publishes nothing. A release takes about 15
+minutes and contains everything merged since the last one, so a release every day or two keeps the cause
+of a fault easy to find. It runs all tests, then: build 4 apps → migrations → backend image to
 GHCR (`ghcr.io/pplcrm-org/pplcrm/backend`, **private**, pulled via PAT registry secret) → `az containerapp
-update` → deploy 2 Pages + 2 Workers. It is green and hands-off.
+update` → deploy 2 Pages + 2 Workers.
+
+**Publishing a part:** choose it in the list "What to publish", or add for example `-f publish=website`.
+
+| Choice                   | Publishes                                                                           |
+| ------------------------ | ----------------------------------------------------------------------------------- |
+| `everything` (default)   | All of the below                                                                    |
+| `website`                | `pplcrm.com`. Runs only the website's tests, and no migrations                      |
+| `front end`              | `app.pplcrm.com`, `*.pplforms.com` and `go.pplcrm.com`. No migrations               |
+| `back end`               | Migrations, then `api.pplcrm.com`                                                   |
+| `front end and back end` | Migrations, then `api.pplcrm.com`, then the three of the front end. Not the website |
+
+- `front end` stops at once when `main` has code in `apps/backend` or `libs/common` that production does not
+  run yet, because newer apps on an older back end can lose data. Choose `front end and back end` then.
+- Wait for a release to finish before you start the next two. GitHub keeps only one run waiting, and a newer
+  one cancels it.
 
 **Backend runs one process** that also runs the in-process job worker + cron (transactional outbox in
 `background_jobs`). Scale is currently **min 1 / max 1**, 0.5 CPU / 1 GiB.
@@ -158,21 +179,37 @@ These live in GitHub, not in the Container App. Set them with
 Currently on **test** keys (`sk_test_...`), so upgrades run against Stripe test mode. (Re-verified
 2026-07-21: `stripe-secret-key` is still `sk_test_…`.)
 
-- [ ] Swap to **live** secrets: `stripe-secret-key` → `sk_live_...`, and the **live** price IDs
-      `stripe-plan-grassroots-price-id` / `stripe-plan-movement-price-id` (the live IDs are noted in
-      `.env.production` comments — verify they still exist in the live dashboard).
-- [ ] Also the **annual** price IDs `stripe-plan-grassroots-annual-price-id` /
-      `stripe-plan-movement-annual-price-id` (unit amounts exactly 10× the monthly — "2 months
-      free"). The yearly billing toggle fails without them. Both modes' prices were created
-      2026-07-18; verify the live pair. Since 2026-12-19 production has the **test** pair, set as plain
-      environment variables `STRIPE_PLAN_GRASSROOTS_ANNUAL_PRICE_ID` and
-      `STRIPE_PLAN_MOVEMENT_ANNUAL_PRICE_ID` (not secrets). Replace both with the live IDs when the live
-      key goes in, using `az containerapp update --set-env-vars`.
+**Sandbox (now).** The site's test key belongs to a sandbox (`acct_1Ttn4Z0gNke1nlJS`), not to the test mode of
+the live account. A price ID works only with a key of the account it was created in.
+
+- [ ] Create the prices of 2026-12-30 in the sandbox and put their IDs in Azure, with
+      `STRIPE_KEY=<sandbox key> python3 scripts/stripe-prices.py`. It also sets up the billing portal, and it prints
+      the two `az` commands. Until then Checkout charges the July amounts, and the Campaign add-on and extra users
+      cannot be bought.
+
+**Live.** The live account (`acct_1Ttn4P0ihtxu8FVZ`) has had the prices and the billing portal settings since
+2026-12-30. When a plan price changes, run `STRIPE_KEY=<live key> python3 scripts/stripe-prices.py --live` and
+replace the IDs in `scripts/stripe-go-live.sh`. In the billing portal, cancelling and changing plans and quantities must stay off: the app
+does them, with its own checks.
+
+- [ ] First do the other live items of this section: the Stripe Tax address, the webhooks and Connect.
+- [ ] Wipe the test data (§8) at the same time. Workspaces that tried a plan hold sandbox customer IDs, which the
+      live key cannot find.
+- [ ] Switch the keys and the seven price IDs together, on a computer that is signed in to Azure. The script asks
+      for the three secrets, so they stay out of the shell history:
+
+```bash
+bash scripts/stripe-go-live.sh
+```
+
+- [ ] Buy the smallest plan with a real card, check that the workspace changes plan, then refund it in Stripe.
+
 - [ ] **Stripe Tax needs a head-office/origin address** on the **live** account
       (dashboard → Settings → Tax). Without it, `checkout.sessions.create` 500s — this exact error hit us in
       test mode. (Billing uses automatic tax; see the `stripe-tax-and-connect-decisions` memory.)
-- [ ] Register **live** webhooks (see §7) and update `stripe-webhook-secret` +
-      `stripe-connect-webhook-secret` with the live signing secrets.
+- [ ] Register the **live** webhooks (see §7) and keep their two signing secrets for the script above. The billing one
+      needs `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`,
+      `invoice.paid` and `invoice.payment_failed`.
 - [ ] **Donations are Stripe Connect** (Express, platform fee) — confirm the Connect platform is enabled on
       the live account and the Connect webhook is live. Per-tenant donation keys are entered in-app (encrypted
       in `settings`), NOT here. Donations stay **fail-closed** until a tenant sets
@@ -230,7 +267,9 @@ This is why signup verification email to a gmail address failed in the smoke tes
 
 Key is present but the feature was **deferred** (mock mode).
 
-- [ ] Confirm `sendgrid-api-key` is a **live** key with the right scopes.
+- [ ] Confirm `sendgrid-api-key` is a **live** key with the right scopes. Besides sending, it must be allowed to
+      read suppressions (bounces and spam reports): the daily check for missed events reads those lists, and the
+      ops email says so when it may not.
 - [x] Complete **domain authentication** (sender identity) for `pplcrm.com` in SendGrid — **confirmed
       Verified in the dashboard 2026-07-21** (DKIM CNAMEs `s1`/`s2._domainkey` live in DNS).
 - [ ] Set up the **free-tier subuser** if using it to isolate free-plan sending reputation
@@ -254,6 +293,14 @@ until this is live.
       2026-07-21**, and the secret was fixed to E.164 format (a bare 10-digit number was rejected;
       it now carries the leading `+1`, revision restarted; local `.env.production` synced). Read the
       current value with `az containerapp secret show`; it is not recorded here.
+- [ ] **Restrict the countries in Twilio.** Console → Messaging → Settings → **Geo permissions**: leave only
+      Canada and the United States on, save. pplCRM itself accepts mobile numbers of other countries (the
+      profile, sender verification and join pages say how to type one), so turn a country on when a customer
+      there needs texts.
+- [ ] **Set a usage alert in Twilio.** Console → Billing → **Usage triggers**: one trigger on the daily SMS
+      cost and one on the monthly SMS cost, both by email to the operations address. At about $0.017 a text,
+      the limit of 1,500 a day for all workspaces is about $26 a day. Also check that automatic recharge
+      has an amount you accept.
 - [ ] Test the companion `/t/:token` or `/r/:token` verify flow end-to-end (see `pplcrm-companion-access`).
 
 ## 6. Google & Microsoft
@@ -303,14 +350,17 @@ Verify each is registered in the respective **live** dashboard and its signing s
       `npm run boundary-catalog -- build` then `npm run boundary-catalog -- upload` against the
       **production** storage account (`pplcrmcadstorage`). See the `published-boundary-catalog`
       memory for per-map licence notes.
-- [ ] Decide whether to **wipe test data**. There's a test owner account (user id 1, tenant 1, manually
-      verified — re-point it to `hello@pplcrm.com` if kept) plus any test forms/donations/jobs created
-      during the smoke test. The DB has no
-      real users yet, so a clean reset is cheap and avoids test artifacts in production.
+- [ ] **Wipe all test data before launch. Required: decided by the owner on 2026-12-30.** This covers every
+      workspace, including the test owner account (user id 1, tenant 1) and the test forms, donations and jobs. - Why it is required: unsubscribes from before `2026-12-26-email-opt-outs.ts` were stored for one campaign
+      only and were not copied to `email_opt_outs`. If contacts were kept, other campaigns could still email
+      people who had unsubscribed. - Either rebuild the database from the migrations, or empty the tables but keep `kysely_migration`,
+      `kysely_migration_lock` and the `ops_watchdog` row of `ops_heartbeats` (the health check needs it). - In blob storage, keep the `catalog/boundaries/` files (first item of this section).
+
       _Snapshot 2026-07-21: 2 tenants, 8 authusers, 121 persons, 20 form_submissions, 30 donations._
+
 - [x] Clear failed `background_jobs` rows — **done 2026-07-21** (38 exhausted test-period rows deleted;
       remaining rows are `completed` + future-`run_at` scheduled work, not stuck). Other test data kept
-      for now per owner decision — the wipe question above stays open until real launch.
+      for now; the wipe above removes it before launch.
 - [ ] **Migrations become forward-only once there's real data.** The current baseline was pre-ship
       re-squashed; after go-live, never delete/regenerate applied migrations — new change = new dated file
       (see `pplcrm-migrations`).
@@ -383,7 +433,7 @@ Re-verified against the live Container App: all expected env vars present (incl.
       the same image with `PROCESS_ROLE=worker`, check that `https://api.pplcrm.com/healthz/worker` stays 200,
       and only then set the existing app to `api`. Both apps then need the same secrets and the same image on
       every deploy; `deploy.yml` updates only `pplcrm-api` today. Each process opens up to `DB_POOL_MAX`
-      database connections, plus two in a process that runs jobs, so lower `DB_POOL_MAX` first (B1ms allows 35).
+      database connections, plus one for its health check and two in a process that runs jobs, so lower `DB_POOL_MAX` first (B1ms allows 35).
   - [ ] Before more than one **API** replica: passkey sign-in keeps its challenge in the memory of one process
         (`lib/webauthn-challenges.ts`), so it fails when the second request reaches another replica. Store
         it in the database first. Sign-in and code limits are already shared between replicas.
@@ -463,16 +513,18 @@ Re-verified against the live Container App: all expected env vars present (incl.
       on the public donation/form/companion endpoints currently treats all Worker traffic as **one
       shared bucket** (one caller can exhaust it for everyone). Adjust `TRUST_PROXY` per the
       finding — and re-measure if `api.pplcrm.com` later moves behind the Cloudflare proxy.
-- [ ] **Publish the pplCRM Zapier app** from the Zapier developer account. The app definition lives
+- [ ] **Publish the pplCRM Zapier app (required before launch)** from the Zapier developer account. The app definition lives
       in `tools/zapier-app/` (five person-event instant triggers, create-or-update/tag/untag
       actions, find-person search, workspace-API-key auth); its README has the exact commands —
       `zapier register` once, then `zapier validate` + `zapier push`, then `zapier promote` plus
       Zapier's app review to appear in their public directory. The backend endpoints it calls are
-      already deployed. Until the app is live in the directory, the pricing page's "API access
-      and integrations" row is not something a customer can act on. After promotion, add a
-      "connect pplCRM in Zapier" sentence to the forms help article's API section
-      (`libs/common/src/lib/help/articles/engagement.ts`) — it deliberately does not claim a
-      directory listing exists yet.
+      already deployed. **The website already says the app is available** (owner decision
+      2026-12-31): the Zapier row on the comparison pages says "Yes"
+      (`apps/website/src/app/compare/compare-features.ts`), and the forms help article has a
+      "Connect pplCRM in Zapier" section (`libs/common/src/lib/help/articles/engagement.ts`).
+      After Zapier lists the app, follow that section once as a customer and correct any step
+      that differs. If the app is not listed by launch, change the row back to "Partly" and
+      remove the section.
 
 ## 11. Final go-live smoke test (against live keys)
 

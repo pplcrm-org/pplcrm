@@ -1,6 +1,7 @@
 import type { Selectable } from 'kysely';
 
-import { emailSchema } from '@common';
+import { customFieldKey, emailSchema, parseCustomFieldValue } from '@common';
+import type { CustomField, CustomFieldValue } from '@common';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { fingerprintFull, fingerprintGeocodeRequest, fingerprintStreet } from '../../../lib/address-normalize';
 import { fileRowOf } from '../../../lib/import-rows';
@@ -24,6 +25,8 @@ export const SKIP_REASONS_CAP = 500;
 export interface PersonsImportOptions {
   duplicateDecision?: 'merge' | 'skip' | 'import_new';
   listName?: string;
+  /** When the user confirmed that everyone in the file agreed to get email. Set: subscribe them. */
+  emailConsentAt?: string;
   clientSkipReasons?: Array<{ row: number; email?: string; reason: string }>;
 }
 
@@ -56,6 +59,8 @@ export type ValidEntry = {
    * column the file carried.
    */
   areas: Record<string, string>;
+  /** Values of the organization's custom fields, by field id, as they are stored. */
+  customFields: Record<string, CustomFieldValue>;
   /**
    * Which household of this file the row belongs to. Rows with one street address share a key, its
    * fingerprint. A row that names only a town, postal code or country has a key of its own: that says
@@ -98,6 +103,7 @@ export interface PersonsImportContext {
   /** The jurisdiction given to a boundary map this import creates. */
   readonly importJurisdiction: string;
   readonly households: HouseholdRepo;
+  readonly customFields: readonly CustomField[];
 }
 
 /**
@@ -157,19 +163,21 @@ export interface PersonsChunkOutcome {
 /**
  * Chunk stage 1. Cleans every row of the chunk and returns the ones worth importing, each with its
  * address fingerprints and 1-based row number. Mutates the run: a row with nothing importable is
- * added to `results.skipped` and, below the cap, to `skipReasons`.
+ * added to `results.skipped` and, below the cap, to `skipReasons`. A custom field value that does not fit
+ * its field is left out and named in `skipReasons`; the rest of its row is imported.
  */
 export function classifyChunkRows(
   chunk: Record<string, string>[],
   chunkStartRow: number,
   run: PersonsImportRun,
+  customFields: readonly CustomField[] = [],
 ): ValidEntry[] {
   const { results, skipReasons } = run;
   const validEntries: ValidEntry[] = [];
   for (const [chunkIdx, raw] of chunk.entries()) {
     const rowNumber = fileRowOf(raw, chunkStartRow + chunkIdx + 1);
     const sanitized = sanitizeRow(raw);
-    if (!sanitized.first_name && !sanitized.last_name && !sanitized.email && !sanitized.mobile && !sanitized.notes) {
+    if (!saysWhoItIs(sanitized)) {
       results.skipped += 1;
       if (skipReasons.length < SKIP_REASONS_CAP) {
         const reason = raw['email']?.trim()
@@ -180,9 +188,15 @@ export function classifyChunkRows(
       continue;
     }
     const fp_full = fingerprintFull(sanitized);
+    const custom = readImportedCustomFields(raw, customFields);
+    if (custom.refused.length > 0 && skipReasons.length < SKIP_REASONS_CAP) {
+      const reason = `Imported without: ${custom.refused.join('; ')}`;
+      skipReasons.push({ row: rowNumber, email: sanitized.email, reason });
+    }
     validEntries.push({
       sanitized,
       areas: readImportedAreas(raw),
+      customFields: custom.values,
       householdKey: fp_full ?? (hasPlace(sanitized) ? `row:${rowNumber}` : null),
       fp_street: fingerprintStreet(sanitized),
       fp_full,
@@ -190,6 +204,32 @@ export function classifyChunkRows(
     });
   }
   return validEntries;
+}
+
+/** The custom field values of one row, and why each value that does not fit was left out. */
+function readImportedCustomFields(
+  raw: Record<string, string>,
+  customFields: readonly CustomField[],
+): { values: Record<string, CustomFieldValue>; refused: string[] } {
+  const values: Record<string, CustomFieldValue> = {};
+  const refused: string[] = [];
+  for (const field of customFields) {
+    const parsed = parseCustomFieldValue(field, raw[customFieldKey(field.id)]);
+    if (!parsed.ok) refused.push(parsed.reason);
+    else if (parsed.value !== null) values[field.id] = parsed.value;
+  }
+  return { values, refused };
+}
+
+/** Whether a cleaned row has enough in it to become a person. */
+function saysWhoItIs(row: ValidEntry['sanitized']): boolean {
+  return Boolean(row.first_name || row.last_name || row.email || row.mobile || row.notes);
+}
+
+/** The person a row of the file will be read as, or null for a row that is skipped as blank. */
+export function readImportedPerson(raw: Record<string, string>): { email: string | null } | null {
+  const sanitized = sanitizeRow(raw);
+  return saysWhoItIs(sanitized) ? { email: sanitized.email?.toLowerCase() ?? null } : null;
 }
 
 /** Whether any part of an address is more than punctuation. An apartment number alone does not count. */
@@ -252,10 +292,12 @@ const FILLED_FROM_LATER_ROW = [
 function mergeRows(earlier: ValidEntry, later: ValidEntry): ValidEntry {
   const sanitized = { ...earlier.sanitized, tags: [...earlier.sanitized.tags, ...later.sanitized.tags] };
   for (const column of FILLED_FROM_LATER_ROW) sanitized[column] ||= later.sanitized[column];
-  if (earlier.householdKey !== null || later.householdKey === null) return { ...earlier, sanitized };
+  const customFields = { ...later.customFields, ...earlier.customFields };
+  if (earlier.householdKey !== null || later.householdKey === null) return { ...earlier, sanitized, customFields };
   const { street_num, street1, street2, apt, city, state, zip, country } = later.sanitized;
   return {
     ...earlier,
+    customFields,
     sanitized: { ...sanitized, street_num, street1, street2, apt, city, state, zip, country },
     householdKey: later.householdKey,
     fp_street: later.fp_street,

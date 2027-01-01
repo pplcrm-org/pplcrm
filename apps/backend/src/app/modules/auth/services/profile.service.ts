@@ -4,6 +4,7 @@ import {
   DEFAULT_ORG_MODE,
   MODULE_VISIBILITY_SETTINGS_KEY,
   ORG_MODE_SETTINGS_KEY,
+  campaignAddonIsOn,
   getPlanDef,
   hasSettledPlan,
   isOrgMode,
@@ -43,6 +44,7 @@ import { normalizeE164 } from '../../../lib/sms/phone';
 import { logger } from '../../../logger';
 import { assertReauthenticated } from '../reauth';
 import { AVATAR_ALLOWED_TYPES, AVATAR_MAX_BYTES } from '../auth-constants';
+import { assertStaffAccountMailAllowed } from '../../../lib/staff-account-mail-limit';
 import { runAcrossTenants } from '../../../lib/tenant-context';
 import { AuthServiceBase } from './auth-service-base';
 import type { AuthServiceDeps } from './auth-service-base';
@@ -137,6 +139,7 @@ export class AuthProfileService extends AuthServiceBase {
       let tenant_demo_mode_at: Date | null = null;
       let tenant_plan_selected = false;
       let tenant_plan: PlanKey = 'free';
+      let tenant_campaign_addon = false;
       let tenant_slug: string | null = null;
       let tenant_org_mode: OrgMode = DEFAULT_ORG_MODE;
       let tenant_module_overrides: Partial<Record<ModuleId, boolean>> = {};
@@ -150,6 +153,7 @@ export class AuthProfileService extends AuthServiceBase {
             'slug',
             'subscription_status',
             'subscription_plan',
+            'campaign_addon_status',
           ])
           .where('id', '=', auth.tenant_id)
           .executeTakeFirst();
@@ -164,6 +168,7 @@ export class AuthProfileService extends AuthServiceBase {
         // Resolved plan key (unknown/absent fails closed to free) — the sidebar and the inbox
         // page use it to present plan-gated modules honestly instead of erroring on load.
         tenant_plan = getPlanDef(tenant?.subscription_plan)?.key ?? 'free';
+        tenant_campaign_addon = campaignAddonIsOn(tenant?.campaign_addon_status);
         tenant_slug = tenant?.slug ?? null;
 
         // Organization mode rides on the session so the sidebar can label itself before
@@ -194,6 +199,7 @@ export class AuthProfileService extends AuthServiceBase {
         tenant_demo_mode_at,
         tenant_plan_selected,
         tenant_plan,
+        tenant_campaign_addon,
         tenant_slug,
         tenant_org_mode,
         tenant_module_overrides,
@@ -467,6 +473,11 @@ export class AuthProfileService extends AuthServiceBase {
     if (Object.keys(row).length > 0) {
       row['updated_at'] = new Date();
       row['updatedby_id'] = auth.user_id;
+    }
+
+    // Last, after everything that can refuse the change. The new address gets a verification link.
+    if (isEmailChange && !isOwnEmailChange && data.email) {
+      await assertStaffAccountMailAllowed(auth.tenant_id, data.email);
     }
 
     let updated = existingUser;

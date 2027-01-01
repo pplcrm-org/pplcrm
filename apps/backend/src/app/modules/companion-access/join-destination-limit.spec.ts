@@ -40,7 +40,15 @@ async function seedFixture(): Promise<Fixture> {
   const adminId = rand();
   const campaignId = rand();
   const householdId = rand();
-  await db.insertInto('tenants').values({ id: tenantId, name: 'Join destination spec' }).execute();
+  await db
+    .insertInto('tenants')
+    .values({
+      id: tenantId,
+      name: 'Join destination spec',
+      subscription_plan: 'grassroots',
+      campaign_addon_status: 'active',
+    })
+    .execute();
   await db
     .insertInto('authusers')
     .values({
@@ -150,7 +158,7 @@ describe('join codes: per-destination limit and default maximum uses (PUB-2)', (
     vi.setSystemTime(midday);
     enqueueSms = vi
       .spyOn(SmsService.prototype, 'enqueueSms')
-      .mockImplementation((): Promise<void> => Promise.resolve());
+      .mockImplementation(() => Promise.resolve({ status: 'queued' as const }));
     enqueueMail = vi
       .spyOn(TransactionalEmailService.prototype, 'enqueueMail')
       .mockImplementation((): Promise<void> => Promise.resolve());

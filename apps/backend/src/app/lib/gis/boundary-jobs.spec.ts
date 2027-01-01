@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleMatchBoundaries } from '../../jobs/handlers/boundaries.handlers';
 import { BoundariesController } from '../../modules/boundaries/controller';
 import { BoundarySetsRepo } from '../../modules/boundaries/repositories/boundary-sets.repo';
+import { DB_TEST_LOCKS, useExclusiveDbLock } from '../test-utils/exclusive-db-lock';
 import { BaseRepository } from '../base.repo';
 import {
   addRecord,
@@ -19,6 +20,9 @@ import { enqueueBoundaryMatch } from './boundary-jobs';
  * before the change was stored, and the new area was never matched to households.
  */
 const db = BaseRepository.dbInstance;
+
+// The queue specs claim any waiting job, these included.
+useExclusiveDbLock(DB_TEST_LOCKS.BACKGROUND_JOB_QUEUE);
 
 describe('a map change while a match job is waiting', () => {
   let w: MergeWorkspace;

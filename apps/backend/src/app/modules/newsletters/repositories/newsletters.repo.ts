@@ -668,6 +668,8 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
       offset: number;
       delivered_count: number;
       cursor: string | null;
+      /** The planned time, for a send that the schedule started. */
+      scheduled_for?: Date | null;
     },
     trx: Transaction<Models>,
   ): Promise<void> {
@@ -685,6 +687,7 @@ export class NewslettersRepo extends BaseRepository<'newsletters'> {
           offset: input.offset,
           deliveredCount: input.delivered_count,
           cursor: input.cursor,
+          ...(input.scheduled_for ? { scheduledFor: input.scheduled_for.toISOString() } : {}),
         }),
         run_at: new Date(),
       })

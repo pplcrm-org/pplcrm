@@ -311,7 +311,12 @@ describe('event check-in for a door volunteer', () => {
       const [ack] = await send([op('walk_in', { first_name: 'Wendy', last_name: 'Walker' })]);
 
       expect(ack).toMatchObject({ status: 'rejected', refusal: 'event_full' });
-      const people = await db.selectFrom('persons').select('id').where('first_name', '=', 'Wendy').execute();
+      const people = await db
+        .selectFrom('persons')
+        .select('id')
+        .where('tenant_id', '=', w.tenantId)
+        .where('first_name', '=', 'Wendy')
+        .execute();
       expect(people).toHaveLength(0);
     });
   });
@@ -524,6 +529,28 @@ describe('event check-in for a door volunteer', () => {
       await expect(service.getGuestList(code, null)).rejects.toMatchObject({ status: 401 });
 
       await setStatus(before.status);
+      expect((await service.getGuestList(code, session)).guests).toHaveLength(1);
+    });
+
+    it('stops working when the Campaign add-on ends, and works again once it is bought again', async () => {
+      const guest = await addGuest(eventId, 'Amira', 'Hassan');
+      const setPlan = (subscription_plan: string, campaign_addon_status: string | null) =>
+        db
+          .updateTable('tenants')
+          .set({ subscription_plan, campaign_addon_status, demo_mode_at: null })
+          .where('id', '=', w.tenantId)
+          .execute();
+
+      await setPlan('movement', null);
+
+      await expect(service.getGuestList(code, session)).rejects.toMatchObject({
+        status: 404,
+        message: 'This check-in link is not active. Ask your organizer for a new one.',
+      });
+      await expect(send([op('check_in', { registration_id: guest })])).rejects.toMatchObject({ status: 404 });
+      expect((await registration(guest)).status).toBe('registered');
+
+      await setPlan('movement', 'active');
       expect((await service.getGuestList(code, session)).guests).toHaveLength(1);
     });
 

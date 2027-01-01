@@ -1,3 +1,4 @@
+import { MEMBER_NUMBER, PAID, provideCustomFields, setCustomFields, SHIRT } from '@frontend/testing/custom-fields';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { PersonForm } from './person-form';
@@ -113,6 +114,7 @@ describe('PersonForm', () => {
     await TestBed.configureTestingModule({
       imports: [PersonForm],
       providers: [
+        provideCustomFields(),
         provideRouter([]),
         { provide: AlertService, useValue: mockAlertSvc },
         { provide: UserService, useValue: mockUserService },
@@ -226,6 +228,74 @@ describe('PersonForm', () => {
       component['payload'].update((p) => ({ ...p, notes: 'Likes coffee' }));
       expect(await component.save()).toBe(false);
       expect(await saveWith({})).toEqual({ notes: 'Likes coffee' });
+    });
+  });
+
+  describe('custom fields', () => {
+    const FIELDS = [MEMBER_NUMBER, PAID, SHIRT];
+    const type = (values: Record<string, string>): void =>
+      component['payload'].update((p) => ({ ...p, custom_fields: { ...p.custom_fields, ...values } }));
+    const open = async (id: string | null): Promise<void> => {
+      setCustomFields(FIELDS);
+      mockPersonsSvc.getById.mockResolvedValue({
+        id: 'p1',
+        first_name: 'John',
+        custom_fields: { '7': 12, '10': false, '999': 'a field that was deleted' },
+      });
+      fixture.componentRef.setInput('mode', id ? 'edit' : 'new');
+      fixture.componentRef.setInput('id', id);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+
+    it('show the stored values, and a save sends only the ones that changed', async () => {
+      await open('p1');
+      expect(component['payload']().custom_fields).toEqual({ '7': '12', '10': 'false', '9': '' });
+      const labels = [...fixture.nativeElement.querySelectorAll('pc-card label')].map((l) => l.textContent?.trim());
+      expect(labels).toEqual(expect.arrayContaining(['Member number', 'Paid', 'Shirt']));
+
+      type({ '9': 'M' });
+      expect(await component.save()).toBe(true);
+      expect(mockPersonsSvc.update.mock.calls[0]?.[1]).toEqual({ custom_fields: { '9': 'M' } });
+      type({ '7': '' });
+      expect(await component.save()).toBe(true);
+      expect(mockPersonsSvc.update.mock.calls[1]?.[1]).toEqual({ custom_fields: { '7': '' } });
+    });
+
+    it('stop the save while a value does not fit its field', async () => {
+      await open('p1');
+      type({ '7': 'twelve' });
+      expect(await component.save()).toBe(false);
+      expect(mockPersonsSvc.update).not.toHaveBeenCalled();
+      expect(component['customControl']('7')?.().errors()[0]?.message).toBe('Member number must be a number');
+    });
+
+    it('are left out of a new person where they are blank', async () => {
+      await open(null);
+      component['payload'].update((p) => ({ ...p, first_name: 'Jane' }));
+      type({ '10': 'true' });
+      expect(await component.save()).toBe(true);
+      expect(mockPersonsSvc.add.mock.calls[0]?.[0].custom_fields).toEqual({ '10': 'true' });
+    });
+
+    it('are copied with a person who is cloned from the table', async () => {
+      window.history.replaceState({ cloneData: { first_name: 'Ann', custom_field_7: 5, custom_field_10: true } }, '');
+      try {
+        await open(null);
+        expect(component['payload']().custom_fields).toEqual({ '7': '5', '10': 'true', '9': '' });
+      } finally {
+        window.history.replaceState(null, '');
+      }
+    });
+
+    it('keep what was typed when the fields are read after the person', async () => {
+      await open('p1');
+      component['payload'].update((p) => ({ ...p, custom_fields: { '7': '99' } }));
+      await component['loadCustomFields']();
+      expect(component['payload']().custom_fields).toEqual({ '7': '99', '10': 'false', '9': '' });
+      expect(await component.save()).toBe(true);
+      expect(mockPersonsSvc.update.mock.calls[0]?.[1]).toEqual({ custom_fields: { '7': '99' } });
     });
   });
 
@@ -641,7 +711,9 @@ describe('PersonForm', () => {
 
     expect(mockPersonsSvc.add).toHaveBeenCalledTimes(1);
     expect(mockPersonsSvc.add.mock.calls[0]?.[0]).toMatchObject({ first_name: 'Jane', household_id: 'h1' });
-    expect(Object.values(component['payload']()).every((value) => value === '')).toBe(true);
+    const { custom_fields, ...standard } = component['payload']();
+    expect(Object.values(standard).every((value) => value === '')).toBe(true);
+    expect(custom_fields).toEqual({});
     expect(component['pendingHouseholdId']()).toBeNull();
     expect(component['unsavedChanges'].dirtyCount()).toBe(0);
   });

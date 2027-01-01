@@ -24,7 +24,7 @@ import { CanvassingController } from './controller';
 
 const controller = new CanvassingController();
 
-// FEATURE_MATRIX plan gate: canvassing is Movement-only; mutations below are blocked on lower plans.
+// Plan gate: canvassing needs the Campaign add-on; mutations below are blocked without it.
 const authProcedure = baseAuthProcedure.use(planFeatureGate('canvassing'));
 const adminOrOwnerProcedure = baseAdminOrOwnerProcedure.use(planFeatureGate('canvassing'));
 

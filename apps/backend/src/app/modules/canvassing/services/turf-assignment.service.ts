@@ -67,7 +67,7 @@ export class TurfAssignmentService extends CanvassingService {
     const token = generateTurfToken();
     const expiresAt = await this.lookups.assignmentExpiry(auth.tenant_id, String(turf.campaign_id ?? ''));
     const orgName = await publicOrgName(auth.tenant_id);
-    let sent: VolunteerLinkSendResult = { email: false, sms: false };
+    let sent: VolunteerLinkSendResult = { email: false, sms: false, sms_limit_reached: false };
 
     // Repeated assign/unassign of the same person would otherwise be an unlimited SMS bomber aimed
     // at their number (H3). Counted per person on the turf, not per turf: a group walking one turf

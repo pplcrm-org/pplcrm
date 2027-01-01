@@ -11,6 +11,8 @@ import { resolveCampaignPin } from '../../../lib/campaign-pin';
 import { importRowsFailureText } from '../../../lib/failure-text';
 import { LOCK_TIMEOUT, MISSING_REFERENCE, runAgainAfterCollision } from '../../../lib/run-again';
 import { logger } from '../../../logger';
+import { countNewSubscribers } from '../../billing/import-subscribers';
+import { CustomFieldsRepo } from '../../../lib/custom-fields.repo';
 import { HouseholdRepo } from '../../households/repositories/households.repo';
 import { createUploadImport } from '../../imports/upload-intake';
 import { PersonsServiceBase } from './persons-service.base';
@@ -43,6 +45,7 @@ import {
   rowsThatUseTheirCompany,
   splitByExistingEmail,
   stillExisting,
+  subscribeImportedPersons,
   writeElectoralAreas,
 } from './persons-import.writes';
 
@@ -85,6 +88,8 @@ export interface PersonsUploadImportInput {
   tags?: string[];
   duplicate_decision?: 'merge' | 'skip' | 'import_new';
   list_name?: string;
+  /** The user confirmed that everyone in the file agreed to get email, so the import subscribes them. */
+  email_consent_confirmed?: boolean;
   /** The campaign the import is for; the caller's own, or the office context, when absent (Campaigns §15). */
   campaign_id?: string;
 }
@@ -120,6 +125,7 @@ export class PersonsImportService extends PersonsServiceBase {
         tags,
         duplicate_decision: input.duplicate_decision ?? 'skip',
         list_name: input.list_name ?? null,
+        email_consent_confirmed: input.email_consent_confirmed ?? false,
       },
     });
 
@@ -134,6 +140,27 @@ export class PersonsImportService extends PersonsServiceBase {
       campaign_id,
       status: 'pending',
     };
+  }
+
+  /** How many of these addresses the import would add to the subscriber count. */
+  public async countNewSubscribers(
+    input: { emails: string[]; duplicate_decision: 'merge' | 'skip' | 'import_new'; campaign_id?: string },
+    auth: IAuthKeyPayload,
+  ): Promise<{ added: number }> {
+    const campaignId = await this.campaignsRepo.resolveForWrite({
+      tenant_id: auth.tenant_id,
+      campaign_id: input.campaign_id,
+    });
+    const added = await countNewSubscribers(
+      auth.tenant_id,
+      {
+        emails: new Set(input.emails.map((email) => email.toLowerCase())),
+        duplicateDecision: input.duplicate_decision,
+        campaignId,
+      },
+      this.personsRepo.db,
+    );
+    return { added };
   }
 
   /**
@@ -182,11 +209,7 @@ export class PersonsImportService extends PersonsServiceBase {
     // Any row source works (arrays included); the import job passes a lazy
     // iterator so the full file is never materialized at once.
     rows: Iterable<Record<string, string>> | AsyncIterable<Record<string, string>>,
-    options?: {
-      duplicateDecision?: 'merge' | 'skip' | 'import_new';
-      listName?: string;
-      clientSkipReasons?: Array<{ row: number; email?: string; reason: string }>;
-    },
+    options?: PersonsImportOptions,
   ) {
     const { ctx, run } = await this.startImportRun(import_id, tenant_id, user_id, campaign_id, tags, skipped, options);
     const { results, errorMessages } = run;
@@ -197,7 +220,7 @@ export class PersonsImportService extends PersonsServiceBase {
       run.rowsSeen += chunk.length;
 
       // 1. Sanitize and classify all valid rows in the chunk upfront
-      const validEntries = classifyChunkRows(chunk, chunkStartRow, run);
+      const validEntries = classifyChunkRows(chunk, chunkStartRow, run, ctx.customFields);
 
       // Whether this chunk's transaction committed — committed chunks persist their counters and
       // resume offset inside the transaction; rolled-back and all-skipped chunks are recorded
@@ -351,6 +374,7 @@ export class PersonsImportService extends PersonsServiceBase {
         autoTag,
         importJurisdiction,
         households,
+        customFields: await new CustomFieldsRepo().list(tenant_id),
       },
       run: {
         results,
@@ -572,6 +596,11 @@ export class PersonsImportService extends PersonsServiceBase {
       );
     }
 
+    // The user confirmed that everyone in the file agreed to get email.
+    if (options?.emailConsentAt) {
+      await subscribeImportedPersons(trx, ctx, listMemberIds, options.emailConsentAt);
+    }
+
     // 8. The chunk's counters and its skip reasons — in the SAME transaction as its rows
     // and as the cursor move at the top of this transaction. Committed-rows-without-offset
     // (re-import on resume) and offset-without-rows (row loss) are both impossible, and a
@@ -744,6 +773,7 @@ export class PersonsImportService extends PersonsServiceBase {
           errors: results.errors,
           skipped: skippedBase + results.skipped,
           import_id,
+          ...(ctx.options?.emailConsentAt ? { email_consent_confirmed_at: ctx.options.emailConsentAt } : {}),
         },
       });
     } catch (e) {

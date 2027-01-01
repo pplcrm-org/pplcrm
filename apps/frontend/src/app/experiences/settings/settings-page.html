@@ -408,7 +408,7 @@
           >
         </pc-notice>
         } @else if (isTierLocked(custom.id)) { @if (custom.id === 'email-sync') {
-        <pc-plan-notice heading="The shared inbox is part of the Grassroots plan."
+        <pc-plan-notice heading="The shared inbox is part of the Movement plan."
           >It lets you connect Gmail or Microsoft and answer email together.</pc-plan-notice
         >
         } @else {
@@ -443,6 +443,8 @@
           <pc-campaigns-settings></pc-campaigns-settings>
           } @case ('boundaries') {
           <pc-boundaries-settings></pc-boundaries-settings>
+          } @case ('custom-fields') {
+          <pc-custom-fields-settings></pc-custom-fields-settings>
           } @case ('domains') {
           <pc-domains-settings></pc-domains-settings>
           } @case ('donations') {

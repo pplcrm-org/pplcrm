@@ -48,7 +48,7 @@ async function createTenant(
   const slug = `spec${tag}${tenantId}`;
   await db
     .insertInto('tenants')
-    .values({ id: tenantId, name: `Spec ${tag}`, slug })
+    .values({ id: tenantId, name: `Spec ${tag}`, slug, subscription_plan: 'grassroots' })
     .execute();
   await db
     .insertInto('settings')

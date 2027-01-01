@@ -1,6 +1,8 @@
 name: Deploy
+run-name: 'Publish: ${{ inputs.publish }}'
 
-# Build → image → deploy pipeline for pplCRM (plan B: fully serverless edge).
+# The release of pplCRM (plan B: fully serverless edge): tests, build and image side by side, then
+# migrate and deploy.
 # Platform: Azure Container Apps (backend `pplcrm-api` only) + Cloudflare (DNS/TLS; Pages for the
 # marketing site + app.pplcrm.com; Workers for *.pplforms.com and go.pplcrm.com).
 #
@@ -19,19 +21,33 @@ name: Deploy
 # Required repo variables (vars.*):
 #   AZURE_RESOURCE_GROUP, AZURE_API_APP, CF_PAGES_PROJECT
 
+# Started by hand: Actions, Deploy, "Run workflow" on GitHub, or `gh workflow run deploy.yml --ref main`.
+# For one part, choose it in the list there, or add for example `-f publish=website`.
+# A merge to main publishes nothing. This run tests main and publishes the chosen parts of everything that
+# was merged since they were last published.
+#
+# GitHub keeps one run waiting. A third run started meanwhile cancels the waiting one, and what that one
+# would have published stays unpublished.
 on:
-  push:
-    branches: [main]
-    # Skip deploys for docs-only pushes (a push touching any non-.md file still deploys).
-    # Use workflow_dispatch to force a deploy regardless.
-    paths-ignore:
-      - '**/*.md'
   workflow_dispatch:
+    inputs:
+      # The names are those of CHOICES in tools/deploy/release-parts.mjs.
+      publish:
+        description: 'What to publish. The front end is the CRM app, the public forms and the volunteer app.'
+        type: choice
+        required: true
+        default: everything
+        options:
+          - everything
+          - website
+          - front end
+          - back end
+          - front end and back end
 
-# One group for every run, whatever branch it was started on: a run started by hand on another
-# branch waits for a release from main instead of running beside it. Only main reaches production
-# (see the `if` on the image, migrate and deploy jobs); on another branch the run verifies and
-# builds, and the rest is skipped.
+# One group for every run, whatever branch it was started on: a run started on another branch waits
+# for a release from main instead of running beside it. Only main reaches production (see the `if` on
+# the image, migrate and deploy jobs); on another branch the run verifies and builds, and the rest is
+# skipped.
 concurrency:
   group: deploy-production
   cancel-in-progress: false
@@ -44,14 +60,43 @@ env:
   NX_NO_CLOUD: 'true'
 
 jobs:
-  # Quality gate — lint, tests (against a real Postgres), builds, e2e smoke. Every downstream job
-  # hangs off this, so a red test can no longer reach production. Before this existed the pipeline
-  # ran `npm ci` straight into a build-and-deploy with no verification at all.
+  # Which parts the choice contains. Stops a release of the front end alone that needs a newer back end
+  # than production runs; every other job waits for this one.
+  parts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.parts.outputs.backend }}
+      frontend: ${{ steps.parts.outputs.frontend }}
+      website: ${{ steps.parts.outputs.website }}
+      builds: ${{ steps.parts.outputs.builds }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Only a run on main publishes, so only there the back end in production matters.
+      - name: Find what this release publishes
+        id: parts
+        env:
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          set -euo pipefail
+          check=()
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then check=(--check); fi
+          node tools/deploy/release-parts.mjs "$PUBLISH" "${check[@]}" | tee -a "$GITHUB_OUTPUT"
+
+  # Quality gate — lint, tests (against a real Postgres), builds, e2e smoke. `migrate` waits for it, and
+  # `deploy` waits for `migrate`, so a red test cannot reach production. `build` and `image` run
+  # beside it: they only prepare what is published after every check is green.
+  # A release of the website alone runs only the tests that the website can fail.
   verify:
+    needs: parts
     uses: ./.github/workflows/verify.yml
+    with:
+      website_only: ${{ needs.parts.outputs.builds == 'website' }}
 
   build:
-    needs: verify
+    needs: parts
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -60,15 +105,17 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
-      # Builds backend (esbuild bundle) + the three Angular apps. generate-context (repomix) and
-      # generate-docs (tsx) codegen run as build deps — both work on a networked CI runner.
-      - name: Build all deployables
-        run: npx nx run-many -t build -p backend frontend companion website --configuration=production
+      # Backend (esbuild bundle) and the three Angular apps, or those this release publishes.
+      # generate-context (repomix) and generate-docs (tsx) codegen run as build deps — both work on a
+      # networked CI runner.
+      - name: Build what is published
+        run: npx nx run-many -t build -p ${{ needs.parts.outputs.builds }} --configuration=production
       # The Angular (esbuild) build can't read env vars, so the browser Google Maps key is baked as a
       # placeholder token via esbuild `define` (project.json) and substituted into the built bundles
       # here. Without a valid key maps render as grey placeholders (the app still loads — the token is
       # a harmless string, never a runtime crash).
       - name: Inject Google Maps browser key
+        if: needs.parts.outputs.frontend == 'true'
         env:
           K: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
         run: |
@@ -81,20 +128,20 @@ jobs:
           else
             echo "::warning::VITE_GOOGLE_MAPS_API_KEY secret is empty — maps will render as grey placeholders."
           fi
+      # The whole folder: with a list of folders, the paths inside the artifact depend on which exist.
       - name: Upload static bundles
         uses: actions/upload-artifact@v4
         with:
           name: static-bundles
-          path: |
-            dist/apps/frontend
-            dist/apps/companion
-            dist/apps/website
+          path: dist/apps
+          if-no-files-found: error
           retention-days: 3
 
-  # Only from main: this moves the `latest` tag of the backend image.
+  # Only from main. The image has only the commit as its tag: it is made before the tests are done, so
+  # no other tag may point to it. `deploy` uses it by commit.
   image:
-    needs: build
-    if: github.ref == 'refs/heads/main'
+    needs: parts
+    if: github.ref == 'refs/heads/main' && needs.parts.outputs.backend == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -114,7 +161,6 @@ jobs:
           file: apps/backend/Dockerfile
           push: true
           tags: |
-            ghcr.io/${{ github.repository }}/backend:latest
             ghcr.io/${{ github.repository }}/backend:${{ github.sha }}
           # Bake the commit SHA into the image (Dockerfile ARG → ENV BUILD_SHA). /healthz reports
           # it, and the post-deploy smoke test asserts it — same SHA as the image tag above, so
@@ -132,9 +178,10 @@ jobs:
   # never imports env.ts, whose production guard would demand SHARED_SECRET/OAUTH_TOKEN_ENC_KEY/
   # STRIPE_SECRET_KEY — secrets a migration never uses and that this job therefore never holds.
   # Only from main: a branch that is not merged must never change the production schema.
+  # Only with the backend.
   migrate:
-    needs: image
-    if: github.ref == 'refs/heads/main'
+    needs: [parts, verify, build, image]
+    if: github.ref == 'refs/heads/main' && needs.parts.outputs.backend == 'true'
     runs-on: ubuntu-latest
     environment: production
     steps:
@@ -227,11 +274,17 @@ jobs:
           done
           echo "::error::The database firewall rule $RULE could not be removed. Remove it by hand, or the next release will."
 
-  # Only from main. The backend and every client are published by this one job, so a skipped run
-  # publishes neither.
+  # Only from main. The backend and every client are published by this one job, the backend first, so a
+  # backend that does not start stops the clients that were chosen with it.
+  # Without the backend `image` and `migrate` are skipped. GitHub then skips this job too, unless the
+  # condition names what must have succeeded.
   deploy:
-    needs: migrate
-    if: github.ref == 'refs/heads/main'
+    needs: [parts, verify, build, migrate]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main'
+      && needs.parts.result == 'success' && needs.verify.result == 'success' && needs.build.result == 'success'
+      && (needs.migrate.result == 'success'
+      || (needs.parts.outputs.backend == 'false' && needs.migrate.result == 'skipped'))
     runs-on: ubuntu-latest
     environment: production
     steps:
@@ -243,11 +296,13 @@ jobs:
           name: static-bundles
           path: dist/apps
       - uses: azure/login@v2
+        if: needs.parts.outputs.backend == 'true'
         with:
           creds: ${{ secrets.AZURE_CREDENTIALS }}
       # Roll the backend to the new image — but only if the app exists. The first run (before the
       # app is hand-created in §5) just builds/pushes the image and no-ops here with a warning.
       - name: Update backend Container App (pplcrm-api)
+        if: needs.parts.outputs.backend == 'true'
         uses: azure/cli@v2
         with:
           inlineScript: |
@@ -268,6 +323,7 @@ jobs:
       # rollover (/healthz also caches its DB check for 5s, which the retry cadence absorbs).
       # Skips with the same guard as the update step (nothing was deployed on the first run).
       - name: Smoke test backend /healthz
+        if: needs.parts.outputs.backend == 'true'
         uses: azure/cli@v2
         with:
           inlineScript: |
@@ -305,8 +361,10 @@ jobs:
       # the CRM app publish the SAME folder with different headers, so their two steps must stay in
       # this order: the second one overwrites the file of the first.
       - name: Write headers for the marketing site
+        if: needs.parts.outputs.website == 'true'
         run: node tools/deploy/static-headers.mjs website dist/apps/website/browser
       - name: Deploy marketing site to Cloudflare Pages
+        if: needs.parts.outputs.website == 'true'
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -318,8 +376,10 @@ jobs:
       # Workers-assets validator rejects `/* /index.html 200` as an infinite loop, so the frontend
       # bundle must NOT contain _redirects when a Worker serves it (it's injected for Pages below).
       - name: Write headers for the public forms site
+        if: needs.parts.outputs.frontend == 'true'
         run: node tools/deploy/static-headers.mjs forms dist/apps/frontend/browser
       - name: Deploy forms Worker (*.pplforms.com)
+        if: needs.parts.outputs.frontend == 'true'
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -330,8 +390,10 @@ jobs:
           command: deploy
       # ── Cloudflare Worker: volunteer companion (go.pplcrm.com) ──
       - name: Write headers for the volunteer app
+        if: needs.parts.outputs.frontend == 'true'
         run: node tools/deploy/static-headers.mjs companion dist/apps/companion/browser
       - name: Deploy companion Worker (go.pplcrm.com)
+        if: needs.parts.outputs.frontend == 'true'
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -344,10 +406,13 @@ jobs:
       # same bundle and reject that file. Inject it here (Pages accepts `/* /index.html 200`), after
       # every Worker has already consumed the clean bundle.
       - name: Inject SPA fallback for app Pages
+        if: needs.parts.outputs.frontend == 'true'
         run: printf '/*    /index.html    200\n' > dist/apps/frontend/browser/_redirects
       - name: Write headers for the CRM app
+        if: needs.parts.outputs.frontend == 'true'
         run: node tools/deploy/static-headers.mjs app dist/apps/frontend/browser
       - name: Deploy CRM app to Cloudflare Pages
+        if: needs.parts.outputs.frontend == 'true'
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}

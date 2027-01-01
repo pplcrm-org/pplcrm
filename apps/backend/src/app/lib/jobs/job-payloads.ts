@@ -89,7 +89,7 @@ export const jobPayloadSchema = z.discriminatedUnion('type', [
     wiped_tenant_id: idSchema,
     keys: z.array(z.string()),
   }),
-  // Delete an uploaded file that nothing names a day after its upload address was given out. The key is
+  // Delete an uploaded file that nothing names a day after its upload was announced (lib/jobs/unused-upload-queue.ts). The key is
   // `upload_tenant_id` for the same reason as `wiped_tenant_id` above: the workspace may be gone by then.
   z.object({
     type: z.literal('delete-unused-upload'),
@@ -277,7 +277,7 @@ export const jobPayloadSchema = z.discriminatedUnion('type', [
   // ── External account sync ───────────────────────────────────────────────
   z.object({ type: z.literal('schedule_sync_jobs') }),
   /** Permanently delete synced inbox mail for workspaces 30+ days past a downgrade to Free
-   * (the shared inbox is Grassroots+) — see billing/inbox-purge.ts for the scheduling rules. */
+   * (the shared inbox is Movement+) — see billing/inbox-purge.ts for the scheduling rules. */
   z.object({ type: z.literal('purge_downgraded_inboxes') }),
   z.object({
     type: z.literal('google_sync'),
@@ -399,6 +399,8 @@ export const jobPayloadSchema = z.discriminatedUnion('type', [
   // Ops watchdog: cron that digests failed jobs/webhooks + queue backlog to the ops email and
   // writes the dead-man heartbeat behind GET /healthz/worker.
   z.object({ type: z.literal('ops_watchdog') }),
+  /** Daily: fetch the Stripe events and SendGrid bounces that no webhook delivery brought. */
+  z.object({ type: z.literal('recover_missed_events') }),
   // User-submitted bug report → ops email. Carries only the report id; the handler composes
   // the message and pulls the screenshot from storage (never the image in the payload).
   z.object({
@@ -421,6 +423,8 @@ export const jobPayloadSchema = z.discriminatedUnion('type', [
     // sends it again; absent means its outcome is unknown or it was delivered. See
     // newsletter-send-state.ts.
     claimFailed: z.boolean().nullish(),
+    // The planned time of a scheduled newsletter, until its first batch is claimed. Absent for "Send now".
+    scheduledFor: z.string().nullish(),
   }),
   z.object({ type: z.literal('prune_newsletter_events') }),
   z.object({ type: z.literal('process_scheduled_newsletters') }),
@@ -493,6 +497,9 @@ export const jobPayloadSchema = z.discriminatedUnion('type', [
     duplicate_decision: z.enum(['merge', 'skip', 'import_new']).nullish(),
     // Persons only — static list every imported/merged person is added to.
     list_name: z.string().nullish(),
+    // Persons only — when the user confirmed that everyone in the file agreed to get email. Set means
+    // that the people of the file are subscribed in the import's campaign.
+    email_consent_at: z.string().nullish(),
   }),
 
   // ── Exports ──────────────────────────────────────────────────────────────
