@@ -11,6 +11,7 @@ import { NotificationsService } from '../../services/api/notifications-service';
 import { SearchService } from '../../services/api/search-service';
 import { CommandPaletteService } from '../../services/command-palette.service';
 import { FullScreenService } from '../../services/fullscreen.service';
+import { UrgentNotificationsService } from '../../services/urgent-notifications.service';
 import { Navbar } from './navbar';
 
 const POLL_MS = 60_000;
@@ -19,6 +20,7 @@ describe('Navbar unread-count poll', () => {
   let fixture: ComponentFixture<Navbar>;
   let getUnreadCount: ReturnType<typeof vi.fn>;
   let getLatest: ReturnType<typeof vi.fn>;
+  let checkUrgent: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
     // Faked before the component exists: the interval is started in its constructor.
@@ -26,6 +28,7 @@ describe('Navbar unread-count poll', () => {
     vi.spyOn(console, 'error').mockImplementation((): void => undefined);
     getUnreadCount = vi.fn().mockResolvedValue(0);
     getLatest = vi.fn().mockResolvedValue([]);
+    checkUrgent = vi.fn().mockResolvedValue(undefined);
 
     await TestBed.configureTestingModule({
       imports: [Navbar],
@@ -64,6 +67,7 @@ describe('Navbar unread-count poll', () => {
         },
         { provide: ThemeService, useValue: { theme: vi.fn().mockReturnValue('light'), getTheme: vi.fn() } },
         { provide: NotificationsService, useValue: { getLatest, getUnreadCount } },
+        { provide: UrgentNotificationsService, useValue: { check: checkUrgent } },
         { provide: EmailActionsStore, useValue: { sendingCount: vi.fn().mockReturnValue(0) } },
         { provide: SettingsService, useValue: { snapshotSignal: signal({}), upsert: vi.fn() } },
       ],
@@ -75,6 +79,7 @@ describe('Navbar unread-count poll', () => {
     await vi.advanceTimersByTimeAsync(0);
     getUnreadCount.mockClear();
     getLatest.mockClear();
+    checkUrgent.mockClear();
   });
 
   afterEach(() => {
@@ -113,6 +118,14 @@ describe('Navbar unread-count poll', () => {
     getUnreadCount.mockResolvedValueOnce(2);
     await vi.advanceTimersByTimeAsync(POLL_MS);
     expect(getLatest).toHaveBeenCalledTimes(1);
+  });
+
+  it('looks for urgent notifications with every poll, also when the count stayed the same', async () => {
+    getUnreadCount.mockResolvedValue(2);
+    await vi.advanceTimersByTimeAsync(2 * POLL_MS);
+
+    expect(checkUrgent).toHaveBeenCalledTimes(2);
+    expect(checkUrgent).toHaveBeenLastCalledWith(2, expect.any(Function));
   });
 
   it('sends nothing while the tab is hidden, then one request at once when it is shown, then every 60 s', async () => {

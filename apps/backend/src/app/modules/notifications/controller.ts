@@ -11,6 +11,10 @@ export class NotificationsController extends BaseController<'notifications', Not
     return this.getRepo().getLatestForUser(auth.tenant_id, auth.user_id, limit, offset);
   }
 
+  public async getUrgentUnread(auth: IAuthKeyPayload) {
+    return this.getRepo().getUrgentUnread(auth.tenant_id, auth.user_id);
+  }
+
   public async getUnreadCount(auth: IAuthKeyPayload) {
     return this.getRepo().getUnreadCount(auth.tenant_id, auth.user_id);
   }

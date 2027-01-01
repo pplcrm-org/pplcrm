@@ -18,7 +18,7 @@ import { Menu, MenuTrigger } from '@uxcommon/directives/menu.directive';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 
-import { ORG_MODE_LABELS, isPrivilegedRole } from '@common';
+import { ORG_MODE_LABELS, isPrivilegedRole, isUrgentNotification } from '@common';
 
 import { injectHelpDoor } from '../../shared/help-doors';
 import { modCombo, modShiftCombo } from '../../shared/platform-keys';
@@ -35,6 +35,7 @@ import { ThemeService } from 'apps/frontend/src/app/layout/theme/theme-service';
 import { UserService } from '@frontend/services/user.service';
 import { EmailActionsStore } from '../../experiences/emails/services/store/email-actions.store';
 import { NotificationsService } from '../../services/api/notifications-service';
+import { UrgentNotificationsService } from '../../services/urgent-notifications.service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { createRequestGuard } from '@uxcommon/request-guard';
 import { HelpLink } from '@uxcommon/directives/help-link.directive';
@@ -109,6 +110,8 @@ export class Navbar implements OnDestroy {
   private readonly searchSvc = inject(SearchService);
   private readonly sideBarSvc = inject(SidebarService);
   private readonly notificationsSvc = inject(NotificationsService);
+  private readonly urgent = inject(UrgentNotificationsService);
+  protected readonly isUrgent = isUrgentNotification;
   private readonly bugReportDialog = inject(BugReportDialogService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -246,6 +249,7 @@ export class Navbar implements OnDestroy {
     try {
       const count = await this.notificationsSvc.getUnreadCount();
       this.unreadCount.set(count || 0);
+      void this.announceUrgent();
       await this.fetchInitial();
     } catch (err) {
       // Deliberately silent: this runs on every app boot, and a toast on a cold start with a
@@ -280,6 +284,7 @@ export class Navbar implements OnDestroy {
       const count = await this.notificationsSvc.getUnreadCount();
       const oldCount = this.unreadCount();
       this.unreadCount.set(count || 0);
+      void this.announceUrgent();
       if (count !== oldCount) {
         // A new notification arrived, or some were read in another tab: reload the first page so
         // the list matches the badge.
@@ -290,6 +295,10 @@ export class Navbar implements OnDestroy {
       // produce one error per tick for as long as the connection is down.
       console.error('Failed to poll notification count', err);
     }
+  }
+
+  private announceUrgent(): Promise<void> {
+    return this.urgent.check(this.unreadCount(), () => this.refreshCount());
   }
 
   /**

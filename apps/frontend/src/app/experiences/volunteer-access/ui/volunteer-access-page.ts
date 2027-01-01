@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, input, signal, viewChild } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { Icon } from '@icons/icon';
@@ -91,6 +91,15 @@ export class VolunteerAccessPage implements OnInit {
       approved: (row) => (row.approved_at ? row.approved_by_name : null),
       turfAccess: (row) => (row.status === 'approved' ? this.roamLabel(row) : null),
     },
+  });
+
+  /** "Review" in the toast about a waiting volunteer, pressed while this page is already open. */
+  private seenReload = this.svc.reloadRequests();
+  protected readonly reloadOnRequest = effect(() => {
+    const request = this.svc.reloadRequests();
+    if (request === this.seenReload) return;
+    this.seenReload = request;
+    untracked(() => void this.refreshAll());
   });
 
   public ngOnInit(): void {

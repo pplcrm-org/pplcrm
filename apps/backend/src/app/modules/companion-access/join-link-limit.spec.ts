@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { IAuthKeyPayload, JoinCodeRow } from '@common';
+import { isUrgentNotification, type IAuthKeyPayload, type JoinCodeRow } from '@common';
 
 import { env } from '../../../env';
 import { BadRequestError, ConflictError, NotFoundError } from '../../errors/app-errors';
@@ -160,10 +160,10 @@ describe('volunteer link limit', () => {
       .where('persons.tenant_id', '=', f.tenantId)
       .where('persons.email', '=', email)
       .executeTakeFirst();
-  const bells = (title: string): Promise<{ user_id: string; message: string; link: string }[]> =>
+  const bells = (title: string): Promise<{ user_id: string; type: string; message: string; link: string }[]> =>
     db
       .selectFrom('notifications')
-      .select(['user_id', 'message', 'link'])
+      .select(['user_id', 'type', 'message', 'link'])
       .where('tenant_id', '=', f.tenantId)
       .where('title', '=', title)
       .execute();
@@ -438,6 +438,9 @@ describe('volunteer link limit', () => {
       expect(await bells(NEARLY_FULL_TITLE)).toHaveLength(2);
       const full = await bells(FULL_TITLE);
       expect(full).toHaveLength(2);
+      // Full is also shown as a toast; nearly full is not.
+      expect(isUrgentNotification(full[0]?.type ?? '')).toBe(true);
+      expect(isUrgentNotification(nearly[0]?.type ?? '')).toBe(false);
       expect(full[0]?.message).toBe(
         `The volunteer link "<b>Tent</b>" (North) is full: 200 of 200 volunteers have joined. New people can't join with it. You can allow 100 more on the same link.`,
       );
