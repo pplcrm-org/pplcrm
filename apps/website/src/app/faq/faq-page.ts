@@ -137,7 +137,7 @@ export class FaqPage {
       items: [
         {
           q: 'What do I need to send a newsletter?',
-          a: 'Set a postal address, verify a mobile number and use an authenticated sending domain. For your own domain, follow the SPF and DKIM instructions. During a new Free workspace’s first seven days, the limit is 100 emails per 24 hours.',
+          a: 'Set a postal address, verify a mobile number in Canada or the US by text message, and use an authenticated sending domain. For your own domain, follow the SPF and DKIM instructions. During a new Free workspace’s first seven days, the limit is 100 emails per 24 hours.',
         },
         {
           q: 'How does pplCRM check deliverability?',

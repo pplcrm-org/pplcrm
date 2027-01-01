@@ -23,7 +23,7 @@ import { emitDomainEvent } from '../../../lib/domain-events';
 import { insertPersonWithPublicId } from '../../../lib/person-public-id';
 import { volunteerAppIsOn } from '../../../lib/plan-gate';
 import { publicOrgName } from '../../../lib/public-tenant';
-import { maskEmail, maskPhone, normalizeE164 } from '../../../lib/sms/phone';
+import { maskEmail, maskPhone, normalizeE164, textableNumber } from '../../../lib/sms/phone';
 import { bindRequestTenant } from '../../../lib/tenant-context';
 import { hashToken } from '../../../lib/token-hash';
 import { inSavepoint } from '../../../lib/savepoint';
@@ -121,11 +121,12 @@ export class JoinService extends CompanionAccessService {
     if (org?.suspended_at) throw new NotFoundError(JOIN_REFUSAL);
 
     const email = input.email ? input.email.trim().toLowerCase() : null;
+    // Any country's number finds or fills the person's record; only a Canadian or US one is texted.
     const sms = input.mobile ? normalizeE164(input.mobile) : null;
-    const destination = email ?? sms;
+    const destination = email ?? textableNumber(input.mobile);
     if (!destination) {
       throw new BadRequestError(
-        'Enter an email or a mobile number we can text. For a number outside North America, start with + and the country code.',
+        'Enter an email address, or a mobile number in Canada or the US with its area code. We can’t text numbers in other countries.',
       );
     }
     const channel: CompanionVerifyChannel = email ? 'email' : 'sms';

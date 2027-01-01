@@ -235,7 +235,7 @@ user (`ORGANIZER_SEND_LIMIT`, counted in Postgres).
 `profiles.mobile` is set by the user themselves on the **Profile page** (`experiences/profile`,
 the `mobile` key on `UpdateAuthUserObj` → `ProfileService.syncProfile` in
 `modules/auth/services/profile.service.ts`). It is stored
-E.164-normalized and `updateUser` refuses a number `normalizeE164` can't reach — so anything
+E.164-normalized and `updateUser` refuses a number `textableNumber` rejects — so anything
 in that column is textable, and the two SMS senders never have to re-validate it.
 
 Containment, all three deliberate: scoped to one `join_code_id` (`decideOnOrganizerPage`
@@ -351,9 +351,12 @@ stranger signs up, verifies a code and waits for the usual one-time approval. Mi
 `SmsService` mirrors `TransactionalEmailService`: plain HTTP to Twilio, a
 `[TWILIO DEV MOCK]` log line when `TWILIO_ACCOUNT_SID`/`TWILIO_AUTH_TOKEN`/
 `TWILIO_FROM_NUMBER` are unset (dev and tests never need an account), and
-`enqueueSms()` → `background_jobs` type `send-sms` for the outbox. `normalizeE164()`
-is the gatekeeper — a mobile that can't be normalized simply isn't offered as a
-verification channel. It lives in `@common` (`libs/common/src/lib/phone.ts`) and is
+`enqueueSms()` → `background_jobs` type `send-sms` for the outbox. `textableNumber()`
+is the gatekeeper: **texts go to numbers in Canada and the US only** (owner decision
+2026-12-31), so other countries, the Caribbean countries that share +1, and US territories
+are refused, and such a mobile isn't offered as a verification channel. `enqueueSms` throws
+for any other number. `normalizeE164()` accepts every country and is for matching and storing
+a contact, never for a send. Both live in `@common` (`libs/common/src/lib/phone.ts`) and is
 re-exported from `lib/sms/phone` for every backend caller, so the Profile page's mobile
 field rejects an un-textable number with the exact rule the sender applies.
 

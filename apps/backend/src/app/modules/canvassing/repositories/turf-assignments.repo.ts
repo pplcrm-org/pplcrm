@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import type { Transaction } from 'kysely';
 import { sql } from 'kysely';
 
-import { normalizeE164 } from '@common';
+import { textableNumber } from '@common';
 
 import { hashToken } from '../../../lib/token-hash';
 import { BaseRepository } from '../../../lib/base.repo';
@@ -303,7 +303,7 @@ export class TurfAssignmentsRepo extends BaseRepository<'turf_assignments'> {
         name: p.name || 'Unnamed person',
         turfs: turfs.get(String(p.id)) ?? [],
         can_email: Boolean(p.email?.trim()),
-        can_text: normalizeE164(p.mobile) != null,
+        can_text: textableNumber(p.mobile) != null,
       })),
       total: Number(people[0]?.total ?? 0),
     };

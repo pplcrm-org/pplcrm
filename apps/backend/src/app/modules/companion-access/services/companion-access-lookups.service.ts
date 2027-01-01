@@ -2,7 +2,7 @@ import type { Transaction } from 'kysely';
 import * as QRCode from 'qrcode';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { joinLinkRequestLimit } from '../../../../../../../libs/common/src';
-import { normalizeE164 } from '../../../lib/sms/phone';
+import { textableNumber } from '../../../lib/sms/phone';
 import { runWithTenant } from '../../../lib/tenant-context';
 import { hashToken } from '../../../lib/token-hash';
 import { endedCampaignIds, turfAssignmentExpiry } from '../../../lib/volunteer-link-policy';
@@ -62,7 +62,7 @@ export class CompanionAccessLookups extends CompanionAccessService {
     return {
       first_name: row.first_name,
       email: row.email,
-      sms: normalizeE164(row.mobile),
+      sms: textableNumber(row.mobile),
     };
   }
 

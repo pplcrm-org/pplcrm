@@ -115,6 +115,10 @@ describe('SmsService', () => {
         .execute();
       return jobs.map((job) => job.payload);
     }
+    it.each(['+447700900123', '+18765550142', '(613) 555-0142'])('refuses %s', async (to) => {
+      await expect(new SmsService().enqueueSms({ to, body: 'Hi' }, ctx.trx)).rejects.toThrow('not in Canada or the US');
+    });
+
     const message = { type: 'send-sms', to: TO, body: 'Hi' };
     const at = new Date('2026-01-01T00:00:00Z');
 

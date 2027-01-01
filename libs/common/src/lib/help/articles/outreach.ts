@@ -251,7 +251,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
           {
             title: 'Verify a mobile number',
             detail:
-              'Under **Workspace → Communications → Sending phone verification**, enter a mobile number and confirm the 6-digit SMS code. One number per workspace, one time — required on every plan, because the sending reputation you share is shared by paying workspaces too.',
+              'Under **Workspace → Communications → Sending phone verification**, enter a mobile number in Canada or the US and confirm the 6-digit SMS code. Numbers in other countries can’t receive it. One number per workspace, one time — required on every plan, because the sending reputation you share is shared by paying workspaces too.',
           },
         ],
       },

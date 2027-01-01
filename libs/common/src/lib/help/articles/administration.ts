@@ -39,7 +39,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Include the area code. For a number outside North America, start with + and the country code. If pplCRM can’t text the number, it won’t save it. Clear the number to stop texts. You can receive volunteer approval alerts (see [Settings](/help/settings)) or use **Send to my phone** to get a QR signup page to show volunteers.',
+        text: 'Include the area code. pplCRM texts numbers in Canada and the US only, and won’t save a number it can’t text. Clear the number to stop texts. You can receive volunteer approval alerts (see [Settings](/help/settings)) or use **Send to my phone** to get a QR signup page to show volunteers.',
       },
       {
         kind: 'p',
@@ -377,7 +377,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'tip',
         title: 'Verification needs a contact on file',
-        text: 'Codes go to the email or mobile number on the volunteer’s person record. If neither is on file, the link tells them to ask you. Add a contact to their record and have them reopen the link.',
+        text: 'Codes go to the email or mobile number on the volunteer’s person record. Texts go to numbers in Canada and the US only, so a volunteer with a number in another country needs an email address. If there is nowhere to send a code, the link tells them to ask you. Add a contact to their record and have them reopen the link.',
       },
       {
         kind: 'callout',

@@ -2,7 +2,7 @@ import { volunteerLinkEmail } from './messages/supporter';
 import type { Kysely, Transaction } from 'kysely';
 
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
-import { normalizeE164 } from '../sms/phone';
+import { textableNumber } from '../sms/phone';
 import { SmsService } from '../sms/sms.service';
 import { MAX_MAIL_WAIT_MS } from './send-or-drop';
 import { TransactionalEmailService } from './transactional-mail.service';
@@ -41,7 +41,7 @@ export async function notifyVolunteerOfLink(
   trx: Transaction<Models> | Kysely<Models>,
 ): Promise<VolunteerLinkSendResult> {
   const email = input.person.email?.trim() || null;
-  const sms = normalizeE164(input.person.mobile);
+  const sms = textableNumber(input.person.mobile);
 
   if (email) {
     await new TransactionalEmailService().enqueueMail(

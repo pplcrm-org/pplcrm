@@ -169,7 +169,7 @@ describe('AssignTurfsPage', () => {
     await tick('Cam');
     await tick('Ada');
     await press('Review and send links');
-    expect(text()).toContain('No email or mobile on file, so they are not added.');
+    expect(text()).toContain('No email, or mobile in Canada or the US, on file, so they are not added.');
     await press('Send 1 link');
     expect(svc.assign).toHaveBeenCalledTimes(1);
     expect(text()).toContain('1 link queued to send');

@@ -1014,7 +1014,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'tip',
         title: 'Before you assign',
-        text: 'Make sure the volunteer’s person record has an email or mobile number. That’s where their link and verification code go. No contact on file means nothing can be sent and the link can’t be opened — the app shows you the link so you can share it once you’ve added one to their record.',
+        text: 'Make sure the volunteer’s person record has an email address, or a mobile number in Canada or the US. That’s where their link and verification code go. No contact on file means nothing can be sent and the link can’t be opened — the app shows you the link so you can share it once you’ve added one to their record.',
       },
       { kind: 'h2', id: 'assign-many', text: 'Assign many turfs at once' },
       {
@@ -1023,7 +1023,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Nothing is saved or sent while you choose. **Review and send links** shows each person, their turf, and whether the link goes by email, text or both. **Send links** then adds everyone and sends each person their own link. Someone with no email or mobile number is not added: add a contact to their record first. If one person cannot be added, the others still are, and the page says why.',
+        text: 'Nothing is saved or sent while you choose. **Review and send links** shows each person, their turf, and whether the link goes by email, text or both. **Send links** then adds everyone and sends each person their own link. Someone with no email address, and no mobile number in Canada or the US, is not added: add a contact to their record first. If one person cannot be added, the others still are, and the page says why.',
       },
       {
         kind: 'p',

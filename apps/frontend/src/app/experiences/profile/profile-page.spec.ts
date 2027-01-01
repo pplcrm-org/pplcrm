@@ -220,11 +220,11 @@ describe('ProfilePage', () => {
 
   // Same rule as the sender: saving a number we could never text would just reproduce the
   // "no mobile on file" dead end the field exists to fix.
-  it('should block saving a mobile number that cannot be texted', async () => {
+  it.each(['555-0142', '+44 7700 900123'])('should block saving %s, which cannot be texted', async (mobile) => {
     fixture.detectChanges();
     await flush();
 
-    component['payload'].update((p) => ({ ...p, mobile: '555-0142' }));
+    component['payload'].update((p) => ({ ...p, mobile }));
     fixture.detectChanges();
 
     expect(component['form']().invalid()).toBe(true);

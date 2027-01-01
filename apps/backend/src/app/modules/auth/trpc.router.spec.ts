@@ -443,8 +443,8 @@ describe('AuthController Integration', () => {
     expect(stored?.mobile).toBe('+16135550142');
 
     await expect(controller.updateUser(authPayload, user.id, { mobile: '555-0142' })).rejects.toThrow(BadRequestError);
-    await expect(controller.updateUser(authPayload, user.id, { mobile: '0412 345 678' })).rejects.toThrow(
-      'start with + and the country code',
+    await expect(controller.updateUser(authPayload, user.id, { mobile: '+44 7700 900123' })).rejects.toThrow(
+      'Enter a mobile number in Canada or the US',
     );
 
     const cleared = await controller.updateUser(authPayload, user.id, { mobile: '' });

@@ -294,9 +294,8 @@ until this is live.
       it now carries the leading `+1`, revision restarted; local `.env.production` synced). Read the
       current value with `az containerapp secret show`; it is not recorded here.
 - [ ] **Restrict the countries in Twilio.** Console → Messaging → Settings → **Geo permissions**: leave only
-      Canada and the United States on, save. pplCRM itself accepts mobile numbers of other countries (the
-      profile, sender verification and join pages say how to type one), so turn a country on when a customer
-      there needs texts.
+      Canada and the United States on, save. pplCRM texts numbers in these two countries only
+      (`textableNumber` in `libs/common/src/lib/phone.ts`); this setting is the second lock.
 - [ ] **Set a usage alert in Twilio.** Console → Billing → **Usage triggers**: one trigger on the daily SMS
       cost and one on the monthly SMS cost, both by email to the operations address. At about $0.017 a text,
       the limit of 1,500 a day for all workspaces is about $26 a day. Also check that automatic recharge

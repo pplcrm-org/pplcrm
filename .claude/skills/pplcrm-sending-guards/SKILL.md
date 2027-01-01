@@ -154,7 +154,8 @@ All constants (caps, rates, messages) live at the top of that file. Enforcement 
      barrier). Phone verification lives in `settings/services/sender-verification.service.ts`
      (`requestPhoneVerification` /
      `confirmPhoneVerification`, Twilio SMS via `lib/sms`, code hash stored on the tenant row —
-     deliberately NOT in settings, whose snapshot is client-readable). Requesting a code needs a
+     deliberately NOT in settings, whose snapshot is client-readable). The number must be in Canada or
+     the US (`textableNumber`). Requesting a code needs a
      settled plan, which since 2026-08-15 means the demo data must be gone first (see the
      demo/plan gate section below). UI: Workspace → Communications → "Sending phone
      verification", and step 4 of the go-live wizard.
