@@ -1,7 +1,7 @@
 import { sql } from 'kysely';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 
-import { BaseRepository } from '../../lib/base.repo';
+import { BaseRepository } from '../base.repo';
 import { electoralAreaSelects, resolveSeatContext, seatStatusForHousehold, seatStatusSelect } from './electoral-areas';
 import type { SeatArea, SeatStatus } from './electoral-areas';
 

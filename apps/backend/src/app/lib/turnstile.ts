@@ -2,9 +2,9 @@ import { isIP } from 'net';
 
 import { SIGNUP_BOT_CHECK_ACTION } from '@common';
 
-import { env } from '../../../env';
-import { BadRequestError } from '../../errors/app-errors';
-import { logger } from '../../logger';
+import { env } from '../../env';
+import { BadRequestError } from '../errors/app-errors';
+import { logger } from '../logger';
 
 /**
  * Cloudflare Turnstile: the bot check on public donation forms and on workspace sign-up.

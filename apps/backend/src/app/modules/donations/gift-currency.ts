@@ -1,7 +1,7 @@
 import { toWorkspaceCurrency } from '@common';
 
 import { BadRequestError } from '../../errors/app-errors';
-import { DEMO_MANIFEST_SETTINGS_KEY, DemoSeedManifestObj } from '../demo/demo-seed';
+import { DEMO_MANIFEST_SETTINGS_KEY, DemoSeedManifestObj } from '../../lib/demo-manifest';
 import { WORKSPACE_CURRENCY_SETTING } from '../../lib/workspace-currency';
 import type { SettingsRepo } from '../settings/repositories/settings.repo';
 import { DonationsRepo } from './repositories/donations.repo';

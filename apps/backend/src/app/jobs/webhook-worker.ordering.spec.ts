@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The worker must never reach Stripe's network from here.
 const platform = vi.hoisted(() => ({ applicationFeeRefund: vi.fn() }));
-vi.mock('../stripe-platform-client', () => ({
+vi.mock('../lib/stripe-platform-client', () => ({
   isMockMode: false,
   getStripe: () => ({ applicationFees: { createRefund: platform.applicationFeeRefund } }),
 }));
@@ -10,17 +10,21 @@ const sentry = vi.hoisted(() => ({ captureException: vi.fn() }));
 vi.mock('@sentry/node', () => sentry);
 
 import { sql } from 'kysely';
-import { BaseRepository } from '../base.repo';
-import { BillingWebhookService } from '../../modules/billing/services/billing-webhook.service';
-import { DonationsController } from '../../modules/donations/controller';
-import { DonationsService } from '../../modules/donations/services/donations.service';
-import { DonationRelatedRepo } from '../../modules/donations/repositories/donation-related.repo';
-import { DonationsRepo } from '../../modules/donations/repositories/donations.repo';
-import { dateColumnString } from '../pdf/pdf-common';
-import { OLD_LAYOUT_API_VERSION, oldLayoutInvoice, stripeEventFixture } from '../test-utils/stripe-invoice-fixtures';
+import { BaseRepository } from '../lib/base.repo';
+import { BillingWebhookService } from '../modules/billing/services/billing-webhook.service';
+import { DonationsController } from '../modules/donations/controller';
+import { DonationsService } from '../modules/donations/services/donations.service';
+import { DonationRelatedRepo } from '../modules/donations/repositories/donation-related.repo';
+import { DonationsRepo } from '../modules/donations/repositories/donations.repo';
+import { dateColumnString } from '../lib/pdf/pdf-common';
+import {
+  OLD_LAYOUT_API_VERSION,
+  oldLayoutInvoice,
+  stripeEventFixture,
+} from '../lib/test-utils/stripe-invoice-fixtures';
 import { WebhookEventWorker, WebhookExecutionTimeoutError, webhookRetryDelayAfterFailureMs } from './webhook-worker';
-import { listFailedWebhookEvents, requeueFailedWebhookEvents } from './webhook-requeue';
-import { STRIPE_EVENT_MAX_ATTEMPTS, webhookRetryDelayMs } from './webhook-retry-policy';
+import { listFailedWebhookEvents, requeueFailedWebhookEvents } from '../lib/jobs/webhook-requeue';
+import { STRIPE_EVENT_MAX_ATTEMPTS, webhookRetryDelayMs } from '../lib/jobs/webhook-retry-policy';
 
 /**
  * PAY-1, PAY-6, PAY-11 and N-9 (REVIEW10.md row 16): related Stripe events that arrive in the wrong

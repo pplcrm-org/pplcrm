@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Nothing here may reach Stripe's network. The reads made here are replaced.
 const stripe = vi.hoisted(() => ({ listRefunds: vi.fn(), retrieveAccount: vi.fn(), retrieveSession: vi.fn() }));
-vi.mock('../stripe-platform-client', () => ({
+vi.mock('../lib/stripe-platform-client', () => ({
   isMockMode: false,
   getStripe: () => ({
     accounts: { retrieve: stripe.retrieveAccount },
@@ -11,18 +11,22 @@ vi.mock('../stripe-platform-client', () => ({
   }),
 }));
 
-import { BaseRepository } from '../base.repo';
-import { runWithTenant } from '../tenant-context';
-import { DonationsController } from '../../modules/donations/controller';
+import { BaseRepository } from '../lib/base.repo';
+import { runWithTenant } from '../lib/tenant-context';
+import { DonationsController } from '../modules/donations/controller';
 import {
   STRIPE_ACCOUNT_ID_KEY,
   STRIPE_ACCOUNT_STATUS_KEY,
   STRIPE_PREVIOUS_ACCOUNT_IDS_KEY,
-} from '../../modules/donations/stripe-connect';
-import { PersonsRepo } from '../../modules/persons/repositories/persons.repo';
-import { OLD_LAYOUT_API_VERSION, oldLayoutInvoice, stripeEventFixture } from '../test-utils/stripe-invoice-fixtures';
+} from '../modules/donations/stripe-connect';
+import { PersonsRepo } from '../modules/persons/repositories/persons.repo';
+import {
+  OLD_LAYOUT_API_VERSION,
+  oldLayoutInvoice,
+  stripeEventFixture,
+} from '../lib/test-utils/stripe-invoice-fixtures';
 import { WebhookEventWorker } from './webhook-worker';
-import { STRIPE_EVENT_MAX_ATTEMPTS } from './webhook-retry-policy';
+import { STRIPE_EVENT_MAX_ATTEMPTS } from '../lib/jobs/webhook-retry-policy';
 
 /**
  * REVIEW12: what Stripe reports about a gift after the donor opened the checkout page. The donor's

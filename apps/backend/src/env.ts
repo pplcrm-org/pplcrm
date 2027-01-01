@@ -56,7 +56,7 @@ export const envSchema = z.object({
   AZURE_STORAGE_CONNECTION_STRING: z.string().optional().default('UseDevelopmentStorage=true'),
   AZURE_STORAGE_CONTAINER: z.string().optional().default('uploads'),
   // Cloudflare Turnstile, the bot check on public donation forms and workspace sign-up. It runs only
-  // when both are set. The site key is public: both pages carry it. See web-forms/turnstile.ts.
+  // when both are set. The site key is public: both pages carry it. See app/lib/turnstile.ts.
   TURNSTILE_SITE_KEY: z.string().trim().optional(),
   TURNSTILE_SECRET_KEY: z.string().trim().optional(),
   STRIPE_SECRET_KEY: z.string().optional(),

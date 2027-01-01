@@ -6,7 +6,7 @@ import { StorageService } from '../../../lib/storage.service';
 import { UserActivityRepo } from '../../../lib/user-activity.repo';
 import { DB_TEST_LOCKS, useExclusiveDbLock } from '../../../lib/test-utils/exclusive-db-lock';
 import { DonationsController } from '../controller';
-import { torontoYear } from '../donation-time';
+import { torontoYear } from '../../../lib/donation-time';
 import { DonationRelatedRepo } from '../repositories/donation-related.repo';
 import { ReceiptsRepo } from '../repositories/receipts.repo';
 import { DonationReceiptsController } from './controller';

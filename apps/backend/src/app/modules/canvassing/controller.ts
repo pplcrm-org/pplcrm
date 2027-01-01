@@ -85,7 +85,6 @@ export type {
   CutPreviewResult,
   TurfRefreshResult,
 } from './types';
-export { IN_FIELD_WINDOW_MS } from './services/turf-lookups.service';
 
 /**
  * The canvassing module's entry point for the tRPC router and the public routes.

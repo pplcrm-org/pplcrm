@@ -9,7 +9,7 @@ import { freeTierSetupMessage, isSendableFromAddress, loadFromAddressPolicy } fr
 import { isSharedSendingAddress } from '../../lib/mail/shared-sending-domain';
 import { allowanceQuantity } from '../billing/paid-quantity';
 import { countEmailableSubscribers } from '../billing/subscriber-count';
-import { notifySendingPaused } from './pause-notifications';
+import { notifySendingPaused } from '../../lib/mail/pause-notifications';
 
 /**
  * Anti-abuse guards around bulk (newsletter) sending. Free accounts are the spam vector — a

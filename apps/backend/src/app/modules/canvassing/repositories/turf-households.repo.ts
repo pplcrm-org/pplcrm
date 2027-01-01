@@ -3,8 +3,8 @@ import { sql } from 'kysely';
 
 import { BaseRepository } from '../../../lib/base.repo';
 import { chunk } from '../../../lib/chunk';
-import { knockStands, lastUndoPerDoor } from '../lib/standing-knock';
-import { turfInCallersCampaign } from '../lib/turf-pin';
+import { knockStands, lastUndoPerDoor } from '../../../lib/standing-knock';
+import { turfInCallersCampaign } from '../../../lib/turf-pin';
 import type { MapViewportType } from '../../../../../../../libs/common/src';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 

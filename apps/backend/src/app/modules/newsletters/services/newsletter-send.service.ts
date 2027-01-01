@@ -20,7 +20,7 @@ import {
 } from '../../../lib/mail/newsletter-render';
 import { countEmailableSubscribers } from '../../billing/subscriber-count';
 import { CampaignsRepo } from '../../campaigns/repositories/campaigns.repo';
-import { assertNotDemoMode } from '../../demo/demo-guard';
+import { assertNotDemoMode } from '../../../lib/demo-guard';
 import { newsletterPreflight } from '../preflight.service';
 import { testUnsubscribeUrl } from '../unsubscribe-token';
 import { findWorkspaceSlug } from '../../../lib/workspace-address';

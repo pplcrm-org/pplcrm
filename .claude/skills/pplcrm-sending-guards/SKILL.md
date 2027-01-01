@@ -297,7 +297,7 @@ tenantId, newsletterRow)` (`modules/newsletters/preflight.service.ts`), called i
    hours, and a rate over the whole audience would pause it only after most of a bad list was
    mailed. Once it is fully sent the rate is over the whole audience.
    **A pause is never silent:** in the transaction that records it, `notifySendingPaused`
-   (`modules/newsletters/pause-notifications.ts`) writes a bell entry and an email to the
+   (`lib/mail/pause-notifications.ts`) writes a bell entry and an email to the
    newsletter's creator and every Owner and Admin, each person once per pause. There is no
    notification preference for it. The same file tells people about a newsletter stopped part-way
    (`notifyNewsletterPaused`) and one put back to draft (`notifyNewsletterReturnedToDraft`).
@@ -560,7 +560,7 @@ move integrations across, revoke the first. There is no "regenerate" — replaci
 the outage. `listApiKeys`/`revokeApiKey` are deliberately NOT plan-gated: taking a credential out of
 service must never require an upgrade.
 
-## Demo gate vs plan gate — `apps/backend/src/app/modules/demo/demo-guard.ts`
+## Demo gate vs plan gate — `apps/backend/src/app/lib/demo-guard.ts`
 
 Two guards, applied in a fixed order (reversed 2026-08-15): **remove the demo data first, choose a
 plan second.**

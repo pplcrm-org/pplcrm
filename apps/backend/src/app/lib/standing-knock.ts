@@ -1,9 +1,14 @@
 import type { AliasedRawBuilder, RawBuilder } from 'kysely';
 import { sql } from 'kysely';
 
-import { CLEARED, CONVERSATION } from '../../../lib/undone-knock';
+import { CLEARED, CONVERSATION } from './undone-knock';
 
 export { CLEARED };
+
+// A turf is "in the field" if a knock landed within this window. Shared because the
+// dashboard's field-operations card counts "knocking now" turfs with the same window —
+// two definitions of "now" would eventually disagree.
+export const IN_FIELD_WINDOW_MS = 6 * 60 * 60 * 1000;
 
 interface LastUndo {
   turf_id: string;

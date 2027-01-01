@@ -13,7 +13,7 @@ import {
   recordFailedSave,
   serializeSyncState,
 } from '../emails/services/sync-retry-list';
-import { plainTextToHtml } from '../emails/services/email-body-text';
+import { plainTextToHtml } from '../../lib/mail/email-body-text';
 import { logger } from '../../logger';
 import type { GraphAttachment, GraphMessage, GraphPage } from './graph-payload';
 

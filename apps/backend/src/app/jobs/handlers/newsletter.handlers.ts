@@ -234,7 +234,7 @@ export async function handleSendNewsletter(
         { err, tenantId, newsletterId },
         'Newsletter failed the send-time re-check — reverting to draft instead of sending',
       );
-      const { notifyNewsletterReturnedToDraft } = await import('../../modules/newsletters/pause-notifications');
+      const { notifyNewsletterReturnedToDraft } = await import('../../lib/mail/pause-notifications');
       await db.transaction().execute(async (trx) => {
         const reverted = await trx
           .updateTable('newsletters')

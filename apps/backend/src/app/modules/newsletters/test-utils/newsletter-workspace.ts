@@ -1,6 +1,6 @@
-import type { IAuthKeyPayload } from '../../../../../../libs/common/src';
-import { NewslettersController } from '../../modules/newsletters/controller';
-import { BaseRepository } from '../base.repo';
+import type { IAuthKeyPayload } from '../../../../../../../libs/common/src';
+import { NewslettersController } from '../controller';
+import { BaseRepository } from '../../../lib/base.repo';
 
 /**
  * Committed rows for the specs about who a newsletter goes to. The controllers open their own

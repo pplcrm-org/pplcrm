@@ -3,7 +3,7 @@ import { sql, type Insertable, type RawBuilder, type Selectable, type Transactio
 
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { BaseRepository } from '../../../lib/base.repo';
-import { torontoYearRange } from '../donation-time';
+import { torontoYearRange } from '../../../lib/donation-time';
 
 /**
  * The calendar year a document COVERS, as SQL.

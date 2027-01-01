@@ -1,7 +1,7 @@
 import type { OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { fingerprintFull, fingerprintStreet, hasAddress } from '../../../lib/address-normalize';
 import { fileRowOf } from '../../../lib/import-rows';
-import { readImportedAreas } from '../electoral-areas';
+import { readImportedAreas } from '../../../lib/gis/electoral-areas';
 import type { HouseholdRepo } from '../repositories/households.repo';
 
 /**

@@ -11,7 +11,7 @@ import { runAgainAfterCollision } from '../../../lib/run-again';
 import { PersonsGridQueryRepo } from './persons-grid-query.repo';
 import { MERGE_FILLED_FIELDS, PersonsMergeRepo } from './persons-merge.repo';
 import { HouseholdRepo } from '../../households/repositories/households.repo';
-import { anyElectoralAreaSubquery } from '../../households/electoral-areas';
+import { anyElectoralAreaSubquery } from '../../../lib/gis/electoral-areas';
 
 /** What a bulk delete keeps about each person before the rows are removed. */
 export type PersonDeletionSnapshot = Pick<Selectable<Models['persons']>, 'id' | 'email' | 'first_name' | 'last_name'>;

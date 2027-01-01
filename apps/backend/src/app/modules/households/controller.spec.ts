@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { HouseholdsController } from './controller';
 import { HouseholdRepo } from './repositories/households.repo';
-import { resolveSeatSetId } from './electoral-areas';
+import { resolveSeatSetId } from '../../lib/gis/electoral-areas';
 import { BaseRepository } from '../../lib/base.repo';
 import type { IAuthKeyPayload } from '@common';
 

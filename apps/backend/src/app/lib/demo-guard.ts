@@ -1,7 +1,7 @@
 import { hasSettledPlan } from '@common';
 import type { Kysely, Transaction } from 'kysely';
-import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
-import { ForbiddenError } from '../../errors/app-errors';
+import type { Models } from '../../../../../libs/common/src/lib/kysely.models';
+import { ForbiddenError } from '../errors/app-errors';
 
 /**
  * Two gates, applied in a fixed order: remove the demo data first, choose a plan second.

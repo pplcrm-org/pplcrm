@@ -25,7 +25,7 @@ vi.mock('stripe', () => ({
 }));
 
 import { BaseRepository } from '../../lib/base.repo';
-import { WebhookEventWorker } from '../../lib/jobs/webhook-worker';
+import { WebhookEventWorker } from '../../jobs/webhook-worker';
 import { BillingController } from './controller';
 
 /**

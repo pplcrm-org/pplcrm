@@ -11,7 +11,7 @@ import type { AnyQB, JoinedQueryParams, QueryParams } from '../../../lib/base.re
 import { BaseRepository } from '../../../lib/base.repo';
 import { resolvePageWindow } from '../../../lib/paging';
 import { workspaceCurrencySql } from '../../../lib/workspace-currency';
-import { DONATION_TIME_ZONE, torontoDateRange, torontoMonthStart, torontoYearRange } from '../donation-time';
+import { DONATION_TIME_ZONE, torontoDateRange, torontoMonthStart, torontoYearRange } from '../../../lib/donation-time';
 
 /**
  * What document covers a gift, derived from donation_receipt_items ⋈ donation_receipts. Year-end

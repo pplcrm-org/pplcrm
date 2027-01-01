@@ -18,7 +18,7 @@ import {
   seatStatusExpression,
   seatStatusSelect,
   referencesElectoralAreas,
-} from '../../households/electoral-areas';
+} from '../../../lib/gis/electoral-areas';
 import { CustomFieldsRepo } from '../../../lib/custom-fields.repo';
 import { PERSON_OPTED_OUT_SQL } from '../../../lib/email-opt-outs.repo';
 import { listMemberIds } from '../../../lib/list-campaign';

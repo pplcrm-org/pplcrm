@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { torontoDateString } from '../../lib/pdf/pdf-common';
+import { torontoDateString } from './pdf/pdf-common';
 import {
   DONATION_TIME_ZONE,
   monthlyPaymentsThrough,

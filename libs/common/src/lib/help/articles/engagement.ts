@@ -1371,7 +1371,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'To prevent misuse, one phone number or email address can be sent at most five sign-up codes an hour and ten a day through join links. Someone who reaches that limit can try again later or sign up with their other contact. If codes can’t go by text because your workspace has used its text messages, the app asks people to use their email address instead.',
+        text: 'To prevent misuse, one phone number or email address can be sent at most five sign-up codes an hour and ten a day through join links. Someone who reaches that limit can try again later or sign up with their other contact. If codes can’t go by text because your workspace has used its text messages, the app asks people to use their email address instead. In a workspace that is in demo mode without a paid plan, no code is sent: volunteers enter the demo code **123456**.',
       },
       { kind: 'h2', id: 'join-link-limit', text: 'How many people one link accepts' },
       {

@@ -26,7 +26,7 @@ import { hashPassword } from '../../../lib/password-hash';
 import { assertStaffAccountMailAllowed } from '../../../lib/staff-account-mail-limit';
 import { tombstoneAuthUser } from '../../../lib/tombstone-user';
 import { logger } from '../../../logger';
-import { DEMO_MODE_INVITES_BLOCKED_MESSAGE, assertNotDemoMode } from '../../demo/demo-guard';
+import { DEMO_MODE_INVITES_BLOCKED_MESSAGE, assertNotDemoMode } from '../../../lib/demo-guard';
 import { AuthServiceBase, EMAIL_HAS_ACCOUNT_MESSAGE } from './auth-service-base';
 
 /** Administering the workspace's users: invitations, deactivation, deletion, the users list. */

@@ -1,7 +1,7 @@
 import type { AnyEB, AnyJoin } from './base.repo';
 import { sql } from 'kysely';
 
-import { torontoYear, torontoYearRange } from '../modules/donations/donation-time';
+import { torontoYear, torontoYearRange } from './donation-time';
 import { knockNotUndone } from './undone-knock';
 import { workspaceCurrencySql } from './workspace-currency';
 

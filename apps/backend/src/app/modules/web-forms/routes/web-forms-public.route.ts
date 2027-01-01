@@ -30,7 +30,7 @@ import { donationAmountLabel, safeRedirectUrl } from '../../../../../../../libs/
 import { PublicPageClosedError } from '../../../lib/public-submission';
 import { submissionErrorMessageOf } from '../../../lib/public-route-errors';
 import { donationPageHelmetOptions } from '../../../plugins/security-headers';
-import { DonationCheckError } from '../turnstile';
+import { DonationCheckError } from '../../../lib/turnstile';
 import { DONATION_PAGE_SCRIPT } from './donation-page-script';
 import { bindRequestTenant } from '../../../lib/tenant-context';
 

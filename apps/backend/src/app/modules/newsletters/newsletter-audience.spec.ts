@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IAuthKeyPayload } from '../../../../../../libs/common/src';
 import { BaseRepository } from '../../lib/base.repo';
 import { runWithTenant } from '../../lib/tenant-context';
-import type { NewsletterWorkspace } from '../../lib/test-utils/newsletter-workspace';
+import type { NewsletterWorkspace } from './test-utils/newsletter-workspace';
 import {
   addLabel,
   addList,
@@ -14,7 +14,7 @@ import {
   recipientsOf,
   removeNewsletterWorkspace,
   seedNewsletterWorkspace,
-} from '../../lib/test-utils/newsletter-workspace';
+} from './test-utils/newsletter-workspace';
 import { ListsController } from '../lists/controller';
 import { TagsController } from '../tags/controller';
 import { NewslettersController } from './controller';

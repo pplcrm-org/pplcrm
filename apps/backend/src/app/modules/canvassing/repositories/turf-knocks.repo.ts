@@ -6,8 +6,8 @@ import { chunk } from '../../../lib/chunk';
 import { HAS_SURVEY_ANSWERS, toSurveyAnswers, type SurveyAnswers } from '../../../lib/door-survey';
 import { localDateStartUtc, localDayAndHourReader } from '../../../lib/local-time';
 import { CONVERSATION } from '../../../lib/undone-knock';
-import { knockStands, lastUndoPerDoor } from '../lib/standing-knock';
-import { turfInCallersCampaign } from '../lib/turf-pin';
+import { knockStands, lastUndoPerDoor } from '../../../lib/standing-knock';
+import { turfInCallersCampaign } from '../../../lib/turf-pin';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
 
 export interface TurfProgress {

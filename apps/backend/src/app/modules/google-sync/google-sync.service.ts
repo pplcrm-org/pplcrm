@@ -14,7 +14,7 @@ import {
 } from '../emails/services/sync-retry-list';
 import { MailboxReconnectRequiredError } from '../emails/services/mailbox-reconnect';
 import { bracketedAddress, nameBeforeAddress, splitAddressList } from '../../lib/mail/address-list';
-import { plainTextToHtml } from '../emails/services/email-body-text';
+import { plainTextToHtml } from '../../lib/mail/email-body-text';
 import { ALL_FOLDERS } from '../../../../../../libs/common/src/lib/emails';
 import { logger } from '../../logger';
 import type { GmailAttachmentBody, GmailMessage, GmailMessageList, GmailPart } from './gmail-payload';

@@ -5,6 +5,7 @@ import { ConflictError } from '../../errors/app-errors';
 import { tenantMayUseApi } from '../../lib/api-access';
 import { BaseRepository } from '../../lib/base.repo';
 import { OutsideServiceError } from '../../lib/jobs/job-errors';
+import type { ZapierEventType } from '../../lib/jobs/job-payloads';
 import type { JobFailureHook } from '../../lib/jobs/job-failure-hook';
 import { findStaffAlertRecipient } from '../../lib/tenant-members';
 import { runWithTenant } from '../../lib/tenant-context';
@@ -18,16 +19,6 @@ const HTTP_GONE = 410;
 const DEAD_WEBHOOK_FAILED_EVENTS = 5;
 const DEAD_WEBHOOK_MIN_AGE_MS = 3 * 24 * 60 * 60 * 1000;
 const DEAD_WEBHOOK_WINDOW_MS = 6 * 24 * 60 * 60 * 1000;
-
-export const ZAPIER_EVENT_TYPES = [
-  'person_created',
-  'person_updated',
-  'person_deleted',
-  'person_tag_added',
-  'person_tag_removed',
-] as const;
-
-export type ZapierEventType = (typeof ZAPIER_EVENT_TYPES)[number];
 
 function pickPersonFields(p: Record<string, unknown>): Record<string, unknown> {
   if (!p) return {};

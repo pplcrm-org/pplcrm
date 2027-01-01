@@ -22,7 +22,7 @@ import { logger } from '../../../logger';
 import { CampaignsRepo } from '../../campaigns/repositories/campaigns.repo';
 import { SettingsRepo } from '../../settings/repositories/settings.repo';
 import { assertTenantMayAcceptDonations, type SettingsLookup } from '../donation-guards';
-import { MONTHS_PER_YEAR, monthlyPaymentsThrough, nextMonthlyPayment, torontoYear } from '../donation-time';
+import { MONTHS_PER_YEAR, monthlyPaymentsThrough, nextMonthlyPayment, torontoYear } from '../../../lib/donation-time';
 import { StripeDonationProcessor } from '../processors/stripe-processor';
 import { DonationReceiptsController } from '../receipts/controller';
 import type { KeptAmountChange } from '../receipts/services/receipt-cancellation.service';

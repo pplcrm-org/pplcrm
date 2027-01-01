@@ -8,7 +8,7 @@ import {
   removeNewsletterWorkspace,
   seedNewsletterWorkspace,
   type NewsletterWorkspace,
-} from '../../lib/test-utils/newsletter-workspace';
+} from './test-utils/newsletter-workspace';
 import { NewslettersController } from './controller';
 
 /** What the report of a sent newsletter says about the lists it went to, and the list of people who clicked. */

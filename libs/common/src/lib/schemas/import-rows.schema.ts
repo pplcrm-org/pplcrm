@@ -29,7 +29,7 @@ import { ADDRESS_MAX_LENGTH, PHONE_MAX_LENGTH } from './core.schema';
  * const ImportRow = z.object({ first_name: …, …, ...ELECTORAL_IMPORT_ROW_FIELDS });
  * ```
  *
- * The keys match `IMPORTED_AREA_SETS` in the backend's `modules/households/electoral-areas.ts`,
+ * The keys match `IMPORTED_AREA_SETS` in the backend's `lib/gis/electoral-areas.ts`,
  * which is what reads the values back out of a row, and `ELECTORAL_IMPORT_FIELDS` in
  * `libs/uxcommon/src/components/csv-import/persons-field-mapping.ts`, which is what the import
  * wizard maps a spreadsheet header onto. The backend's `electoral-import-schema.spec.ts` fails
@@ -86,7 +86,7 @@ export const PersonsImportRowObj = z.object({
   // mapped columns are silently discarded here and the service behind this endpoint never sees
   // them. The names match ELECTORAL_IMPORT_FIELDS in
   // libs/uxcommon/src/components/csv-import/persons-field-mapping.ts (what the wizard sends) and
-  // IMPORTED_AREA_SETS in modules/households/electoral-areas.ts (what reads them back out).
+  // IMPORTED_AREA_SETS in lib/gis/electoral-areas.ts (what reads them back out).
   ...ELECTORAL_IMPORT_ROW_FIELDS,
 });
 export type PersonsImportRowType = z.infer<typeof PersonsImportRowObj>;

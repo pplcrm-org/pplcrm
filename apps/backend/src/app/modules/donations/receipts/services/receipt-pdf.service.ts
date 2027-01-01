@@ -3,7 +3,7 @@ import { BadRequestError, PreconditionFailedError } from '../../../../errors/app
 import { buildAcknowledgementPdf } from '../../../../lib/pdf/acknowledgement-pdf';
 import { buildReceiptPdf, type ReceiptIssuerSnapshot } from '../../../../lib/pdf/receipt-pdf';
 import { dateColumnString, torontoDateString } from '../../../../lib/pdf/pdf-common';
-import { torontoYear } from '../../donation-time';
+import { torontoYear } from '../../../../lib/donation-time';
 import type { ReceiptsRepo } from '../../repositories/receipts.repo';
 import type { ReceiptRow } from '../../repositories/receipts.repo';
 

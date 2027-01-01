@@ -2,6 +2,7 @@ import type { LocationPrecision, IAuthKeyPayload } from '../../../../../../../li
 import { isLocationPrecision } from '../../../../../../../libs/common/src';
 import { AppError, NotFoundError } from '../../../errors/app-errors';
 import { chunk } from '../../../lib/chunk';
+import { IN_FIELD_WINDOW_MS } from '../../../lib/standing-knock';
 import { turfAssignmentExpiry } from '../../../lib/volunteer-link-policy';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import type { Transaction } from 'kysely';
@@ -10,11 +11,6 @@ import type { TurfAssignmentsRepo } from '../repositories/turf-assignments.repo'
 import type { TurfRow } from '../repositories/turfs.repo';
 import type { ResidentRow, TurfDisplayStatus, CompanionContext } from '../types';
 import { CanvassingService } from './canvassing-service.base';
-
-// A turf is "in the field" if a knock landed within this window. Exported because the
-// dashboard's field-operations card counts "knocking now" turfs with the same window —
-// two definitions of "now" would eventually disagree.
-export const IN_FIELD_WINDOW_MS = 6 * 60 * 60 * 1000;
 
 /** Every door has been tried at least once. */
 export function turfIsFinished(turf: { door_count: number; attempted: number }): boolean {

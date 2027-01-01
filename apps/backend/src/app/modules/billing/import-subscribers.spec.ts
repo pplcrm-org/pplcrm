@@ -16,7 +16,7 @@ import {
   addSubscriber,
   seedNewsletterWorkspace,
   type NewsletterWorkspace,
-} from '../../lib/test-utils/newsletter-workspace';
+} from '../newsletters/test-utils/newsletter-workspace';
 import { countNewSubscribers } from './import-subscribers';
 import { countEmailableSubscribers } from './subscriber-count';
 

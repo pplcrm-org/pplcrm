@@ -24,7 +24,7 @@ import { StorageService } from '../../../lib/storage.service';
 import { GoogleOAuthService } from '../../google-sync/google-oauth.service';
 import { MsOAuthService } from '../../ms-sync/ms-oauth.service';
 import { ATTACHMENT_TOO_LARGE_MESSAGE, materializeAttachment } from '../services/attachment-materializer';
-import { extractBodyText, previewTextFrom } from '../services/email-body-text';
+import { extractBodyText, previewTextFrom } from '../../../lib/mail/email-body-text';
 import { attachFileToGraphDraft } from './graph-attachment-upload';
 import { type AnswerTarget, markOriginalAnswered, parseForwardTarget } from './answer-marker';
 import {

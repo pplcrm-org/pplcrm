@@ -5,7 +5,7 @@ import type { CustomField, CustomFieldValue } from '@common';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import { fingerprintFull, fingerprintGeocodeRequest, fingerprintStreet } from '../../../lib/address-normalize';
 import { fileRowOf } from '../../../lib/import-rows';
-import { readImportedAreas } from '../../households/electoral-areas';
+import { readImportedAreas } from '../../../lib/gis/electoral-areas';
 import type { HouseholdRepo } from '../../households/repositories/households.repo';
 
 /**

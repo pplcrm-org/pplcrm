@@ -24,8 +24,14 @@ export class CompanionRelatedRecordsRepo extends BaseRepository<'tenants'> {
   }
 
   /** When the workspace was suspended, if it is. */
-  public findTenantSuspension(tenantId: string): Promise<Pick<TenantRow, 'suspended_at'> | undefined> {
-    return this.db.selectFrom('tenants').select('suspended_at').where('id', '=', tenantId).executeTakeFirst();
+  public findTenantSendingState(
+    tenantId: string,
+  ): Promise<Pick<TenantRow, 'suspended_at' | 'demo_mode_at' | 'subscription_plan'> | undefined> {
+    return this.db
+      .selectFrom('tenants')
+      .select(['suspended_at', 'demo_mode_at', 'subscription_plan'])
+      .where('id', '=', tenantId)
+      .executeTakeFirst();
   }
 
   /** The household that people without an address are put in. */

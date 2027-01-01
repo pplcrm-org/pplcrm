@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // `invoicePaymentsList` stands in for the one Stripe read the instalment path makes for a new-layout
 // invoice; every test asserts how many times it was called.
 const platform = vi.hoisted(() => ({ isMockMode: false, invoicePaymentsList: vi.fn() }));
-vi.mock('../stripe-platform-client', () => ({
+vi.mock('../lib/stripe-platform-client', () => ({
   get isMockMode() {
     return platform.isMockMode;
   },
@@ -14,9 +14,9 @@ vi.mock('../stripe-platform-client', () => ({
   }),
 }));
 
-import { BaseRepository } from '../base.repo';
-import { BillingWebhookService } from '../../modules/billing/services/billing-webhook.service';
-import { DonationsController } from '../../modules/donations/controller';
+import { BaseRepository } from '../lib/base.repo';
+import { BillingWebhookService } from '../modules/billing/services/billing-webhook.service';
+import { DonationsController } from '../modules/donations/controller';
 import {
   NEW_LAYOUT_API_VERSION,
   OLD_LAYOUT_API_VERSION,
@@ -27,7 +27,7 @@ import {
   oldLayoutInvoice,
   oldLayoutRefundedCharge,
   stripeEventFixture,
-} from '../test-utils/stripe-invoice-fixtures';
+} from '../lib/test-utils/stripe-invoice-fixtures';
 import { WebhookEventWorker } from './webhook-worker';
 
 const db = (BaseRepository as any)._db;
