@@ -378,6 +378,36 @@ export const CAMPAIGN_ADDON = {
   ],
 } as const;
 
+/**
+ * A workspace's own domain (`www.example.org`) for its public pages, in place of `<slug>.pplforms.com`.
+ * Sold on top of either paid plan, on the plan's billing interval. The yearly price follows
+ * `ANNUAL_PRICE_MULTIPLIER`, as the plans do.
+ *
+ * Stripe ops: two plain recurring prices, quantity 1, in STRIPE_CUSTOM_DOMAIN_PRICE_ID ($10 a month,
+ * 1000) and STRIPE_CUSTOM_DOMAIN_ANNUAL_PRICE_ID ($100 a year, 10000).
+ */
+export const CUSTOM_DOMAIN_ADDON = {
+  name: 'Custom domain',
+  /** USD a month on monthly billing. */
+  monthlyPrice: 10,
+  /** Domains a workspace can connect. */
+  domains: 1,
+} as const;
+
+/** What the Custom domain add-on costs on an interval: '$10 a month' or '$100 a year'. */
+export function customDomainPriceLabel(interval: BillingInterval): string {
+  const monthly = CUSTOM_DOMAIN_ADDON.monthlyPrice;
+  return interval === 'year' ? `${usdLabel(monthly * ANNUAL_PRICE_MULTIPLIER)} a year` : `${usdLabel(monthly)} a month`;
+}
+
+/**
+ * Whether the stored `tenants.domain_addon_status` means that the workspace has the Custom domain
+ * add-on. It keeps it while Stripe retries a failed payment, as it keeps its plan.
+ */
+export function customDomainAddonIsOn(status: string | null | undefined): boolean {
+  return hasSettledPlan(status);
+}
+
 /** USD a month for each staff seat beyond the included ones, on a plan with `sellsExtraSeats`. */
 export const EXTRA_SEAT_MONTHLY_PRICE = 20;
 

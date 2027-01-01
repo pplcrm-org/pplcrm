@@ -52,7 +52,8 @@ export type HelpArticleId =
   | 'campaigns-contexts'
   | 'campaign-jurisdictions'
   | 'district-boundaries'
-  | 'drawing-boundaries';
+  | 'drawing-boundaries'
+  | 'custom-domain';
 
 export const HELP_INDEX: readonly (HelpIndexEntry & { id: HelpArticleId })[] = [
   {
@@ -907,6 +908,27 @@ export const HELP_INDEX: readonly (HelpIndexEntry & { id: HelpArticleId })[] = [
       'gap',
       'snap',
       'vertex',
+    ],
+    category: 'Account & administration',
+  },
+  {
+    id: 'custom-domain',
+    title: 'Use your own domain',
+    summary:
+      'Show your website, forms and event pages at a domain of your own, such as www.example.org, by adding one record where you manage the domain.',
+    keywords: [
+      'custom domain',
+      'own domain',
+      'domain name',
+      'dns',
+      'cname',
+      'www',
+      'godaddy',
+      'namecheap',
+      'cloudflare',
+      'squarespace domains',
+      'web address',
+      'add-on',
     ],
     category: 'Account & administration',
   },

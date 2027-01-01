@@ -1104,6 +1104,9 @@ export {
   contactLimitFor,
   DATA_RESIDENCY_MIN_PLAN,
   planAllowsDataResidency,
+  CUSTOM_DOMAIN_ADDON,
+  customDomainPriceLabel,
+  customDomainAddonIsOn,
 } from './lib/billing/plans';
 export type {
   PlanKey,
@@ -1195,3 +1198,14 @@ export { MFA_REQUIRED_SETTING_KEY } from './lib/schemas/settings.schema';
 export * from './lib/newsletter-files';
 export * from './lib/newsletter-images';
 export { findMentions, type Mention, type MentionableUser } from './lib/mentions';
+export {
+  CUSTOM_DOMAIN_MAX,
+  CUSTOM_DOMAIN_PROBLEM_MESSAGES,
+  CUSTOM_DOMAIN_TAKEN_MESSAGE,
+  ConnectCustomDomainObj,
+  CustomDomainSchema,
+  customDomainProblem,
+  customDomainRecordName,
+  normCustomDomain,
+} from './lib/custom-domain';
+export type { CustomDomainDetail, CustomDomainProblem, CustomDomainStatus } from './lib/custom-domain';

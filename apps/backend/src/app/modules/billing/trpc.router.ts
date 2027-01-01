@@ -79,6 +79,24 @@ export const BillingRouter = router({
     await controller.resumeCampaignAddon(ctx.auth);
   }),
 
+  /** Buy the Custom domain add-on: returns the address of the Stripe page to pay on. */
+  startCustomDomainAddon: adminOrOwnerProcedure.mutation(async ({ ctx }) => {
+    await assertBillingOpen(ctx.auth.tenant_id);
+    return controller.startCustomDomainAddon(ctx.auth);
+  }),
+
+  /** End it when the period that is paid for is over. */
+  cancelCustomDomainAddon: adminOrOwnerProcedure.mutation(async ({ ctx }) => {
+    await assertBillingOpen(ctx.auth.tenant_id);
+    return controller.cancelCustomDomainAddon(ctx.auth);
+  }),
+
+  /** Undo that before it happens. */
+  resumeCustomDomainAddon: adminOrOwnerProcedure.mutation(async ({ ctx }) => {
+    await assertBillingOpen(ctx.auth.tenant_id);
+    await controller.resumeCustomDomainAddon(ctx.auth);
+  }),
+
   /** Undo a scheduled period-end cancellation before it takes effect. */
   resumeSubscription: adminOrOwnerProcedure.mutation(async ({ ctx }) => {
     await assertBillingOpen(ctx.auth.tenant_id);

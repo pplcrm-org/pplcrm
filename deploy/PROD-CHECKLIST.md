@@ -132,7 +132,9 @@ Set the backend env on `pplcrm-api` (from `.env.production.example`). Required f
       `SENDGRID_API_KEY` and `POSTMARK_SERVER_TOKEN`**, as it does for the Stripe keys and the two mail webhook
       keys): Stripe (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
       `STRIPE_PLAN_GRASSROOTS_PRICE_ID`, `STRIPE_PLAN_MOVEMENT_PRICE_ID`, `STRIPE_CAMPAIGN_ADDON_PRICE_ID`,
-      `STRIPE_EXTRA_SEAT_PRICE_ID`, `STRIPE_EXTRA_SEAT_ANNUAL_PRICE_ID`), Postmark
+      `STRIPE_EXTRA_SEAT_PRICE_ID`, `STRIPE_EXTRA_SEAT_ANNUAL_PRICE_ID`, `STRIPE_CUSTOM_DOMAIN_PRICE_ID`,
+      `STRIPE_CUSTOM_DOMAIN_ANNUAL_PRICE_ID`), Cloudflare for custom domains (`CLOUDFLARE_API_TOKEN`,
+      `CLOUDFLARE_ZONE_ID` — see `infra/pplforms-edge/README.md`, "Customers' own domains"), Postmark
       (`POSTMARK_SERVER_TOKEN`, `POSTMARK_FROM_EMAIL`, `POSTMARK_WEBHOOK_TOKEN`), SendGrid
       (`SENDGRID_API_KEY`, `SENDGRID_WEBHOOK_VERIFICATION_KEY`, `SENDGRID_FREE_TIER_SUBUSER`,
       `SENDGRID_SHARED_SENDING_DOMAIN` — see "Platform sending domain" below), Twilio

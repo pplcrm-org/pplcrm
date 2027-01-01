@@ -1,5 +1,6 @@
 import {
   ChangeWorkspaceAddressObj,
+  ConnectCustomDomainObj,
   CheckWorkspaceAddressObj,
   MAX_DNS_LABEL_LENGTH,
   UpsertSettingsInputObj,
@@ -50,6 +51,12 @@ export const SettingsRouter = router({
   changeWorkspaceAddress: adminOrOwnerProcedure
     .input(ChangeWorkspaceAddressObj)
     .mutation(({ ctx, input }) => settings.changeWorkspaceAddress(ctx.auth, input.slug)),
+  /** The Custom domain add-on and the workspace's own domain. Asks Cloudflare about a pending one. */
+  getCustomDomain: adminOrOwnerProcedure.query(({ ctx }) => settings.getCustomDomain(ctx.auth)),
+  connectCustomDomain: adminOrOwnerProcedure
+    .input(ConnectCustomDomainObj)
+    .mutation(({ ctx, input }) => settings.connectCustomDomain(ctx.auth, input.domain)),
+  disconnectCustomDomain: adminOrOwnerProcedure.mutation(({ ctx }) => settings.disconnectCustomDomain(ctx.auth)),
   createApiKey: adminOrOwnerProcedure.mutation(({ ctx }) => settings.createApiKey(ctx.auth)),
   listApiKeys: authProcedure.query(({ ctx }) => settings.listApiKeys(ctx.auth)),
   revokeApiKey: adminOrOwnerProcedure

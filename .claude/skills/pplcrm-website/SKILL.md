@@ -89,10 +89,37 @@ The public page needs `<slug>.localhost:4200`, and the dev backend's CORS accept
 `localhost:4200`. Launch the test browser with `--disable-web-security` for the public page only;
 in production the page and its API share one address. The editor at `/website` needs no such step.
 
+## The workspace's own domain (Custom domain add-on, 2027-01-03)
+
+The site, and every other public page, also opens at one domain of the customer's (`www.example.org`).
+Help article `custom-domain`; the block is `<pc-custom-domain>` in Workspace settings → Organization
+(`experiences/settings/domain/custom-domain.ts`).
+
+- **Add-on:** `CUSTOM_DOMAIN_ADDON` in `libs/common/src/lib/billing/plans.ts`: $10 a month or $100 a
+  year (the plan's interval), on Grassroots and Movement, one domain. A Stripe subscription of its own
+  with metadata `kind: 'custom_domain_addon'`, like the Campaign add-on:
+  `modules/billing/custom-domain-addon.ts`, columns `tenants.domain_addon_*`. When it ends, or the plan
+  goes Free, or the workspace is deleted, the domain is disconnected.
+- **The domain:** `tenants.custom_domain*`; rules in `libs/common/src/lib/custom-domain.ts` (a first part
+  is required, since a bare domain cannot carry a CNAME); `modules/settings/services/custom-domain.service.ts`
+  and `lib/custom-domain.ts`.
+- **One DNS record, which names the workspace:** a CNAME from the domain to `<slug>.pplforms.com` (a
+  former slug counts). It routes visitors to Cloudflare and proves that the domain's owner chose this
+  workspace. A domain is `'active'` only when its record names the workspace **and** Cloudflare serves
+  it, and only an active domain resolves. A recorded domain that never went live can be taken by
+  another workspace; a live one moves only when its record names the workspace that asks.
+- **Cloudflare for SaaS:** `lib/cloudflare-custom-hostnames.ts` registers the hostname (HTTP-validated
+  DV certificate) with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ZONE_ID`. Without them (development,
+  tests) a domain is recorded and stays pending. Setup: `infra/pplforms-edge/README.md`.
+- **Routing:** the pplforms Worker sets `?h=<host>` (and drops `t`) on a host outside `pplforms.com`;
+  `resolveTenantFromRequest` finds the workspace by it. The SPA treats a production host outside
+  `environment.staffDomains` as a public domain (`isOrganizationDomain`, and the same test in the
+  loading script of `index.html`).
+- **Links pplCRM copies or emails** stay on the pplforms address. Both addresses work.
+
 ## Not built
 
-- Custom domains (a customer's own address). The site is at `<org>.pplforms.com` only; `<org>` is the
-  workspace's address, chosen at sign-up and changeable in Workspace settings (see `pplcrm-forms`,
-  "The workspace's address").
+- A redirect from the pplforms address to the custom domain, and Apple Pay on a custom domain.
+
 - Search engines: `index.html` carries `noindex` for every page of the shell, the site included.
 - More than one page, a blog, or free-form blocks.

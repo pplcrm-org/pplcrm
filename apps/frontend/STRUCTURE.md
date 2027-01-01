@@ -433,6 +433,8 @@ apps/
             custom-fields/
               custom-fields-settings.html
               custom-fields-settings.ts
+            domain/
+              custom-domain.ts
             domains/
               domains-settings.html
               domains-settings.ts

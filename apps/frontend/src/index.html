@@ -101,8 +101,14 @@
           '/g',
         ];
         var path = location.pathname;
+        var host = location.hostname;
+        // An organization's own domain: a real domain that the staff app is not served on.
+        // Keep in step with isOrganizationDomain in shared/public-pages.ts.
+        var isOwnDomain =
+          host.indexOf('.') !== -1 && !/^[\d.]+$/.test(host) && !/(^|\.)(pplcrm\.com|pages\.dev|localhost)$/.test(host);
         var isPublic =
-          /(^|\.)pplforms\.com$/.test(location.hostname) ||
+          /(^|\.)pplforms\.com$/.test(host) ||
+          isOwnDomain ||
           pages.some(function (page) {
             return path === page || path.indexOf(page.slice(-1) === '/' ? page : page + '/') === 0;
           });

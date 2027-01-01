@@ -849,7 +849,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'It is one page, not a website builder. If you need several pages, a blog or your own domain name, use a builder such as Squarespace or Wix and put your pplCRM forms on it: see [Put a form, event or shift on your website](/help/website-embed).',
+        text: 'It is one page, not a website builder. If you need several pages or a blog, use a builder such as Squarespace or Wix and put your pplCRM forms on it: see [Put a form, event or shift on your website](/help/website-embed). To show the page at a domain of your own, such as `www.example.org`, see [Use your own domain](/help/custom-domain).',
       },
       {
         kind: 'callout',

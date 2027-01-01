@@ -211,6 +211,8 @@ export async function createSubscriptionCheckout(input: {
   metadata?: Record<string, string>;
   /** What the billing page finds in its address after the payment. */
   successQuery: string;
+  /** The page to return to, when it is not the billing page. */
+  returnUrl?: string;
 }): Promise<string | null> {
   const metadata = { ...input.metadata, tenantId: input.tenantId };
   const session = await getStripe().checkout.sessions.create({
@@ -222,8 +224,8 @@ export async function createSubscriptionCheckout(input: {
     billing_address_collection: 'required',
     customer_update: { address: 'auto', name: 'auto' },
     tax_id_collection: { enabled: true },
-    success_url: `${billingPageUrl()}?${input.successQuery}`,
-    cancel_url: billingPageUrl(),
+    success_url: `${input.returnUrl ?? billingPageUrl()}?${input.successQuery}`,
+    cancel_url: input.returnUrl ?? billingPageUrl(),
     subscription_data: { metadata },
     metadata,
   });
@@ -245,6 +247,10 @@ export interface TenantBillingRow extends StoredSubscription {
   campaign_addon_status: string | null;
   campaign_addon_ends_at: Date | null;
   campaign_addon_cancelled: boolean;
+  domain_addon_subscription_id: string | null;
+  domain_addon_status: string | null;
+  domain_addon_ends_at: Date | null;
+  domain_addon_cancelled: boolean;
   extra_staff_seats: number;
 }
 
@@ -268,6 +274,11 @@ export function asTenantBillingRow(row: unknown): TenantBillingRow | undefined {
     campaign_addon_status: typeof r['campaign_addon_status'] === 'string' ? r['campaign_addon_status'] : null,
     campaign_addon_ends_at: r['campaign_addon_ends_at'] instanceof Date ? r['campaign_addon_ends_at'] : null,
     campaign_addon_cancelled: r['campaign_addon_cancelled'] === true,
+    domain_addon_subscription_id:
+      typeof r['domain_addon_subscription_id'] === 'string' ? r['domain_addon_subscription_id'] : null,
+    domain_addon_status: typeof r['domain_addon_status'] === 'string' ? r['domain_addon_status'] : null,
+    domain_addon_ends_at: r['domain_addon_ends_at'] instanceof Date ? r['domain_addon_ends_at'] : null,
+    domain_addon_cancelled: r['domain_addon_cancelled'] === true,
     extra_staff_seats: typeof r['extra_staff_seats'] === 'number' ? r['extra_staff_seats'] : 0,
   };
 }

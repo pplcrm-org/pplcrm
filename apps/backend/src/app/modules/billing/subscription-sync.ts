@@ -34,10 +34,12 @@ function readSubscription(
 async function storedSubscriptionIds(tenantId: string): Promise<string[]> {
   const row = await BaseRepository.dbInstance
     .selectFrom('tenants')
-    .select(['stripe_subscription_id', 'campaign_addon_subscription_id'])
+    .select(['stripe_subscription_id', 'campaign_addon_subscription_id', 'domain_addon_subscription_id'])
     .where('id', '=', tenantId)
     .executeTakeFirst();
-  return [row?.stripe_subscription_id, row?.campaign_addon_subscription_id].filter((id) => id != null);
+  return [row?.stripe_subscription_id, row?.campaign_addon_subscription_id, row?.domain_addon_subscription_id].filter(
+    (id) => id != null,
+  );
 }
 
 /** Tries of the job that stops or restarts invoices. The wait grows by 30 seconds each time, so these

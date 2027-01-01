@@ -61,6 +61,7 @@ import { CustomFieldsSettings } from './custom-fields/custom-fields-settings';
 import { ModulesSettings } from './modules/modules-settings';
 import { DomainSettingsComponent } from './domains/domains-settings';
 import { WorkspaceAddress } from './address/workspace-address';
+import { CustomDomain } from './domain/custom-domain';
 import { PhoneVerification } from './phone/phone-verification';
 import { DonationsSettingsComponent } from './donations/donations-settings';
 import { MailboxProviderLogo } from './mailbox-sync/mailbox-provider-logo';
@@ -134,6 +135,7 @@ interface NavGroup {
     Notice,
     PcDatePipe,
     PhoneVerification,
+    CustomDomain,
     WorkspaceAddress,
     PlanNotice,
     RouterLink,

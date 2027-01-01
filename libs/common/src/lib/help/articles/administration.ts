@@ -251,6 +251,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
           '**Grassroots** adds a third staff seat, forms, donations, automations, lists, volunteer teams, events and API access.',
           '**Movement** adds the shared inbox and includes **5** staff seats. Each seat after that is **$20 a month**, or $200 a year with annual billing. It also has **boundary maps** and **500 address lookups a month**, which show the riding or district of a household.',
           '**Campaign add-on** adds canvassing, delivery outings, field reports, the volunteer app for unlimited volunteers, **boundary maps**, **10,000** more address lookups a month and **5** more staff seats. It costs **$99 a month** with either paid plan.',
+          '**Custom domain add-on** shows your public pages at a domain of your own, such as `www.example.org`. It costs **$10 a month**, or **$100 a year** on an annual plan, with either paid plan. See [Use your own domain](/help/custom-domain).',
           '**Enterprise**: for federations, parties, and multi-office operations with custom needs. Pricing is negotiated directly. Reach out from the [Billing](/workspace/billing) page.',
         ],
       },
@@ -909,6 +910,110 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
           'Work outward from the pins. The doors you actually have are the only part of the map that matters; empty ground can be sloppy without costing you anything.',
           'Trace a shared edge by snapping onto the neighbour’s corners rather than eyeballing a parallel line. It is faster and it removes the gap and the overlap in one go.',
           'Save after each area rather than after all of them. You find a seam problem when one shape is wrong, not when twelve are.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'custom-domain',
+    category: 'admin',
+    title: 'Use your own domain',
+    summary:
+      'Show your website, forms and event pages at a domain of your own, such as www.example.org, by adding one record where you manage the domain.',
+    keywords: [
+      'custom domain',
+      'own domain',
+      'domain name',
+      'dns',
+      'cname',
+      'www',
+      'godaddy',
+      'namecheap',
+      'cloudflare',
+      'squarespace domains',
+      'web address',
+      'add-on',
+    ],
+    related: ['settings', 'website'],
+    blocks: [
+      {
+        kind: 'p',
+        text: 'Your public pages are at your pplCRM address, such as `yourname.pplforms.com`. With the Custom domain add-on they also open at a domain you own, such as `www.example.org`: your [website](/help/website), your forms, and your event, shift and donation pages.',
+      },
+      {
+        kind: 'callout',
+        tone: 'info',
+        title: 'What it costs',
+        text: 'The add-on is $10 a month, or $100 a year if you pay for your plan by the year. It is available on the Grassroots and Movement plans and covers one domain. You buy the domain name itself separately, from a domain seller.',
+      },
+      { kind: 'h2', id: 'connect', text: 'Connect your domain' },
+      {
+        kind: 'steps',
+        items: [
+          {
+            title: 'Add the add-on',
+            detail:
+              'An owner or Admin opens [Workspace settings](/workspace), **Organization**, and finds **Your own domain** under the web address. Click **Add a custom domain** and pay on the page that opens.',
+          },
+          {
+            title: 'Enter your domain',
+            detail:
+              'Type the address you want, with its first part, such as `www.example.org` or `give.example.org`, and click **Connect domain**. pplCRM then shows one record to add.',
+          },
+          {
+            title: 'Add the record where you manage your domain',
+            detail:
+              'Sign in at the company you bought the domain from, open its DNS settings, and add a record with the three values pplCRM shows: type **CNAME**, the name (for example `www`), and the value (your pplCRM address, such as `yourname.pplforms.com`). Save it.',
+          },
+          {
+            title: 'Wait for “Live”',
+            detail:
+              'It usually takes a few minutes, and can take up to a day. Click **Check again** to look. When the page says **Live**, your domain works and has its own security certificate.',
+          },
+        ],
+      },
+      { kind: 'h2', id: 'where', text: 'Where to add the record' },
+      {
+        kind: 'p',
+        text: 'Every domain seller has a page for DNS records. The names differ a little:',
+      },
+      {
+        kind: 'list',
+        items: [
+          '**GoDaddy**: My Products, your domain, **DNS**, then **Add New Record**.',
+          '**Namecheap**: Domain List, **Manage**, **Advanced DNS**, then **Add New Record**.',
+          '**Squarespace Domains** (formerly Google Domains): Domains, your domain, **DNS**, **DNS Settings**, then **Add record**.',
+          '**Cloudflare**: your domain, **DNS**, **Records**, then **Add record**. Set **Proxy status** to **DNS only** (the grey cloud). With the orange cloud on, pplCRM cannot see the record.',
+        ],
+      },
+      {
+        kind: 'p',
+        text: 'If a record for the same name already exists (often an **A** or **CNAME** record for `www`), remove or replace it. A name can have only one.',
+      },
+      { kind: 'h2', id: 'bare', text: 'The address without www' },
+      {
+        kind: 'p',
+        text: 'A CNAME record cannot be added to a bare domain such as `example.org`, so pplCRM asks for a first part such as `www`. To make `example.org` work too, turn on **forwarding** (also called a redirect) at your domain seller, from `example.org` to `https://www.example.org`. Most sellers offer it free on the same page as the DNS records.',
+      },
+      { kind: 'h2', id: 'know', text: 'Good to know' },
+      {
+        kind: 'list',
+        items: [
+          'Your pplCRM address keeps working. Links you have already shared do not break, and the links pplCRM copies for you still use it.',
+          'The value of the record is your pplCRM address. If you later [change that address](/help/settings), the record keeps working.',
+          'One domain per workspace. To use a different one, click **Disconnect** and connect the new one.',
+          'To stop, click **End the add-on**. Your domain keeps working until the end of the period you paid for. If you move to the Free plan, the add-on ends with your plan.',
+        ],
+      },
+      { kind: 'h2', id: 'trouble', text: 'If it stays on “Waiting for DNS”' },
+      {
+        kind: 'list',
+        items: [
+          'Check the three values again. The value must be your pplCRM address exactly as shown.',
+          'Some sellers add your domain to the name by themselves. Enter only `www`, not `www.example.org`, if the result shows the domain twice.',
+          'Remove any other record for the same name.',
+          'On Cloudflare, set the record to **DNS only**.',
+          'If the page says another workspace has connected the domain, add the record first and then click **Connect domain** again. The record decides which workspace a domain belongs to.',
         ],
       },
     ],

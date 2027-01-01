@@ -71,6 +71,14 @@ export const envSchema = z.object({
   STRIPE_CAMPAIGN_ADDON_PRICE_ID: z.string().optional(),
   STRIPE_EXTRA_SEAT_PRICE_ID: z.string().optional(),
   STRIPE_EXTRA_SEAT_ANNUAL_PRICE_ID: z.string().optional(),
+  // The Custom domain add-on: $10 a month and $100 a year (CUSTOM_DOMAIN_ADDON in @common).
+  STRIPE_CUSTOM_DOMAIN_PRICE_ID: z.string().optional(),
+  STRIPE_CUSTOM_DOMAIN_ANNUAL_PRICE_ID: z.string().optional(),
+  // Cloudflare for SaaS, which issues the certificate of a customer's own domain and routes it to the
+  // pplforms Worker. The token needs "SSL and Certificates: Edit" on the zone of PUBLIC_BASE_DOMAIN.
+  // Without the two, a connected domain is only recorded and never goes live (development and tests).
+  CLOUDFLARE_API_TOKEN: z.string().trim().min(1).optional(),
+  CLOUDFLARE_ZONE_ID: z.string().trim().min(1).optional(),
   // Signing secret of the platform's CONNECT webhook endpoint ("Listen to events on connected
   // accounts") — routes donation events for every tenant's connected account; tenants no longer
   // hold webhook secrets of their own.
@@ -372,6 +380,10 @@ export const env = {
   stripeCampaignAddonPriceId: parsedEnv.STRIPE_CAMPAIGN_ADDON_PRICE_ID,
   stripeExtraSeatPriceId: parsedEnv.STRIPE_EXTRA_SEAT_PRICE_ID,
   stripeExtraSeatAnnualPriceId: parsedEnv.STRIPE_EXTRA_SEAT_ANNUAL_PRICE_ID,
+  stripeCustomDomainPriceId: parsedEnv.STRIPE_CUSTOM_DOMAIN_PRICE_ID,
+  stripeCustomDomainAnnualPriceId: parsedEnv.STRIPE_CUSTOM_DOMAIN_ANNUAL_PRICE_ID,
+  cloudflareApiToken: parsedEnv.CLOUDFLARE_API_TOKEN,
+  cloudflareZoneId: parsedEnv.CLOUDFLARE_ZONE_ID,
   stripeConnectWebhookSecret: parsedEnv.STRIPE_CONNECT_WEBHOOK_SECRET,
   donationsPlatformFeePercent: parsedEnv.DONATIONS_PLATFORM_FEE_PERCENT,
   postmarkServerToken: parsedEnv.POSTMARK_SERVER_TOKEN,

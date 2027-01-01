@@ -83,6 +83,31 @@ If `/api/*` returns the SPA HTML instead of the backend's JSON, `run_worker_firs
 effect — confirm your `wrangler` version supports it under `[assets]` and that the deploy picked up
 `wrangler.toml`.
 
+## Customers' own domains
+
+The Custom domain add-on lets a workspace show its pages at a domain of its own (`www.example.org`).
+The customer adds one CNAME record to `<slug>.pplforms.com`. Cloudflare for SaaS issues the certificate
+and sends the domain's traffic to this Worker, which names the host to the backend as `?h=`.
+
+One-time setup, in the Cloudflare dashboard of the `pplforms.com` zone:
+
+1. **SSL/TLS → Custom Hostnames**: enable Cloudflare for SaaS. The first 100 hostnames are free, then
+   each is billed monthly.
+2. **Fallback origin**: add a proxied DNS record such as `fallback.pplforms.com` (an `AAAA` record to
+   `100::` is enough, since the Worker answers every request) and set it as the fallback origin.
+3. **Worker route for custom hostnames**: add the route `*/*` for this Worker on the zone, below the
+   existing `*.pplforms.com/*`. Requests for custom hostnames arrive on the zone and match it. Add it to
+   `wrangler.toml` once it has been tried, so that a deploy keeps it.
+4. **API token**: create a token with **SSL and Certificates: Edit** on the zone. Set it and the zone id
+   on the backend as `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ZONE_ID`. Without them the backend records a
+   domain and never marks it live.
+5. **Stripe prices**: `python3 scripts/stripe-prices.py` creates the two prices
+   (`STRIPE_CUSTOM_DOMAIN_PRICE_ID`, $10 a month, and `STRIPE_CUSTOM_DOMAIN_ANNUAL_PRICE_ID`, $100 a
+   year); set both on the backend.
+
+Try it with a domain of your own before telling customers: connect it in Workspace settings →
+Organization, add the record, and wait for **Live**.
+
 ## Notes
 
 - **Body size:** uploads inherit Cloudflare's 100 MB request-body ceiling; the backend caps

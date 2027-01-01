@@ -113,6 +113,7 @@ libs/
         canvass-universes.ts
         contact-field-input.ts
         csv.ts
+        custom-domain.ts
         custom-fields.ts
         data-residency.ts
         dns-label.ts

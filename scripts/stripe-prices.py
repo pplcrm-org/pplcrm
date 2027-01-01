@@ -80,6 +80,7 @@ grassroots = product('pplCRM Grassroots', 'pplCRM Grassroots plan')
 movement = product('pplCRM Movement', 'pplCRM Movement plan')
 addon = product('pplCRM Campaign add-on', 'Canvassing, deliveries and the volunteer app, billed one month at a time')
 extra_user = product('pplCRM extra staff user', 'A staff user beyond the ones included in Movement')
+custom_domain = product('pplCRM Custom domain add-on', 'Public pages at one domain of your own')
 
 WANTED = [
     ('STRIPE_PLAN_GRASSROOTS_PRICE_ID', grassroots, 'month', GRASSROOTS),
@@ -89,6 +90,8 @@ WANTED = [
     ('STRIPE_CAMPAIGN_ADDON_PRICE_ID', addon, 'month', 9900),
     ('STRIPE_EXTRA_SEAT_PRICE_ID', extra_user, 'month', 2000),
     ('STRIPE_EXTRA_SEAT_ANNUAL_PRICE_ID', extra_user, 'year', 20000),
+    ('STRIPE_CUSTOM_DOMAIN_PRICE_ID', custom_domain, 'month', 1000),
+    ('STRIPE_CUSTOM_DOMAIN_ANNUAL_PRICE_ID', custom_domain, 'year', 10000),
 ]
 
 

@@ -1468,6 +1468,21 @@ interface Tenants
   campaign_addon_ends_at: Timestamp | null;
   /** The add-on ends at `campaign_addon_ends_at` instead of renewing. */
   campaign_addon_cancelled: Generated<boolean>;
+  /** The Custom domain add-on's own Stripe subscription. */
+  domain_addon_subscription_id: string | null;
+  /** Its Stripe status; NULL without the add-on. Read it through `customDomainAddonIsOn`. */
+  domain_addon_status: string | null;
+  /** End of the period that is paid for. */
+  domain_addon_ends_at: Timestamp | null;
+  /** The add-on ends at `domain_addon_ends_at` instead of renewing. */
+  domain_addon_cancelled: Generated<boolean>;
+  /** The workspace's own host name for its public pages, in lower case. */
+  custom_domain: string | null;
+  /** The id of that custom hostname at Cloudflare. */
+  custom_domain_hostname_id: string | null;
+  /** 'pending' until Cloudflare has seen the DNS record. NULL exactly when `custom_domain` is. */
+  custom_domain_status: 'pending' | 'active' | null;
+  custom_domain_added_at: Timestamp | null;
   /** Staff seats bought beyond the included ones (`staffSeatLimit`). Follows Stripe. */
   extra_staff_seats: Generated<number>;
   /** First day of the month `address_lookup_count` counts Google lookups for. */

@@ -50,6 +50,7 @@ import { CurrentCampaignService } from './services/current-campaign.service';
 import { ApiKeysService } from './services/api-keys.service';
 import { SenderVerificationService } from './services/sender-verification.service';
 import { VerifiedDomainsService } from './services/verified-domains.service';
+import { CustomDomainService } from './services/custom-domain.service';
 import { WorkspaceAddressService } from './services/workspace-address.service';
 
 export class SettingsController extends BaseController<'settings', SettingsRepo> {
@@ -59,6 +60,7 @@ export class SettingsController extends BaseController<'settings', SettingsRepo>
   private readonly verifiedDomains: VerifiedDomainsService;
   private readonly apiKeys: ApiKeysService;
   private readonly workspaceAddress: WorkspaceAddressService;
+  private readonly customDomain: CustomDomainService;
 
   constructor() {
     super(new SettingsRepo());
@@ -68,6 +70,7 @@ export class SettingsController extends BaseController<'settings', SettingsRepo>
     this.verifiedDomains = new VerifiedDomainsService(deps);
     this.apiKeys = new ApiKeysService(deps);
     this.workspaceAddress = new WorkspaceAddressService(deps);
+    this.customDomain = new CustomDomainService(deps);
   }
 
   public getWorkspaceAddress(auth: IAuthKeyPayload) {
@@ -80,6 +83,18 @@ export class SettingsController extends BaseController<'settings', SettingsRepo>
 
   public changeWorkspaceAddress(auth: IAuthKeyPayload, slug: string) {
     return this.workspaceAddress.change(auth, slug);
+  }
+
+  public getCustomDomain(auth: IAuthKeyPayload) {
+    return this.customDomain.getDetail(auth);
+  }
+
+  public connectCustomDomain(auth: IAuthKeyPayload, domain: string) {
+    return this.customDomain.connect(auth, domain);
+  }
+
+  public disconnectCustomDomain(auth: IAuthKeyPayload) {
+    return this.customDomain.disconnect(auth);
   }
 
   public async getCurrentCampaignId(auth: IAuthKeyPayload) {
