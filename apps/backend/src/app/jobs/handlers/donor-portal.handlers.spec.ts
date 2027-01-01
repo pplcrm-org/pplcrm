@@ -1,8 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 
+import { onDomainEvent } from '../../lib/domain-events';
 import { BaseRepository } from '../../lib/base.repo';
 import { TransactionalEmailService, type SendMailOptions } from '../../lib/mail/transactional-mail.service';
-import { handleNotifyDonorPledgeCancelled, handleSendDonorPortalLink } from './donor-portal.handlers';
+import {
+  handleNotifyDonorPledgeCancelled,
+  handleNotifyDonorPledgeFailed,
+  handleSendDonorPortalLink,
+} from './donor-portal.handlers';
 
 /**
  * The two donor-portal background jobs, called directly against real Postgres with the mail
@@ -380,6 +385,56 @@ describe('donor-portal job handlers', () => {
           .where('tenant_id', '=', seed.tenantId)
           .execute();
         expect(bells.map((bell: { message: unknown }) => bell.message)).toEqual([`${typed} ${summary}`]);
+      });
+    });
+
+    describe('when a monthly gift could not be collected', () => {
+      const addPledgeThatIs = async (status: string, personId: string): Promise<string> => {
+        const pledgeId = await addPledge(personId);
+        await db
+          .updateTable('donation_pledges')
+          .set({ status, cancelled_at: null })
+          .where('tenant_id', '=', seed.tenantId)
+          .where('id', '=', pledgeId)
+          .execute();
+        return pledgeId;
+      };
+      const failed = (pledge_id: string) =>
+        handleNotifyDonorPledgeFailed(
+          { type: 'notify-donor-pledge-failed', tenant_id: seed.tenantId, pledge_id },
+          db,
+          '77',
+        );
+
+      it('tells the admins and starts the automations', async () => {
+        const announced: unknown[] = [];
+        onDomainEvent('donation.monthly_gift_failed', (event) => {
+          announced.push(event);
+          return Promise.resolve();
+        });
+        const personId = await addPerson({ first_name: 'Dana', last_name: 'Donor' });
+        await failed(await addPledgeThatIs('past_due', personId));
+
+        expect((await notificationsFor()).map((bell) => bell.title)).toEqual(['Monthly gift could not be collected']);
+        const [mail] = await queuedMails();
+        expect(mail['subject']).toBe('A monthly gift could not be collected');
+        expect(mail['text']).toContain('Dana Donor’s CA$25.00/month gift could not be collected.');
+        expect(announced).toEqual([
+          {
+            type: 'donation.monthly_gift_failed',
+            tenantId: seed.tenantId,
+            personId,
+            triggerKey: `job:77:${personId}`,
+          },
+        ]);
+      });
+
+      it('says nothing when the gift was paid or cancelled meanwhile', async () => {
+        const personId = await addPerson({ first_name: 'Dana' });
+        await failed(await addPledgeThatIs('active', personId));
+        await failed(await addPledgeThatIs('cancelled', personId));
+        expect(await notificationsFor()).toHaveLength(0);
+        expect(await queuedMails()).toHaveLength(0);
       });
     });
 

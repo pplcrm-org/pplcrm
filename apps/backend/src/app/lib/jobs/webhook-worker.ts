@@ -703,6 +703,10 @@ export class WebhookEventWorker {
                 // stripe_subscription_id (donation_pledges_stripe_subscription_id_key UNIQUE);
                 // eventRecord.tenant_id is null when the connected-account row is missing, so a
                 // tenant filter would silently drop legitimate updates.
+                // Read before the update, which forgets what the status was. Either this event or the
+                // failed invoice arrives first, and only the first finds the pledge active.
+                const fallingBehind =
+                  mappedStatus === 'past_due' ? await this.lockActivePledges(trx, subscriptionId) : [];
                 // eslint-disable-next-line local/no-unscoped-db-query
                 const rows = await trx
                   .updateTable('donation_pledges')
@@ -717,6 +721,7 @@ export class WebhookEventWorker {
                   .returning(['id', 'tenant_id'])
                   .execute();
                 if (mappedStatus === 'cancelled') await this.enqueuePledgeCancelledNotifications(trx, rows);
+                await this.enqueuePledgePaymentFailed(trx, fallingBehind);
                 return rows;
               });
               if (transitioned.length === 0) {
@@ -754,13 +759,18 @@ export class WebhookEventWorker {
             // failed invoice can be processed after the subscription was deleted ('cancelled' is
             // final) or after Stripe gave up retrying ('unpaid' is the later state); moving either
             // back to 'past_due' would show a dead pledge as one that may still be collected.
-            // eslint-disable-next-line local/no-unscoped-db-query
-            await this.db
-              .updateTable('donation_pledges')
-              .set({ status: 'past_due', updated_at: new Date() })
-              .where('stripe_subscription_id', '=', subscriptionId)
-              .where('status', 'in', PAST_DUE_FROM_STATUSES)
-              .execute();
+            // The staff alert and the automations are queued with it, once per time it falls behind.
+            await this.db.transaction().execute(async (trx) => {
+              // eslint-disable-next-line local/no-unscoped-db-query
+              const rows = await trx
+                .updateTable('donation_pledges')
+                .set({ status: 'past_due', updated_at: new Date() })
+                .where('stripe_subscription_id', '=', subscriptionId)
+                .where('status', 'in', PAST_DUE_FROM_STATUSES)
+                .returning(['id', 'tenant_id'])
+                .execute();
+              await this.enqueuePledgePaymentFailed(trx, rows);
+            });
           } else if (isChargeRefunded && eventRecord.tenant_id) {
             // A donation charge was refunded. `amount_refunded` is Stripe's running total, so a partial
             // refund that grows to the whole amount ends as a reversal.
@@ -1026,6 +1036,47 @@ export class WebhookEventWorker {
         })
         .execute();
     }
+  }
+
+  /** The pledges of a subscription that are paid up to now, locked until the transaction ends. */
+  private lockActivePledges(
+    trx: Transaction<Models>,
+    subscriptionId: string,
+  ): Promise<Array<{ id: string; tenant_id: string }>> {
+    // Unscoped by design, as every lookup by the globally unique stripe_subscription_id here.
+    // eslint-disable-next-line local/no-unscoped-db-query
+    return trx
+      .selectFrom('donation_pledges')
+      .select(['id', 'tenant_id'])
+      .where('stripe_subscription_id', '=', subscriptionId)
+      .where('status', 'in', PAST_DUE_FROM_STATUSES)
+      .forUpdate()
+      .execute();
+  }
+
+  /** Queues the staff alert and the automations for monthly gifts that have just fallen behind. */
+  private async enqueuePledgePaymentFailed(
+    trx: Transaction<Models>,
+    rows: Array<{ id: string; tenant_id: string }>,
+  ): Promise<void> {
+    if (rows.length === 0) return;
+    await trx
+      .insertInto('background_jobs')
+      .values(
+        rows.map((row) => ({
+          tenant_id: String(row.tenant_id),
+          queue: 'default',
+          status: 'pending' as const,
+          payload: JSON.stringify({
+            type: 'notify-donor-pledge-failed',
+            tenant_id: String(row.tenant_id),
+            pledge_id: String(row.id),
+          }),
+          run_at: new Date(),
+          max_attempts: 3,
+        })),
+      )
+      .execute();
   }
 
   /**

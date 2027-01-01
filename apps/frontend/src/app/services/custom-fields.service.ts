@@ -8,7 +8,7 @@ const QUIET = { context: { skipErrorHandler: true } };
 
 /**
  * The fields the organization added to its people. Shared by the people table, the person pages, list
- * rules, imports and the settings page.
+ * rules, automation conditions, imports and the settings page.
  */
 @Service()
 export class CustomFieldsService extends TRPCService {
@@ -24,7 +24,7 @@ export class CustomFieldsService extends TRPCService {
     return this.pending;
   }
 
-  public usesOf(id: string): Promise<{ lists: string[]; people: number }> {
+  public usesOf(id: string): Promise<{ lists: string[]; automations: string[]; people: number }> {
     return this.api.customFields.usesOf.query({ id }, QUIET);
   }
 

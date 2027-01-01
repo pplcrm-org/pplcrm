@@ -76,6 +76,22 @@ const NUMERIC_OPERATORS: RuleOperator[] = [
   { value: 'isEmpty', label: 'is not set' },
 ];
 
+/** A count is never missing: nobody referred is 0. */
+const COUNT_OPERATORS: RuleOperator[] = NUMERIC_OPERATORS.filter(
+  (op) => op.value !== 'isEmpty' && op.value !== 'isNotEmpty',
+);
+
+/**
+ * What people said in the campaign's door surveys and survey forms. A rule matches when any answer
+ * does, so the "does not" comparisons are left out: they would match on some other answer.
+ */
+const SURVEY_ISSUE_OPERATORS: RuleOperator[] = [
+  { value: 'contains', label: 'include' },
+  { value: 'equals', label: 'include exactly' },
+  { value: 'isNotEmpty', label: 'is set' },
+  { value: 'isEmpty', label: 'is not set' },
+];
+
 /**
  * The household's area on the active campaign's own map. One value per household, so it can be
  * compared exactly: "Ward equals Ward 4" is a question this field can answer honestly.
@@ -182,6 +198,7 @@ export function listRuleFields(
     return [
       tag('tags'),
       tag('issues'),
+      field('survey_issues', 'text', SURVEY_ISSUE_OPERATORS),
       choice('volunteer_status'),
       choice('subscription_status'),
       choice('staff_status'),
@@ -203,7 +220,11 @@ export function listRuleFields(
       numeric('last_knock_days'),
       numeric('last_newsletter_open_days'),
       numeric('last_event_days'),
+      numeric('last_attended_days'),
+      numeric('last_no_show_days'),
       numeric('last_shift_days'),
+      field('referral_count', 'number', COUNT_OPERATORS),
+      choice('preferred_contact'),
       // The grid's own columns, so that every filter on it can become a rule.
       text('name'),
       text('first_name'),

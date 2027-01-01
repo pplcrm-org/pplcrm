@@ -120,6 +120,8 @@ export class NewsletterEventsRepo extends BaseRepository<'newsletter_events'> {
   public findClickerEmails(input: {
     tenant_id: string;
     newsletter_id: string;
+    /** Only those who clicked this link. */
+    url?: string;
   }): Promise<Pick<NewsletterEventRow, 'email'>[]> {
     return this.db
       .selectFrom('newsletter_events')
@@ -128,6 +130,7 @@ export class NewsletterEventsRepo extends BaseRepository<'newsletter_events'> {
       .where('newsletter_id', '=', input.newsletter_id)
       .where('tenant_id', '=', input.tenant_id)
       .where('event_type', '=', 'click')
+      .$if(input.url != null, (qb) => qb.where('url', '=', String(input.url)))
       .execute();
   }
 

@@ -169,13 +169,14 @@ export class CustomFieldsSettings implements OnInit {
     );
   }
 
-  /** The server refuses to delete a field that a list uses, so those lists are named instead of asking. */
+  /** The server refuses to delete a field that a list or automation uses, so those are named instead of asking. */
   private async confirmRemoval(field: CustomField): Promise<boolean> {
-    const { lists, people } = await this.customFields.usesOf(field.id);
-    if (lists.length > 0) {
+    const { lists, automations, people } = await this.customFields.usesOf(field.id);
+    const uses = [...lists, ...automations];
+    if (uses.length > 0) {
       await this.dialogs.alert({
         title: `“${field.name}” is in use`,
-        message: `Remove it from the rules of ${lists.length === 1 ? 'this list' : 'these lists'} first: ${lists.join(', ')}.`,
+        message: `Remove it from the rules of ${usesNoun(lists.length, automations.length)} first: ${uses.join(', ')}.`,
       });
       return false;
     }
@@ -209,4 +210,10 @@ export class CustomFieldsSettings implements OnInit {
       this.saving.set(false);
     }
   }
+}
+
+function usesNoun(lists: number, automations: number): string {
+  if (automations === 0) return lists === 1 ? 'this list' : 'these lists';
+  if (lists === 0) return automations === 1 ? 'this automation' : 'these automations';
+  return 'these lists and automations';
 }

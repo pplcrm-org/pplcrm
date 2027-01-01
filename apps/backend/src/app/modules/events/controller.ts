@@ -27,11 +27,13 @@ import { CampaignsRepo } from '../campaigns/repositories/campaigns.repo';
 import { publicOrgName, publicWorkspaceCurrency, publicWorkspaceTimeZone } from '../../lib/public-tenant';
 import { logger } from '../../logger';
 import { emitDomainEvent } from '../../lib/domain-events';
+import { inSavepoint } from '../../lib/savepoint';
 import { REMINDER_LEAD_MS, rescheduleReminders, wasReminded } from '../../lib/jobs/reminder-jobs';
 import { EventsRepo, type PreviousRegistration, type RegistrationStatus } from './repositories/events.repo';
 import { RegistrationJobsRepo } from './repositories/registration-jobs.repo';
 import { PublicRsvpRepo } from './repositories/public-rsvp.repo';
 
+const ATTENDANCE_SAVEPOINT = 'event_attendance';
 const DEFAULT_FIELDS = ['first_name', 'last_name', 'email', 'mobile', 'notes'];
 
 // Counters live in the shared swept limiter (lib/rate-limiter) so distinct visitor IPs on this
@@ -700,7 +702,38 @@ export class EventsController extends BaseController<'events', EventsRepo> {
       });
       if (comingBack || !reminded) await this.queueReminder(trx, event, target);
     }
+    if (status !== before.status) await this.announceAttendance(trx, auth.tenant_id, status, target);
     return result;
+  }
+
+  /**
+   * Starts the `event_attendance` automations when a guest is marked attended or no-show. A correction
+   * that is corrected back starts them once: the key names the registration and what it says.
+   */
+  public async announceAttendance(
+    trx: Transaction<Models>,
+    tenantId: string,
+    status: RegistrationStatus,
+    target: { event_id: string; person_id: string; registration_id: string },
+  ): Promise<void> {
+    if (status !== 'attended' && status !== 'no_show') return;
+    try {
+      await inSavepoint(trx, ATTENDANCE_SAVEPOINT, () =>
+        emitDomainEvent(
+          {
+            type: 'event.attendance_changed',
+            tenantId,
+            personId: target.person_id,
+            eventId: target.event_id,
+            status,
+            triggerKey: ['attendance', target.registration_id, status].join(':'),
+          },
+          trx,
+        ),
+      );
+    } catch (err: unknown) {
+      logger.error({ err, tenantId }, 'Failed to announce attendance at an event');
+    }
   }
 
   public async deleteRegistration(id: string, auth: IAuthKeyPayload) {

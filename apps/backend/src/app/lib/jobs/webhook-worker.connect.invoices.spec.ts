@@ -1,3 +1,4 @@
+import { sql } from 'kysely';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Mock the shared platform client: the worker's Connect paths must never hit the network.
@@ -369,6 +370,21 @@ describe('WebhookEventWorker — Connect subscription invoices (donation instalm
       expect(await pledgeStatus()).toBe('past_due');
       expect((await eventRow(eventId)).status).toBe('processed');
       expect(platform.invoicePaymentsList).not.toHaveBeenCalled();
+      const alerts = async (): Promise<number> =>
+        (
+          await db
+            .selectFrom('background_jobs')
+            .select('id')
+            .where('tenant_id', '=', tenantId)
+            .where(sql`payload->>'type'`, '=', 'notify-donor-pledge-failed')
+            .execute()
+        ).length;
+      expect(await alerts()).toBe(1);
+
+      // Stripe tries the card again and reports each failure. Only the first is news.
+      const again = await enqueueEvent(tenantId, invoiceEvent(layout, 'invoice.payment_failed'));
+      await (worker as any).processNextEvent(again);
+      expect(await alerts()).toBe(1);
     });
 
     it(`${layout} layout (${apiVersion}): a platform invoice.payment_failed still reaches the BillingController`, async () => {

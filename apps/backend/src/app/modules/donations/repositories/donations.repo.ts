@@ -545,6 +545,69 @@ export class DonationsRepo extends BaseRepository<'donations'> {
   }
 
   /**
+   * What the people of one household or one company gave together, in each currency, and how many of
+   * them give monthly. A campaign member sees the gifts of their campaign only, as in the ledger.
+   */
+  public async getGroupGiving(
+    tenantId: string,
+    group: { household_id: string } | { company_id: string },
+  ): Promise<{
+    totals: { currency: string; cents: number }[];
+    giftCount: number;
+    donorCount: number;
+    monthlyDonorCount: number;
+    lastGiftAt: Date | null;
+  }> {
+    const campaignId = this.campaignPin();
+    const [column, groupId] =
+      'household_id' in group
+        ? (['persons.household_id', group.household_id] as const)
+        : (['persons.company_id', group.company_id] as const);
+    const rows = await this.db
+      .selectFrom('donations')
+      .innerJoin('persons', (join) =>
+        join.onRef('persons.id', '=', 'donations.person_id').onRef('persons.tenant_id', '=', 'donations.tenant_id'),
+      )
+      .select([
+        'donations.currency',
+        'donations.person_id',
+        sql<string>`COALESCE(SUM(donations.kept_amount), 0)`.as('cents'),
+        sql<string>`COUNT(*)`.as('gifts'),
+        sql<Date>`MAX(donations.created_at)`.as('last_at'),
+      ])
+      .where('donations.tenant_id', '=', tenantId)
+      .where(column, '=', groupId)
+      .where('donations.status', '=', 'succeeded')
+      .$if(campaignId != null, (b) => b.where('donations.campaign_id', '=', String(campaignId)))
+      .groupBy(['donations.currency', 'donations.person_id'])
+      .execute();
+    const monthly = await this.db
+      .selectFrom('donation_pledges')
+      .innerJoin('persons', (join) =>
+        join
+          .onRef('persons.id', '=', 'donation_pledges.person_id')
+          .onRef('persons.tenant_id', '=', 'donation_pledges.tenant_id'),
+      )
+      .select(sql<string>`COUNT(DISTINCT donation_pledges.person_id)`.as('donors'))
+      .where('donation_pledges.tenant_id', '=', tenantId)
+      .where(column, '=', groupId)
+      .where('donation_pledges.status', '=', 'active')
+      .$if(campaignId != null, (b) => b.where('donation_pledges.campaign_id', '=', String(campaignId)))
+      .executeTakeFirst();
+
+    const totals = new Map<string, number>();
+    for (const row of rows) totals.set(row.currency, (totals.get(row.currency) ?? 0) + Number(row.cents));
+    const last = rows.map((row) => new Date(row.last_at).getTime());
+    return {
+      totals: [...totals].map(([currency, cents]) => ({ currency, cents })),
+      giftCount: rows.reduce((sum, row) => sum + Number(row.gifts), 0),
+      donorCount: new Set(rows.map((row) => String(row.person_id))).size,
+      monthlyDonorCount: Number(monthly?.donors ?? 0),
+      lastGiftAt: last.length > 0 ? new Date(Math.max(...last)) : null,
+    };
+  }
+
+  /**
    * The header tiles of the donations page in one place, computed in SQL so the page no longer
    * needs every donation row client-side. Months are calendar months in Toronto, the zone
    * every donation date is read in (donation-time.ts).

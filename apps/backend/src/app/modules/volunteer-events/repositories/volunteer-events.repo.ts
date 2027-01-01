@@ -6,6 +6,7 @@ import { appendNote } from '../../../lib/append-note';
 import type { JoinedQueryParams } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
 import { resolvePageWindow } from '../../../lib/paging';
+import { turfInCallersCampaign } from '../../../lib/turf-pin';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 
 /**
@@ -25,6 +26,11 @@ export interface PreviousShift {
   hours_worked: number | null;
   notes: string | null;
 }
+
+/** How long a canvassing outing took. One that is still open counts until its last activity. */
+const outingSeconds = sql`extract(epoch FROM coalesce(canvass_shifts.ended_at, canvass_shifts.last_activity_at) - canvass_shifts.started_at)`;
+/** The profile lists this many outings at most. The totals count all of them. */
+const MAX_OUTINGS_SHOWN = 200;
 
 const VOLUNTEER_EVENT_FULL_MESSAGE = 'This shift is full. No spots are left.';
 
@@ -453,9 +459,10 @@ export class VolunteerEventsRepo extends BaseRepository<'volunteer_events'> {
     return res ? String(res.event_id) : null;
   }
 
+  /** The shifts a person signed up for and their outings with the canvassing app, newest first. */
   public async getHistoryForPerson(input: { tenant_id: string; person_id: string }, trx?: Transaction<Models>) {
     const db = trx || this.db;
-    return db
+    const shifts = await db
       .selectFrom('volunteer_shifts')
       .innerJoin('volunteer_events', 'volunteer_events.id', 'volunteer_shifts.event_id')
       .select([
@@ -473,8 +480,41 @@ export class VolunteerEventsRepo extends BaseRepository<'volunteer_events'> {
       .where('volunteer_shifts.person_id', '=', input.person_id)
       .orderBy('volunteer_events.start_time', 'desc')
       .execute();
+    const outings = await db
+      .selectFrom('canvass_shifts')
+      .leftJoin('turfs', (join) =>
+        join.onRef('turfs.id', '=', 'canvass_shifts.turf_id').onRef('turfs.tenant_id', '=', 'canvass_shifts.tenant_id'),
+      )
+      .select([
+        'canvass_shifts.id',
+        'canvass_shifts.turf_id',
+        'canvass_shifts.started_at',
+        'canvass_shifts.ended_at',
+        'turfs.name as turf_name',
+        sql<number>`round((${outingSeconds} / 3600.0)::numeric, 1)::float8`.as('hours'),
+      ])
+      .where('canvass_shifts.tenant_id', '=', input.tenant_id)
+      .where('canvass_shifts.volunteer_person_id', '=', input.person_id)
+      .where(turfInCallersCampaign(input.tenant_id, 'canvass_shifts.turf_id'))
+      .orderBy('canvass_shifts.started_at', 'desc')
+      .limit(MAX_OUTINGS_SHOWN)
+      .execute();
+    return [
+      ...shifts.map((shift) => ({ ...shift, kind: 'shift' as const })),
+      ...outings.map((outing) => ({
+        kind: 'canvass' as const,
+        id: String(outing.id),
+        turf_id: String(outing.turf_id),
+        event_name: outing.turf_name ?? 'Canvassing',
+        start_time: outing.started_at,
+        status: outing.ended_at == null ? ('in_progress' as const) : ('attended' as const),
+        hours_worked: outing.hours,
+        notes: null,
+      })),
+    ].sort((a, b) => new Date(b.start_time).getTime() - new Date(a.start_time).getTime());
   }
 
+  /** Attended shifts and canvassing outings together, with the hours of both. */
   public async getVolunteerStats(input: { tenant_id: string; person_id: string }, trx?: Transaction<Models>) {
     const db = trx || this.db;
 
@@ -486,9 +526,21 @@ export class VolunteerEventsRepo extends BaseRepository<'volunteer_events'> {
       .where('status', '=', 'attended')
       .executeTakeFirst();
 
+    const outings = await db
+      .selectFrom('canvass_shifts')
+      .select([
+        sql<string>`count(*)`.as('outings_count'),
+        sql<string>`coalesce(sum(${outingSeconds}), 0) / 3600.0`.as('hours'),
+      ])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('volunteer_person_id', '=', input.person_id)
+      .where(turfInCallersCampaign(input.tenant_id, 'canvass_shifts.turf_id'))
+      .where('ended_at', 'is not', null)
+      .executeTakeFirst();
+
     return {
-      shifts_count: Number(result?.shifts_count ?? 0),
-      total_hours: parseFloat(String(result?.total_hours ?? '0.0')),
+      shifts_count: Number(result?.shifts_count ?? 0) + Number(outings?.outings_count ?? 0),
+      total_hours: Math.round((Number(result?.total_hours ?? 0) + Number(outings?.hours ?? 0)) * 10) / 10,
     };
   }
 }

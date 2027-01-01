@@ -9,6 +9,7 @@ import type { AnyEB } from '../../../lib/base.repo';
 import { BaseRepository } from '../../../lib/base.repo';
 import { typedPattern } from '../../../lib/like-escape';
 import { resolvePageWindow } from '../../../lib/paging';
+import { knockNotUndone } from '../../../lib/undone-knock';
 import { findUserToNotify, type AssigneeNotificationTarget } from '../../../lib/tenant-members';
 import { EmailAttachmentsRepo } from './email-attachments.repo';
 import { EmailHeadersRepo } from './email-headers.repo';
@@ -32,9 +33,17 @@ type PersonRow = Selectable<Models['persons']>;
 /** The person shown next to an email, with the name of their company if they have one. */
 export interface EmailSenderPerson extends Pick<
   PersonRow,
-  'id' | 'first_name' | 'last_name' | 'email' | 'mobile' | 'notes'
+  'id' | 'first_name' | 'last_name' | 'email' | 'mobile' | 'notes' | 'preferred_contact'
 > {
   company_name: Selectable<Models['companies']>['name'] | null;
+}
+
+/** How a sender stands with one campaign. */
+export interface SenderStanding {
+  campaign_name: string | null;
+  support_level: string | null;
+  given: { currency: string; cents: number }[];
+  last_knock: { at: Date; outcome: string } | null;
 }
 
 /**
@@ -735,11 +744,61 @@ export class EmailRepo extends BaseRepository<'emails'> {
         'persons.email',
         'persons.mobile',
         'persons.notes',
+        'persons.preferred_contact',
         'companies.name as company_name',
       ])
       .where('persons.tenant_id', '=', tenant_id)
       .where((eb) => eb.or([eb('persons.email', '=', lowerCaseEmail), eb('persons.email2', '=', lowerCaseEmail)]))
       .executeTakeFirst();
+  }
+
+  /**
+   * How a person stands with one campaign: support level, gifts and the last time somebody knocked.
+   * Shown beside an email, so the reader knows whom they are answering.
+   */
+  public async findStandingOfPerson(
+    tenant_id: string,
+    person_id: string,
+    campaign_id: string,
+  ): Promise<SenderStanding> {
+    const facts = await this.db
+      .selectFrom('campaigns')
+      .leftJoin('campaign_person_facts as f', (join) =>
+        join
+          .onRef('f.campaign_id', '=', 'campaigns.id')
+          .onRef('f.tenant_id', '=', 'campaigns.tenant_id')
+          .on('f.person_id', '=', person_id),
+      )
+      .select(['campaigns.name as campaign_name', 'f.support_level'])
+      .where('campaigns.tenant_id', '=', tenant_id)
+      .where('campaigns.id', '=', campaign_id)
+      .executeTakeFirst();
+    const gifts = await this.db
+      .selectFrom('donations')
+      .select(['currency', sql<string>`COALESCE(SUM(kept_amount), 0)`.as('cents')])
+      .where('tenant_id', '=', tenant_id)
+      .where('person_id', '=', person_id)
+      .where('campaign_id', '=', campaign_id)
+      .where('status', '=', 'succeeded')
+      .groupBy('currency')
+      .execute();
+    const knock = await this.db
+      .selectFrom('turf_knocks as k')
+      .innerJoin('turfs as t', (join) => join.onRef('t.id', '=', 'k.turf_id').onRef('t.tenant_id', '=', 'k.tenant_id'))
+      .select(['k.knocked_at', 'k.outcome'])
+      .where('k.tenant_id', '=', tenant_id)
+      .where('k.person_id', '=', person_id)
+      .where('t.campaign_id', '=', campaign_id)
+      .where(knockNotUndone('k'))
+      .orderBy('k.knocked_at', 'desc')
+      .limit(1)
+      .executeTakeFirst();
+    return {
+      campaign_name: facts?.campaign_name ?? null,
+      support_level: facts?.support_level ?? null,
+      given: gifts.map((gift) => ({ currency: gift.currency, cents: Number(gift.cents) })),
+      last_knock: knock ? { at: knock.knocked_at, outcome: knock.outcome } : null,
+    };
   }
 
   /** The tags and issues attached to a person. */

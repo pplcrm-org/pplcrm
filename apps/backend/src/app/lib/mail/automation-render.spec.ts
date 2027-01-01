@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { sanitizeEmailDocument } from './sanitize-util';
-import { fillTextTokens, renderAutomationHtml, renderAutomationParts } from './automation-render';
+import { asksForGivingPage, fillTextTokens, renderAutomationHtml, renderAutomationParts } from './automation-render';
 
 const OPTIONS = { baseUrl: 'https://app.test' };
 const render = async (content: string, first_name: string | null, last_name: string | null = null): Promise<string> =>
@@ -52,6 +52,32 @@ describe('renderAutomationHtml', () => {
     expect(await render('<p>Hi {{first_name}} &amp; friends {{last_name}}</p>', null)).toBe(
       '<p>Hi there &amp; friends </p>',
     );
+  });
+});
+
+describe('{GivingPageUrl}', () => {
+  const donor = {
+    email: 'a@x.test',
+    first_name: null,
+    last_name: null,
+    givingPageUrl: 'https://maple.pplforms.com/g/tok',
+  };
+
+  it('is the whole address, in text and as a link', () => {
+    expect(renderAutomationHtml('<a href="{GivingPageUrl}">{GivingPageUrl}</a>', donor, OPTIONS)).toBe(
+      '<a href="https://maple.pplforms.com/g/tok">https://maple.pplforms.com/g/tok</a>',
+    );
+    expect(fillTextTokens('Go to {GivingPageUrl}', donor)).toBe('Go to https://maple.pplforms.com/g/tok');
+  });
+
+  it('is asked for only by an email that uses it', () => {
+    const step = (html_content: string | null, plain_text_content: string | null = null) => ({
+      html_content,
+      plain_text_content,
+    });
+    expect(asksForGivingPage(step('<p>{GivingPageUrl}</p>'))).toBe(true);
+    expect(asksForGivingPage(step(null, '{givingpageurl|ask us}'))).toBe(true);
+    expect(asksForGivingPage(step('<p>{FirstName}</p>'))).toBe(false);
   });
 });
 

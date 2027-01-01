@@ -32,6 +32,7 @@ const AFTER_RESTORE: Readonly<Record<Exclude<JobType, CronJobType>, AfterRestore
   'send-newsletter': 'newsletter',
 
   'notify-donor-pledge-cancelled': 'drop',
+  'notify-donor-pledge-failed': 'drop',
   process_mentions: 'drop',
   'run-year-end-statements': 'drop',
   'send-automation-email': 'drop',

@@ -10,8 +10,15 @@ import { CustomFieldsRepo, type CustomFieldUse } from '../../lib/custom-fields.r
 
 const FIELD_GONE_MESSAGE = 'This field no longer exists. Reload the page.';
 
-/** How many list names a refusal shows. */
-const LISTS_NAMED = 3;
+/** How many names a refusal shows, of lists and of automations. */
+const NAMES_SHOWN = 3;
+
+function namesOf(names: readonly string[], one: string, several: string): string[] {
+  if (names.length === 0) return [];
+  const more = names.length - NAMES_SHOWN;
+  const shown = names.slice(0, NAMES_SHOWN).map((name) => `“${name}”`);
+  return [`${names.length === 1 ? one : several} ${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''}`];
+}
 
 function refuseTakenName(fields: readonly CustomField[], name: string, ownId?: string): void {
   const taken = fields.find((field) => field.id !== ownId && field.name.toLowerCase() === name.toLowerCase());
@@ -81,22 +88,22 @@ export class CustomFieldsController {
   }
 
   /**
-   * Deletes a field with its values. Refused while a list uses it: a rule on a field that does not
-   * exist cannot be answered, so the list could no longer be brought up to date.
+   * Deletes a field with its values. Refused while a list or an automation uses it: a rule on a field
+   * that does not exist cannot be answered, so the list could no longer be brought up to date and the
+   * automation would start for nobody.
    */
   public async delete(id: string, auth: IAuthKeyPayload): Promise<void> {
     await this.repo.transaction().execute(async (trx) => {
       await this.repo.lockFields(auth.tenant_id, trx);
       const fields = await this.repo.list(auth.tenant_id, trx);
       if (!fields.some((field) => field.id === id)) throw new NotFoundError(FIELD_GONE_MESSAGE);
-      const { lists } = await this.repo.usesOf(auth.tenant_id, id, trx);
-      if (lists.length > 0) {
-        const named = lists.slice(0, LISTS_NAMED).map((name) => `“${name}”`);
-        const more = lists.length - named.length;
-        throw new ConflictError(
-          `This field is used by ${lists.length === 1 ? 'the list' : 'the lists'} ${named.join(', ')}` +
-            `${more > 0 ? ` and ${more} more` : ''}. Remove it from their rules first.`,
-        );
+      const { lists, automations } = await this.repo.usesOf(auth.tenant_id, id, trx);
+      const uses = [
+        ...namesOf(lists, 'the list', 'the lists'),
+        ...namesOf(automations, 'the automation', 'the automations'),
+      ];
+      if (uses.length > 0) {
+        throw new ConflictError(`This field is used by ${uses.join(' and ')}. Remove it from their rules first.`);
       }
       await this.repo.deleteField(auth.tenant_id, id, trx);
     });

@@ -4,6 +4,7 @@ import type { Transaction } from 'kysely';
 import type { Models } from '../../../../../libs/common/src/lib/kysely.models';
 import type { DomainEvent, DomainEventDb } from '../lib/domain-events';
 import { onDomainEvent } from '../lib/domain-events';
+import { providePersonRulesMatcher } from '../lib/person-rules';
 
 /**
  * Who reacts to the events modules announce (see `lib/domain-events.ts`). This file and
@@ -82,7 +83,34 @@ function installWorkflowSubscribers(): void {
   );
   onDomainEvent('payment.event', (event, db) => triggerWorkflow(event, 'payment_event', event.stripeEventType, db));
   onDomainEvent('web_form.submitted', (event, db) => triggerWorkflow(event, 'web_form_submitted', event.formId, db));
+  onDomainEvent('event.attendance_changed', (event, db) =>
+    triggerWorkflow(event, 'event_attendance', event.status, db, event.triggerKey),
+  );
+  onDomainEvent('door.result_recorded', (event, db) =>
+    triggerWorkflow(event, 'door_result', event.result, db, event.triggerKey),
+  );
+  onDomainEvent('donation.monthly_gift_failed', (event, db) =>
+    triggerWorkflow(event, 'monthly_gift_failed', null, db, event.triggerKey),
+  );
   onDomainEvent('sign.delivered', (event, db) => triggerWorkflow(event, 'sign_delivered', null, db));
+}
+
+/** The People module answers which people meet the conditions of an automation. */
+function installPersonRules(): void {
+  providePersonRulesMatcher(async ({ tenantId, personIds, rules, campaignId }, db) => {
+    const { PersonsGridQueryRepo } = await import('./persons/repositories/persons-grid-query.repo');
+    const options: Record<string, unknown> = { advancedFilterModel: rules, campaignId: campaignId ?? undefined };
+    const { rows } = await new PersonsGridQueryRepo().getAllWithAddress(
+      {
+        tenant_id: tenantId,
+        options,
+        personIds,
+        idsOnly: { limit: personIds.length },
+      },
+      isTransaction(db) ? db : undefined,
+    );
+    return new Set(rows.map((row) => String(row['id'])));
+  });
 }
 
 /**
@@ -127,6 +155,19 @@ function installHouseholdSubscribers(): void {
   });
 }
 
+function findNameAndEmail(
+  db: DomainEventDb,
+  tenantId: string,
+  personId: string,
+): Promise<{ email: string | null; first_name: string | null; last_name: string | null } | undefined> {
+  return db
+    .selectFrom('persons')
+    .select(['first_name', 'last_name', 'email'])
+    .where('tenant_id', '=', tenantId)
+    .where('id', '=', personId)
+    .executeTakeFirst();
+}
+
 /**
  * Zapier hears about every created person and every added tag that is announced, wherever it came
  * from: the CRM and the API, a public form, an event registration, a volunteer signup, a door, a
@@ -160,6 +201,80 @@ function installZapierSubscribers(): void {
       'person_updated',
       pickPersonFields(event.person),
     );
+  });
+  onDomainEvent('donation.received', async (event, db) => {
+    const { queueZapierTrigger } = await import('./zapier/zapier.service');
+    const conn = db ?? (await defaultDb());
+    const gift = await conn
+      .selectFrom('donations')
+      .innerJoin('persons', (join) =>
+        join.onRef('persons.id', '=', 'donations.person_id').onRef('persons.tenant_id', '=', 'donations.tenant_id'),
+      )
+      .select([
+        'donations.amount',
+        'donations.currency',
+        'donations.pledge_id',
+        'donations.created_at',
+        'persons.first_name',
+        'persons.last_name',
+        'persons.email',
+      ])
+      .where('donations.tenant_id', '=', event.tenantId)
+      .where('donations.id', '=', event.donationId)
+      .executeTakeFirst();
+    if (!gift) return;
+    await queueZapierTrigger(conn, event.tenantId, 'donation_received', {
+      donation_id: event.donationId,
+      person_id: event.personId,
+      first_name: gift.first_name,
+      last_name: gift.last_name,
+      email: gift.email,
+      amount: (Number(gift.amount) / 100).toFixed(2),
+      currency: String(gift.currency).toUpperCase(),
+      is_monthly: gift.pledge_id != null,
+      donated_at: gift.created_at,
+    });
+  });
+  onDomainEvent('web_form.submitted', async (event, db) => {
+    const { queueZapierTrigger } = await import('./zapier/zapier.service');
+    const conn = db ?? (await defaultDb());
+    const [form, person] = [
+      await conn
+        .selectFrom('web_forms')
+        .select('name')
+        .where('tenant_id', '=', event.tenantId)
+        .where('id', '=', event.formId)
+        .executeTakeFirst(),
+      await findNameAndEmail(conn, event.tenantId, event.personId),
+    ];
+    if (!form || !person) return;
+    await queueZapierTrigger(conn, event.tenantId, 'form_submitted', {
+      form_id: event.formId,
+      form_name: form.name,
+      person_id: event.personId,
+      ...person,
+    });
+  });
+  onDomainEvent('event.registered', async (event, db) => {
+    const { queueZapierTrigger } = await import('./zapier/zapier.service');
+    const conn = db ?? (await defaultDb());
+    const [registeredFor, person] = [
+      await conn
+        .selectFrom('events')
+        .select(['name', 'start_time'])
+        .where('tenant_id', '=', event.tenantId)
+        .where('id', '=', event.eventId)
+        .executeTakeFirst(),
+      await findNameAndEmail(conn, event.tenantId, event.personId),
+    ];
+    if (!registeredFor || !person) return;
+    await queueZapierTrigger(conn, event.tenantId, 'event_registered', {
+      event_id: event.eventId,
+      event_name: registeredFor.name,
+      event_start: registeredFor.start_time,
+      person_id: event.personId,
+      ...person,
+    });
   });
   onDomainEvent('people.deleted', async (event, db) => {
     const { queueZapierTriggers } = await import('./zapier/zapier.service');
@@ -228,6 +343,7 @@ export function installDomainEventSubscribers(): void {
   installed = true;
   installHouseholdSubscribers();
   installWorkflowSubscribers();
+  installPersonRules();
   installBillingSubscribers();
   installZapierSubscribers();
 }

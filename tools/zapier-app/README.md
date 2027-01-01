@@ -13,6 +13,9 @@ with the Zapier CLI, by hand, by whoever owns the Zapier developer account.
 | Trigger (REST hook) | `person_deleted`     | same, on person delete                               |
 | Trigger (REST hook) | `person_tag_added`   | same, on tag add                                     |
 | Trigger (REST hook) | `person_tag_removed` | same, on tag remove                                  |
+| Trigger (REST hook) | `donation_received`  | same, on a gift                                      |
+| Trigger (REST hook) | `form_submitted`     | same, on a form response (no answers)                |
+| Trigger (REST hook) | `event_registered`   | same, on an event registration                       |
 | Action              | `upsert_person`      | `POST /api/zapier/persons/upsert`                    |
 | Action              | `add_tag`            | `POST /api/zapier/persons/tag`                       |
 | Action              | `remove_tag`         | `POST /api/zapier/persons/untag`                     |

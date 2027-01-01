@@ -129,6 +129,11 @@ const JOBS: { [K in JobType]: [Omit<Extract<JobPayload, { type: K }>, 'type'>, u
       donorPortal.handleNotifyDonorPledgeCancelled,
       (job) => [job, db],
     ],
+    'notify-donor-pledge-failed': [
+      { tenant_id, pledge_id: '3' },
+      donorPortal.handleNotifyDonorPledgeFailed,
+      (job) => [job, db, JOB_ID],
+    ],
     refresh_list: [{ tenant_id, list_id: '3', user_id }, maintenance.handleRefreshList, (job) => [job]],
     trigger_list_joined: [
       { tenant_id, list_id: '3', person_ids: ['4'] },

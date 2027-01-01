@@ -25,6 +25,9 @@ export const ZAPIER_EVENT_TYPES = [
   'person_deleted',
   'person_tag_added',
   'person_tag_removed',
+  'donation_received',
+  'form_submitted',
+  'event_registered',
 ] as const;
 
 export type ZapierEventType = (typeof ZAPIER_EVENT_TYPES)[number];

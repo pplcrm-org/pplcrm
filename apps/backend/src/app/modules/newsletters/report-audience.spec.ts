@@ -102,6 +102,26 @@ describe('the report of a newsletter', () => {
       expect(await membersOf(list.id)).toEqual([amal, chen].sort());
     });
 
+    it('of one link takes only those who clicked that link', async () => {
+      const id = await addNewsletter(w, { status: 'sent', name: 'June' });
+      const [volunteer, donate] = ['https://example.com/volunteer', 'https://example.com/donate'];
+      await addEvent(id, 'amal', 'click');
+      await db.updateTable('newsletter_events').set({ url: volunteer }).where('newsletter_id', '=', id).execute();
+      await addEvent(id, 'chen', 'click');
+      await db
+        .updateTable('newsletter_events')
+        .set({ url: donate })
+        .where('newsletter_id', '=', id)
+        .where('url', 'is', null)
+        .execute();
+
+      const list = await newsletters.createClickersList(w.auth, id, volunteer);
+      expect(await membersOf(list.id)).toEqual([amal]);
+      await expect(newsletters.createClickersList(w.auth, id, 'https://example.com/other')).rejects.toThrow(
+        'no longer know who clicked this link',
+      );
+    });
+
     it('a second list for the same newsletter gets another name', async () => {
       const id = await addNewsletter(w, { status: 'sent', name: 'June' });
       await addEvent(id, 'amal', 'click');

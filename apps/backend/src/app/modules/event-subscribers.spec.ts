@@ -137,10 +137,11 @@ describe('domain event subscribers', () => {
     [{ type: 'person.joined_list', listId: '7' }, 'list_joined', '7'],
     [{ type: 'volunteer.signed_up', eventId: '8' }, 'volunteer_signup', '8'],
     [{ type: 'volunteer.shift_status_changed', status: 'attended' }, 'volunteer_shift_status', 'attended'],
-    [{ type: 'event.registered', eventId: '9' }, 'event_registered', '9'],
+    [{ type: 'event.attendance_changed', eventId: '9', status: 'no_show' }, 'event_attendance', 'no_show'],
+    [{ type: 'door.result_recorded', result: 'supporter' }, 'door_result', 'supporter'],
+    [{ type: 'donation.monthly_gift_failed' }, 'monthly_gift_failed', null],
     [{ type: 'donation.first_gift_recorded' }, 'donation_recorded', null],
     [{ type: 'payment.event', stripeEventType: 'invoice.paid' }, 'payment_event', 'invoice.paid'],
-    [{ type: 'web_form.submitted', formId: '11' }, 'web_form_submitted', '11'],
     [{ type: 'sign.delivered' }, 'sign_delivered', null],
   ] as const)('%o starts the %s automations', async (event, triggerType, triggerEventId) => {
     await emitDomainEvent({ tenantId: '10', personId: '20', ...event });

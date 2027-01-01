@@ -348,6 +348,11 @@ export class EventCheckinService {
       await this.announce(trx, { type: 'person.created', tenantId: tenant_id, personId, origin: 'event_registration' });
     }
     await this.announce(trx, { type: 'event.registered', tenantId: tenant_id, personId, eventId: event_id });
+    await this.events.announceAttendance(trx, tenant_id, 'attended', {
+      event_id,
+      person_id: personId,
+      registration_id: id,
+    });
     return { registration_id: id };
   }
 

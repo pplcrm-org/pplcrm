@@ -15,7 +15,11 @@ import { handlePurgeCanvassPings } from './handlers/canvass-live.handlers';
 import { handleSweepNewsletterImages } from './handlers/newsletter-images.handlers';
 import { handleRefreshDashboardStats, handleRefreshDashboardStatsTenant } from './handlers/dashboard-stats.handlers';
 import { handlePerformScheduledDeletions } from './handlers/deletions.handlers';
-import { handleNotifyDonorPledgeCancelled, handleSendDonorPortalLink } from './handlers/donor-portal.handlers';
+import {
+  handleNotifyDonorPledgeCancelled,
+  handleNotifyDonorPledgeFailed,
+  handleSendDonorPortalLink,
+} from './handlers/donor-portal.handlers';
 import { handleMaterializeDemoAttachments } from './handlers/demo.handlers';
 import { handleExportCsv } from './handlers/export.handlers';
 import { handleImportCsvJob, handleLegacyImportJob } from './handlers/import.handlers';
@@ -153,6 +157,9 @@ export async function executeJob(
       break;
     case 'notify-donor-pledge-cancelled':
       await handleNotifyDonorPledgeCancelled(job, db);
+      break;
+    case 'notify-donor-pledge-failed':
+      await handleNotifyDonorPledgeFailed(job, db, jobId);
       break;
     case 'refresh_list':
       await handleRefreshList(job);

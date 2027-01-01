@@ -74,6 +74,7 @@ apps/
           2026-12-31-i-team-lead-workspace.ts
           2026-12-31-k-boundary-set-size.ts
           2026-12-31-l-email-sender-name.ts
+          2026-12-31-m-automation-conditions-campaign.ts
           schema.sql
         config/
           email-folders.config.ts
@@ -273,6 +274,7 @@ apps/
           password-hash.ts
           person-activity-label.ts
           person-public-id.ts
+          person-rules.ts
           plan-gate.ts
           profile-preferences.ts
           public-event-answers.ts
@@ -302,12 +304,14 @@ apps/
           storage.service.ts
           stripe-errors.ts
           stripe-platform-client.ts
+          survey-issues.ts
           tag-rules.ts
           tenant-context.ts
           tenant-members.ts
           token-hash.ts
           tombstone-user.ts
           trust-proxy.ts
+          turf-pin.ts
           undone-knock.ts
           upload-content-types.ts
           uploaded-file-size.ts
@@ -406,7 +410,6 @@ apps/
               report-window.ts
               standing-knock.ts
               turf-boundary.ts
-              turf-pin.ts
             repositories/
               canvass-shifts.repo.ts
               turf-assignments.repo.ts
@@ -810,6 +813,7 @@ apps/
               workflows.repo.ts
             automation-consent.ts
             controller.ts
+            enrollment-conditions.ts
             trpc.router.ts
           zapier/
             zapier-inbound.route.ts

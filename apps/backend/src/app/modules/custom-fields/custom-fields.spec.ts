@@ -23,6 +23,7 @@ import { TransactionalEmailService } from '../../lib/mail/transactional-mail.ser
 import { StorageService } from '../../lib/storage.service';
 import { removeMergeWorkspace, seedMergeWorkspace, type MergeWorkspace } from '../../lib/test-utils/merge-workspace';
 import { exportFilterProblem } from '../exports/export-filters';
+import { peopleMeetingConditions } from '../workflows/enrollment-conditions';
 import { PersonsRepo } from '../persons/repositories/persons.repo';
 import { PersonsService } from '../persons/services/persons.service';
 import { CustomFieldsController } from './controller';
@@ -136,9 +137,37 @@ describe('custom fields', () => {
     it('deletes a field with its values, and leaves the other values', async () => {
       const [gone, kept] = [await add('Gone', 'text'), await add('Kept', 'text')];
       const ada = await addPerson('Ada', { [gone]: 'x', [kept]: 'y' });
-      expect(await fields.usesOf(gone, ws.auth)).toEqual({ lists: [], people: 1 });
+      expect(await fields.usesOf(gone, ws.auth)).toEqual({ lists: [], automations: [], people: 1 });
       await fields.delete(gone, ws.auth);
       expect(await stored(ada)).toEqual({ [kept]: 'y' });
+    });
+
+    it('refuses to delete a field that an automation uses, and an automation reads the value', async () => {
+      const size = await add('Size', 'choice', ['S', 'M']);
+      const [ada, bo] = [await addPerson('Ada', { [size]: 'M' }), await addPerson('Bo', { [size]: 'S' })];
+      const { advancedFilterModel: conditions } = rule(customFieldKey(size), 'equals', 'M');
+      const workflow = { conditions, conditions_campaign_id: null };
+      const people = await db.selectFrom('persons').selectAll().where('id', 'in', [ada, bo]).execute();
+      expect([...(await peopleMeetingConditions(workflow, ws.tenantId, people))]).toEqual([ada]);
+
+      await db
+        .insertInto('workflows')
+        .values({
+          tenant_id: ws.tenantId,
+          name: 'Order shirts',
+          trigger_type: 'manual',
+          status: 'draft',
+          conditions: JSON.stringify(conditions),
+          createdby_id: ws.userId,
+          updatedby_id: ws.userId,
+        })
+        .execute();
+      await expect(fields.delete(size, ws.auth)).rejects.toThrow('used by the automation “Order shirts”');
+      await db.deleteFrom('workflows').where('tenant_id', '=', ws.tenantId).execute();
+
+      // A field that is gone has no answer, so the automation starts for nobody instead of everybody.
+      const gone = rule(customFieldKey('999999'), 'equals', 'M')['advancedFilterModel'];
+      expect((await peopleMeetingConditions({ ...workflow, conditions: gone }, ws.tenantId, people)).size).toBe(0);
     });
 
     it('refuses to delete a field that a list uses, and names the list', async () => {

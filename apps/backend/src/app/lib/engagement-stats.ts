@@ -13,10 +13,13 @@ import { workspaceCurrencySql } from './workspace-currency';
  * select list is all correlated scalar subqueries, so it returns exactly one row per parent
  * and never multiplies the outer row (same reasoning as the `hd_areas` electoral lateral).
  *
+ * Volunteering is a volunteer shift or an outing with the canvassing app, whichever is later.
+ * `referral_count` counts the people whose "Referred by" connection names this person.
+ *
  * Campaign scoping: donations, pledges, knocks and event registrations are facts of one
  * campaign context, so they filter on the caller's `options.campaignId` — same contract as
  * `campaign_person_facts` ('0' matches nothing, and a stored list definition gets the list's
- * own campaign merged in by scopedDefinition). Newsletter opens and volunteer shifts are
+ * own campaign merged in by scopedDefinition). Newsletter opens, volunteering and referrals are
  * tenant-wide: an open is an open, and `volunteer_events` carries no campaign column.
  *
  * "Days ago" fields are NULL when the thing never happened, which the rule builder's
@@ -29,7 +32,10 @@ export const PERSON_STATS_RULE_FIELDS = [
   'last_knock_days',
   'last_newsletter_open_days',
   'last_event_days',
+  'last_attended_days',
+  'last_no_show_days',
   'last_shift_days',
+  'referral_count',
 ] as const;
 
 /** Households have doors, not wallets or inboxes — only knock recency applies. */
@@ -74,7 +80,10 @@ export function personStatsMapping(): Record<string, { col: string; isCast?: boo
     last_knock_days: { col: 'pstats.last_knock_days', numeric: true },
     last_newsletter_open_days: { col: 'pstats.last_newsletter_open_days', numeric: true },
     last_event_days: { col: 'pstats.last_event_days', numeric: true },
+    last_attended_days: { col: 'pstats.last_attended_days', numeric: true },
+    last_no_show_days: { col: 'pstats.last_no_show_days', numeric: true },
     last_shift_days: { col: 'pstats.last_shift_days', numeric: true },
+    referral_count: { col: 'pstats.referral_count', numeric: true },
   };
 }
 
@@ -155,6 +164,8 @@ export function personStatsLateral(eb: AnyEB, campaignId: string) {
         .where('er.status', '<>', 'cancelled')
         .where('ev.campaign_id', '=', campaignId)
         .as('last_event_days'),
+      lastEventWithStatus(eb, campaignId, 'attended').as('last_attended_days'),
+      lastEventWithStatus(eb, campaignId, 'no_show').as('last_no_show_days'),
       eb
         .selectFrom('volunteer_shifts as vs')
         .innerJoin('volunteer_events as ve', (join: AnyJoin) =>
@@ -162,14 +173,50 @@ export function personStatsLateral(eb: AnyEB, campaignId: string) {
         )
         // The shift's own start time, not the signup date — "when they last served". Future
         // signups deliberately don't count until the shift has happened.
-        .select(sql<number | null>`(current_date - max(ve.start_time)::date)`.as('v'))
+        // GREATEST skips a NULL, so either kind of volunteering is enough.
+        .select(
+          sql<number | null>`(current_date - greatest(max(ve.start_time), (
+            SELECT max(cs.started_at) FROM canvass_shifts AS cs
+            WHERE cs.tenant_id = persons.tenant_id AND cs.volunteer_person_id = persons.id
+          ))::date)`.as('v'),
+        )
         .whereRef('vs.tenant_id', '=', 'persons.tenant_id')
         .whereRef('vs.person_id', '=', 'persons.id')
         .where('vs.status', '<>', 'cancelled')
         .where('ve.start_time', '<=', sql`now()`)
         .as('last_shift_days'),
+      // Entered from either side: "Referred by" on the new person, or "Referred to" on this one.
+      eb
+        .selectFrom('person_connections as pc')
+        .select(
+          sql<number>`count(DISTINCT CASE WHEN pc.relation_type = 'referred_by' THEN pc.from_person_id ELSE pc.to_person_id END)`.as(
+            'v',
+          ),
+        )
+        .whereRef('pc.tenant_id', '=', 'persons.tenant_id')
+        .where((w: AnyEB) =>
+          w.or([
+            w.and([w('pc.relation_type', '=', 'referred_by'), w('pc.to_person_id', '=', w.ref('persons.id'))]),
+            w.and([w('pc.relation_type', '=', 'referred_to'), w('pc.from_person_id', '=', w.ref('persons.id'))]),
+          ]),
+        )
+        .as('referral_count'),
     ])
     .as('pstats');
+}
+
+/** Days since the last event of this campaign that ended with this attendance, by the date of the event. */
+function lastEventWithStatus(eb: AnyEB, campaignId: string, status: 'attended' | 'no_show') {
+  return eb
+    .selectFrom('event_registrations as er')
+    .innerJoin('events as ev', (join: AnyJoin) =>
+      join.onRef('ev.id', '=', 'er.event_id').onRef('ev.tenant_id', '=', 'er.tenant_id'),
+    )
+    .select(sql<number | null>`(current_date - max(ev.start_time)::date)`.as('v'))
+    .whereRef('er.tenant_id', '=', 'persons.tenant_id')
+    .whereRef('er.person_id', '=', 'persons.id')
+    .where('er.status', '=', status)
+    .where('ev.campaign_id', '=', campaignId);
 }
 
 /** The household-stats lateral: knock recency correlated to the outer `households` row.

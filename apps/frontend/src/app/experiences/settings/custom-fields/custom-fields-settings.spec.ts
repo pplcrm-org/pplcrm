@@ -126,17 +126,19 @@ describe('the custom fields page', () => {
     expect(service.reorder).toHaveBeenCalledWith(['9', '7']);
   });
 
-  it('names the lists that use a field instead of deleting it', async () => {
+  it('names the lists and automations that use a field instead of deleting it', async () => {
     await open([SHIRT]);
-    service.usesOf.mockResolvedValue({ lists: ['Volunteers in M'], people: 4 });
+    service.usesOf.mockResolvedValue({ lists: ['Volunteers in M'], automations: ['Order shirts'], people: 4 });
     await press('Delete');
-    expect(dialogs.alert.mock.calls[0]?.[0].message).toContain('Volunteers in M');
+    expect(dialogs.alert.mock.calls[0]?.[0].message).toContain(
+      'these lists and automations first: Volunteers in M, Order shirts',
+    );
     expect(service.delete).not.toHaveBeenCalled();
   });
 
   it('says how many people lose a value, and deletes only after a yes', async () => {
     await open([SHIRT]);
-    service.usesOf.mockResolvedValue({ lists: [], people: 4 });
+    service.usesOf.mockResolvedValue({ lists: [], automations: [], people: 4 });
     dialogs.confirm.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     await press('Delete');
     expect(dialogs.confirm.mock.calls[0]?.[0].message).toContain('4 people');

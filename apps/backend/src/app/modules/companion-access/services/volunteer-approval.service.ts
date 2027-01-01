@@ -202,6 +202,10 @@ export class VolunteerApprovalService extends CompanionAccessService {
     if (!volunteer) throw new NotFoundError('We couldn’t find that volunteer.');
     await this.volunteersRepo.transaction().execute(async (trx) => {
       await this.volunteersRepo.approve({ tenant_id: auth.tenant_id, id, admin_id: auth.user_id }, trx);
+      await this.relatedRepo.activateVolunteer(
+        { tenant_id: auth.tenant_id, id: String(volunteer.person_id), user_id: auth.user_id },
+        trx,
+      );
       // A turf-scoped QR promises "scan this and you're walking Maple with us". That
       // promise is kept here rather than at scan time, so a volunteer who is never
       // approved (or is declined) never holds an assignment. An already-approved

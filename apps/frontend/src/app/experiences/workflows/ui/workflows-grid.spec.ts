@@ -1,3 +1,4 @@
+import { CustomFieldsService } from '../../../services/custom-fields.service';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -30,6 +31,10 @@ describe('WorkflowsGridComponent', () => {
         provideRouter([]),
         { provide: AlertService, useValue: alertStub },
         { provide: WorkflowsService, useValue: svc },
+        {
+          provide: CustomFieldsService,
+          useValue: { fields: signal([]), load: () => Promise.resolve([]) },
+        },
       ],
     }).compileComponents();
 

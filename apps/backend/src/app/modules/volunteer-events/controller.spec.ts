@@ -282,6 +282,43 @@ describe('VolunteerEventsController', () => {
     const stats = await controller.getVolunteerStats(personId, auth);
     expect(stats.shifts_count).toBe(1);
     expect(stats.total_hours).toBeCloseTo(3);
+
+    // An outing with the canvassing app is volunteering too.
+    const turf = await db
+      .insertInto('turfs')
+      .values({
+        tenant_id: tenantId,
+        campaign_id: campaignId,
+        name: 'Elm Street',
+        status: 'active',
+        createdby_id: userId,
+        updatedby_id: userId,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await db
+      .insertInto('canvass_shifts')
+      .values({
+        tenant_id: tenantId,
+        turf_id: turf.id,
+        campaign_id: campaignId,
+        volunteer_person_id: personId,
+        canvasser_name: 'Statty',
+        started_at: new Date('2026-05-01T14:00:00Z'),
+        last_activity_at: new Date('2026-05-01T16:30:00Z'),
+        ended_at: new Date('2026-05-01T16:30:00Z'),
+      })
+      .execute();
+    const withOuting = await controller.getHistoryForPerson(personId, auth);
+    expect(withOuting.find((entry) => entry.kind === 'canvass')).toMatchObject({
+      event_name: 'Elm Street',
+      turf_id: String(turf.id),
+      status: 'attended',
+      hours_worked: 2.5,
+    });
+    expect(await controller.getVolunteerStats(personId, auth)).toEqual({ shifts_count: 2, total_hours: 5.5 });
+    await db.deleteFrom('canvass_shifts').where('tenant_id', '=', tenantId).execute();
+    await db.deleteFrom('turfs').where('tenant_id', '=', tenantId).execute();
   });
 
   it('exposes public tenant info, upcoming events, and tenant-scoped event-by-slug lookups', async () => {

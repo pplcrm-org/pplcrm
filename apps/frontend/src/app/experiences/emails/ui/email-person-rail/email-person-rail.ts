@@ -14,6 +14,8 @@ import { EmailsStore } from '../../services/store/emailstore';
 import { EmailStateStore } from '../../services/store/email-state.store';
 import { PersonsService } from '../../../persons/services/persons-service';
 import type { EmailType } from '../../../../../../../../libs/common/src/lib/models';
+import { SUPPORT_LEVELS, SUPPORT_LEVEL_LABELS } from '@common';
+import { WorkspaceCurrencyService } from '../../../../shared/services/currency.service';
 import { getUserErrorMessage } from '../../../../services/api/user-message';
 
 interface RailTag {
@@ -28,6 +30,15 @@ interface RailPerson {
   id: string;
   issues?: RailTag[];
   last_name?: string | null;
+  mobile?: string | null;
+  preferred_contact?: string | null;
+  /** How they stand with the campaign whose inbox the email is in. */
+  standing?: {
+    campaign_name: string | null;
+    support_level: string | null;
+    given: { currency: string; cents: number }[];
+    last_knock: { at: Date | string; outcome: string } | null;
+  };
   tags?: RailTag[];
 }
 
@@ -56,6 +67,7 @@ export class EmailPersonRail {
   protected readonly store = inject(EmailsStore);
   private readonly personsSvc = inject(PersonsService);
   private readonly alertSvc = inject(AlertService);
+  private readonly money = inject(WorkspaceCurrencyService);
 
   public readonly email = input<EmailType | null>(null);
 
@@ -106,6 +118,26 @@ export class EmailPersonRail {
 
   protected readonly tags = computed<RailTag[]>(() => this.person()?.tags ?? []);
   protected readonly issues = computed<RailTag[]>(() => this.person()?.issues ?? []);
+
+  /** Support, gifts and the last knock, in words. Null when the campaign knows none of them. */
+  protected readonly standing = computed(() => {
+    const standing = this.person()?.standing;
+    if (!standing) return null;
+    const support = SUPPORT_LEVELS.find((level) => level === standing.support_level);
+    const facts = {
+      campaign: standing.campaign_name,
+      support: support ? SUPPORT_LEVEL_LABELS[support] : null,
+      given: standing.given.length > 0 ? this.money.formatTotals(standing.given) : null,
+      knockedAt: standing.last_knock?.at ?? null,
+    };
+    return facts.support || facts.given || facts.knockedAt ? facts : null;
+  });
+
+  /** Said only when it is not email, which is how they are writing now. */
+  protected readonly prefersPhone = computed(() => {
+    const preferred = this.person()?.preferred_contact;
+    return preferred === 'mobile' || preferred === 'home_phone';
+  });
 
   protected retry(): void {
     const e = this.email();

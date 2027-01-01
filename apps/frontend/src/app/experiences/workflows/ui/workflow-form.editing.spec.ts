@@ -1,3 +1,6 @@
+import type { CustomField } from '@common';
+import { signal } from '@angular/core';
+import { CustomFieldsService } from '../../../services/custom-fields.service';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -43,10 +46,12 @@ describe('WorkflowFormComponent, editing an existing automation', () => {
   let dialogs: { confirm: ReturnType<typeof vi.fn> };
   let router: { url: string; currentNavigation: () => null; navigate: ReturnType<typeof vi.fn> };
   let routeId: string | null;
+  let customFields: CustomField[];
 
   beforeEach(() => {
     stubDialogMethods();
     routeId = 'wf-1';
+    customFields = [];
     router = { url: '/automations/wf-1', currentNavigation: () => null, navigate: vi.fn().mockResolvedValue(true) };
     alertSvc = { showSuccess: vi.fn(), showError: vi.fn(), showInfo: vi.fn() };
     dialogs = { confirm: vi.fn().mockResolvedValue(true) };
@@ -99,6 +104,10 @@ describe('WorkflowFormComponent, editing an existing automation', () => {
         },
         { provide: ConfirmDialogService, useValue: dialogs },
         { provide: UserService, useValue: { getUsers: vi.fn().mockResolvedValue([]) } },
+        {
+          provide: CustomFieldsService,
+          useValue: { fields: signal(customFields), load: () => Promise.resolve([]) },
+        },
         { provide: Router, useValue: router },
         { provide: ActivatedRoute, useValue: { ...NO_ADDRESS_PARAMS, snapshot: { paramMap: { get: () => routeId } } } },
       ],
@@ -824,19 +833,45 @@ describe('WorkflowFormComponent, editing an existing automation', () => {
       select.dispatchEvent(new Event('change'));
       await settle();
     };
-    const TEXT_COMPARISONS = ['is: is', 'is_not: is not', 'contains: contains'];
+    const FIRST_COMPARISONS = ['is', 'is_not', 'at_least', 'gte'];
+    const values = (select: HTMLSelectElement | undefined): string[] =>
+      Array.from(select?.options ?? []).map((option) => option.value);
 
-    it('are "is", "is not" and "contains" for every field of a new condition', async () => {
+    it('are those of a smart list, for the fields of a smart list', async () => {
       await open();
       buttonNamed('Add condition')?.click();
       await settle();
 
-      const fields = Array.from(selects('Field')[0]?.options ?? []).map((option) => option.value);
-      expect(fields).toEqual(['first_name', 'last_name', 'email']);
-      for (const field of fields) {
-        await choose(selects('Field')[0], field);
-        expect(offered(selects('Condition')[0])).toEqual(TEXT_COMPARISONS);
-      }
+      expect(values(selects('Field')[0])).toEqual(expect.arrayContaining(['tags', 'support_level', 'last_name']));
+      await choose(selects('Field')[0], 'last_name');
+      const offeredNow = values(selects('Condition')[0]);
+      expect(offeredNow).toEqual(expect.arrayContaining(['contains', 'equals', 'isEmpty']));
+      expect(offeredNow.filter((op) => FIRST_COMPARISONS.includes(op))).toEqual([]);
+    });
+
+    it('include the custom fields of the organization', async () => {
+      customFields = [{ id: '9', name: 'Shirt size', field_type: 'choice', choices: ['S', 'M'] }];
+      await open();
+      buttonNamed('Add condition')?.click();
+      await settle();
+      expect(offered(selects('Field')[0])).toContain('custom_field_9: Shirt size');
+    });
+
+    it('that need no value are saved, and a rule without its value is not', async () => {
+      const rule = (id: string, op: string) => ({ kind: 'rule', id, field: 'last_donation_days', op, value: '' });
+      const conditions = {
+        kind: 'group',
+        id: 'g',
+        conjunction: 'AND',
+        rules: [rule('a', 'isEmpty'), rule('b', 'lte')],
+      };
+      wfSvc.getById.mockResolvedValue(stored({ conditions, conditions_campaign_id: '9' }));
+      await open();
+      component['payload'].update((payload) => ({ ...payload, name: 'Follow-up 2' }));
+      expect(await component['save']()).toBe(true);
+      const saved = wfSvc.updateWithSteps.mock.calls.at(-1)?.[1];
+      expect(saved.conditions.rules).toEqual([rule('a', 'isEmpty')]);
+      expect(saved.conditions_campaign_id).toBe('9');
     });
 
     it.each(['at_least', 'gte'])('still show the stored "is at least" (%s), and save it unchanged', async (op) => {
@@ -844,7 +879,7 @@ describe('WorkflowFormComponent, editing an existing automation', () => {
       await open();
 
       const comparison = selects('Condition')[0];
-      expect(offered(comparison)).toEqual([...TEXT_COMPARISONS, `${op}: is at least`]);
+      expect(offered(comparison)).toContain(`${op}: is at least`);
       expect(comparison?.value).toBe(op);
       expect(comparison?.selectedOptions[0]?.textContent?.trim()).toBe('is at least');
 
@@ -859,10 +894,10 @@ describe('WorkflowFormComponent, editing an existing automation', () => {
       buttonNamed('Add condition')?.click();
       await settle();
       await choose(selects('Field')[1], 'last_name');
-      expect(offered(selects('Condition')[1])).toEqual(TEXT_COMPARISONS);
+      expect(values(selects('Condition')[1])).not.toContain('at_least');
 
       await choose(selects('Condition')[0], 'contains');
-      expect(offered(selects('Condition')[0])).toEqual(TEXT_COMPARISONS);
+      expect(values(selects('Condition')[0])).not.toContain('at_least');
       expect(await component['save']()).toBe(true);
       const saved = wfSvc.updateWithSteps.mock.calls.at(-1)?.[1].conditions;
       expect(saved.rules[0]).toEqual({ kind: 'rule', id: 'r', field: 'last_name', op: 'contains', value: 'Price' });

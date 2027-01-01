@@ -77,6 +77,9 @@ function bounceEntriesOf(byEmail: Map<string, EmailEngagement>): BounceEntry[] {
     .sort((a, b) => (b.e.bouncedAt?.getTime() ?? 0) - (a.e.bouncedAt?.getTime() ?? 0));
 }
 
+/** A long address would push the date of the snapshot out of the description. */
+const MAX_LINK_IN_DESCRIPTION = 200;
+
 /**
  * The report totals: bounce counts by kind, unsubscribes, spam reports and the addresses that clicked.
  * Runs no query; the stored counters on the newsletter row are a floor for unsubscribes and spam reports.
@@ -163,19 +166,31 @@ export class NewsletterReportService extends NewsletterService {
   /**
    * "Create list of N clickers" — a static snapshot list of every CRM person
    * whose address clicked this newsletter, so the next send can target the
-   * people who acted on this one.
+   * people who acted on this one. With `url`, only the people who clicked that link.
    */
-  public async createClickersList(auth: IAuthKeyPayload, id: string): Promise<CreateClickersListResultType> {
+  public async createClickersList(
+    auth: IAuthKeyPayload,
+    id: string,
+    url?: string,
+  ): Promise<CreateClickersListResultType> {
     const tenant_id = auth.tenant_id;
     const newsletter = (await this.getOneById({ tenant_id, id })) as Record<string, unknown> | undefined;
     if (!newsletter) throw new NotFoundError('We couldn’t find that newsletter. It may have been deleted.');
 
-    const rawClickers = await this.eventsRepo.findClickerEmails({ tenant_id, newsletter_id: id });
-    const rolledUpClickers = await this.eventsRepo.findRolledUpClickerEmails({ tenant_id, newsletter_id: id });
+    const rawClickers = await this.eventsRepo.findClickerEmails({ tenant_id, newsletter_id: id, url });
+    // The rollup keeps how often a person clicked, not on what.
+    const rolledUpClickers =
+      url === undefined ? await this.eventsRepo.findRolledUpClickerEmails({ tenant_id, newsletter_id: id }) : [];
     const emails = [
       ...new Set([...rawClickers, ...rolledUpClickers].map((r) => r.email.toLowerCase()).filter(Boolean)),
     ];
-    if (emails.length === 0) throw new BadRequestError('No one has clicked this newsletter yet.');
+    if (emails.length === 0) {
+      throw new BadRequestError(
+        url === undefined
+          ? 'No one has clicked this newsletter yet.'
+          : 'We no longer know who clicked this link. Create a list of everyone who clicked the newsletter instead.',
+      );
+    }
 
     const persons = await this.getRepo().findPersonIdsByLowercasedEmail({ tenant_id, emails });
     const memberIds = [...new Set(persons.map((p) => String(p.id)))];
@@ -187,7 +202,9 @@ export class NewsletterReportService extends NewsletterService {
     const newsletterName = String(newsletter['name'] ?? 'newsletter');
     // Lists cap names at 100 chars — leave room for a " (n)" de-dup suffix.
     const baseName = `Clicked · ${newsletterName}`.slice(0, 90);
-    const description = `People who clicked "${newsletterName}" — snapshot taken ${new Date().toISOString().slice(0, 10)}.`;
+    const clicked =
+      url === undefined ? `"${newsletterName}"` : `${url.slice(0, MAX_LINK_IN_DESCRIPTION)} in "${newsletterName}"`;
+    const description = `People who clicked ${clicked} — snapshot taken ${new Date().toISOString().slice(0, 10)}.`;
     const campaignId = newsletter['campaign_id'] != null ? String(newsletter['campaign_id']) : undefined;
 
     const MAX_NAME_ATTEMPTS = 5;

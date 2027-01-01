@@ -206,6 +206,7 @@ describe('answers given at the door', () => {
   let d: Door;
   let opCount = 0;
   let subscriptionEvents: string[] = [];
+  let doorResults: string[] = [];
 
   beforeAll(async () => {
     app = Fastify({ logger: false });
@@ -214,6 +215,10 @@ describe('answers given at the door', () => {
     await app.ready();
     onDomainEvent('person.subscription_changed', (event) => {
       subscriptionEvents.push(`${event.personId}:${event.status}`);
+      return Promise.resolve();
+    });
+    onDomainEvent('door.result_recorded', (event) => {
+      doorResults.push(`${event.personId}:${event.result}`);
       return Promise.resolve();
     });
     s = await seed(controller);
@@ -228,6 +233,7 @@ describe('answers given at the door', () => {
     s = { ...s, session: await openSession(s.tenantId, s.companionVolunteerId) };
     d = await addDoor(s);
     subscriptionEvents = [];
+    doorResults = [];
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -343,6 +349,50 @@ describe('answers given at the door', () => {
       .execute();
 
   // "Reminded" was stored as the answer "supporter", so a reminder made anybody a strong supporter.
+  describe('what starts the "Door result" automations', () => {
+    const personResult = (result: string, note: string | null = null) => ({
+      op_id: `door-op-${s.tenantId}-${String(++opCount).padStart(6, '0')}`,
+      type: 'person_result',
+      payload: { household_id: d.doorId, person_id: d.personId, result, note },
+    });
+
+    it('is each new answer, and not the same answer saved again', async () => {
+      await survey(d.personId, { support: 'supporter', wants_volunteer: true });
+      expect(doorResults).toEqual([`${d.personId}:supporter`, `${d.personId}:wants_volunteer`]);
+
+      await survey(d.personId, { support: 'supporter', wants_volunteer: true, notes: 'Back door' });
+      expect(doorResults).toHaveLength(2);
+
+      await survey(d.personId, { support: 'undecided', wants_volunteer: true });
+      expect(doorResults.at(-1)).toBe(`${d.personId}:undecided`);
+      expect(doorResults).toHaveLength(3);
+    });
+
+    it('is nothing for a resident who asks not to be contacted, and for a household survey', async () => {
+      await survey(d.personId, { support: 'supporter', set_dnc: true });
+      await survey(null, { support: 'supporter' });
+      expect(doorResults).toEqual([]);
+    });
+
+    it('is "not home" and "moved", but not "refused"', async () => {
+      await post([personResult('not_home'), personResult('refused'), personResult('moved')]);
+      expect(doorResults).toEqual([`${d.personId}:not_home`, `${d.personId}:moved`]);
+    });
+
+    it('"moved" opens one task to check the address, which holds the note', async () => {
+      await post([personResult('moved', 'Went to Halifax')]);
+      await post([personResult('moved')]);
+      const tasks = await db
+        .selectFrom('tasks')
+        .select(['name', 'details'])
+        .where('tenant_id', '=', s.tenantId)
+        .where('person_id', '=', d.personId)
+        .execute();
+      expect(tasks.map((task) => task.name)).toEqual(['Check address: Pat Resident']);
+      expect(tasks[0]?.details).toContain('Went to Halifax');
+    });
+  });
+
   it('a reminder to vote is recorded, and changes nobody’s support level', async () => {
     await survey(d.personId, { support: 'non_supporter' }, hoursAgo(2));
     await survey(d.personId, { support: 'reminded' }, hoursAgo(1));

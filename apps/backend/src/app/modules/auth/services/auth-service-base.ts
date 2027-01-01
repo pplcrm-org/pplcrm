@@ -135,6 +135,8 @@ export abstract class AuthServiceBase {
       statements_ready_in_app: true,
       donor_pledge_cancelled: true,
       donor_pledge_cancelled_in_app: true,
+      donor_pledge_failed: true,
+      donor_pledge_failed_in_app: true,
       import_summary: true,
       companion_approval_sms: true,
     };

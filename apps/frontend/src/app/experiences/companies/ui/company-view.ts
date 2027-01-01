@@ -1,3 +1,4 @@
+import { GroupGiving } from '../../donations/ui/group-giving';
 import type { RouterOutputs } from '../../../services/api/trpc-types';
 import { Location } from '@angular/common';
 import {
@@ -51,6 +52,7 @@ const QUIET = { skipErrorHandler: true };
 @Component({
   selector: 'pc-company-view',
   imports: [
+    GroupGiving,
     LoadingBlock,
     Section,
     RecordColumns,

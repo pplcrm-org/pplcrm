@@ -11,6 +11,7 @@ import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 import { CanWriteDirective } from '@uxcommon/write-access';
 import type { QueryBuilderGroupNode, WorkflowStepKind } from '@common';
 import { createCachedPageLoader } from '../../../routing/cached-page-loader';
+import { CustomFieldsService } from '../../../services/custom-fields.service';
 import { WorkflowsService } from '../services/workflows-service';
 import { buildRecipeSentence } from '../models/automations.model';
 import { DateFormatService } from '../../../shared/services/date-format.service';
@@ -53,6 +54,7 @@ export class WorkflowsGridComponent implements OnInit {
   /** False for a Viewer, who sees the values but may not change them. */
   private readonly router = inject(Router);
   private readonly workflowsSvc = inject(WorkflowsService);
+  private readonly customFields = inject(CustomFieldsService);
   private readonly alertSvc = inject(AlertService);
 
   protected readonly loading = createLoadingGate();
@@ -89,10 +91,12 @@ export class WorkflowsGridComponent implements OnInit {
 
   public ngOnInit(): void {
     void this.load();
+    // Only the wording of a condition needs them.
+    this.customFields.load().catch((err: unknown) => console.error('Failed to load the custom fields', err));
   }
 
   protected recipe(row: ListRow): string {
-    return buildRecipeSentence(row.trigger_type, row.steps, asConditions(row.conditions));
+    return buildRecipeSentence(row.trigger_type, row.steps, asConditions(row.conditions), this.customFields.fields());
   }
 
   protected lastRunLabel(row: ListRow): string {

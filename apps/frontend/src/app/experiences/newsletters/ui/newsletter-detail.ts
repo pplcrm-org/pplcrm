@@ -662,13 +662,16 @@ export class NewsletterDetailComponent {
     return ['/people', person.public_id ?? person.id];
   }
 
-  protected async createClickersList(): Promise<void> {
+  /** With `url`, only the people who clicked that link. */
+  protected async createClickersList(url?: string): Promise<void> {
     const report = this.report();
     const id = this.shownId;
     if (!report || id === null || report.unique_clickers === 0 || this.isCreatingList()) return;
     this.isCreatingList.set(true);
     try {
-      const result = await this.service.createClickersList(id);
+      const result = await (url === undefined
+        ? this.service.createClickersList(id)
+        : this.service.createLinkClickersList(id, url));
       this.alertSvc.showSuccess(`List "${result.name}" created with ${this.formatNumber(result.members)} people`);
       await this.openFrom(id, ['/lists', result.id]);
     } catch (err: unknown) {

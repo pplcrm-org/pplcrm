@@ -132,6 +132,11 @@ export class DonationsService extends AbstractAPIService<'donations', Record<str
     return this.api.donations.getPersonDonationHistory.query(personId, context ? { context } : undefined);
   }
 
+  /** What the people of one household or company gave together. The caller says when it fails. */
+  public getGroupGiving(group: { household_id: string } | { company_id: string }) {
+    return this.api.donations.getGroupGiving.query(group, { context: { skipErrorHandler: true } });
+  }
+
   /** One gift + receipt state, for the /donations/:id detail page. */
   public getDonation(donationId: string, context?: { skipErrorHandler: boolean }) {
     return this.api.donations.getDonation.query(donationId, context ? { context } : undefined);

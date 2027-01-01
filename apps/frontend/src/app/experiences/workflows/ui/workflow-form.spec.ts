@@ -1,3 +1,5 @@
+import { signal } from '@angular/core';
+import { CustomFieldsService } from '../../../services/custom-fields.service';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -76,6 +78,10 @@ describe('WorkflowFormComponent', () => {
         { provide: ActivityService, useValue: mockActivitySvc },
         { provide: ConfirmDialogService, useValue: mockDialogSvc },
         { provide: UserService, useValue: mockUserSvc },
+        {
+          provide: CustomFieldsService,
+          useValue: { fields: signal([]), load: () => Promise.resolve([]) },
+        },
         { provide: Router, useValue: mockRouter },
         { provide: ActivatedRoute, useValue: mockActivatedRoute },
       ],

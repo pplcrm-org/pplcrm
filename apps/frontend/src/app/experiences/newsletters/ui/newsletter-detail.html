@@ -351,6 +351,20 @@
                 {{ countOf(link.clicks, 'click') }}@if (link.people != null) { · {{ countOf(link.people, 'person',
                 'people') }} }
               </span>
+              <!-- Who clicked is known only while the clicks themselves are kept. -->
+              @if (link.people) {
+              <button
+                *pcCanWrite
+                type="button"
+                class="btn btn-ghost btn-xs shrink-0"
+                [attr.aria-label]="'Create a list of the people who clicked ' + link.display"
+                title="Create a list of the people who clicked this link"
+                [disabled]="isCreatingList()"
+                (click)="createClickersList(link.url)"
+              >
+                <pc-icon name="add-list" [size]="4"></pc-icon>
+              </button>
+              }
             </li>
             }
           </ul>

@@ -20,6 +20,9 @@ import { ruleFieldLabel, ruleNegativeOpLabel, ruleOpUsesSetWording, ruleValueLab
  */
 
 const OP_LABELS: Record<string, string> = {
+  // The comparisons of the first "Only enroll if" editor.
+  is_not: 'is not',
+  at_least: 'is at least',
   eq: 'is',
   neq: 'is not',
   equals: 'equals',

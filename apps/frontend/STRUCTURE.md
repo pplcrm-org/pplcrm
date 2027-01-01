@@ -155,6 +155,7 @@ apps/
               donations-grid.ts
               donations-header.ts
               donor-portal-panel.ts
+              group-giving.ts
               pledges-grid.html
               pledges-grid.ts
               quickbooks-export-dialog.html

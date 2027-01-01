@@ -109,6 +109,10 @@ Written from `applyPersonResultSideEffects` / `applySurveySideEffects`
   `Check door data: <name>` assigned to the campaign admin (falling back to the
   link's deployer) carrying the volunteer's note. One open task per person,
   deduped on that name prefix — a family of four at a wrong address is one task.
+- **`moved`** opens a Task named `Check address: <name>` in the same way (`REVIEW_TASKS`).
+- **`door.result_recorded`** is emitted once per new answer (support level, wants to volunteer, not
+  home, moved) and starts the `door_result` automations. Never for a do-not-contact resident or a
+  household survey; an answer saved again is not announced.
 - **`senior`** has exactly two transitions and never a blanket write (`saveSenior`):
   ON sets `true` where it is not already true, OFF only clears a value that was `true`.
   The client pre-fills the toggle from `CompanionPerson.senior` and sends `senior` only

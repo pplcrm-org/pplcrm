@@ -25,6 +25,8 @@ vi.mock('../../modules/workflows/controller', () => ({
   WorkflowsController: class {
     public triggerWorkflow = triggerWorkflowSpy;
     public enrollIfConditionsMet = enrollSpy;
+    public whoMeetsConditions = (_tenantId: string, people: { id: string }[]): Promise<Set<string>> =>
+      Promise.resolve(new Set(people.map((person) => String(person.id))));
   },
 }));
 // The date-arrivals scan dynamically imports the lists controller for live list membership;

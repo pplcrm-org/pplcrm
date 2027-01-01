@@ -17,7 +17,7 @@
   "exports": ["households", "imports"],
   "files": ["billing"],
   "google-sync": ["demo", "emails"],
-  "households": ["canvassing", "imports", "settings", "tags"],
+  "households": ["imports", "settings", "tags"],
   "imports": ["companies", "companion-access", "households", "persons", "tasks"],
   "lib": ["billing", "donations", "newsletters", "notifications", "settings", "zapier"],
   "lists": ["campaigns", "households", "persons"],

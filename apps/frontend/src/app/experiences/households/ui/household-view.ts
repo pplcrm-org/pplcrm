@@ -1,3 +1,4 @@
+import { GroupGiving } from '../../donations/ui/group-giving';
 import { Location } from '@angular/common';
 import { Component, DestroyRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterModule } from '@angular/router';
@@ -57,6 +58,7 @@ const QUIET = { skipErrorHandler: true };
 @Component({
   selector: 'pc-household-view',
   imports: [
+    GroupGiving,
     StatusBadge,
     EmptyState,
     DetailItem,

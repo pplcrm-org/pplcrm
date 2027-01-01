@@ -373,7 +373,7 @@
             i18n-title="PersonView|Volunteer empty state@@person.volunteer.empty"
             title="No shifts yet"
             i18n-hint="PersonView|Volunteer empty hint@@person.volunteer.emptyHint"
-            hint="Shifts they sign up for or are assigned to appear here."
+            hint="Their volunteer shifts and canvassing outings appear here."
           >
             <a
               class="btn btn-outline btn-primary btn-sm mt-1"
@@ -395,10 +395,17 @@
                 </tr>
               </thead>
               <tbody>
-                @for (shift of volunteerHistory(); track shift.id) {
+                @for (shift of volunteerHistory(); track shift.kind + shift.id) {
                 <tr>
                   <td class="font-semibold">
+                    @if (shift.kind === 'canvass') {
+                    <a class="hover:text-primary" [routerLink]="['/canvassing', shift.turf_id]"
+                      >{{ shift.event_name }}</a
+                    >
+                    <span class="block text-xs font-normal text-muted" i18n>Canvassing</span>
+                    } @else {
                     <a class="hover:text-primary" [routerLink]="['/shifts', shift.event_id]">{{ shift.event_name }}</a>
+                    }
                   </td>
                   <td>{{ shift.start_time | pcDateTime }}</td>
                   <td>

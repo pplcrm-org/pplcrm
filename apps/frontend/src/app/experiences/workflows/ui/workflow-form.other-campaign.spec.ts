@@ -1,3 +1,4 @@
+import { CustomFieldsService } from '../../../services/custom-fields.service';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -79,6 +80,7 @@ describe('editing an automation that uses records of a campaign that is not sele
       ensureLoaded: () => Promise.resolve(),
       campaigns: signal(campaigns),
       activeCampaignId: signal(OFFICE),
+      seatLabel: signal('Riding'),
     };
     const query = (rows: { campaign_id: string }[]) => ({
       query: (options: { campaignId?: string }) => answer(rows, options.campaignId),
@@ -128,6 +130,10 @@ describe('editing an automation that uses records of a campaign that is not sele
         },
         { provide: ConfirmDialogService, useValue: { confirm: vi.fn() } },
         { provide: UserService, useValue: { getUsers: vi.fn().mockResolvedValue([]) } },
+        {
+          provide: CustomFieldsService,
+          useValue: { fields: signal([]), load: () => Promise.resolve([]) },
+        },
         { provide: Router, useValue: { navigate: vi.fn() } },
         { provide: ActivatedRoute, useValue: { ...NO_ADDRESS_PARAMS, snapshot: { paramMap: { get: () => 'wf-1' } } } },
         { provide: AuthService, useValue: { getUserSignal: () => signal({ role }) } },

@@ -12,9 +12,10 @@ import type { Models } from '../../../../../libs/common/src/lib/kysely.models';
 import { BadRequestError } from '../errors/app-errors';
 import { BaseRepository } from './base.repo';
 
-/** A list that names a custom field, and how many people a change to the field would touch. */
+/** The lists and automations that name a custom field, and how many people a change to it would touch. */
 export interface CustomFieldUse {
   readonly lists: string[];
+  readonly automations: string[];
   readonly people: number;
 }
 
@@ -97,15 +98,23 @@ export class CustomFieldsRepo extends BaseRepository<'custom_fields'> {
       .execute();
   }
 
-  /** The lists whose rules or filters name the field, and how many people have a value in it. */
+  /** The lists and automations whose rules name the field, and how many people have a value in it. */
   public async usesOf(tenantId: string, id: string, trx?: Transaction<Models>): Promise<CustomFieldUse> {
     const db = trx ?? this.db;
+    // The key with its quotes, so that field 1 does not match field 12.
+    const key = `"${customFieldKey(id)}"`;
     const lists = await db
       .selectFrom('lists')
       .select('name')
       .where('tenant_id', '=', tenantId)
-      // The key with its quotes, so that field 1 does not match field 12.
-      .where(sql<boolean>`strpos(definition::text, ${`"${customFieldKey(id)}"`}) > 0`)
+      .where(sql<boolean>`strpos(definition::text, ${key}) > 0`)
+      .orderBy('name')
+      .execute();
+    const automations = await db
+      .selectFrom('workflows')
+      .select('name')
+      .where('tenant_id', '=', tenantId)
+      .where(sql<boolean>`strpos(conditions::text, ${key}) > 0`)
       .orderBy('name')
       .execute();
     const people = await db
@@ -114,7 +123,11 @@ export class CustomFieldsRepo extends BaseRepository<'custom_fields'> {
       .where('tenant_id', '=', tenantId)
       .where(sql<boolean>`custom_fields ? ${id}::text`)
       .executeTakeFirst();
-    return { lists: lists.map((list) => list.name), people: Number(people?.total ?? 0) };
+    return {
+      lists: lists.map((list) => list.name),
+      automations: automations.map((automation) => automation.name),
+      people: Number(people?.total ?? 0),
+    };
   }
 
   /** How many people have one of these values in a dropdown field. */

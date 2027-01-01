@@ -1,4 +1,4 @@
-import type { Kysely, Selectable, Transaction } from 'kysely';
+import type { Kysely, RawBuilder, Selectable, Transaction } from 'kysely';
 import { sql } from 'kysely';
 import {
   WORKFLOW_EXIT_CONDITIONS,
@@ -18,7 +18,7 @@ import { AUTOMATION_STEP_FAILED_MESSAGE, refusalText } from '../../lib/failure-t
 import { loadTenantTimeZone, localDayAndHourReader } from '../../lib/local-time';
 import { automationEmailHash } from '../../lib/mail/automation-email-check';
 import { cleanEmailDocument, tooComplexToSend } from '../../lib/mail/sanitize-util';
-import { automationSubject, renderAutomationParts } from '../../lib/mail/automation-render';
+import { asksForGivingPage, automationSubject, renderAutomationParts } from '../../lib/mail/automation-render';
 import { taskAssignedEmail } from '../../lib/mail/messages/staff';
 import { TransactionalEmailService } from '../../lib/mail/transactional-mail.service';
 import { markNewsletterImagesSent } from '../../lib/newsletter-images';
@@ -40,6 +40,8 @@ import {
 import { newsletterPreflight } from '../../modules/newsletters/preflight.service';
 import { personNotOptedOut } from '../../lib/email-opt-outs.repo';
 import { unsubscribeUrlFor } from '../../modules/newsletters/unsubscribe-token';
+import { donorPortalUrl } from '../../modules/donor-portal/portal-url';
+import { PortalLinksRepo } from '../../modules/donor-portal/repositories/portal-links.repo';
 import { resolveAutomationSendConsent } from '../../modules/workflows/automation-consent';
 import { CRON_JOBS } from '../../lib/jobs/cron-registry';
 import { DAY_MS, HOUR_MS, scheduleNextRun } from '../../lib/jobs/reschedule';
@@ -575,6 +577,35 @@ const MAX_LAPSED_ENROLLMENTS_PER_RUN = 500;
 const LAPSED_SCAN_PAGE_SIZE = 500;
 
 /**
+ * Whether the person in `persons` did something for the campaign after `cutoff`, other than reading its
+ * email. A door where nobody answered is something the campaign did, so only a talk counts.
+ */
+function activeSince(tenantId: string, cutoff: Date): RawBuilder<boolean> {
+  return sql<boolean>`(
+    EXISTS (SELECT 1 FROM donations AS d
+      WHERE d.tenant_id = ${tenantId} AND d.person_id = persons.id
+        AND d.status = 'succeeded' AND d.created_at > ${cutoff})
+    OR EXISTS (SELECT 1 FROM event_registrations AS er
+      JOIN events AS ev ON ev.id = er.event_id AND ev.tenant_id = er.tenant_id
+      WHERE er.tenant_id = ${tenantId} AND er.person_id = persons.id
+        AND (er.status = 'attended' AND ev.start_time > ${cutoff}
+          OR er.status IN ('registered', 'attended') AND er.created_at > ${cutoff}))
+    OR EXISTS (SELECT 1 FROM volunteer_shifts AS vs
+      JOIN volunteer_events AS ve ON ve.id = vs.event_id AND ve.tenant_id = vs.tenant_id
+      WHERE vs.tenant_id = ${tenantId} AND vs.person_id = persons.id
+        AND (vs.status = 'attended' AND ve.start_time > ${cutoff}
+          OR vs.status IN ('signed_up', 'attended') AND vs.created_at > ${cutoff}))
+    OR EXISTS (SELECT 1 FROM canvass_shifts AS cs
+      WHERE cs.tenant_id = ${tenantId} AND cs.volunteer_person_id = persons.id AND cs.last_activity_at > ${cutoff})
+    OR EXISTS (SELECT 1 FROM form_submissions AS fs
+      WHERE fs.tenant_id = ${tenantId} AND fs.person_id = persons.id AND fs.created_at > ${cutoff})
+    OR EXISTS (SELECT 1 FROM turf_knocks AS k
+      WHERE k.tenant_id = ${tenantId} AND k.person_id = persons.id
+        AND k.outcome = 'conversation' AND k.knocked_at > ${cutoff})
+  )`;
+}
+
+/**
  * Daily scan behind the `supporter_lapsed` trigger ("Supporter goes quiet"). For each active
  * workflow on that trigger, find subscribed people whose consent predates the workflow's
  * inactivity window (trigger_event_id, days; default 90) and who have no opens/clicks inside
@@ -590,6 +621,9 @@ const LAPSED_SCAN_PAGE_SIZE = 500;
  * big stale list is capped at 500 enrollments per workflow per day (the sends are additionally
  * metered by the tenant's caps).
  *
+ * So does a gift, an event they registered for or attended, a volunteer shift, a canvassing outing, a
+ * form they sent in and a talk at their door: see `activeSince`.
+ *
  * An open or click of an automation email counts as activity too. Those are stored on workflow_runs,
  * which is kept for 90 days, so a longer window sees only the last 90 days of them.
  */
@@ -600,7 +634,7 @@ export async function handleDetectLapsedSupporters(db: Kysely<Models>): Promise<
   // eslint-disable-next-line local/no-unscoped-db-query
   const lapsedWorkflows = await db
     .selectFrom('workflows')
-    .select(['id', 'tenant_id', 'trigger_event_id', 'conditions'])
+    .select(['id', 'tenant_id', 'trigger_event_id', 'conditions', 'conditions_campaign_id'])
     .where('trigger_type', '=', 'supporter_lapsed')
     .where('status', '=', 'active')
     .execute();
@@ -687,6 +721,8 @@ export async function handleDetectLapsedSupporters(db: Kysely<Models>): Promise<
               ),
             ),
           )
+          // Somebody who gave, came, volunteered or answered a form has not gone quiet, whatever they read.
+          .where(sql<boolean>`NOT ${activeSince(tenantId, cutoff)}`)
           // Not enrolled in this workflow within the last two windows (any status).
           .where(({ not, exists, selectFrom }) =>
             not(
@@ -727,10 +763,11 @@ export async function handleDetectLapsedSupporters(db: Kysely<Models>): Promise<
             candidatesQuery.where('persons.id', '>', lastPersonId),
           );
           morePages = candidates.length === LAPSED_SCAN_PAGE_SIZE;
+          const meeting = await controller.whoMeetsConditions(tenantId, candidates, wf, db);
           for (const candidate of candidates) {
             if (enrolled >= MAX_LAPSED_ENROLLMENTS_PER_RUN) break;
             lastPersonId = String(candidate.id);
-            if (readerIds.has(lastPersonId)) continue;
+            if (readerIds.has(lastPersonId) || !meeting.has(lastPersonId)) continue;
             // Each enrollment gets its own transaction, unless the caller is already inside one.
             const trx = db.isTransaction ? db : undefined;
             if (await controller.enrollIfConditionsMet(tenantId, candidate, wf, actorId, trx)) enrolled += 1;
@@ -781,7 +818,7 @@ export async function handleDetectDateArrivals(db: Kysely<Models>): Promise<void
   // eslint-disable-next-line local/no-unscoped-db-query
   const dateWorkflows = await db
     .selectFrom('workflows')
-    .select(['id', 'tenant_id', 'trigger_event_id', 'conditions'])
+    .select(['id', 'tenant_id', 'trigger_event_id', 'conditions', 'conditions_campaign_id'])
     .where('trigger_type', '=', 'date_arrives')
     .where('status', '=', 'active')
     .execute();
@@ -874,8 +911,9 @@ export async function handleDetectDateArrivals(db: Kysely<Models>): Promise<void
             .where('tenant_id', '=', tenantId)
             .where('id', 'in', pageIds)
             .execute();
+          const meeting = await workflowsCtrl.whoMeetsConditions(tenantId, people, wf, db);
           for (const person of people) {
-            if (recentIds.has(String(person.id))) continue;
+            if (recentIds.has(String(person.id)) || !meeting.has(String(person.id))) continue;
             const triggerKey = ['date', campaign.enddate, config.days_before, String(person.id)].join(':');
             try {
               if (await workflowsCtrl.enrollIfConditionsMet(tenantId, person, wf, actorId, trx, triggerKey)) {
@@ -1201,6 +1239,20 @@ function stepFailureText(err: unknown): string {
   return refusalText(err, AUTOMATION_STEP_FAILED_MESSAGE);
 }
 
+/**
+ * A fresh link to the recipient's giving page, made with the email in one transaction: an email that is
+ * not queued leaves no link behind. The page shows gifts, so the link never goes in a shared text.
+ */
+async function makeGivingPageUrl(trx: Transaction<Models>, tenantId: string, personId: string): Promise<string> {
+  const tenant = await trx.selectFrom('tenants').select('slug').where('id', '=', tenantId).executeTakeFirst();
+  if (!tenant?.slug) throw new StepRefusedError('This workspace has no public address, so it has no giving pages.');
+  const minted = await new PortalLinksRepo().mint(
+    { tenant_id: tenantId, person_id: personId, createdby_id: null },
+    trx,
+  );
+  return donorPortalUrl(String(tenant.slug), minted.token);
+}
+
 export async function executeActionStep(trx: Transaction<Models>, ctx: ActionContext): Promise<ActionOutcome> {
   const { step, person } = ctx;
   const config = readConfig(step.config);
@@ -1216,7 +1268,8 @@ export async function executeActionStep(trx: Transaction<Models>, ctx: ActionCon
         personId: person.id,
         email: person.email,
       });
-      const recipient = { ...person, email: person.email, unsubscribeUrl };
+      const givingPageUrl = asksForGivingPage(step) ? await makeGivingPageUrl(trx, ctx.tenantId, person.id) : undefined;
+      const recipient = { ...person, email: person.email, unsubscribeUrl, givingPageUrl };
       const check = ctx.emailChecks?.get(automationEmailHash(step));
       // Edited after this run checked it: the next attempt checks and cleans the new content.
       if (ctx.emailChecks && !check) throw new RetryLaterError('The email changed while this step was running');

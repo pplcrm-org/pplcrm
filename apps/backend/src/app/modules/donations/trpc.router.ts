@@ -65,6 +65,11 @@ export const DonationsRouter = router({
     .input(z.string())
     .query(({ ctx, input }) => controller.getPersonDonationsList(ctx.auth.tenant_id, input)),
 
+  /** What the people of one household or company gave together, for its page. */
+  getGroupGiving: authProcedure
+    .input(z.union([z.object({ household_id: idSchema }).strict(), z.object({ company_id: idSchema }).strict()]))
+    .query(({ ctx, input }) => controller.getGroupGiving(ctx.auth.tenant_id, input)),
+
   /** One gift + receipt state, for the /donations/:id detail page. */
   getDonation: authProcedure
     .input(z.string())

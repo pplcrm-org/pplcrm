@@ -9,7 +9,7 @@ import { EmailDraftsRepo, answeringOfDraftMeta } from './repositories/email-draf
 import type { EmailAnswerLink } from '../../../../../../libs/common/src/lib/schemas/emails.schema';
 import { EmailImageSendersRepo } from './repositories/email-image-senders.repo';
 import { EmailRecipientsRepo } from './repositories/email-recipients.repo';
-import { EmailRepo, type InboxSortOrder } from './repositories/email.repo';
+import { EmailRepo, type InboxSortOrder, type SenderStanding } from './repositories/email.repo';
 import { BaseController } from '../../lib/base.controller';
 import type { EmailStatus } from '../../../../../../libs/common/src/lib/emails';
 import { ALL_FOLDERS } from '../../../../../../libs/common/src/lib/emails';
@@ -44,6 +44,7 @@ type NamedTag = { name: string; color: string | null };
 type EmailSender = NonNullable<Awaited<ReturnType<EmailRepo['findPersonByEmailAddress']>>> & {
   tags: NamedTag[];
   issues: NamedTag[];
+  standing: SenderStanding;
 };
 
 export class EmailsController extends BaseController<'emails', EmailRepo> {
@@ -720,8 +721,16 @@ export class EmailsController extends BaseController<'emails', EmailRepo> {
           if (matchedPerson) {
             const tagsAndIssues = await this.getRepo().findTagsOfPerson(tenant_id, matchedPerson.id);
 
+            // The campaign whose inbox the email is in, which is the one the reader answers for.
+            const standing = await this.getRepo().findStandingOfPerson(
+              tenant_id,
+              String(matchedPerson.id),
+              String(emailWithHeaders.campaign_id),
+            );
+
             person = {
               ...matchedPerson,
+              standing,
               tags: tagsAndIssues.filter((t) => t.type === 'tag').map((t) => ({ name: t.name, color: t.color })),
               issues: tagsAndIssues.filter((t) => t.type === 'issue').map((t) => ({ name: t.name, color: t.color })),
             };

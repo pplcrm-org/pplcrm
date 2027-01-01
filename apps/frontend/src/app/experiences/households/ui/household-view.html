@@ -118,6 +118,8 @@
         ></pc-detail-item>
       </pc-section>
 
+      <pc-group-giving [householdId]="h.id"></pc-group-giving>
+
       <!-- The sign lives at this door; scoped to the active campaign (Deliveries §14). -->
       <pc-section title="Campaign standing">
         @if (campaignContext.activeCampaign(); as campaign) {

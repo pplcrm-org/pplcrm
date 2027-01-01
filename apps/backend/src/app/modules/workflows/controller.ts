@@ -25,9 +25,12 @@ import type { Kysely, Selectable } from 'kysely';
 import type { Models, OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
 import { TRPCError } from '@trpc/server';
 import { AppError, BadRequestError, PreconditionFailedError } from '../../errors/app-errors';
+import { inSavepoint } from '../../lib/savepoint';
 import { logger } from '../../logger';
+import { peopleMeetingConditions, type AutomationConditions } from './enrollment-conditions';
 import { automationEmailProblemQuick, type AutomationEmailContent } from '../../lib/mail/automation-email-check';
 
+const CONDITIONS_SAVEPOINT = 'workflow_conditions';
 const NUMERIC_ID = /^\d+$/;
 /** The id of a form, which is a UUID. The other records an automation names have a number. */
 const FORM_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -77,6 +80,10 @@ function stepListId(step: { kind: string; config?: unknown }): string | null {
   }
   const listId = (config as { list_id?: unknown } | null | undefined)?.list_id;
   return listId == null || listId === '' ? null : String(listId);
+}
+
+function isTransaction(db: Transaction<Models> | Kysely<Models>): db is Transaction<Models> {
+  return db.isTransaction;
 }
 
 function noStepsError(): PreconditionFailedError {
@@ -183,6 +190,7 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
       [],
       trx,
     );
+    if (row.conditions_campaign_id) assertCampaignsAreCallers([String(row.conditions_campaign_id)]);
     // Server-side message-class enforcement (REVIEW3 two-class plan): a trigger that determines
     // the class always wins over whatever the client sent — the win-back trigger cannot be made
     // 'relationship' through the API — and an omitted class falls back to the trigger's default.
@@ -207,6 +215,12 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
   }): Promise<void> {
     WorkflowsController.stringifyExitConditions(input.row as Record<string, unknown>);
     const { row } = input;
+    if (row.conditions_campaign_id) {
+      const stored = await this.getRepo().findConditionsCampaign({ tenant_id: input.tenant_id, id: input.id });
+      const chosen = String(row.conditions_campaign_id);
+      // Kept as it was: an automation an administrator set up for another campaign can still be edited.
+      if (stored !== chosen) assertCampaignsAreCallers([chosen]);
+    }
     // Same guard as add(). A partial update (e.g. a bare status flip to 'active') may carry
     // any subset of the three fields, so the missing ones are read from the stored row.
     if (row.trigger_type !== undefined || row.status !== undefined || row.trigger_event_id !== undefined) {
@@ -796,30 +810,51 @@ export class WorkflowsController extends BaseController<'workflows', WorkflowsRe
   }
 
   /**
+   * The ids of these people who meet the "ONLY ENROLL IF" conditions. A scan over many people asks for a
+   * page at a time, so that the ones who do not are not looked up one by one.
+   */
+  public async whoMeetsConditions(
+    tenantId: string,
+    people: readonly Selectable<Models['persons']>[],
+    workflow: AutomationConditions,
+    db?: Transaction<Models> | Kysely<Models>,
+  ): Promise<Set<string>> {
+    let meeting = new Set<string>();
+    const read = async (): Promise<void> => {
+      meeting = await peopleMeetingConditions(workflow, tenantId, people, db);
+    };
+    // A failed read would otherwise end the caller's transaction, and with it what caused the event.
+    if (db && isTransaction(db)) await inSavepoint(db, CONDITIONS_SAVEPOINT, read);
+    else await read();
+    return meeting;
+  }
+
+  /**
    * Enrolls the person in this one workflow if they meet its "ONLY ENROLL IF" conditions. Returns
    * whether they were enrolled. A failure is logged, not thrown, so a caller can go on to the next;
    * a caller that gives a `triggerKey` can repeat the call, so a failure that is not a refusal is also
    * thrown to it.
    *
-   * @param person the full `persons` row: a condition on a column missing from it counts as met.
+   * @param person the full `persons` row
    * @param triggerKey see enrollPerson
    */
   public async enrollIfConditionsMet(
     tenantId: string,
     person: Selectable<Models['persons']>,
-    workflow: { id: unknown; conditions: unknown },
+    workflow: AutomationConditions & { id: unknown },
     actorId: string,
     trx?: Transaction<Models> | Kysely<Models>,
     triggerKey?: string,
   ): Promise<boolean> {
     const personId = String(person.id);
     const workflowId = String(workflow.id);
-    if (!passesConditions(workflow.conditions, person)) {
-      // Not `info`: the daily scan for quiet supporters checks every quiet person.
-      logger.debug(`Person ${personId} does not meet conditions for workflow ${workflowId}. Skipping enrollment.`);
-      return false;
-    }
     try {
+      const meeting = await this.whoMeetsConditions(tenantId, [person], workflow, trx);
+      if (!meeting.has(personId)) {
+        // Not `info`: the daily scan for quiet supporters checks every quiet person.
+        logger.debug(`Person ${personId} does not meet conditions for workflow ${workflowId}. Skipping enrollment.`);
+        return false;
+      }
       await this.enrollPerson(tenantId, personId, workflowId, actorId, trx, triggerKey);
       return true;
     } catch (err) {
@@ -1144,65 +1179,4 @@ interface WorkflowListRow {
   // 'pending' = an automation email queued for delivery whose outcome is not known yet.
   last_run_status: 'pending' | 'success' | 'failed' | 'skipped' | null;
   last_run_error: string | null;
-}
-
-// Spec §16 "ONLY ENROLL IF" — best-effort evaluation of a QueryBuilder group against a person
-// row. We resolve scalar person columns only; a rule that names a field we can't read is skipped
-// (permissive) rather than silently blocking enrollment. Supported ops: is / is_not / contains /
-// at_least (>=, numeric; not met unless both sides are numbers). TODO(§16): richer field sources (tags, lists, donation totals) once the
-// enrollment context carries them — evaluating those needs joins this person-row check doesn't do.
-function passesConditions(conditions: unknown, person: Record<string, unknown>): boolean {
-  if (conditions == null || typeof conditions !== 'object') return true;
-  const group = conditions as { conjunction?: string; rules?: unknown[] };
-  if (!Array.isArray(group.rules) || group.rules.length === 0) return true;
-
-  const results = group.rules.map((node) => {
-    if (node != null && typeof node === 'object' && (node as { kind?: string }).kind === 'group') {
-      return passesConditions(node, person);
-    }
-    return evaluateRule(node, person);
-  });
-
-  const conjunction = group.conjunction === 'OR' ? 'OR' : 'AND';
-  return conjunction === 'OR' ? results.some(Boolean) : results.every(Boolean);
-}
-
-/** The number that a value holds, or null when it is missing, blank or not a number. */
-function toNumber(value: unknown): number | null {
-  if (typeof value !== 'number' && (typeof value !== 'string' || value.trim() === '')) return null;
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
-function evaluateRule(node: unknown, person: Record<string, unknown>): boolean {
-  if (node == null || typeof node !== 'object') return true;
-  const rule = node as { field?: string; op?: string; value?: unknown };
-  if (!rule.field || !rule.op) return true;
-  if (!(rule.field in person)) return true; // unresolvable field — don't block.
-
-  const actual = person[rule.field];
-  // A space before or after is not something the author can see, on either side.
-  const actualStr = actual == null ? '' : String(actual).trim().toLowerCase();
-  const expected = rule.value == null ? '' : String(rule.value).trim().toLowerCase();
-
-  switch (rule.op) {
-    case 'is':
-    case 'equals':
-      return actualStr === expected;
-    case 'is_not':
-    case 'notEquals':
-      return actualStr !== expected;
-    case 'contains':
-      return actualStr.includes(expected);
-    case 'at_least':
-    case 'gte': {
-      // Not met when either side is missing or not a number: "last name is at least Price" has no
-      // answer, and counting it as met would start the automation for everybody.
-      const a = toNumber(actual);
-      const b = toNumber(rule.value);
-      return a !== null && b !== null && a >= b;
-    }
-    default:
-      return true; // unknown op — don't block.
-  }
 }

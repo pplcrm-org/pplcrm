@@ -704,5 +704,20 @@ describe('EventsController — event_registered automation trigger', () => {
 
     expect(triggerSpy).toHaveBeenCalledTimes(1);
     expect(triggerSpy).toHaveBeenCalledWith(tenantId, personId, 'event_registered', String(event.id));
+
+    // Marking the guest attended is announced once, and a correction is a new result.
+    const [registration] = await db
+      .selectFrom('event_registrations')
+      .select('id')
+      .where('tenant_id', '=', tenantId)
+      .execute();
+    triggerSpy.mockClear();
+    await controller.checkIn(String(registration.id), auth);
+    await controller.updateRegistration(String(registration.id), { notes: 'Came early' }, auth);
+    await controller.updateRegistration(String(registration.id), { status: 'no_show' }, auth);
+    expect(triggerSpy.mock.calls.map((c) => [c[1], c[2], c[3], c[5]])).toEqual([
+      [personId, 'event_attendance', 'attended', `attendance:${registration.id}:attended`],
+      [personId, 'event_attendance', 'no_show', `attendance:${registration.id}:no_show`],
+    ]);
   });
 });

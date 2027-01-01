@@ -58,6 +58,12 @@ numeric: true }` instead: the compiler then supports `gt/gte/lt/lte/equals/notEq
    normal page's data query, only-when-referenced on the count and on membership full
    scans (`referencesStatsFields`). Their end-to-end spec is
    `modules/lists/engagement-rule-fields.spec.ts`.
+   Added 2026-12-30: `last_attended_days`, `last_no_show_days`, `referral_count`, and `last_shift_days`
+   now also counts `canvass_shifts`. `survey_issues` uses the `answerLookup` mapping
+   (`lib/survey-issues.ts`: door knocks + survey forms of the campaign) and offers no "does not" operator.
+   **Automation conditions are the same rules**: `modules/workflows/enrollment-conditions.ts` runs
+   them through `lib/person-rules.ts`, scoped by `workflows.conditions_campaign_id`. A field you
+   add here appears there too. A rule that cannot be read means nobody is enrolled.
 2. **A join, if the column is not already reachable.** Campaign-scoped facts join on
    `options.campaignId` (see below).
 3. **The live count needs nothing more.** The list-builder asks the server

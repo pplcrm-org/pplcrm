@@ -402,6 +402,7 @@ export class CompanionResultsService extends CanvassingService {
           actor,
           result: op.payload.result,
           note: op.payload.note ?? null,
+          op_id: op.op_id,
         });
         await logActivity('person', personId, { outcome: op.payload.result });
         return { op_id: op.op_id, status: 'applied' };
