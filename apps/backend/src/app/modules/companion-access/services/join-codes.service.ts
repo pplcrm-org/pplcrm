@@ -36,6 +36,10 @@ const ORGANIZER_TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
 const ORGANIZER_SEND_LIMIT = 5;
 const ORGANIZER_SEND_WINDOW_MS = 60 * 60 * 1000;
 
+const DEMO_NO_TEXTS =
+  'Your workspace is in demo mode, so we can’t send text messages. Remove the demo data and choose a plan first.';
+const SUSPENDED_NO_TEXTS = 'Your workspace is suspended, so we can’t send text messages. Contact support.';
+
 /** An unselected `<select>` sends '' — that means "none", not "leave it alone". */
 function emptyToNull(value: string | null | undefined): string | null {
   return value == null || value === '' ? null : value;
@@ -311,6 +315,10 @@ export class JoinCodesService extends CompanionAccessService {
         trx,
       );
       if (text.status === 'limit') throw new TooManyRequestsError(smsLimitMessage(text));
+      // Also undoes the new link, which nobody would receive.
+      if (text.status === 'withheld') {
+        throw new BadRequestError(text.reason === 'suspended' ? SUSPENDED_NO_TEXTS : DEMO_NO_TEXTS);
+      }
     });
 
     await this.activityRepo.log({
