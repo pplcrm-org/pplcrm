@@ -99,6 +99,7 @@ libs/
           persons.schema.ts
           quickbooks-export.schema.ts
           settings.schema.ts
+          sites.schema.ts
           stall.schema.ts
           tags.schema.ts
           tasks.schema.ts
@@ -135,6 +136,7 @@ libs/
         public-answer-errors.ts
         public-id.ts
         schema.ts
+        sites.ts
         sla.ts
         system-lists.ts
         task-details.ts

@@ -130,12 +130,14 @@ export class PublicField {
   public readonly question = input.required<PublicQuestion>();
   /** What is wrong with the answer, once the visitor tried to send it. */
   public readonly error = input<string>();
+  /** Set it on a page with more than one form, so that their fields do not share an id. */
+  public readonly scope = input('');
   /** The new answer. Several ticked boxes are joined with commas, and an empty text is no answer. */
   public readonly answered = output<string>();
 
-  protected readonly controlId = computed(() => answerId(this.question().key));
-  protected readonly errorId = computed(() => answerErrorId(this.question().key));
-  protected readonly helpId = computed(() => answerHelpId(this.question().key));
+  protected readonly controlId = computed(() => answerId(this.question().key, this.scope()));
+  protected readonly errorId = computed(() => answerErrorId(this.question().key, this.scope()));
+  protected readonly helpId = computed(() => answerHelpId(this.question().key, this.scope()));
   protected readonly contact = computed(() => contactFieldInput(this.question().key));
   protected readonly options = computed(() =>
     (this.question().options ?? []).map((option) =>

@@ -26,3 +26,4 @@ export * from './schemas/join-codes.schema';
 export * from './schemas/bug-reports.schema';
 export * from './schemas/content-check.schema';
 export * from './schemas/custom-fields.schema';
+export * from './schemas/sites.schema';

@@ -1,4 +1,15 @@
-import { Component, ElementRef, Injector, OnInit, afterNextRender, inject, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  OnInit,
+  afterNextRender,
+  computed,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { FormField, safeRedirectUrl } from '@common';
 
@@ -6,7 +17,7 @@ import { PublicField } from '../../../shared/components/public-page/public-field
 import { PublicMessage } from '../../../shared/components/public-page/public-message';
 import { PublicPage } from '../../../shared/components/public-page/public-page';
 import { answerErrors, focusFirstError } from '../../../shared/public-answers';
-import { apiBase, submitRefusalMessage, tenantQuery } from '../../../shared/public-pages';
+import { publicApiBase, submitRefusalMessage, tenantQuery } from '../../../shared/public-pages';
 import { PublicPageMeta } from '../../../shared/public-page-meta';
 
 interface PublicForm {
@@ -26,27 +37,43 @@ type PageState = 'loading' | 'open' | 'closed' | 'notfound' | 'error' | 'thanks'
  * Unauthenticated public form page served at /f/:slug, outside the app shell. Fetches the form's
  * render config from the backend, collects a response with coach-don't-block validation, and posts
  * it to the existing public submit endpoint.
+ *
+ * With `embeddedSlug` it is one part of another page (the organization's one-page website): the same
+ * live form, without the page around it, its heading, or the tab title.
  */
 @Component({
   selector: 'pc-public-form',
-  imports: [PublicField, PublicMessage, PublicPage],
+  imports: [NgTemplateOutlet, PublicField, PublicMessage, PublicPage],
   host: { '(window:pageshow)': 'onPageShow($event)' },
   template: `
-    <pc-public-page [orgName]="orgName()" [loading]="state() === 'loading'">
+    <ng-template #body>
       @let currentState = state();
       @switch (currentState) {
-        @case ('loading') {}
+        @case ('loading') {
+          @if (embedded()) {
+            <div class="skeleton h-40 w-full" role="status"><span class="sr-only">Loading…</span></div>
+          }
+        }
         @case ('open') {
-          <div class="pc-panel p-6">
-            <h1 class="text-xl font-bold">{{ form()!.name }}</h1>
-            @if (form()!.description) {
-              <p class="mt-1 text-sm leading-relaxed text-base-content/75">{{ form()!.description }}</p>
+          <div [class]="embedded() ? '' : 'pc-panel p-6'">
+            @if (!embedded()) {
+              <h1 class="text-xl font-bold">{{ form()!.name }}</h1>
+              @if (form()!.description) {
+                <p class="mt-1 text-sm leading-relaxed text-base-content/75">{{ form()!.description }}</p>
+              }
             }
 
-            <form class="mt-6 flex flex-col gap-5" (submit)="$event.preventDefault(); submit()" novalidate>
+            <form
+              class="flex flex-col gap-5"
+              [class.mt-6]="!embedded()"
+              [attr.aria-label]="embedded() ? form()!.name : null"
+              (submit)="$event.preventDefault(); submit()"
+              novalidate
+            >
               @for (field of form()!.fields; track field.key) {
                 <pc-public-field
                   [question]="field"
+                  [scope]="embeddedSlug() ?? ''"
                   [error]="errors()[field.key]"
                   (answered)="setValue(field.key, $event)"
                 />
@@ -56,12 +83,15 @@ type PageState = 'loading' | 'open' | 'closed' | 'notfound' | 'error' | 'thanks'
                 <p class="text-sm text-error" role="alert">{{ submitError() }}</p>
               }
 
-              <button class="btn btn-primary min-h-11 w-full" [disabled]="submitting()" type="submit">
+              <button class="btn btn-primary min-h-11 w-full" [disabled]="submitting() || inert()" type="submit">
                 @if (submitting()) {
                   <span class="loading loading-spinner loading-sm"></span>
                 }
                 {{ form()!.submit_label || 'Submit' }}
               </button>
+              @if (inert()) {
+                <p class="text-sm text-base-content/75">This is a preview. Nothing is sent from here.</p>
+              }
             </form>
           </div>
         }
@@ -74,24 +104,49 @@ type PageState = 'loading' | 'open' | 'closed' | 'notfound' | 'error' | 'thanks'
           <pc-public-message outcome="failed" heading="We couldn’t load this form" [canRetry]="true" (retry)="load()" />
         }
         @case ('notfound') {
-          <pc-public-message heading="Form not found">
-            <p>Check the address, or ask the organization that sent you here for a new link.</p>
-          </pc-public-message>
+          @if (embedded()) {
+            <p class="text-sm text-base-content/75">This form isn’t available right now.</p>
+          } @else {
+            <pc-public-message heading="Form not found">
+              <p>Check the address, or ask the organization that sent you here for a new link.</p>
+            </pc-public-message>
+          }
         }
         @case ('closed') {
-          <pc-public-message heading="This form is closed">
-            <p>{{ orgName() || 'The organization' }} isn’t taking new responses here right now.</p>
-          </pc-public-message>
+          @if (embedded()) {
+            <p class="text-sm text-base-content/75">This form isn’t taking new responses right now.</p>
+          } @else {
+            <pc-public-message heading="This form is closed">
+              <p>{{ orgName() || 'The organization' }} isn’t taking new responses here right now.</p>
+            </pc-public-message>
+          }
         }
         @default never;
       }
-    </pc-public-page>
+    </ng-template>
+
+    @if (embedded()) {
+      <ng-container [ngTemplateOutlet]="body" />
+    } @else {
+      <pc-public-page [orgName]="orgName()" [loading]="state() === 'loading'">
+        <ng-container [ngTemplateOutlet]="body" />
+      </pc-public-page>
+    }
   `,
 })
 export class PublicFormComponent implements OnInit {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   private readonly route = inject(ActivatedRoute);
+
+  /** The address part of the form, to show it inside another page. Left out on /f/:slug, which reads the address. */
+  public readonly embeddedSlug = input<string | null>(null);
+  /** With `embeddedSlug`: the organization's subdomain, where the page's address does not say it (a preview in the CRM). */
+  public readonly tenant = input<string | null>(null);
+  /** Shows the form but sends nothing: for a preview. */
+  public readonly inert = input(false);
+
+  protected readonly embedded = computed(() => this.embeddedSlug() !== null);
 
   protected readonly state = signal<PageState>('loading');
   private readonly pageMeta = inject(PublicPageMeta);
@@ -109,17 +164,15 @@ export class PublicFormComponent implements OnInit {
 
   protected async load(): Promise<void> {
     this.state.set('loading');
-    const slug = this.route.snapshot.paramMap.get('slug');
+    const slug = this.slug();
     if (!slug) {
-      this.state.set('notfound');
-      this.pageMeta.setNotFound('form');
+      this.showNotFound();
       return;
     }
     try {
-      const res = await fetch(`${apiBase()}/api/forms/f/${encodeURIComponent(slug)}${tenantQuery()}`);
+      const res = await fetch(`${publicApiBase()}/api/forms/f/${encodeURIComponent(slug)}${this.tenantQuery()}`);
       if (res.status === 404) {
-        this.state.set('notfound');
-        this.pageMeta.setNotFound('form');
+        this.showNotFound();
         return;
       }
       // Anything but a 404 says nothing about the form itself (rate limit, outage, bad gateway).
@@ -138,11 +191,27 @@ export class PublicFormComponent implements OnInit {
         this.state.set('error');
         return;
       }
-      // Tab title and share card, now that the org and form names are known.
-      this.pageMeta.set(this.form()?.name ?? '', this.orgName(), this.form()?.description ?? undefined);
+      // Tab title and share card, now that the org and form names are known. Inside another page they are that page's.
+      if (!this.embedded()) {
+        this.pageMeta.set(this.form()?.name ?? '', this.orgName(), this.form()?.description ?? undefined);
+      }
     } catch {
       this.state.set('error');
     }
+  }
+
+  private slug(): string | null {
+    return this.embeddedSlug() ?? this.route.snapshot.paramMap.get('slug');
+  }
+
+  private tenantQuery(): string {
+    const tenant = this.tenant();
+    return tenant ? `?t=${encodeURIComponent(tenant)}` : tenantQuery();
+  }
+
+  private showNotFound(): void {
+    this.state.set('notfound');
+    if (!this.embedded()) this.pageMeta.setNotFound('form');
   }
 
   /**
@@ -166,7 +235,7 @@ export class PublicFormComponent implements OnInit {
 
   protected async submit(): Promise<void> {
     const form = this.form();
-    if (!form || this.submitting()) return;
+    if (!form || this.submitting() || this.inert()) return;
 
     const errors = answerErrors(form.fields, this.values);
     this.errors.set(errors);
@@ -182,8 +251,8 @@ export class PublicFormComponent implements OnInit {
       const payload: Record<string, string> = {};
       for (const [key, value] of this.values.entries()) payload[key] = value;
 
-      const slug = this.route.snapshot.paramMap.get('slug') ?? '';
-      const res = await fetch(`${apiBase()}/api/forms/submit/${encodeURIComponent(slug)}${tenantQuery()}`, {
+      const slug = this.slug() ?? '';
+      const res = await fetch(`${publicApiBase()}/api/forms/submit/${encodeURIComponent(slug)}${this.tenantQuery()}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify(payload),

@@ -273,3 +273,78 @@ describe('PublicFormComponent — a visitor who cannot see the page', () => {
     expect(describedBy(document.activeElement)).toBe('How can you help? is required.');
   });
 });
+
+describe('PublicFormComponent — as a part of the organization’s website', () => {
+  const originalFetch = globalThis.fetch;
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(async () => {
+    fetchMock = vi.fn().mockResolvedValue(jsonResponse(FORM_CONFIG));
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    await TestBed.configureTestingModule({
+      imports: [PublicFormComponent],
+      // The address of a website has no form in it.
+      providers: [{ provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: (): null => null } } } }],
+    }).compileComponents();
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    vi.restoreAllMocks();
+  });
+
+  async function embed(inputs: Record<string, unknown>): Promise<HTMLElement> {
+    const fixture = TestBed.createComponent(PublicFormComponent);
+    for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
+    fixture.detectChanges();
+    await flushMicrotasks();
+    fixture.detectChanges();
+    return fixture.nativeElement;
+  }
+
+  it('loads the form it is given, for the organization it is given', async () => {
+    const root = await embed({ embeddedSlug: 'join us', tenant: 'riverside' });
+    expect(String(fetchMock.mock.calls[0]?.[0])).toMatch(/\/api\/forms\/f\/join%20us\?t=riverside$/);
+    expect(root.querySelector('form')?.getAttribute('aria-label')).toBe('Join us');
+  });
+
+  it('is the form alone: no page around it and no heading of its own', async () => {
+    const root = await embed({ embeddedSlug: 'join-us', tenant: 'riverside' });
+    expect(root.querySelector('pc-public-page')).toBeNull();
+    expect(root.querySelector('h1')).toBeNull();
+    expect(root.querySelector('button[type="submit"]')?.textContent).toContain('Send');
+  });
+
+  it('keeps its field ids apart from another form on the same page', async () => {
+    const first = await embed({ embeddedSlug: 'join-us', tenant: 'riverside' });
+    const second = await embed({ embeddedSlug: 'news', tenant: 'riverside' });
+    const idOf = (root: HTMLElement): string | undefined => root.querySelector('input')?.id;
+    expect(idOf(first)).toBeTruthy();
+    expect(idOf(first)).not.toBe(idOf(second));
+  });
+
+  it('sends nothing from a preview', async () => {
+    const root = await embed({ embeddedSlug: 'join-us', tenant: 'riverside', inert: true });
+    expect(root.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
+    expect(root.textContent).toContain('This is a preview. Nothing is sent from here.');
+  });
+
+  it.each([
+    [
+      'closed',
+      jsonResponse({ status: 'closed', orgName: 'Spec Org' }),
+      'This form isn’t taking new responses right now.',
+    ],
+    [
+      'missing',
+      { ok: false, status: 404, json: (): Promise<unknown> => Promise.resolve({}) },
+      'This form isn’t available right now.',
+    ],
+  ])('says in one line, not a whole page, that the form is %s', async (_what, response, line) => {
+    fetchMock.mockResolvedValue(response);
+    const root = await embed({ embeddedSlug: 'join-us', tenant: 'riverside' });
+    expect(root.querySelector('form')).toBeNull();
+    expect(root.querySelector('pc-public-page')).toBeNull();
+    expect(root.textContent?.trim()).toBe(line);
+  });
+});

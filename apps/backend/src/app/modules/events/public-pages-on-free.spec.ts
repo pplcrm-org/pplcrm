@@ -63,6 +63,8 @@ describe('the public event and shift pages of a workspace on Free', () => {
     (await db.selectFrom('persons').select('id').where('tenant_id', '=', w.tenantId).execute()).length;
   const listed = async (): Promise<string[]> =>
     (await get('events/org')).events.map((shift: { name: string }) => shift.name);
+  const listedEvents = async (): Promise<string[]> =>
+    (await get('event-pages/org')).events.map((event: { name: string }) => event.name);
 
   it('say that they are closed, and list no shifts', async () => {
     await setPlan('free');
@@ -73,6 +75,31 @@ describe('the public event and shift pages of a workspace on Free', () => {
       name: 'Phone bank',
     });
     expect(await listed()).toEqual([]);
+    expect(await listedEvents()).toEqual([]);
+  });
+
+  it('list the upcoming published events of open campaigns, soonest first, and no others', async () => {
+    const by = { tenant_id: w.tenantId, createdby_id: w.userId, updatedby_id: w.userId, campaign_id: w.officeId };
+    const soon = { start_time: '2098-01-05T18:00:00Z', end_time: '2098-01-05T20:00:00Z' };
+    const past = { start_time: '2020-01-05T18:00:00Z', end_time: '2020-01-05T20:00:00Z' };
+    await db
+      .insertInto('events')
+      .values([
+        { ...by, ...soon, name: 'Town hall', slug: 'town-hall', is_published: true },
+        { ...by, ...soon, name: 'Not announced', slug: 'not-announced', is_published: false },
+        { ...by, ...past, name: 'Last year', slug: 'last-year', is_published: true },
+        { ...by, ...soon, campaign_id: w.electionId, name: 'Old race', slug: 'old-race', is_published: true },
+      ])
+      .execute();
+    expect(await listedEvents()).toEqual(['Town hall', 'Old race', 'Rally']);
+
+    await db.updateTable('campaigns').set({ status: 'archived' }).where('id', '=', w.electionId).execute();
+    const listing = await get('event-pages/org');
+    expect(listing.orgName).toBe('Public forms');
+    expect(listing.events.map((event: { slug: string }) => event.slug)).toEqual(['town-hall', 'rally']);
+    expect(Object.keys(listing.events[0]).sort()).toEqual(
+      ['description', 'end_time', 'location_address', 'name', 'slug', 'start_time'].sort(),
+    );
   });
 
   it('refuse a visitor who still has the page open, and save nobody', async () => {
@@ -97,6 +124,7 @@ describe('the public event and shift pages of a workspace on Free', () => {
     expect((await get('event-pages/e/rally')).event.name).toBe('Rally');
     expect((await get('events/v/phone-bank')).event.name).toBe('Phone bank');
     expect(await listed()).toEqual(['Phone bank']);
+    expect(await listedEvents()).toEqual(['Rally']);
     expect((await send('event-pages/rsvp/rally')).status).toBe(200);
     expect((await send('events/signup/phone-bank')).status).toBe(200);
     expect(await people()).toBe(1);

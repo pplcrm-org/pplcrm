@@ -493,6 +493,24 @@ apps/
               shift-view.html
               shift-view.ts
               shifts-grid.ts
+          sites/
+            services/
+              sites-service.ts
+            ui/
+              public-site.ts
+              site-campaign.html
+              site-campaign.ts
+              site-church.html
+              site-church.ts
+              site-editor.html
+              site-editor.ts
+              site-form.ts
+              site-office.html
+              site-office.ts
+              site-template.ts
+              site-view.ts
+            site-editor-model.ts
+            site-templates.css
           summary/
             services/
               dashboard.service.ts

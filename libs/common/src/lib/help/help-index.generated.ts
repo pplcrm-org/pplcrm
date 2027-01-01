@@ -32,6 +32,7 @@ export type HelpArticleId =
   | 'events-shifts'
   | 'forms'
   | 'website-embed'
+  | 'website'
   | 'sign-up-sheet'
   | 'event-check-in'
   | 'canvassing'
@@ -503,6 +504,28 @@ export const HELP_INDEX: readonly (HelpIndexEntry & { id: HelpArticleId })[] = [
       'paste',
       'widget',
       'custom code',
+    ],
+    category: 'Donations, events & forms',
+  },
+  {
+    id: 'website',
+    title: 'Build a one-page website',
+    summary:
+      'Choose a template, write a few lines and publish one page at your organization’s own address, with your forms, events, shifts and donation page on it.',
+    keywords: [
+      'website',
+      'site',
+      'web page',
+      'home page',
+      'landing page',
+      'template',
+      'church',
+      'congregation',
+      'candidate',
+      'campaign',
+      'constituency office',
+      'publish',
+      'pplforms',
     ],
     category: 'Donations, events & forms',
   },

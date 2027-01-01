@@ -657,11 +657,11 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       'widget',
       'custom code',
     ],
-    related: ['forms', 'events-shifts', 'donations'],
+    related: ['website', 'forms', 'events-shifts', 'donations'],
     blocks: [
       {
         kind: 'p',
-        text: 'pplCRM does not build your website, but what you make here can appear on it. You copy one piece of code from pplCRM and paste it into a page of your website. You do not need to read or change the code.',
+        text: 'What you make in pplCRM can appear on the website you already have. You copy one piece of code from pplCRM and paste it into a page of your website. You do not need to read or change the code.',
       },
       {
         kind: 'callout',
@@ -816,6 +816,113 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           '**The code is gone after you save.** Your plan or your role does not allow code. Use a button with the public link.',
           '**Your website says the page is not available or the form is closed.** Publish it in pplCRM. A form also closes when it is archived, or when your plan no longer includes Forms.',
           '**You changed the form.** A form, an event and a shift update on your website by themselves. For a donation page, or for a form you pasted as **Plain HTML**, copy the code and paste it again.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'website',
+    category: 'engagement',
+    title: 'Build a one-page website',
+    summary:
+      'Choose a template, write a few lines and publish one page at your organization’s own address, with your forms, events, shifts and donation page on it.',
+    keywords: [
+      'website',
+      'site',
+      'web page',
+      'home page',
+      'landing page',
+      'template',
+      'church',
+      'congregation',
+      'candidate',
+      'campaign',
+      'constituency office',
+      'publish',
+      'pplforms',
+    ],
+    related: ['website-embed', 'forms', 'events-shifts', 'donations'],
+    blocks: [
+      {
+        kind: 'p',
+        text: 'pplCRM can give your organization one public page at its own address, such as `yourname.pplforms.com`. You choose a template, write a few lines and pick the forms it shows. Your upcoming events, open volunteer shifts and donation page appear on it by themselves, so the page stays current without anyone editing it.',
+      },
+      {
+        kind: 'p',
+        text: 'It is one page, not a website builder. If you need several pages, a blog or your own domain name, use a builder such as Squarespace or Wix and put your pplCRM forms on it: see [Put a form, event or shift on your website](/help/website-embed).',
+      },
+      {
+        kind: 'callout',
+        tone: 'info',
+        title: 'Who can use it',
+        text: 'Owners and Admins build the website, under [Website](/website). It is available on **Grassroots** and above, the plans that include Forms. If your workspace moves to the Free plan, the address shows “Page not found” until you upgrade again. Nothing is deleted.',
+      },
+      { kind: 'h2', id: 'templates', text: 'The three templates' },
+      {
+        kind: 'list',
+        items: [
+          '**Congregation.** For a church or other place of worship. It leads with your welcome and a picture, then service details, the week’s events, a visit form, giving and ways to serve.',
+          '**Candidate.** For someone running for office. It leads with the candidate’s name and a supporter sign-up, then priorities, ways to help, events and donations.',
+          '**Constituency office.** For an elected representative’s office. It leads with what the office helps with and a request form, then community events and contact details.',
+        ],
+      },
+      {
+        kind: 'p',
+        text: 'Each template comes in four colours. You can change the template later: what you wrote is kept, and text you never changed is replaced by the new template’s starting text.',
+      },
+      { kind: 'h2', id: 'build', text: 'Build the page' },
+      {
+        kind: 'steps',
+        items: [
+          {
+            title: 'Choose a template and a colour',
+            detail:
+              'Open [Website](/website). pplCRM starts with the template for your kind of organization. The page on the right is the real page: it changes as you type.',
+          },
+          {
+            title: 'Write the top of the page',
+            detail:
+              'Fill in the headline and the introduction. Leave **Name** blank to show your organization’s name. The Congregation and Candidate templates take one picture: click **Upload picture**.',
+          },
+          {
+            title: 'Choose the main form',
+            detail:
+              'Under **Main form**, choose a form you made in [Forms](/forms), such as a visit card, a supporter sign-up or a request for help. The whole form appears on the page, and responses arrive in pplCRM as they do from the form’s own link. A form shows only once it is published.',
+          },
+          {
+            title: 'Choose what else appears',
+            detail:
+              '**Events** and **Volunteer shifts** list what you have published, soonest first, each with a link to its own page. **Giving** shows a button that opens your donation page. **Email sign-up** places a second, short form near the end. A section with nothing to show is left out.',
+          },
+          {
+            title: 'Add your contact details',
+            detail:
+              'Address, hours, phone and email appear at the foot of the page. **Small print** is for a line you are required to show, such as who authorized the page or your charity number.',
+          },
+          {
+            title: 'Publish',
+            detail:
+              'Click **Publish**. The page is then live at the address shown above the preview. **Copy** it for your emails, posters and social profiles.',
+          },
+        ],
+      },
+      { kind: 'h2', id: 'change', text: 'Change it or take it down' },
+      {
+        kind: 'list',
+        items: [
+          '**To change a live page**, edit the fields and click **Save changes**. Visitors see the change the next time they open the page.',
+          '**A new event, shift or form change** needs nothing from you: the page reads them each time it is opened.',
+          '**To take the page down**, click **Take down**. The address then shows “Page not found”. Your forms, events, shifts and donation page keep working at their own links, and the website stays in pplCRM as a draft.',
+        ],
+      },
+      { kind: 'h2', id: 'missing', text: 'If something is missing from the page' },
+      {
+        kind: 'list',
+        items: [
+          '**The form does not show.** Publish the form in [Forms](/forms). A draft or archived form is left out.',
+          '**The giving section does not show.** Choose a donation page under **Giving**, and publish it in [Donations](/donations).',
+          '**Events or shifts do not show.** Only published events and shifts that have not ended are listed.',
+          '**The address shows “Page not found”.** The website is a draft, or your plan no longer includes Forms.',
         ],
       },
     ],

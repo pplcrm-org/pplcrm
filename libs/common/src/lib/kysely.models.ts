@@ -15,6 +15,7 @@ import type {
   Updateable,
 } from 'kysely';
 import type { CustomFieldType, CustomFieldValues } from './custom-fields';
+import type { SiteContent, SiteStatus, SiteTemplate } from './sites';
 import type { EmailStatus } from './emails';
 import type { WorkflowTriggerType } from './schemas/workflows.schema';
 import type { SystemListKey } from './system-lists';
@@ -48,6 +49,7 @@ export interface Models {
   campaign_subscriptions: CampaignSubscriptions;
   campaigns: Campaigns;
   custom_fields: CustomFieldRows;
+  sites: Sites;
   email_opt_outs: EmailOptOuts;
   email_suppressions: EmailSuppressions;
   households: Households;
@@ -281,6 +283,28 @@ interface AuthUsers extends Omit<RecordType, 'tenant_id' | 'createdby_id' | 'upd
    * permanent office context. Ignored for admins/owners (they see every campaign).
    */
   campaign_id: string | null;
+}
+
+/**
+ * The one-page website of an organization, at the root of its public address. One row per workspace.
+ * The forms it shows are the workspace's own; a form that is deleted clears its column.
+ */
+interface Sites extends Omit<RecordType, 'createdby_id' | 'updatedby_id'> {
+  template: SiteTemplate;
+  /** One of the colours the template offers, as #RRGGBB in capitals. */
+  accent: string;
+  status: Generated<SiteStatus>;
+  /** Every text of the site. Written as JSON text; read through `normSiteContent`. */
+  content: ColumnType<SiteContent, string, string>;
+  main_form_id: string | null;
+  updates_form_id: string | null;
+  donation_form_id: string | null;
+  show_events: Generated<boolean>;
+  show_shifts: Generated<boolean>;
+  /** When it was last made public. NULL for a site that never was. */
+  published_at: Timestamp | null;
+  createdby_id: string | null;
+  updatedby_id: string | null;
 }
 
 /** The fields an organization adds to its people. The values are in Persons.custom_fields. */

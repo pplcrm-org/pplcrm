@@ -22,6 +22,15 @@ export function apiBase(): string {
 }
 
 /**
+ * Base for a public API call from a component that is shown to supporters and also inside the CRM, as a
+ * preview. The CRM's own address has no `/api`, so there the call goes to the backend's address, which
+ * accepts the CRM.
+ */
+export function publicApiBase(): string {
+  return isPublicDomain() ? apiBase() : environment.apiUrl.replace(/\/$/, '');
+}
+
+/**
  * The tenant subdomain the current page is being served on
  * (`riverton.mydomain.com` → `riverton`), or null on the bare app host.
  */

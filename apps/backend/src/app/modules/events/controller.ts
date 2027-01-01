@@ -34,6 +34,9 @@ import { PublicRsvpRepo } from './repositories/public-rsvp.repo';
 
 const DEFAULT_FIELDS = ['first_name', 'last_name', 'email', 'mobile', 'notes'];
 
+/** How many upcoming events a public listing shows. */
+const PUBLIC_LISTING_MAX = 12;
+
 // Counters live in the shared swept limiter (lib/rate-limiter) so distinct visitor IPs on this
 // public endpoint don't accumulate in-process for the life of the server.
 const RSVP_RATE_LIMIT_MAX = 5;
@@ -190,6 +193,31 @@ export class EventsController extends BaseController<'events', EventsRepo> {
       isPast,
       isFull,
       remaining,
+    };
+  }
+
+  /**
+   * The upcoming published events of a workspace, for a public listing such as its one-page site. Each
+   * links to its own /e/:slug page. Empty on a plan without events, where those pages are closed.
+   */
+  public async getPublicEventListing(tenantId: string) {
+    const [orgName, timeZone, open] = await Promise.all([
+      publicOrgName(tenantId),
+      publicWorkspaceTimeZone(tenantId),
+      hasPlanFeature(this.getRepo().db, tenantId, 'volunteers'),
+    ]);
+    const events = open ? await this.getRepo().findUpcomingPublishedEvents(tenantId, PUBLIC_LISTING_MAX) : [];
+    return {
+      orgName,
+      timeZone,
+      events: events.map((event) => ({
+        slug: String(event.slug),
+        name: String(event.name),
+        description: event.description ?? null,
+        location_address: event.location_address ?? null,
+        start_time: event.start_time,
+        end_time: event.end_time,
+      })),
     };
   }
 

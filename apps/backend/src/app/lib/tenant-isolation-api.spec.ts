@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-
+import { defaultSiteContent } from '../../../../../libs/common/src';
 import { CustomFieldsRouter } from '../modules/custom-fields/trpc.router';
 import { PersonsRouter } from '../modules/persons/trpc.router';
 import { HouseholdsRouter } from '../modules/households/trpc.router';
@@ -8,6 +8,7 @@ import { EmailsRouter } from '../modules/emails/trpc.router';
 import { FilesRouter } from '../modules/files/trpc.router';
 import { ExportsRouter } from '../modules/exports/trpc.router';
 import { NewslettersRouter } from '../modules/newsletters/trpc.router';
+import { SitesRouter } from '../modules/sites/trpc.router';
 import { BaseRepository } from './base.repo';
 import { hashToken } from './token-hash';
 
@@ -310,6 +311,8 @@ async function purgeTenant(t: SeededTenant): Promise<void> {
   await db.deleteFrom('donations').where('tenant_id', '=', t.tenantId).execute();
   await db.deleteFrom('donation_pledges').where('tenant_id', '=', t.tenantId).execute();
   await db.deleteFrom('custom_fields').where('tenant_id', '=', t.tenantId).execute();
+  await db.deleteFrom('sites').where('tenant_id', '=', t.tenantId).execute();
+  await db.deleteFrom('web_forms').where('tenant_id', '=', t.tenantId).execute();
   await db.deleteFrom('persons').where('tenant_id', '=', t.tenantId).execute();
   await db.deleteFrom('households').where('tenant_id', '=', t.tenantId).execute();
   await db.deleteFrom('campaigns').where('tenant_id', '=', t.tenantId).execute();
@@ -758,6 +761,51 @@ describe('Cross-tenant API isolation (IDOR probe)', () => {
 
       expect(written.ok).toBe(false);
       expect(await owner.list()).toEqual([{ id, name, field_type: 'text', choices: [] }]);
+    });
+  });
+
+  describe('sites router', () => {
+    const site = (marker: string, main_form_id: string | null = null) => ({
+      template: 'office' as const,
+      accent: '#0B5560',
+      content: { ...defaultSiteContent('office'), name: marker },
+      main_form_id,
+      updates_form_id: null,
+      donation_form_id: null,
+      show_events: true,
+      show_shifts: true,
+    });
+
+    it("never reads or changes another tenant's website, and never shows its form", async () => {
+      const marker = `Marker ${rand()}`;
+      const owner = SitesRouter.createCaller(ctxFor(tenantB));
+      await owner.save(site(marker));
+      await owner.publish();
+      const form = await db
+        .insertInto('web_forms')
+        .values({
+          tenant_id: tenantB.tenantId,
+          campaign_id: tenantB.campaignId,
+          name: 'Theirs',
+          slug: `theirs-${rand()}`,
+          status: 'published',
+          createdby_id: tenantB.userId,
+          updatedby_id: tenantB.userId,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+
+      const caller = SitesRouter.createCaller(ctxFor(tenantA));
+      // A has no site of its own, and is offered none of B's forms.
+      expect(await caller.editor()).toMatchObject({ site: null, forms: [] });
+      // These must not fall through to B's site.
+      expect((await settle(caller.unpublish())).ok).toBe(false);
+      expect((await settle(caller.save(site('Taken over', String(form.id))))).ok).toBe(false);
+      expect((await caller.editor()).site).toBeNull();
+
+      await caller.save(site('Mine'));
+      expect(payloadContains(await caller.editor(), marker)).toBe(false);
+      expect((await owner.editor()).site).toMatchObject({ status: 'published', content: { name: marker } });
     });
   });
 

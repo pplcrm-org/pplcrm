@@ -100,6 +100,7 @@ describe('sweepNewsletterImagesForTenant', () => {
 
   afterEach(async () => {
     vi.restoreAllMocks();
+    await db.deleteFrom('sites').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('newsletter_images').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('newsletters').where('tenant_id', '=', tenantId).execute();
     await db.deleteFrom('files').where('tenant_id', '=', tenantId).execute();
@@ -166,6 +167,26 @@ describe('sweepNewsletterImagesForTenant', () => {
       .execute();
     expect(await sweepNewsletterImagesForTenant(db, tenantId)).toBe(0);
     expect(await imageExists(img.publicId)).toBe(true);
+  });
+
+  it('keeps an old unsent image that is the picture of the one-page website', async () => {
+    const img = await addImage({ ageDays: 60 });
+    await db
+      .insertInto('sites')
+      .values({
+        tenant_id: tenantId,
+        template: 'church',
+        accent: '#2F5D4A',
+        content: JSON.stringify({ photo_url: `https://api.example/api/newsletter-images/${img.publicId}.png` }),
+      })
+      .execute();
+    expect(await sweepNewsletterImagesForTenant(db, tenantId)).toBe(0);
+    expect(await imageExists(img.publicId)).toBe(true);
+
+    // Once the site shows another picture, the old one goes like any unused image.
+    await db.updateTable('sites').set({ content: '{}' }).where('tenant_id', '=', tenantId).execute();
+    expect(await sweepNewsletterImagesForTenant(db, tenantId)).toBe(1);
+    expect(await imageExists(img.publicId)).toBe(false);
   });
 
   it('keeps the file when another feature still uses it (deduplicated upload)', async () => {

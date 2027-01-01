@@ -68,7 +68,8 @@ grid + form-editor model is gone; `forms-grid.ts` and `form-editor.ts` were dele
   contract" below. `form-render.ts` (the preview card of the pane and the editor; it must look like `public-form.ts`, so it
   takes no clicks but nothing in it is `disabled`),
   `public-form.ts` (the unauthenticated `/f/:slug` page, registered in `app.routes.ts` — NOT the
-  dashboard shell). `services/forms-service.ts` carries both the legacy grid contract and the new
+  dashboard shell). The same component is the form inside the one-page website: with
+  `embeddedSlug` it renders the form alone and prefixes its field ids with the slug (see `pplcrm-website`). `services/forms-service.ts` carries both the legacy grid contract and the new
   lifecycle methods.
 
 ## The New form preview asks the server for its fields

@@ -20,6 +20,16 @@ export function isSupporterPage(segments: readonly UrlSegment[]): boolean {
 }
 
 /**
+ * The front page of an organization's public address: its one-page website. The page itself says
+ * "Page not found" for an organization that has not published one.
+ */
+export const publicDomainSiteRoute: Route = {
+  title: 'Website',
+  matcher: (segments) => (isPublicDomain() && segments.length === 0 ? { consumed: [] } : null),
+  loadComponent: () => import('../experiences/sites/ui/public-site').then((m) => m.PublicSiteComponent),
+};
+
+/**
  * Takes every other address on the public domains, before the staff routes can. A supporter with a wrong
  * link then reads "Page not found" and never sees the sign-in page or the staff app.
  */

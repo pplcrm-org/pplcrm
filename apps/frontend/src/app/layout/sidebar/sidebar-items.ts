@@ -187,6 +187,13 @@ export const SidebarItems: ISidebarItem[] = [
         shortcut: 'f',
       },
       {
+        name: 'Website',
+        route: '/website',
+        icon: 'globe-americas',
+        adminOnly: true,
+        shortcut: 'j',
+      },
+      {
         name: 'Events',
         route: '/events',
         icon: 'calendar',

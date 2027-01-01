@@ -48,6 +48,22 @@ function getStatusFromError(err: unknown): number {
  * are gone; the SPA owns presentation.
  */
 const eventsPublicRoute: FastifyPluginCallback = (fastify, _, done) => {
+  // Upcoming published events of the tenant, for a public listing such as its one-page site.
+  fastify.get('/org', async (req, reply) => {
+    try {
+      checkRateLimit(`public-event-listing:${req.ip}`, PUBLIC_EVENT_CONFIG_MAX, PUBLIC_EVENT_CONFIG_WINDOW_MS);
+      const tenant = await resolveTenantFromRequest(req);
+      if (!tenant) {
+        return reply.status(404).send({ error: 'Organization not found.' });
+      }
+      return reply.status(200).send(await ctrl.getPublicEventListing(tenant.id));
+    } catch (err) {
+      const status = getStatusFromError(err);
+      if (status >= 500) fastify.log.error(err, 'Failed to load public events');
+      return reply.status(status).send({ error: 'We couldn’t load the events. Try again in a few minutes.' });
+    }
+  });
+
   // Event config for the SPA page: event details + tickets + live capacity.
   fastify.get<{ Params: { slug: string } }>('/e/:slug', async (req, reply) => {
     const { slug } = req.params;

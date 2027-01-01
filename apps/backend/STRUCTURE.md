@@ -74,6 +74,7 @@ apps/
           2026-12-31-i-team-lead-workspace.ts
           2026-12-31-k-boundary-set-size.ts
           2026-12-31-l-email-sender-name.ts
+          2027-01-01-sites.ts
           schema.sql
         config/
           email-folders.config.ts
@@ -730,6 +731,13 @@ apps/
             controller.ts
             free-tier-domains.ts
             sending-domain-claims.ts
+            trpc.router.ts
+          sites/
+            repositories/
+              sites.repo.ts
+            routes/
+              sites-public.route.ts
+            controller.ts
             trpc.router.ts
           stall/
             repositories/

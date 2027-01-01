@@ -5,7 +5,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 
 import { appRoutes } from '../app.routes';
 import * as publicPages from '../shared/public-pages';
-import { isSupporterPage, publicDomainNotFoundRoute } from './public-domain-route';
+import { isSupporterPage, publicDomainNotFoundRoute, publicDomainSiteRoute } from './public-domain-route';
 
 const PUBLIC_DOMAIN = vi.hoisted(() => ({ value: false }));
 vi.mock('../shared/public-pages', async (original) => ({
@@ -15,6 +15,9 @@ vi.mock('../shared/public-pages', async (original) => ({
 
 @Component({ template: 'staff app' })
 class StaffApp {}
+
+@Component({ template: 'the website' })
+class Website {}
 
 const segments = (path: string): UrlSegment[] =>
   path
@@ -46,8 +49,39 @@ describe('addresses on the public domains', () => {
     expect(await textAt('/dashboard')).toContain('staff app');
   });
 
-  it('comes before every other route', () => {
-    expect(appRoutes[0]).toBe(publicDomainNotFoundRoute);
+  it('come before every other route, the front page first', () => {
+    expect(appRoutes.slice(0, 2)).toEqual([publicDomainSiteRoute, publicDomainNotFoundRoute]);
+  });
+
+  describe('the front page', () => {
+    async function frontPageText(path: string): Promise<string> {
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([
+            { ...publicDomainSiteRoute, loadComponent: () => Promise.resolve(Website) },
+            publicDomainNotFoundRoute,
+            { path: '**', component: StaffApp },
+          ]),
+        ],
+      });
+      const harness = await RouterTestingHarness.create(path);
+      return harness.fixture.nativeElement.textContent;
+    }
+
+    it.each(['/', '/?utm_source=poster'])('%s is the organization’s website', async (path) => {
+      PUBLIC_DOMAIN.value = true;
+      expect(await frontPageText(path)).toContain('the website');
+    });
+
+    it('takes no other address', async () => {
+      PUBLIC_DOMAIN.value = true;
+      expect(await frontPageText('/dashboard')).toContain('Page not found');
+    });
+
+    it('is not on the staff domain', async () => {
+      PUBLIC_DOMAIN.value = false;
+      expect(await frontPageText('/')).toContain('staff app');
+    });
   });
 
   it.each(['f/:slug', 'e/:slug', 'v/:slug', 'g', 'g/:token', 'volunteer', 'confirm-subscription'])(

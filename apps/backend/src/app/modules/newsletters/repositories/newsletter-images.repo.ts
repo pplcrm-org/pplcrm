@@ -152,7 +152,7 @@ export class NewsletterImagesRepo extends BaseRepository<'newsletter_images'> {
 
   /**
    * Whether any saved content in the workspace contains this image's address: a newsletter (any
-   * status), a saved template, or an automation email step.
+   * status), a saved template, an automation email step, or the picture of its one-page website.
    */
   public async isUsedInContent(input: { tenant_id: string; public_id: string }): Promise<boolean> {
     // The public id is base64url (no LIKE wildcards: `_` is escaped below), so a substring match on
@@ -181,7 +181,16 @@ export class NewsletterImagesRepo extends BaseRepository<'newsletter_images'> {
       .where('html_content', 'like', pattern)
       .limit(1)
       .executeTakeFirst();
-    return inStep != null;
+    if (inStep) return true;
+    // A website is never "sent", so its picture would otherwise go 30 days after the upload.
+    const onSite = await this.db
+      .selectFrom('sites')
+      .select('id')
+      .where('tenant_id', '=', input.tenant_id)
+      .where(sql<string>`content->>'photo_url'`, 'like', pattern)
+      .limit(1)
+      .executeTakeFirst();
+    return onSite != null;
   }
 
   /**

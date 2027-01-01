@@ -99,6 +99,7 @@ describe('dashboardRoutes — guards', () => {
       'go-live',
       'users',
       'volunteer-access',
+      'website',
       'workspace',
     ]);
   });

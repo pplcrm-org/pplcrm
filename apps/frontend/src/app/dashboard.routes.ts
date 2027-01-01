@@ -495,6 +495,14 @@ export const dashboardRoutes: Routes = [
     ],
   },
   {
+    // The organization's one-page public website. Owners and Admins build it; the server refuses the rest.
+    path: 'website',
+    canActivate: [roleGuard],
+    canDeactivate: [unsavedChangesGuard],
+    loadComponent: () => import('./experiences/sites/ui/site-editor').then((m) => m.SiteEditor),
+    data: { breadcrumb: 'Website' },
+  },
+  {
     path: 'donation-pages',
     children: [
       // The list is the Donation pages tab of Donations; Cancel on a new page comes here.

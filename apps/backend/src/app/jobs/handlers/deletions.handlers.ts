@@ -121,6 +121,7 @@ export const TENANT_SCOPED_TABLES = [
   'persons',
   'potential_duplicates',
   'settings',
+  'sites',
   'tags',
   'task_attachments',
   'task_comments',
