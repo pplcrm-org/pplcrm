@@ -61,6 +61,7 @@ function site(template: SiteTemplate, over: Partial<PublicSite> = {}): PublicSit
     donationSlug: 'give',
     showEvents: true,
     showShifts: true,
+    canonicalUrl: 'https://riverside.pplforms.com/',
     ...over,
   };
 }
@@ -130,6 +131,7 @@ describe('an organization’s website', () => {
         expect(page?.style.getPropertyValue(`--site-${name}`)).toBe(value);
       }
       expect(root.textContent).toContain('A headline of our own');
+      // The event template names the event under a headline of the site's own.
       expect(root.textContent).toContain('Town hall');
       expect(root.textContent).toContain('Door knocking');
       // The form is the live one, asked for by the organization's subdomain.
@@ -138,6 +140,56 @@ describe('an organization’s website', () => {
       expect(root.textContent).toContain('Powered by pplCRM');
     },
   );
+
+  it('community: leads each thing a visitor can do to its place on the page, and leaves out what is off', async () => {
+    await show(site('community'));
+    const doors = (): (string | null)[] =>
+      Array.from(root.querySelectorAll('.site-door')).map((door) => door.getAttribute('href'));
+    expect(doors()).toEqual(['#help', '#volunteer', '#give']);
+    for (const place of doors()) expect(root.querySelector(place ?? '')).not.toBeNull();
+
+    await show(site('community', { mainFormSlug: null, showShifts: false }));
+    expect(doors()).toEqual(['#give']);
+    await show(site('community', { mainFormSlug: null, showShifts: false, donationSlug: null }));
+    expect(root.querySelector('.site-doors')).toBeNull();
+  });
+
+  it('issue: shows what someone said with who said it, and no empty band without it', async () => {
+    const said = { quote: 'I learned to read there.', quote_by: 'Farah N.' };
+    await show(site('issue', { content: { ...defaultSiteContent('issue'), ...said } }));
+    expect(root.querySelector('blockquote')?.textContent).toBe('I learned to read there.');
+    expect(root.querySelector('figcaption')?.textContent).toBe('Farah N.');
+    // The day of each date stands large, with its month under it.
+    expect(root.querySelector('.site-day')?.textContent).toBe('6');
+    expect(root.querySelector('.site-day-month')?.textContent).toBe('March');
+
+    await show(site('issue'));
+    expect(root.querySelector('blockquote')).toBeNull();
+    expect(root.querySelector('.site-voice')).toBeNull();
+  });
+
+  it('event: is about the next published event, in the organization’s time zone', async () => {
+    await show(site('event', { content: { ...defaultSiteContent('event'), directions: 'Bus 4 stops outside.' } }));
+    // 23:30 UTC on 6 March is still Saturday the 6th in Toronto.
+    expect(root.querySelector('.site-date-number')?.textContent).toBe('6');
+    expect(root.querySelector('.site-date-line')?.textContent).toBe('Saturday, March');
+    // Without a headline of its own, the page is named after the event.
+    expect(root.querySelector('h1')?.textContent).toBe('Town hall');
+    expect(root.querySelector('.site-event-link a')?.getAttribute('href')).toMatch(/\/e\/town%20hall$/);
+    expect(root.querySelector('#where')?.textContent).toContain('Bus 4 stops outside.');
+    // The only event is at the top, so there are no more dates to list.
+    expect(root.querySelector('#events')).toBeNull();
+  });
+
+  it('event: has no date without an upcoming event, and says so only in the editor', async () => {
+    await show(site('event', { showEvents: false }));
+    expect(root.querySelector('.site-date')).toBeNull();
+    expect(root.querySelector('h1')?.textContent).toBe('A headline of our own');
+    expect(root.textContent).not.toContain('The date of your next published event shows here.');
+
+    await show(site('event', { showEvents: false }), true);
+    expect(root.textContent).toContain('The date of your next published event shows here.');
+  });
 
   it('shows each time in the organization’s time zone and links each row to its own page', async () => {
     await show(site('church'));

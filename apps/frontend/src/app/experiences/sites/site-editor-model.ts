@@ -38,6 +38,9 @@ export const SITE_TEXT_KEYS: readonly SiteTextKey[] = [
   'hours',
   'phone',
   'email',
+  'quote',
+  'quote_by',
+  'directions',
   'footer_note',
   'photo_url',
 ];
@@ -82,8 +85,9 @@ export function templateForMode(mode: OrgMode): SiteTemplate {
     case 'office':
       return 'office';
     case 'church':
-    case 'nonprofit':
       return 'church';
+    case 'nonprofit':
+      return 'community';
     default: {
       const unknown: never = mode;
       return unknown;

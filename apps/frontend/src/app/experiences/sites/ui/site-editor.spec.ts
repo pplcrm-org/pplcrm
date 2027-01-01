@@ -245,6 +245,30 @@ describe('the website editor', () => {
     expect(text()).toContain('This form is a draft. It shows on the website once you publish it in Forms.');
   });
 
+  it('asks for a quotation only on the single-issue template, and for directions only on the event one', async () => {
+    const labels = (): string[] =>
+      Array.from(root.querySelectorAll('label')).map((each) => each.textContent?.trim() ?? '');
+    const choose = async (title: string): Promise<void> => {
+      Array.from(root.querySelectorAll<HTMLButtonElement>('button'))
+        .find((each) => each.textContent?.trim().startsWith(title))
+        ?.click();
+      await settle();
+    };
+    await open(stored({ template: 'campaign', accent: '#1D3FBF' }));
+    expect(labels().some((label) => label.startsWith('Quotation'))).toBe(false);
+    expect(labels().some((label) => label.startsWith('Getting there'))).toBe(false);
+
+    await choose(SITE_TEMPLATE_INFO.issue.title);
+    expect(labels().some((label) => label.startsWith('Quotation'))).toBe(true);
+    expect(labels().some((label) => label.startsWith('Who said it'))).toBe(true);
+    expect(labels().some((label) => label.startsWith('Getting there'))).toBe(false);
+    expect(root.querySelector<HTMLElement>('.pc-site')?.dataset['site']).toBe('issue');
+
+    await choose(SITE_TEMPLATE_INFO.event.title);
+    expect(labels().some((label) => label.startsWith('Quotation'))).toBe(false);
+    expect(labels().some((label) => label.startsWith('Getting there'))).toBe(true);
+  });
+
   it('offers the colour schemes of the chosen template, and draws the preview in the one picked', async () => {
     await open(stored({ template: 'campaign', accent: '#1D3FBF' }));
     const schemes = (): HTMLButtonElement[] => [

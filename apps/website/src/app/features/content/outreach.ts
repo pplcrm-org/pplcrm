@@ -309,7 +309,7 @@ export const FORMS_GUIDE: FeatureGuide = {
       eyebrow: 'Website',
       heading: 'Publish a one-page website',
       intro:
-        'Pick a layout for a congregation, a candidate or a constituency office and fill in your words. The page opens at your own pplforms.com address.',
+        'Pick one of six layouts, for a congregation, a candidate, a constituency office, a community organization, a single-issue campaign or an event, and fill in your words. The page opens at your own pplforms.com address.',
       url: 'app.pplcrm.com/website',
       art: {
         kind: 'builder',

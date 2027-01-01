@@ -1,6 +1,6 @@
 ---
 name: pplcrm-website
-description: "The one-page public website of a workspace (`<org>.pplforms.com/`): the `sites` table (one row per workspace), the three templates (church / campaign / office) and their scoped styles, the `/website` editor, the public `GET /api/site` route, and how the page shows live forms, events, shifts and the donation page. USE WHEN editing anything under experiences/sites or the sites backend module, adding a template or a section, changing what the front page of the public domain shows, or embedding the live form in another page. EXAMPLES: 'add a fourth template', 'why is the website preview different from the live page', 'add a text to the website', 'the root of pplforms.com says Page not found'."
+description: "The one-page public website of a workspace (`<org>.pplforms.com/`): the `sites` table (one row per workspace), the six templates (church / campaign / office / community / issue / event) and their scoped styles, the `/website` editor, the public `GET /api/site` route, and how the page shows live forms, events, shifts and the donation page. USE WHEN editing anything under experiences/sites or the sites backend module, adding a template or a section, changing what the front page of the public domain shows, or embedding the live form in another page. EXAMPLES: 'add a fourth template', 'why is the website preview different from the live page', 'add a text to the website', 'the root of pplforms.com says Page not found'."
 ---
 
 # pplCRM one-page website
@@ -81,8 +81,22 @@ texts, not a page builder: there are no blocks to drag. Added 2027-01-01.
   panel. The preview is also drawn at `zoom: 0.6` (`.site-in-preview`) so the panel shows the desktop
   layout.
 - Fonts are self-hosted `@fontsource-variable/*` packages (Newsreader, Figtree, Archivo, Public
-  Sans). Do not load fonts from another host: the privacy page says public pages load nothing from
+  Sans, and the display faces Bricolage Grotesque for community, Fraunces for issue, Syne for
+  event). Do not load fonts from another host: the privacy page says public pages load nothing from
   third parties.
+
+- **Adding a template** needs: its name in `SITE_TEMPLATES`, an entry in `SITE_TEMPLATE_INFO` with
+  its schemes, a `defaultSiteContent` case, a component + HTML in `ui/`, a `@case` in
+  `site-view.ts`, a CSS block under `.pc-site[data-site='<name>']`, and a **migration** that
+  re-adds `chk_sites_template` with the new name (see `2027-01-04-site-templates.ts`). The common
+  spec checks every scheme's contrast; draw each scheme in a browser too.
+- **Template-only texts.** `quote` / `quote_by` show on `issue` and `directions` on `event`; the
+  editor asks for them only where `SITE_TEMPLATE_INFO[template].uses` says so. They are kept when
+  the template changes.
+- **The event template's date is live.** `SiteEvent.nextEvent` is the first upcoming published
+  event (when events are switched on); it fills the big date and, without a headline, the `h1`.
+  `laterEvents` is the rest. There is no stored date and no map (nothing loads from third parties).
+- `templateForMode`: a non-profit workspace starts on `community`.
 
 ## The live form inside the page
 

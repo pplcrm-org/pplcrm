@@ -9,6 +9,12 @@ export interface SiteListingRow {
   location: string | null;
   /** "Oct 3" */
   day: string;
+  /** "3" */
+  dayNumber: string;
+  /** "October" */
+  month: string;
+  /** "Saturday, October" */
+  weekdayMonth: string;
   /** "Sat, Oct 3, 10:00 AM" */
   dayTime: string;
   /** "Saturday, October 3, 2026 · 10:00 AM – 12:00 PM EDT" */
@@ -18,7 +24,7 @@ export interface SiteListingRow {
 }
 
 /**
- * What the three templates share: the site, its live lists, and the parts of its text that are filled
+ * What the templates share: the site, its live lists, and the parts of its text that are filled
  * in. A template shows a line only when there is something to say, so a new site has no empty boxes.
  */
 @Directive()

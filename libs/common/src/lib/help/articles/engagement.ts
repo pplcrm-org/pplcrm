@@ -857,18 +857,21 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         title: 'Who can use it',
         text: 'Owners and Admins build the website, under [Website](/website). It is available on **Grassroots** and above, the plans that include Forms. If your workspace moves to the Free plan, the address shows “Page not found” until you upgrade again. Nothing is deleted.',
       },
-      { kind: 'h2', id: 'templates', text: 'The three templates' },
+      { kind: 'h2', id: 'templates', text: 'The six templates' },
       {
         kind: 'list',
         items: [
           '**Congregation.** For a church or other place of worship. It leads with your welcome and a picture, then service details, the week’s events, a visit form, giving and ways to serve.',
           '**Candidate.** For someone running for office. It leads with the candidate’s name and a supporter sign-up, then priorities, ways to help, events and donations.',
           '**Constituency office.** For an elected representative’s office. It leads with what the office helps with and a request form, then community events and contact details.',
+          '**Community organization.** For a non-profit, charity or association. It leads with your mission and a door to each thing a visitor can do (ask for help, volunteer, give), then what you do, a request form, shifts, events and giving.',
+          '**Single-issue campaign.** For one cause, such as a petition. It leads with the demand and the form to sign beside it, then the reasons, something a supporter said, the dates that matter, ways to help and donations.',
+          '**Event.** For one gathering. It leads with the date of your next published event and a form to reserve a place, then the schedule, how to get there, jobs on the day and giving.',
         ],
       },
       {
         kind: 'p',
-        text: 'Each template comes in several colour schemes of its own: five for Congregation, seven for Candidate and six for Constituency office. A scheme sets every colour of the page together (the background, the text, the bands and the buttons), so the page looks designed in whichever you pick. You can change the template later: what you wrote is kept, and text you never changed is replaced by the new template’s starting text.',
+        text: 'Each template comes in several colour schemes of its own: five for Congregation and Community organization, seven for Candidate, and six each for Constituency office, Single-issue campaign and Event. A scheme sets every colour of the page together (the background, the text, the bands and the buttons), so the page looks designed in whichever you pick. You can change the template later: what you wrote is kept, and text you never changed is replaced by the new template’s starting text.',
       },
       { kind: 'h2', id: 'build', text: 'Build the page' },
       {
@@ -882,7 +885,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           {
             title: 'Write the top of the page',
             detail:
-              'Fill in the headline and the introduction. Leave **Name** blank to show your organization’s name. The Congregation and Candidate templates take one picture: click **Upload picture**.',
+              'Fill in the headline and the introduction. Leave **Name** blank to show your organization’s name. Every template except Constituency office takes one picture: click **Upload picture**. On the Single-issue campaign template, **In someone’s words** adds a short quotation beside it. On the Event template, the date at the top comes from your next published event in [Events](/events), and **Getting there** is for how to arrive.',
           },
           {
             title: 'Choose the main form',

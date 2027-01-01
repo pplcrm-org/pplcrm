@@ -2,6 +2,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  SITE_TEMPLATES,
   SITE_TEMPLATE_INFO,
   defaultSiteContent,
   newsletterImageUrl,
@@ -110,6 +111,23 @@ describe('the one-page website', () => {
       expect(saved).toMatchObject({ template: 'church', status: 'draft' });
       expect(saved.content.name).toBe('Grace Chapel');
       expect(await sites.get(auth)).toEqual(saved);
+    });
+
+    it.each(SITE_TEMPLATES)('stores a site of the %s template with the texts of its own', async (template) => {
+      const content = {
+        ...defaultSiteContent(template),
+        quote: 'I learned to read there.',
+        quote_by: 'Farah N.',
+        directions: 'Bus 4 stops outside.',
+      };
+      const accent = SITE_TEMPLATE_INFO[template].accents[0] ?? '';
+      const saved = await sites.save(draft({ template, accent, content }), auth);
+      expect(saved).toMatchObject({ template, accent });
+      expect((await sites.get(auth))?.content).toMatchObject({
+        quote: 'I learned to read there.',
+        quote_by: 'Farah N.',
+        directions: 'Bus 4 stops outside.',
+      });
     });
 
     it('keeps one site per workspace, and a save does not take a published site down', async () => {

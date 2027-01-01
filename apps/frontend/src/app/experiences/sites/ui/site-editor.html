@@ -169,6 +169,20 @@
         </div>
       </pc-section>
 
+      @if (info().uses.quote) {
+      <pc-section title="In someone’s words">
+        <div class="flex flex-col gap-3">
+          <pc-textarea
+            label="Quotation"
+            [formField]="form.quote"
+            [rows]="3"
+            hint="What someone affected said, with their permission. It shows beside the picture. Leave blank for none."
+          />
+          <pc-input label="Who said it" [formField]="form.quote_by" />
+        </div>
+      </pc-section>
+      }
+
       <pc-section title="Main form">
         <div class="flex flex-col gap-3">
           <pc-select
@@ -254,6 +268,13 @@
           <pc-textarea label="Address" [formField]="form.address" [rows]="2" autocomplete="off" />
           @if (info().uses.hours) {
           <pc-textarea label="Hours" [formField]="form.hours" [rows]="2" />
+          } @if (info().uses.directions) {
+          <pc-textarea
+            label="Getting there"
+            [formField]="form.directions"
+            [rows]="4"
+            hint="Transit, parking and access. It shows with the address."
+          />
           }
           <pc-input label="Phone" type="tel" [formField]="form.phone" autocomplete="off" />
           <pc-input label="Email" [formField]="form.email" autocomplete="off" />

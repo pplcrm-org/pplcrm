@@ -44,6 +44,13 @@ describe('the templates', () => {
     expect(start.facts.every((fact) => fact.value === '')).toBe(true);
   });
 
+  it('asks for a quotation and for directions only where a template shows them', () => {
+    const asking = (what: 'quote' | 'directions'): string[] =>
+      SITE_TEMPLATES.filter((template) => SITE_TEMPLATE_INFO[template].uses[what]);
+    expect(asking('quote')).toEqual(['issue']);
+    expect(asking('directions')).toEqual(['event']);
+  });
+
   it.each(SITE_TEMPLATES)('%s offers four colours, written the way the database checks them', (template) => {
     const { accents } = SITE_TEMPLATE_INFO[template];
     expect(accents.length).toBeGreaterThanOrEqual(4);
@@ -193,7 +200,7 @@ describe('the colour schemes of a template', () => {
     }
   });
 
-  it.each(all)('%s can be read everywhere it puts text', (_name, _template, scheme) => {
+  it.each(all)('%s can be read everywhere it puts text', (_name, template, scheme) => {
     const { colours, accent } = scheme;
     const ground = colours.ground ?? WHITE;
     const ink = colours.ink ?? '#16232B';
@@ -217,6 +224,10 @@ describe('the colour schemes of a template', () => {
       const onBand = colours['band-btn'] ?? colours.alt;
       expect(contrast(onBand, colours.band ?? ink)).toBeGreaterThanOrEqual(VISIBLE);
       expect(contrast(colours['band-btn-ink'] ?? colours['alt-ink'] ?? ink, onBand)).toBeGreaterThanOrEqual(READABLE);
+    }
+    // The second colour on the main one: the date of an event and the form of a petition stand on it.
+    if (template === 'event' || template === 'issue') {
+      expect(contrast(colours.alt ?? WHITE, accent)).toBeGreaterThanOrEqual(VISIBLE);
     }
     if (colours['field-line']) expect(contrast(colours['field-line'], WHITE)).toBeGreaterThanOrEqual(VISIBLE);
   });
