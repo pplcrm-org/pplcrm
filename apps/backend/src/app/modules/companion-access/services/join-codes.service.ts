@@ -11,7 +11,7 @@ import type {
 import { BadRequestError, ConflictError, NotFoundError, TooManyRequestsError } from '../../../errors/app-errors';
 import { JOIN_LINK_MAX_LIMIT } from '../../../../../../../libs/common/src';
 import { publicOrgName } from '../../../lib/public-tenant';
-import { maskPhone, normalizeE164 } from '../../../lib/sms/phone';
+import { maskPhone, textableNumber } from '../../../lib/sms/phone';
 import { smsLimitMessage } from '../../../lib/sms/sms-limits';
 import { pinnedCampaignId } from '../../../lib/tenant-context';
 import { generateToken } from '../../../lib/token-hash';
@@ -284,7 +284,7 @@ export class JoinCodesService extends CompanionAccessService {
     if (code.status !== 'active') throw new BadRequestError('That code has been revoked. Create a new one first.');
 
     const profile = await this.relatedRepo.findProfileMobile(auth.tenant_id, auth.user_id);
-    const to = normalizeE164(profile?.mobile ?? null);
+    const to = textableNumber(profile?.mobile ?? null);
     if (!to) return { status: 'no_mobile' };
 
     const token = generateToken();

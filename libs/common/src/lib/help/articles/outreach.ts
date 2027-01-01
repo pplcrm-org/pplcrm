@@ -251,7 +251,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
           {
             title: 'Verify a mobile number',
             detail:
-              'Under **Workspace → Communications → Sending phone verification**, enter a mobile number and confirm the 6-digit SMS code. One number per workspace, one time — required on every plan, because the sending reputation you share is shared by paying workspaces too.',
+              'Under **Workspace → Communications → Sending phone verification**, enter a mobile number in Canada or the US and confirm the 6-digit SMS code. Numbers in other countries can’t receive it. One number per workspace, one time — required on every plan, because the sending reputation you share is shared by paying workspaces too.',
           },
         ],
       },
@@ -432,6 +432,7 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
         items: [
           'Answer oldest first. Each open conversation in the Inbox that nobody has replied to shows a **response target** label with the time left to reply (it turns amber as the deadline nears, red once it’s overdue), and the [Dashboard](/dashboard) rolls breaches up into a status.',
           'Scan the list by status. Each row carries a chip: **Unassigned** (needs an owner), the assignee’s first name (**You** when it is yours; hover for the full name), or **Closed**. The **Mine** and **Unassigned** folders leave the chip off, since the folder already says who owns every row. Assigning a conversation to a teammate notifies them in-app and by email (each tunable in their personal notification settings); assigning to yourself stays silent. You can assign a conversation only to people who can open its campaign. A conversation you are reading stays open after you assign it, also when the open folder no longer lists it.',
+          'Find a conversation. Type part of a sender’s name, their email address or the subject in the box above the list. It searches every email in the open folder, not only the ones on screen, and a `*` stands for any text. In **Sent**, **Outbox** and **Drafts** it also finds the address you wrote to. It does not search the text of the emails, and opening another folder ends the search.',
           'Watch your own queue. The **Inbox** entry in the sidebar carries a badge with the open conversations assigned to you — the same count as the **Mine** triage folder.',
           'Stars are shared. Starring a conversation (or pressing `s`) marks it for everyone who can open its campaign, and it appears in their **Starred** folder too. Unstarring it removes it for everyone.',
           'Deleting moves a conversation to **Trash**, where it can be restored. Deleting it again from Trash removes it from pplCRM for good, so pplCRM asks first. The copy in your connected mailbox is not affected, and a later sync does not bring the email back. Mail you deleted in Gmail or Outlook is listed in Trash too. **Restore** puts it back in the inbox here (or in Sent, if you sent it), but it stays deleted in your mailbox.',

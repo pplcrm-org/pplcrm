@@ -95,6 +95,12 @@ describe('people who can be put on a turf', () => {
     ]);
   });
 
+  it('does not offer a text to a mobile number outside Canada and the US', async () => {
+    await person('Eve', { mobile: '+44 7700 900123' });
+
+    expect((await find()).rows).toEqual([expect.objectContaining({ can_email: false, can_text: false })]);
+  });
+
   it('no longer counts a turf that was retired', async () => {
     const ann = await person('Ann', { email: 'ann@example.com' });
     const elm = await turf('Elm Street');

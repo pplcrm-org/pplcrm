@@ -65,6 +65,7 @@ describe('EmailList: ticking emails, and empty folders', () => {
             allFolders: signal(EMAIL_FOLDERS),
             currentSelectedEmailId: signal(null),
             sortOrder: signal('newest'),
+            searchText: signal(''),
             isLoadingMore: signal(false),
             isSyncing: signal(false),
             emailsFetching: signal(false),

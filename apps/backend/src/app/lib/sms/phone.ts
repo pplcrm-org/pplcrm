@@ -1,12 +1,12 @@
 /**
  * Phone/contact helpers for SMS sending.
  *
- * `normalizeE164` moved to `@common` so the profile form can reject an un-textable number
- * with the same rule the sender applies; it is re-exported here to keep one import site
- * for phone handling in the backend.
+ * Both number rules live in `@common`, so the profile form can reject an un-textable number
+ * with the same rule the sender applies; they are re-exported here to keep one import site
+ * for phone handling in the backend. Use `textableNumber` before a send, `normalizeE164` to match people.
  */
 
-export { normalizeE164 } from '@common';
+export { normalizeE164, textableNumber } from '@common';
 
 /** Mask a phone number for display: keeps the last 4 digits ("(•••) •••-4821"). */
 export function maskPhone(raw: string): string {

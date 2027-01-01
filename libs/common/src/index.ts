@@ -589,7 +589,7 @@ export type {
   StallUploadType,
 } from './lib/schemas/stall.schema';
 export { DEFAULT_LINK_SUBDOMAIN, MAX_DNS_LABEL_LENGTH, isValidDnsLabel, normalizeDnsLabel } from './lib/dns-label';
-export { normalizeE164 } from './lib/phone';
+export { normalizeE164, textableNumber } from './lib/phone';
 export { isMergedContactField, planContactMerge, sameEmail, samePhone } from './lib/merge-contact-values';
 export type { ContactMergePlan, MergedContactField } from './lib/merge-contact-values';
 export type { SystemListKey, SystemListDef } from './lib/system-lists';

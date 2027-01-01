@@ -18,6 +18,7 @@ import { BaseRepository } from '../../../lib/base.repo';
 import { bindRequestTenant } from '../../../lib/tenant-context';
 import { requestFailureText } from '../../../lib/failure-text';
 import { attachmentDisposition } from '../../../lib/download-headers';
+import { storedSenderName } from '../../../lib/mail/address-list';
 import { sanitizeComposedHtml } from '../../../lib/mail/sanitize-util';
 import { StorageService } from '../../../lib/storage.service';
 import { GoogleOAuthService } from '../../google-sync/google-oauth.service';
@@ -487,6 +488,7 @@ export async function saveLocalEmail(
         campaign_id: campaignId,
         folder_id: ALL_FOLDERS.OUTBOX,
         from_email: fromEmail,
+        from_name: storedSenderName(fromName, fromEmail),
         to_email: toList.join(', '),
         subject: subject,
         // Set to `google:<id>` / `ms:<id>` once the provider has the message, never before.

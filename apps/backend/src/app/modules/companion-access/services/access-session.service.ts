@@ -27,7 +27,7 @@ import { JOIN_LINK_MAX_LIMIT, joinLinkWarnAt, raisedJoinLinkLimit } from '../../
 import { notificationEnabled } from '../../../lib/profile-preferences';
 import { volunteerAppIsOn } from '../../../lib/plan-gate';
 import { publicOrgName } from '../../../lib/public-tenant';
-import { maskEmail, maskPhone, normalizeE164 } from '../../../lib/sms/phone';
+import { maskEmail, maskPhone, textableNumber } from '../../../lib/sms/phone';
 import { smsSafeName } from '../../../lib/sms/sms-safe-name';
 import { bindRequestTenant } from '../../../lib/tenant-context';
 import { generateToken, hashToken } from '../../../lib/token-hash';
@@ -694,7 +694,7 @@ export class AccessSessionService extends CompanionAccessService {
     const profile = await this.relatedRepo.findProfileMobileAndPreferences(input.tenant_id, input.admin_id, trx);
     if (!profile) return;
     if (!notificationEnabled(profile.preferences, 'companion_approval_sms')) return;
-    const to = normalizeE164(profile.mobile);
+    const to = textableNumber(profile.mobile);
     if (!to) return;
 
     await this.smsService.enqueueSms(

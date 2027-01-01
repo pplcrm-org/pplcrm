@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bracketedAddress, splitAddressList } from './address-list';
+import { bracketedAddress, nameBeforeAddress, splitAddressList, storedSenderName } from './address-list';
 
 describe('splitAddressList', () => {
   it('splits at commas and leaves a comma inside quotes alone', () => {
@@ -43,4 +43,32 @@ describe('bracketedAddress', () => {
   it('answers for a million brackets that are never closed', () => {
     expect(bracketedAddress('<'.repeat(1_000_000))).toBeNull();
   }, 20_000);
+});
+
+describe('nameBeforeAddress', () => {
+  it('reads the name, with or without quotes', () => {
+    expect(nameBeforeAddress('Jane Roe <jane@example.org>')).toBe('Jane Roe');
+    expect(nameBeforeAddress('"Roe, Jane" <jane@example.org>')).toBe('Roe, Jane');
+    expect(nameBeforeAddress('"Jane \\"JJ\\" Roe" <jane@example.org>')).toBe('Jane "JJ" Roe');
+  });
+
+  it('is null when there is no name', () => {
+    expect(nameBeforeAddress('<jane@example.org>')).toBeNull();
+    expect(nameBeforeAddress('"" <jane@example.org>')).toBeNull();
+    expect(nameBeforeAddress('jane@example.org')).toBeNull();
+  });
+});
+
+describe('storedSenderName', () => {
+  it('drops a name that is empty or repeats the address', () => {
+    expect(storedSenderName(' Jane Roe ', 'jane@example.org')).toBe('Jane Roe');
+    expect(storedSenderName('Jane@Example.org', 'jane@example.org')).toBeNull();
+    expect(storedSenderName('  ', 'jane@example.org')).toBeNull();
+    expect(storedSenderName(undefined, null)).toBeNull();
+  });
+
+  it('keeps at most 200 characters', () => {
+    expect(storedSenderName('a'.repeat(200), null)).toHaveLength(200);
+    expect(storedSenderName('a'.repeat(201), null)).toHaveLength(200);
+  });
 });

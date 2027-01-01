@@ -132,6 +132,23 @@ describe('EmailIngesterService dedup (integration)', () => {
     return rows.length;
   };
 
+  it("stores the sender's name, and nothing when the provider only repeats the address", async () => {
+    const store = async (id: string, fromName: string | null): Promise<string | null> => {
+      const email = { ...makeIngestable(`<${rand()}@example.com>`, id), fromName };
+      await ingester.ingestEmail(email, tenantId, campaignId, userId, INBOX);
+      const row = await db
+        .selectFrom('emails')
+        .select('from_name')
+        .where('tenant_id', '=', tenantId)
+        .where('provider_message_id', 'like', `%${id}`)
+        .executeTakeFirstOrThrow();
+      return row.from_name;
+    };
+    expect(await store('NAMED', 'Jane Smith')).toBe('Jane Smith');
+    expect(await store('REPEATED', `user-${userId}@example.com`)).toBeNull();
+    expect(await store('MISSING', null)).toBeNull();
+  });
+
   it('does not duplicate a sent email when sync returns it under a new provider ID', async () => {
     const imid = `<${rand()}@example.com>`;
     await seedLocalSentEmail(imid, 'DRAFT_ID');

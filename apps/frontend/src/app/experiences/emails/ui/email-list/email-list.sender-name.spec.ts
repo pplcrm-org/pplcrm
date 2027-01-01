@@ -36,6 +36,7 @@ describe('EmailList: sender name', () => {
             allFolders: signal([]),
             currentSelectedEmailId: signal(null),
             sortOrder: signal('newest'),
+            searchText: signal(''),
             isLoadingMore: signal(false),
             isSyncing: signal(false),
             emailsFetching: signal(false),

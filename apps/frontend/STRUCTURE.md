@@ -229,6 +229,7 @@ apps/
               email-list/
                 email-list.html
                 email-list.ts
+                email-search-box.ts
                 email-selection-bar.ts
                 empty-folder.ts
               email-person-rail/

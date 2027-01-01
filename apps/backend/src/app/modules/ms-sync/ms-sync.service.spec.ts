@@ -412,6 +412,20 @@ describe('MsSyncService initial window (integration)', () => {
     expect(await survives('ANCIENT')).toBe(false);
   });
 
+  it("stores the sender's name", async () => {
+    const from = { emailAddress: { name: 'Jane Smith', address: 'js@example.com' } };
+    respondForInbox([{ ...graphMessage('NAMED', '<named@example.com>'), from }]);
+    const service = new MsSyncService(db, (await makeOAuthStub(storedDeltaMap())) as any);
+    await service.syncTenant(tenantId, campaignId, userId);
+    const stored = await db
+      .selectFrom('emails')
+      .select(['from_name', 'from_email'])
+      .where('tenant_id', '=', tenantId)
+      .where('provider_message_id', '=', 'ms:NAMED')
+      .executeTakeFirst();
+    expect(stored).toEqual({ from_name: 'Jane Smith', from_email: 'js@example.com' });
+  });
+
   // A folder-scoped Graph delta marks a message `@removed` when it LEAVES the folder — archived,
   // dragged elsewhere, filed by a rule — not only when it is deleted. This used to hard-delete the
   // CRM's copy and every child row with it, so archiving a message in Outlook destroyed the

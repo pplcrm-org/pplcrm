@@ -20,6 +20,7 @@ import type { IAuthUser } from '@common';
 
 import { UserService } from '../../../../services/user.service';
 import { EmailSelectionBar } from './email-selection-bar';
+import { EmailSearchBox } from './email-search-box';
 import { emptyFolderOf } from './empty-folder';
 import { DateFormatService } from '../../../../shared/services/date-format.service';
 
@@ -27,6 +28,9 @@ type RowStatusTone = 'info' | 'neutral' | 'primary' | 'warning';
 
 /** Folders whose name already says who owns every row, so a per-row owner chip repeats it. */
 const OWNER_IMPLIED_FOLDERS: readonly string[] = [ALL_FOLDERS.ASSIGNED_TO_ME, ALL_FOLDERS.UNASSIGNED];
+
+/** Folders of mail the workspace wrote, where the search also finds the person it was sent to. */
+const OUTGOING_FOLDERS: readonly string[] = [ALL_FOLDERS.DRAFTS, ALL_FOLDERS.OUTBOX, ALL_FOLDERS.SENT];
 
 interface ContextMenuItem {
   label: string;
@@ -60,7 +64,7 @@ function neighbourOf(
 
 @Component({
   selector: 'pc-email-list',
-  imports: [CanWriteDirective, EmailSelectionBar, EmptyState, Icon, Menu, MenuTrigger, TimeAgoPipe],
+  imports: [CanWriteDirective, EmailSearchBox, EmailSelectionBar, EmptyState, Icon, Menu, MenuTrigger, TimeAgoPipe],
   templateUrl: 'email-list.html',
   host: {
     '(document:click)': 'closeContextMenu()',
@@ -184,6 +188,19 @@ export class EmailList {
 
   public readonly sortedEmails = this.emails;
 
+  /** The server searches the whole open folder, not only the emails that are loaded. */
+  protected readonly searchText = this.store.searchText;
+  protected readonly searchLabel = computed(() =>
+    OUTGOING_FOLDERS.includes(String(this.currentFolderId()))
+      ? 'Search recipient or subject'
+      : 'Search sender or subject',
+  );
+  protected readonly noMatchTitle = computed(() => `No emails in ${this.folderName()} match “${this.searchText()}”`);
+
+  protected search(text: string): void {
+    void this.store.setSearch(text);
+  }
+
   protected setSortOrder(order: EmailSortOrder): void {
     void this.store.setSortOrder(order);
   }
@@ -195,6 +212,7 @@ export class EmailList {
       () => undefined,
     );
     let lastFolderId: string | null = null;
+    let lastSearch = '';
     // The selected email, once it has appeared in the list. An email opened from a link is selected
     // before its folder has loaded, and may be older than the first page; neither means "removed".
     let listedSelection: string | null = null;
@@ -212,8 +230,12 @@ export class EmailList {
       const folderChanged = folderId !== lastFolderId;
       lastFolderId = folderId;
 
+      const search = this.searchText();
+      const searchChanged = search !== lastSearch;
+      lastSearch = search;
+
       const container = this.scrollContainer();
-      if (folderChanged && container) {
+      if ((folderChanged || searchChanged) && container) {
         container.nativeElement.scrollTop = 0;
       }
 

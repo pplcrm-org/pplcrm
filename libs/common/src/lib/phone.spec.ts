@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { normalizeE164 } from './phone';
+import { normalizeE164, textableNumber } from './phone';
 
 describe('normalizeE164', () => {
   it('normalizes a bare 10-digit NANP number', () => {
@@ -34,5 +34,33 @@ describe('normalizeE164', () => {
     expect(normalizeE164('26135550142')).toBeNull(); // 11 digits, not a leading 1
     expect(normalizeE164('+1234')).toBeNull(); // too short for E.164
     expect(normalizeE164('not a number')).toBeNull();
+  });
+});
+
+describe('textableNumber', () => {
+  it.each([
+    ['Ottawa', '(613) 555-0142', '+16135550142'],
+    ['New York', '+1 212 555 0142', '+12125550142'],
+    ['Hawaii', '1 808 555 0142', '+18085550142'],
+  ])('allows a number in Canada or the US: %s', (_place, raw, expected) => {
+    expect(textableNumber(raw)).toBe(expected);
+  });
+
+  it.each([
+    ['the United Kingdom', '+44 7700 900123'],
+    ['Mexico', '+52 55 1234 5678'],
+    ['Jamaica, which shares +1', '876 555 0142'],
+    ['the Dominican Republic, which shares +1', '+1 809 555 0142'],
+    ['Puerto Rico, a US territory', '+1 787 555 0142'],
+  ])('refuses a number in another country or territory: %s', (_place, raw) => {
+    expect(normalizeE164(raw)).not.toBeNull();
+    expect(textableNumber(raw)).toBeNull();
+  });
+
+  it('refuses a +1 number that is too short, too long or has no such area code', () => {
+    expect(textableNumber('+1 613 555 014')).toBeNull();
+    expect(textableNumber('+1 613 555 0142 99')).toBeNull();
+    expect(textableNumber('+1 012 345 6789')).toBeNull();
+    expect(textableNumber(null)).toBeNull();
   });
 });

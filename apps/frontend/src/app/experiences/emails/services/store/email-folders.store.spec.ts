@@ -64,7 +64,7 @@ describe('EmailFoldersStore paging', () => {
 
     await store.loadEmailsForFolder(FOLDER);
 
-    expect(getEmails).toHaveBeenCalledWith(FOLDER, INITIAL_PAGE_SIZE, 0, 'newest');
+    expect(getEmails).toHaveBeenCalledWith(FOLDER, INITIAL_PAGE_SIZE, 0, 'newest', undefined);
     expect(state.emailIdsByFolderId()[FOLDER]).toHaveLength(INITIAL_PAGE_SIZE);
     expect(store.hasMore()).toBe(true);
   });
@@ -87,7 +87,7 @@ describe('EmailFoldersStore paging', () => {
     getEmails.mockResolvedValueOnce(rows(NEXT_PAGE_SIZE, INITIAL_PAGE_SIZE));
     await store.loadNextPage();
 
-    expect(getEmails).toHaveBeenLastCalledWith(FOLDER, NEXT_PAGE_SIZE, INITIAL_PAGE_SIZE, 'newest');
+    expect(getEmails).toHaveBeenLastCalledWith(FOLDER, NEXT_PAGE_SIZE, INITIAL_PAGE_SIZE, 'newest', undefined);
     const ids = state.emailIdsByFolderId()[FOLDER] ?? [];
     expect(ids).toHaveLength(INITIAL_PAGE_SIZE + NEXT_PAGE_SIZE);
     expect(ids[0]).toBe('1'); // existing rows untouched…
@@ -169,7 +169,7 @@ describe('EmailFoldersStore paging', () => {
     getEmails.mockResolvedValueOnce(rows(INITIAL_PAGE_SIZE + NEXT_PAGE_SIZE));
     await store.refreshFolder(FOLDER);
 
-    expect(getEmails).toHaveBeenLastCalledWith(FOLDER, INITIAL_PAGE_SIZE + NEXT_PAGE_SIZE, 0, 'newest');
+    expect(getEmails).toHaveBeenLastCalledWith(FOLDER, INITIAL_PAGE_SIZE + NEXT_PAGE_SIZE, 0, 'newest', undefined);
     expect(state.emailIdsByFolderId()[FOLDER]).toHaveLength(INITIAL_PAGE_SIZE + NEXT_PAGE_SIZE);
   });
 
@@ -179,8 +179,8 @@ describe('EmailFoldersStore paging', () => {
 
     await store.refreshFolder(FOLDER);
 
-    expect(getEmails).toHaveBeenNthCalledWith(1, FOLDER, 100, 0, 'newest');
-    expect(getEmails).toHaveBeenNthCalledWith(2, FOLDER, 50, 100, 'newest');
+    expect(getEmails).toHaveBeenNthCalledWith(1, FOLDER, 100, 0, 'newest', undefined);
+    expect(getEmails).toHaveBeenNthCalledWith(2, FOLDER, 50, 100, 'newest', undefined);
     expect(state.emailIdsByFolderId()[FOLDER]).toHaveLength(150);
   });
 
@@ -204,7 +204,60 @@ describe('EmailFoldersStore paging', () => {
     getEmails.mockResolvedValue(rows(3));
     await store.setSortOrder('oldest');
 
-    expect(getEmails).toHaveBeenLastCalledWith(FOLDER, INITIAL_PAGE_SIZE, 0, 'oldest');
+    expect(getEmails).toHaveBeenLastCalledWith(FOLDER, INITIAL_PAGE_SIZE, 0, 'oldest', undefined);
+  });
+
+  describe('search', () => {
+    it('asks the server for the trimmed text from the first page, and keeps to it on later pages', async () => {
+      getEmails.mockResolvedValue(rows(INITIAL_PAGE_SIZE));
+      await store.setSearch('  budget ');
+      expect(getEmails).toHaveBeenLastCalledWith(FOLDER, INITIAL_PAGE_SIZE, 0, 'newest', 'budget');
+
+      getEmails.mockResolvedValue(rows(NEXT_PAGE_SIZE, 500));
+      await store.loadNextPage();
+      expect(getEmails).toHaveBeenLastCalledWith(FOLDER, NEXT_PAGE_SIZE, INITIAL_PAGE_SIZE, 'newest', 'budget');
+
+      await store.refreshFolder(FOLDER);
+      expect(getEmails.mock.calls.at(-1)?.[4]).toBe('budget');
+    });
+
+    it('does not ask again for the same text, and lists everything when it is cleared', async () => {
+      getEmails.mockResolvedValue(rows(3));
+      await store.setSearch('budget');
+      await store.setSearch('budget ');
+      expect(getEmails).toHaveBeenCalledTimes(1);
+      await store.setSearch('');
+      expect(getEmails).toHaveBeenLastCalledWith(FOLDER, INITIAL_PAGE_SIZE, 0, 'newest', undefined);
+    });
+
+    it('drops the answer to an earlier text that arrives after the answer to a later one', async () => {
+      let resolveOld: (value: ServerEmail[]) => void = () => undefined;
+      getEmails.mockReturnValueOnce(new Promise<ServerEmail[]>((resolve) => (resolveOld = resolve)));
+      const older = store.setSearch('bud');
+      getEmails.mockResolvedValueOnce(rows(1, 500));
+      await store.setSearch('budget');
+      resolveOld(rows(3));
+      await older;
+      expect(state.emailIdsByFolderId()[FOLDER]).toEqual(['501']);
+    });
+
+    it('starts again instead of adding a page after rows of another search, when that search failed', async () => {
+      getEmails.mockResolvedValueOnce(rows(INITIAL_PAGE_SIZE));
+      await store.loadEmailsForFolder(FOLDER);
+      getEmails.mockRejectedValueOnce(new Error('offline'));
+      await store.setSearch('budget').catch(() => undefined);
+      getEmails.mockResolvedValueOnce(rows(1, 500));
+      await store.loadNextPage();
+      expect(state.emailIdsByFolderId()[FOLDER]).toEqual(['501']);
+    });
+
+    it('ends when a folder is opened', async () => {
+      getEmails.mockResolvedValue(rows(3));
+      await store.setSearch('budget');
+      store.selectFolder({ id: '3' } as never);
+      expect(store.searchText()).toBe('');
+      expect(getEmails).toHaveBeenLastCalledWith('3', INITIAL_PAGE_SIZE, 0, 'newest', undefined);
+    });
   });
 
   it('enterInbox reloads the open folder, and after a campaign switch clears the old mail and selection', async () => {
@@ -290,7 +343,7 @@ describe('EmailFoldersStore auto-refresh', () => {
     await tick();
 
     expect(getFoldersWithCounts).toHaveBeenCalledTimes(1);
-    expect(getEmails).toHaveBeenCalledWith(FOLDER, INITIAL_PAGE_SIZE + NEXT_PAGE_SIZE, 0, 'newest');
+    expect(getEmails).toHaveBeenCalledWith(FOLDER, INITIAL_PAGE_SIZE + NEXT_PAGE_SIZE, 0, 'newest', undefined);
     expect(state.emailIdsByFolderId()[FOLDER]).toHaveLength(INITIAL_PAGE_SIZE + NEXT_PAGE_SIZE);
     expect(state.currentSelectedEmailId()).toBe('60');
   });

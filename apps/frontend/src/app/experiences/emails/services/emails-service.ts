@@ -214,9 +214,16 @@ export class EmailsService extends TRPCService {
     return this.api.emails.getActivities.query(emailId);
   }
 
-  public async getEmails(folderId: string, limit?: number, offset?: number, sort?: 'newest' | 'oldest') {
+  /** @param search keeps only the emails whose sender or subject contains it. */
+  public async getEmails(
+    folderId: string,
+    limit?: number,
+    offset?: number,
+    sort?: 'newest' | 'oldest',
+    search?: string,
+  ) {
     const campaignId = await this.campaignId();
-    return this.api.emails.getEmails.query({ campaignId, folderId, limit, offset, sort });
+    return this.api.emails.getEmails.query({ campaignId, folderId, limit, offset, sort, search });
   }
 
   public getFolders() {

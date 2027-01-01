@@ -32,6 +32,24 @@ export function splitAddressList(value: string): string[] {
   return items.map((item) => item.trim()).filter((item) => item !== '');
 }
 
+/** Most characters kept of a sender's name; the sender writes the header and it can be any length. */
+const MAX_SENDER_NAME_LENGTH = 200;
+
+/** The name in front of the address of a From header (`"Roe, Jane" <address>`), or null when there is none. */
+export function nameBeforeAddress(value: string): string | null {
+  const address = bracketedAddress(value);
+  if (address === null) return null;
+  const name = value.slice(0, value.indexOf(`<${address}>`)).trim();
+  const quoted = name.length > 1 && name.startsWith('"') && name.endsWith('"');
+  return (quoted ? name.slice(1, -1).replace(/\\(.)/g, '$1') : name) || null;
+}
+
+/** A sender's name as stored. Null when it is empty or only repeats the address. */
+export function storedSenderName(name: string | null | undefined, address: string | null): string | null {
+  const clean = (name ?? '').trim().slice(0, MAX_SENDER_NAME_LENGTH).trim();
+  return clean === '' || clean.toLowerCase() === address?.trim().toLowerCase() ? null : clean;
+}
+
 /** The address between angle brackets (`Name <address>`), or null when there is none. */
 export function bracketedAddress(value: string): string | null {
   let open = value.indexOf('<');

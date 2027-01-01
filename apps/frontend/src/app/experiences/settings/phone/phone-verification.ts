@@ -61,7 +61,7 @@ export interface PhoneVerificationStatus {
           ariaLabel="Phone number"
           type="tel"
           autocomplete="tel"
-          placeholder="+1 555 123 4567"
+          placeholder="(613) 555-0142"
           [formField]="phoneField"
         />
         <button type="button" class="btn btn-primary" (click)="requestCode()" [disabled]="busy() || !phone().trim()">
@@ -120,8 +120,8 @@ export class PhoneVerification implements OnInit {
 
   protected readonly blurb = computed<string>(() =>
     this.status()?.required === false
-      ? 'Verifying a mobile number is not required on your plan, but it helps protect your sending reputation.'
-      : 'Verify a mobile number before sending your first newsletter. You only need to do this once.',
+      ? 'Verifying a mobile number in Canada or the US is not required on your plan, but it helps protect your sending reputation.'
+      : 'Verify a mobile number in Canada or the US before sending your first newsletter. You only need to do this once.',
   );
 
   public ngOnInit(): void {

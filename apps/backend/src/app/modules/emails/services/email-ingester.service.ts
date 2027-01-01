@@ -19,6 +19,7 @@ import { linkInlineImages, shownContentIds } from './inline-image-urls';
 import { cleanMessageId } from '../routes/reply-threading';
 import type { MailboxSyncRun } from './sync-retry-list';
 import { logger } from '../../../logger';
+import { storedSenderName } from '../../../lib/mail/address-list';
 import { getFreshInboxPurgeStatus, inboxPurgeStillDue } from '../../billing/inbox-purge';
 
 export interface IngestableEmail {
@@ -27,6 +28,8 @@ export interface IngestableEmail {
   /** The Reply-To header, one or more addresses in one string. A reply in the CRM goes there. */
   replyTo?: string | null;
   fromEmail: string | null;
+  /** The sender's name from the From header. */
+  fromName?: string | null;
   toEmail: string | null;
   subject: string | null;
   dateSent: Date;
@@ -825,6 +828,7 @@ export class EmailIngesterService {
             campaign_id: campaignId,
             folder_id: folderId,
             from_email: email.fromEmail,
+            from_name: storedSenderName(email.fromName, email.fromEmail),
             to_email: email.toEmail,
             subject: email.subject,
             provider_message_id: dedupeKey,

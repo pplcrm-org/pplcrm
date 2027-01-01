@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ALL_FOLDERS, isRegularFolderId, isSpecialFolderId } from '../emails';
-import { idSchema } from './core.schema';
+import { MAX_SEARCH_LENGTH, idSchema } from './core.schema';
 
 /**
  * The six storable folder ids (Sent/Spam/Trash/Drafts/Outbox/Inbox). The only
@@ -24,6 +24,12 @@ export const movableFolderIdSchema = z.enum(MOVABLE_FOLDER_IDS, { message: 'Mail
 
 /** Inbox list order by date sent. Omitted means newest first. */
 export const inboxSortSchema = z.enum(['newest', 'oldest']);
+
+/** What the person typed in the inbox search box. Empty text, or only spaces, means no search. */
+export const inboxSearchSchema = z
+  .string()
+  .trim()
+  .max(MAX_SEARCH_LENGTH, `Search for at most ${MAX_SEARCH_LENGTH} characters.`);
 
 /** Most addresses on one line (To, Cc or Bcc) of a draft. */
 export const MAX_DRAFT_RECIPIENTS = 100;
