@@ -286,7 +286,21 @@ describe('the contribution limit', () => {
       const pledge = await addMonthlyGift(10_000);
       await addGift(120_000);
       const invoice = `in_${rand()}`;
-      await controller.recordSuccessfulDonation(tenantId, personId, 10_000, invoice, 'ON', 'CA', userId, pledge);
+      await controller.recordSuccessfulDonation(
+        tenantId,
+        personId,
+        10_000,
+        invoice,
+        'ON',
+        'CA',
+        userId,
+        pledge,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        NOW, // Without it the database dates the gift by its own clock, which is not the one set here.
+      );
       expect((await controller.getDonationStats(tenantId, personId, campaignId)).cumulativeAmount).toBe(1300);
       expect(await room()).toBe(0);
     });
