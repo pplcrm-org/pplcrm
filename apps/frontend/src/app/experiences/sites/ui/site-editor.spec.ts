@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { SITE_TEXT_LIMITS, defaultSiteContent, type SiteDetail, type SiteEditorData } from '@common';
+import { SITE_TEMPLATE_INFO } from '@common';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { NewsletterImageUploadService } from '@experiences/newsletters/services/newsletter-image-upload.service';
 
@@ -242,6 +243,29 @@ describe('the website editor', () => {
     typedInto(field<HTMLSelectElement>('Form'), FORM_ID);
     await settle();
     expect(text()).toContain('This form is a draft. It shows on the website once you publish it in Forms.');
+  });
+
+  it('offers the colour schemes of the chosen template, and draws the preview in the one picked', async () => {
+    await open(stored({ template: 'campaign', accent: '#1D3FBF' }));
+    const schemes = (): HTMLButtonElement[] => [
+      ...root.querySelectorAll<HTMLButtonElement>('[aria-label="Colours"] button'),
+    ];
+    expect(schemes().map((each) => each.getAttribute('aria-label'))).toEqual(
+      SITE_TEMPLATE_INFO.campaign.schemes.map((scheme) => scheme.name),
+    );
+    expect(root.querySelector('[data-testid="scheme-name"]')?.textContent).toBe('Blue and gold');
+
+    schemes()
+      .find((each) => each.getAttribute('aria-label') === 'Red and parchment')
+      ?.click();
+    await settle();
+
+    const page = root.querySelector<HTMLElement>('.pc-site');
+    expect(page?.style.getPropertyValue('--site-accent')).toBe('#B3261E');
+    expect(page?.style.getPropertyValue('--site-alt')).toBe('#F3E3C3');
+    expect(page?.style.getPropertyValue('--site-ink')).toBe('#221518');
+    expect(root.querySelector('[data-testid="scheme-name"]')?.textContent).toBe('Red and parchment');
+    expect(schemes().filter((each) => each.getAttribute('aria-pressed') === 'true')).toHaveLength(1);
   });
 
   it('asks only for what the chosen template shows', async () => {

@@ -1,5 +1,5 @@
 import { Component, computed, effect, input, signal, untracked } from '@angular/core';
-import { workspaceTimeZone, type PublicSite, type SiteListing } from '@common';
+import { siteScheme, siteSchemeStyle, workspaceTimeZone, type PublicSite, type SiteListing } from '@common';
 
 import { formatInZone, formatStartAndEnd } from '../../../shared/format-in-zone';
 import { donationPageUrl, publicApiBase, publicPageUrl, tenantFromHost } from '../../../shared/public-pages';
@@ -48,7 +48,7 @@ function isListing(value: unknown): value is SiteListing {
       data-theme="light"
       [class.site-in-preview]="preview()"
       [attr.data-site]="shown.template"
-      [style.--site-accent]="shown.accent"
+      [style]="schemeStyle()"
     >
       @switch (shown.template) {
         @case ('church') {
@@ -91,6 +91,12 @@ export class SiteView {
 
   protected readonly events = signal<readonly SiteListingRow[]>([]);
   protected readonly shifts = signal<readonly SiteListingRow[]>([]);
+
+  /** Every colour of the site's scheme, as the custom properties the style sheet reads. */
+  protected readonly schemeStyle = computed(() => {
+    const { template, accent } = this.site();
+    return siteSchemeStyle(siteScheme(template, accent));
+  });
 
   protected readonly donationUrl = computed(() => {
     const { donationSlug, tenantSlug } = this.site();

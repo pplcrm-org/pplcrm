@@ -1,5 +1,11 @@
 /*
- * The three templates of an organization's one-page website (experiences/sites). Imported by
+ * The three templates of an organization's one-page website (experiences/sites).
+ *
+ * Colours: a site has a colour scheme (SITE_TEMPLATE_INFO[template].schemes in libs/common), which
+ * the page sets as --site-accent, --site-ink, --site-ground and the rest on `.pc-site`. The colours
+ * written in a template's block below are those of its first scheme, for a page drawn without one.
+ * Write a colour that differs between schemes as a var(), never as a value, or a scheme recolours
+ * half the page. Imported by
  * styles.css: a component style sheet may not be this long, and a visitor's browser fetches a
  * typeface only when a template that uses it is on screen.
  *
@@ -149,6 +155,12 @@
   background: var(--site-alt);
   color: var(--site-alt-ink);
 }
+/* On the dark band the button must not be the band's own colour: a scheme whose second colour is
+   dark names another for it. */
+.pc-site .site-band .site-btn-alt {
+  background: var(--site-band-btn, var(--site-alt));
+  color: var(--site-band-btn-ink, var(--site-alt-ink));
+}
 .pc-site .site-btn-dark {
   background: var(--site-ink);
   color: #ffffff;
@@ -255,6 +267,10 @@
 .site-card {
   background: #ffffff;
   color: var(--site-ink);
+  /* A card is white whatever band it sits in, so its text and links go back to the page's own. */
+  --site-band-soft: var(--site-soft);
+  --site-link: initial;
+  --site-focus: initial;
   border: 1px solid var(--site-line);
   border-radius: var(--site-card-radius);
   padding: 28px;
@@ -298,7 +314,7 @@
   background: var(--site-band);
   color: var(--site-band-text);
 }
-.site-band .site-text {
+.site-band :is(.site-text, .site-lead) {
   color: var(--site-band-soft);
 }
 .site-band-accent {
@@ -436,13 +452,16 @@
   --site-btn-weight: 800;
   --site-card-radius: 10px;
   --site-field-radius: 6px;
-  --site-field-line: #10183a;
+  --site-field-line: var(--site-ink);
   --site-field-border: 2px;
-  --site-form-btn: #ffc93c;
-  --site-form-btn-ink: #10183a;
-  --site-rows-rule: 3px solid #10183a;
+  /* What marks the thing to do: the button of the form, and the rule over each priority. A scheme
+     whose second colour is too faint on white names its own. */
+  --site-form-btn: var(--site-alt);
+  --site-form-btn-ink: var(--site-alt-ink);
+  --site-rule: var(--site-alt);
+  --site-rows-rule: 3px solid var(--site-ink);
   --site-row-when: 130px;
-  --site-focus: #10183a;
+  --site-focus: var(--site-ink);
   font-family: 'Archivo Variable', system-ui, sans-serif;
   line-height: 1.5;
 }
@@ -470,10 +489,10 @@
   margin-top: 32px;
   max-width: 620px;
   padding: 24px;
-  --site-focus: #10183a;
+  --site-focus: var(--site-ink);
 }
 .site-plank {
-  border-top: 8px solid var(--site-alt);
+  border-top: 8px solid var(--site-rule);
   padding-top: 20px;
 }
 .site-plank .site-h3 {
@@ -551,7 +570,7 @@
   color: var(--site-accent);
 }
 .site-band-grey {
-  --site-band: #f1f4f5;
+  --site-band: var(--site-grey, #f1f4f5);
   --site-band-text: var(--site-ink);
   --site-band-soft: var(--site-soft);
 }

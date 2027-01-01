@@ -868,16 +868,16 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Each template comes in four colours. You can change the template later: what you wrote is kept, and text you never changed is replaced by the new template’s starting text.',
+        text: 'Each template comes in several colour schemes of its own: five for Congregation, seven for Candidate and six for Constituency office. A scheme sets every colour of the page together (the background, the text, the bands and the buttons), so the page looks designed in whichever you pick. You can change the template later: what you wrote is kept, and text you never changed is replaced by the new template’s starting text.',
       },
       { kind: 'h2', id: 'build', text: 'Build the page' },
       {
         kind: 'steps',
         items: [
           {
-            title: 'Choose a template and a colour',
+            title: 'Choose a template and its colours',
             detail:
-              'Open [Website](/website). pplCRM starts with the template for your kind of organization. The page on the right is the real page: it changes as you type.',
+              'Open [Website](/website). pplCRM starts with the template for your kind of organization. The page on the right is the real page: it changes as you type. Under **Colours**, click a swatch to see the page in that scheme; its name shows underneath.',
           },
           {
             title: 'Write the top of the page',

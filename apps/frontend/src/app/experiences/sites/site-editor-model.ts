@@ -211,19 +211,3 @@ export function previewSite(
     canonicalUrl: '',
   };
 }
-
-/** What each colour is called, for the people who cannot see it. */
-export const SITE_ACCENT_NAMES: Readonly<Record<string, string>> = {
-  '#2F5D4A': 'Green',
-  '#3B4F8C': 'Blue',
-  '#7A3B2E': 'Terracotta',
-  '#5B4A86': 'Purple',
-  '#1D3FBF': 'Blue',
-  '#B3261E': 'Red',
-  '#0F6B4F': 'Green',
-  '#5B2A86': 'Purple',
-  '#0B5560': 'Teal',
-  '#23427A': 'Navy',
-  '#7A2E3A': 'Burgundy',
-  '#4B3F72': 'Plum',
-};

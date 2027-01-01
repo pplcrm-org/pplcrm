@@ -53,10 +53,27 @@ texts, not a page builder: there are no blocks to drag. Added 2027-01-01.
   inputs and the "is there anything to show" computeds. A template shows a section only when it has
   content; in the editor (`preview`) an empty place says what goes there.
 - The look is a **scoped DaisyUI theme**, not custom colour classes: `pc-site-view` renders
-  `.pc-site[data-site=<template>][data-theme=light]` with `--site-accent` set inline, and
-  `site-templates.css` maps `--color-primary` and friends from it. That is how the embedded DaisyUI
-  form controls take the template's look. The accent must be one of the template's four
-  (`SITE_TEMPLATE_INFO[template].accents`; the schema and the DB check both enforce a hex value).
+  `.pc-site[data-site=<template>][data-theme=light]` and `site-templates.css` maps `--color-primary`
+  and friends from the site's own properties. That is how the embedded DaisyUI form controls take the
+  template's look.
+- **Colour schemes.** A template has its own list (`SITE_TEMPLATE_INFO[template].schemes` in
+  `libs/common/src/lib/sites.ts`; the lists differ in length). A scheme is every colour of the page
+  chosen together: `accent` plus `colours` keyed by the `--site-*` property they set (`ink`, `soft`,
+  `ground`, `line`, `band`, `alt`, `alt-ink`, `rule`, `form-btn`, `band-btn`, `field-line`, `grey`…).
+  `pc-site-view` sets them all inline (`siteSchemeStyle(siteScheme(template, accent))`).
+  - **A site stores only the scheme's `accent`** (`sites.accent`, a hex value; the schema requires it
+    to be one of the template's). So an accent is a scheme's identity: never change or drop the
+    accent of a scheme in use, or those sites fall back to the first scheme. `sites.spec.ts` (common)
+    lists the ones that must stay.
+  - **In the style sheet, a colour that differs between schemes is a `var()`, never a value.** The
+    values in a template's block are its first scheme's, for a page drawn without one.
+  - **Text follows what it sits on:** inside `.site-band` it takes `--site-band-soft`; inside
+    `.site-card` (always white) it goes back to the page's own. A button on the dark band takes
+    `--site-band-btn` where the scheme's second colour is the band's own.
+  - **Adding a scheme:** add it to the template's list; `sites.spec.ts` holds every scheme to its
+    contrast (text on page, cards and bands; buttons against their band). Then look at it: the
+    numbers do not say whether it looks designed.
+
 - The CSS is a **global file** imported from `apps/frontend/src/styles.css`, because a component's
   styles may be 4 kB at most (`apps/frontend/project.json`). `styles.spec.ts` requires every class
   used in a template to be ruled there or be a Tailwind/DaisyUI class.

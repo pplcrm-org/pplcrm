@@ -2,6 +2,7 @@ import { Component, signal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
 import { SITE_TEMPLATES, defaultSiteContent, siteAccent, type PublicSite, type SiteTemplate } from '@common';
+import { SITE_TEMPLATE_INFO } from '@common';
 
 import { SiteView } from './site-view';
 
@@ -124,6 +125,10 @@ describe('an organization’s website', () => {
       const page = root.querySelector<HTMLElement>('.pc-site');
       expect(page?.dataset['site']).toBe(template);
       expect(page?.style.getPropertyValue('--site-accent')).toBe(siteAccent(template, null));
+      // Every colour of the scheme is set, not only the main one.
+      for (const [name, value] of Object.entries(SITE_TEMPLATE_INFO[template].schemes[0]?.colours ?? {})) {
+        expect(page?.style.getPropertyValue(`--site-${name}`)).toBe(value);
+      }
       expect(root.textContent).toContain('A headline of our own');
       expect(root.textContent).toContain('Town hall');
       expect(root.textContent).toContain('Door knocking');

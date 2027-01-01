@@ -62,21 +62,23 @@
           </button>
           }
         </div>
-        <div class="mt-4 flex items-center gap-2" role="group" aria-label="Colour">
-          <span class="text-sm text-muted">Colour</span>
-          @for (accent of info().accents; track accent) {
+        <div class="mt-4 flex flex-wrap items-center gap-2" role="group" aria-label="Colours">
+          <span class="text-sm text-muted">Colours</span>
+          @for (scheme of info().schemes; track scheme.accent) {
+          <!-- Both colours of the scheme, so that the swatch looks like the page will. -->
           <button
             type="button"
-            class="size-7 rounded-full border-2"
-            [class.border-base-content]="payload().accent === accent"
-            [class.border-transparent]="payload().accent !== accent"
-            [style.background-color]="accent"
-            [attr.aria-label]="accentNames[accent] ?? accent"
-            [attr.title]="accentNames[accent] ?? accent"
-            [attr.aria-pressed]="payload().accent === accent"
-            (click)="chooseAccent(accent)"
+            class="size-8 rounded-full border border-base-300 ring-offset-2 ring-offset-base-100"
+            [class.ring-2]="payload().accent === scheme.accent"
+            [class.ring-base-content]="payload().accent === scheme.accent"
+            [style.background]="swatch(scheme)"
+            [attr.aria-label]="scheme.name"
+            [attr.title]="scheme.name"
+            [attr.aria-pressed]="payload().accent === scheme.accent"
+            (click)="chooseAccent(scheme.accent)"
           ></button>
           }
+          <span class="basis-full text-sm text-muted" data-testid="scheme-name">{{ schemeName() }}</span>
         </div>
       </pc-section>
 

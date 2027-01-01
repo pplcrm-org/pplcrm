@@ -105,38 +105,337 @@ export const SITE_TEXT_LIMITS: Readonly<Record<Exclude<keyof SiteContent, 'facts
   photo_url: SITE_TEXT_MAX.photoUrl,
 };
 
+/**
+ * The colours of a site that follow its scheme. A template's style sheet gives each a value for its
+ * first scheme; a scheme lists the ones it changes. The names are those of the `--site-*` properties.
+ */
+export type SiteSchemeColour =
+  | 'ink'
+  | 'soft'
+  | 'ground'
+  | 'line'
+  | 'band'
+  | 'alt'
+  | 'alt-ink'
+  | 'rule'
+  | 'form-btn'
+  | 'form-btn-ink'
+  | 'band-btn'
+  | 'band-btn-ink'
+  | 'field-line'
+  | 'photo-ground'
+  | 'grey';
+
+/**
+ * One colour scheme of a template: every colour of the page, chosen together, so that a site looks
+ * designed in each one and not recoloured. `sites.spec.ts` holds each to its contrast.
+ */
+export interface SiteScheme {
+  /** The scheme's main colour, and its identity: a site stores this. White text reads on it. */
+  accent: string;
+  /** What the editor calls it. */
+  name: string;
+  /** The colour shown beside the accent on the editor's swatch: the one that most sets the scheme apart. */
+  second: string;
+  colours: Readonly<Partial<Record<SiteSchemeColour, string>>>;
+}
+
 export interface SiteTemplateInfo {
   title: string;
   /** Who it is for, in one sentence. */
   description: string;
   /** What the first text under the headline is called in the editor. */
   pointsLabel: string;
-  /** The colours a site of this template can have. The first is its own. Each passes contrast with white text. */
+  /** The colour schemes a site of this template can have. The first is its own. */
+  schemes: readonly SiteScheme[];
+  /** The `accent` of each scheme, which is what a site stores. */
   accents: readonly string[];
   /** Which optional texts this template shows, so the editor only asks for those. */
   uses: { tagline: boolean; notice: boolean; facts: boolean; photo: boolean; hours: boolean; pointsTitle: boolean };
 }
+
+const CHURCH_SCHEMES: readonly SiteScheme[] = [
+  {
+    accent: '#2F5D4A',
+    name: 'Sage',
+    second: '#F2F5F0',
+    colours: {
+      ink: '#1C2B25',
+      soft: '#33443C',
+      ground: '#F2F5F0',
+      line: '#C9D3C6',
+      band: '#1F3A2F',
+      'field-line': '#6F8077',
+      'photo-ground': '#D5DED3',
+    },
+  },
+  {
+    accent: '#3B4F8C',
+    name: 'Dusk blue',
+    second: '#F1F3F8',
+    colours: {
+      ink: '#1B2238',
+      soft: '#353E58',
+      ground: '#F1F3F8',
+      line: '#C7CDDD',
+      band: '#232F56',
+      'field-line': '#6E7894',
+      'photo-ground': '#D4D9E8',
+    },
+  },
+  {
+    accent: '#7A3B2E',
+    name: 'Clay',
+    second: '#F8F2EC',
+    colours: {
+      ink: '#2E1F19',
+      soft: '#4A3830',
+      ground: '#F8F2EC',
+      line: '#DDCDBF',
+      band: '#4F2419',
+      'field-line': '#8B7466',
+      'photo-ground': '#E9DACB',
+    },
+  },
+  {
+    accent: '#5B4A86',
+    name: 'Plum',
+    second: '#F5F2F7',
+    colours: {
+      ink: '#261D30',
+      soft: '#41364D',
+      ground: '#F5F2F7',
+      line: '#D3CADB',
+      band: '#352A52',
+      'field-line': '#7C7088',
+      'photo-ground': '#DDD5E5',
+    },
+  },
+  {
+    accent: '#3D4A52',
+    name: 'Stone',
+    second: '#F4F4F1',
+    colours: {
+      ink: '#1E2426',
+      soft: '#3A4245',
+      ground: '#F4F4F1',
+      line: '#CFD1CB',
+      band: '#262E33',
+      'field-line': '#767C7A',
+      'photo-ground': '#DCDDD7',
+    },
+  },
+];
+
+/** A candidate's page is a poster: the main colour fills the top, and a second colour marks what to do. */
+const CAMPAIGN_SCHEMES: readonly SiteScheme[] = [
+  {
+    accent: '#1D3FBF',
+    name: 'Blue and gold',
+    second: '#FFC93C',
+    colours: {
+      ink: '#10183A',
+      soft: '#2A3358',
+      line: '#B9C0DB',
+      band: '#10183A',
+      alt: '#FFC93C',
+      'alt-ink': '#10183A',
+    },
+  },
+  {
+    accent: '#B3261E',
+    name: 'Red and parchment',
+    second: '#F3E3C3',
+    colours: {
+      ink: '#221518',
+      soft: '#43302F',
+      line: '#DCC9C4',
+      band: '#221518',
+      alt: '#F3E3C3',
+      'alt-ink': '#221518',
+      // Parchment is too faint for a rule or a button on white.
+      rule: '#B3261E',
+      'form-btn': '#221518',
+      'form-btn-ink': '#FFFFFF',
+    },
+  },
+  {
+    accent: '#0F6B4F',
+    name: 'Green and marigold',
+    second: '#F5B83D',
+    colours: {
+      ink: '#0E2A21',
+      soft: '#2A4339',
+      line: '#BCD0C7',
+      band: '#0E2A21',
+      alt: '#F5B83D',
+      'alt-ink': '#0E2A21',
+    },
+  },
+  {
+    accent: '#5B2A86',
+    name: 'Purple and peach',
+    second: '#FFBFA3',
+    colours: {
+      ink: '#23113A',
+      soft: '#3E2C57',
+      line: '#CFC3DD',
+      band: '#23113A',
+      alt: '#FFBFA3',
+      'alt-ink': '#23113A',
+    },
+  },
+  {
+    accent: '#C2410C',
+    name: 'Orange and navy',
+    second: '#14213D',
+    colours: {
+      ink: '#14213D',
+      soft: '#33405C',
+      line: '#C9CEDA',
+      band: '#14213D',
+      alt: '#14213D',
+      'alt-ink': '#FFFFFF',
+      // The second colour is the dark band's own, so the button there is white.
+      'band-btn': '#FFFFFF',
+      'band-btn-ink': '#14213D',
+    },
+  },
+  {
+    accent: '#0E6E7A',
+    name: 'Teal and sun',
+    second: '#FFD166',
+    colours: {
+      ink: '#0B2830',
+      soft: '#29444C',
+      line: '#BBD0D4',
+      band: '#0B2830',
+      alt: '#FFD166',
+      'alt-ink': '#0B2830',
+    },
+  },
+  {
+    accent: '#16181D',
+    name: 'Black and signal red',
+    second: '#FF5A36',
+    colours: {
+      ink: '#16181D',
+      soft: '#3A3D45',
+      line: '#C9CBD1',
+      band: '#16181D',
+      alt: '#FF5A36',
+      'alt-ink': '#16181D',
+    },
+  },
+];
+
+/** An office's page stays white and plain. The scheme sets the one colour and the greys that go with it. */
+const OFFICE_SCHEMES: readonly SiteScheme[] = [
+  {
+    accent: '#0B5560',
+    name: 'Teal',
+    second: '#F1F4F5',
+    colours: {
+      ink: '#16232B',
+      soft: '#33444D',
+      line: '#C5CFD4',
+      band: '#16232B',
+      grey: '#F1F4F5',
+      'field-line': '#5C6E77',
+    },
+  },
+  {
+    accent: '#23427A',
+    name: 'Navy',
+    second: '#F1F3F7',
+    colours: {
+      ink: '#161F30',
+      soft: '#333E52',
+      line: '#C6CDD9',
+      band: '#161F30',
+      grey: '#F1F3F7',
+      'field-line': '#5E6A80',
+    },
+  },
+  {
+    accent: '#7A2E3A',
+    name: 'Burgundy',
+    second: '#F6F2F2',
+    colours: {
+      ink: '#2A191C',
+      soft: '#46343A',
+      line: '#D8CACD',
+      band: '#2A191C',
+      grey: '#F6F2F2',
+      'field-line': '#7A666A',
+    },
+  },
+  {
+    accent: '#4B3F72',
+    name: 'Indigo',
+    second: '#F3F2F7',
+    colours: {
+      ink: '#1E1B2E',
+      soft: '#3A364D',
+      line: '#CDCADA',
+      band: '#1E1B2E',
+      grey: '#F3F2F7',
+      'field-line': '#69657C',
+    },
+  },
+  {
+    accent: '#1F5A3D',
+    name: 'Forest',
+    second: '#F1F5F2',
+    colours: {
+      ink: '#16261E',
+      soft: '#33453B',
+      line: '#C6D3CB',
+      band: '#16261E',
+      grey: '#F1F5F2',
+      'field-line': '#5F7267',
+    },
+  },
+  {
+    accent: '#33424D',
+    name: 'Slate',
+    second: '#F2F4F5',
+    colours: {
+      ink: '#1A2228',
+      soft: '#384248',
+      line: '#CBD1D4',
+      band: '#1A2228',
+      grey: '#F2F4F5',
+      'field-line': '#646F75',
+    },
+  },
+];
+
+const accentsOf = (schemes: readonly SiteScheme[]): readonly string[] => schemes.map((scheme) => scheme.accent);
 
 export const SITE_TEMPLATE_INFO: Readonly<Record<SiteTemplate, SiteTemplateInfo>> = {
   church: {
     title: 'Congregation',
     description: 'For a church or other place of worship: service times, a visit form, giving and ways to serve.',
     pointsLabel: 'What to expect',
-    accents: ['#2F5D4A', '#3B4F8C', '#7A3B2E', '#5B4A86'],
+    schemes: CHURCH_SCHEMES,
+    accents: accentsOf(CHURCH_SCHEMES),
     uses: { tagline: false, notice: false, facts: true, photo: true, hours: true, pointsTitle: true },
   },
   campaign: {
     title: 'Candidate',
     description: 'For someone running for office: a supporter sign-up, the platform, events and donations.',
     pointsLabel: 'Priorities',
-    accents: ['#1D3FBF', '#B3261E', '#0F6B4F', '#5B2A86'],
+    schemes: CAMPAIGN_SCHEMES,
+    accents: accentsOf(CAMPAIGN_SCHEMES),
     uses: { tagline: false, notice: false, facts: false, photo: true, hours: false, pointsTitle: true },
   },
   office: {
     title: 'Constituency office',
     description: 'For an elected representative’s office: what the office helps with, a request form and events.',
     pointsLabel: 'What the office helps with',
-    accents: ['#0B5560', '#23427A', '#7A2E3A', '#4B3F72'],
+    schemes: OFFICE_SCHEMES,
+    accents: accentsOf(OFFICE_SCHEMES),
     uses: { tagline: true, notice: true, facts: false, photo: false, hours: true, pointsTitle: false },
   },
 };
@@ -150,6 +449,22 @@ export function siteAccent(template: SiteTemplate, accent: unknown): string {
   const accents = SITE_TEMPLATE_INFO[template].accents;
   const wanted = typeof accent === 'string' ? accent.toUpperCase() : '';
   return accents.find((candidate) => candidate === wanted) ?? accents[0] ?? '#1D3FBF';
+}
+
+/** The scheme a site shows: the one of its stored colour, otherwise the template's own. */
+export function siteScheme(template: SiteTemplate, accent: unknown): SiteScheme {
+  const { schemes } = SITE_TEMPLATE_INFO[template];
+  const wanted = siteAccent(template, accent);
+  const found = schemes.find((scheme) => scheme.accent === wanted) ?? schemes[0];
+  // Every template has a scheme: `sites.spec.ts` holds that.
+  return found ?? { accent: wanted, name: '', second: '#FFFFFF', colours: {} };
+}
+
+/** A scheme as the custom properties its page is drawn with: `--site-accent`, `--site-ink` and so on. */
+export function siteSchemeStyle(scheme: SiteScheme): Record<string, string> {
+  const style: Record<string, string> = { '--site-accent': scheme.accent };
+  for (const [name, value] of Object.entries(scheme.colours)) style[`--site-${name}`] = value;
+  return style;
 }
 
 const EMPTY_CONTENT: SiteContent = {
