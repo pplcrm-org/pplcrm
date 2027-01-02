@@ -269,6 +269,49 @@ describe('the website editor', () => {
     expect(labels().some((label) => label.startsWith('Getting there'))).toBe(true);
   });
 
+  it('shows the whole page as a visitor will see it, without saving or publishing', async () => {
+    await open(stored({ template: 'church', status: 'draft' }));
+    const full = (): HTMLElement | null => root.querySelector('[data-testid="full-preview"]');
+    expect(full()).toBeNull();
+
+    root.querySelector<HTMLButtonElement>('[data-testid="open-preview"]')?.click();
+    await settle();
+
+    const page = full()?.querySelector<HTMLElement>('.pc-site');
+    expect(page?.dataset['site']).toBe('church');
+    // Full size, and without the editor's notes about empty places.
+    expect(page?.classList.contains('site-in-preview')).toBe(false);
+    expect(full()?.textContent).not.toContain('Your picture shows here.');
+    expect(full()?.textContent).toContain('It is not published yet.');
+
+    const holder = full()?.querySelector<HTMLElement>('[data-testid="full-preview-page"]');
+    expect(holder?.style.maxWidth).toBe('');
+    Array.from(full()?.querySelectorAll<HTMLButtonElement>('button') ?? [])
+      .find((each) => each.textContent?.trim() === 'Phone')
+      ?.click();
+    await settle();
+    expect(holder?.style.maxWidth).toBe('390px');
+
+    root.querySelector<HTMLButtonElement>('[data-testid="close-preview"]')?.click();
+    await settle();
+    expect(full()).toBeNull();
+    // Looking changed nothing on the server.
+    expect(sites.save).not.toHaveBeenCalled();
+    expect(sites.publish).not.toHaveBeenCalled();
+  });
+
+  it('closes the full preview on Escape, and says when a live page has unsaved changes', async () => {
+    await open(stored({ template: 'church', status: 'published' }));
+    root.querySelector<HTMLButtonElement>('[data-testid="open-preview"]')?.click();
+    await settle();
+    const full = root.querySelector<HTMLElement>('[data-testid="full-preview"]');
+    expect(full?.textContent).toContain('This is how visitors see your page.');
+
+    full?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await settle();
+    expect(root.querySelector('[data-testid="full-preview"]')).toBeNull();
+  });
+
   it('offers the colour schemes of the chosen template, and draws the preview in the one picked', async () => {
     await open(stored({ template: 'campaign', accent: '#1D3FBF' }));
     const schemes = (): HTMLButtonElement[] => [

@@ -25,7 +25,12 @@
         @if (content.form_intro) {
         <p class="site-text site-pre">{{ content.form_intro }}</p>
         }
-        <pc-site-form [slug]="site().mainFormSlug" [tenant]="site().tenantSlug" [preview]="preview()" />
+        <pc-site-form
+          [slug]="site().mainFormSlug"
+          [tenant]="site().tenantSlug"
+          [preview]="preview()"
+          [inert]="formsInert()"
+        />
       </div>
       }
     </div>
@@ -126,7 +131,12 @@
         }
       </div>
       <div class="site-card site-form">
-        <pc-site-form [slug]="site().updatesFormSlug" [tenant]="site().tenantSlug" [preview]="preview()" />
+        <pc-site-form
+          [slug]="site().updatesFormSlug"
+          [tenant]="site().tenantSlug"
+          [preview]="preview()"
+          [inert]="formsInert()"
+        />
       </div>
     </div>
   </section>

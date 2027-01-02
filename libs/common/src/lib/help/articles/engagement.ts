@@ -880,7 +880,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           {
             title: 'Choose a template and its colours',
             detail:
-              'Open [Website](/website). pplCRM starts with the template for your kind of organization. The page on the right is the real page: it changes as you type. Under **Colours**, click a swatch to see the page in that scheme; its name shows underneath.',
+              'Open [Website](/website). pplCRM starts with the template for your kind of organization. The page on the right is the real page: it changes as you type. To see it at full size before anyone else can, click **Preview** at the top: it shows the whole page as a visitor will see it, with what is in the fields now, and **Phone** shows it at the width of a phone. Nothing is saved or published by looking, and forms in the preview send nothing. Under **Colours**, click a swatch to see the page in that scheme; its name shows underneath.',
           },
           {
             title: 'Write the top of the page',
