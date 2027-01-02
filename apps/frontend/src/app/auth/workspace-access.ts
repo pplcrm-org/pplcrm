@@ -2,7 +2,9 @@ import {
   type GatedFeature,
   type IAuthUser,
   type WorkspaceAccess,
+  effectivePlanKey,
   looksUpEveryAddress,
+  planAllowsCompanyLookup,
   workspaceAllowsFeature,
   workspaceAllowsGeocoding,
 } from '@common';
@@ -31,6 +33,11 @@ export function addressLookupTiming(user: IAuthUser | null | undefined): 'always
   const access = accessOf(user);
   if (looksUpEveryAddress(access)) return 'always';
   return workspaceAllowsGeocoding(access) ? 'when_opened' : 'never';
+}
+
+/** Whether this workspace may fill in companies from Google: Movement and up, and demo workspaces. */
+export function workspaceLooksUpCompanies(user: IAuthUser | null | undefined): boolean {
+  return planAllowsCompanyLookup(effectivePlanKey(user?.tenant_plan, user?.tenant_demo_mode_at));
 }
 
 /**

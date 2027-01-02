@@ -10,6 +10,8 @@ import { CompanyInputObj } from '../../../../../../../libs/common/src';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
+import { AuthService } from '../../../auth/auth-service';
+import { workspaceLooksUpCompanies } from '../../../auth/workspace-access';
 import { CompaniesService } from '../services/companies-service';
 import { PersonsService } from '../../persons/services/persons-service';
 import { RecordListsService } from '../../../services/record-lists.service';
@@ -53,6 +55,7 @@ const EMPTY_FORM = {
 })
 export class CompanyForm {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly auth = inject(AuthService);
   private readonly alertSvc = inject(AlertService);
   private readonly companiesSvc = inject(CompaniesService);
   private readonly personsSvc = inject(PersonsService);
@@ -125,6 +128,15 @@ export class CompanyForm {
   protected readonly isNewMode = computed(() => this.mode() === 'new' || !this.id());
   /** The address names a company that is not in the form yet. */
   protected readonly waitingForRecord = computed(() => !!this.id() && !this.company());
+
+  /** The plan includes company lookups, so a new company's blank fields can be filled in. */
+  private readonly canLookUp = computed(() => workspaceLooksUpCompanies(this.auth.getUserSignal()()));
+
+  protected readonly descriptionHint = computed(() =>
+    this.canLookUp()
+      ? 'Shown on the company page. If you leave it empty, it is filled in from Google.'
+      : 'Shown on the company page.',
+  );
 
   /** True while an add-time Google lookup is in flight (shows an inline hint). */
   protected readonly lookingUp = signal(false);
@@ -216,7 +228,7 @@ export class CompanyForm {
     }
     // Duplicate check runs in both new and edit modes; Google auto-fill is new-only.
     void this.checkDuplicateName(name);
-    if (this.isNewMode()) {
+    if (this.isNewMode() && this.canLookUp()) {
       void this.runNameLookup(name);
     }
   }

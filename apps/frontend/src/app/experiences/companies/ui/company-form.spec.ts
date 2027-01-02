@@ -1,13 +1,16 @@
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { vi, describe, beforeEach, afterEach, it, expect } from 'vitest';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { AuthService } from '../../../auth/auth-service';
 import { CompaniesService } from '../services/companies-service';
 import { CompanyForm } from './company-form';
 import { ConfirmDialogService } from '../../../services/shared-dialog.service';
 
 describe('CompanyForm', () => {
+  const user = signal<{ role: string; tenant_plan: string }>({ role: 'owner', tenant_plan: 'movement' });
   let component: CompanyForm;
   let fixture: ComponentFixture<CompanyForm>;
   let mockCompaniesSvc: any;
@@ -16,6 +19,7 @@ describe('CompanyForm', () => {
   let mockConfirmDialogSvc: any;
 
   beforeEach(() => {
+    user.set({ role: 'owner', tenant_plan: 'movement' });
     mockCompaniesSvc = {
       getById: vi.fn(),
       add: vi.fn(),
@@ -46,6 +50,7 @@ describe('CompanyForm', () => {
     await TestBed.configureTestingModule({
       imports: [CompanyForm],
       providers: [
+        { provide: AuthService, useValue: { getUserSignal: () => user } },
         { provide: CompaniesService, useValue: mockCompaniesSvc },
         { provide: AlertService, useValue: mockAlertSvc },
         { provide: Router, useValue: mockRouter },
@@ -440,6 +445,16 @@ describe('CompanyForm', () => {
       answerAcme(true);
       await settle();
       expect(component['duplicateName']()).toBe(true);
+    });
+
+    it('asks nothing of Google on a plan without company lookups', async () => {
+      user.set({ role: 'owner', tenant_plan: 'grassroots' });
+      mockCompaniesSvc.lookupEnrichment.mockClear();
+      typeName('Gamma').dispatchEvent(new Event('blur'));
+      await settle();
+      expect(mockCompaniesSvc.lookupEnrichment).not.toHaveBeenCalled();
+      expect(mockCompaniesSvc.checkNameExists).toHaveBeenCalledWith('Gamma', undefined);
+      expect(fixture.nativeElement.textContent).not.toContain('filled in from Google');
     });
 
     it('control: fills in the blank fields while the name is the same', async () => {

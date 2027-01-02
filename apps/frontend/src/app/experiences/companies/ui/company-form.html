@@ -86,7 +86,7 @@
               <pc-textarea
                 label="Description"
                 placeholder="Optional"
-                hint="Shown on the company page. If you leave it empty, it is filled in from Google."
+                [hint]="descriptionHint()"
                 [formField]="form.description"
                 [rows]="3"
               ></pc-textarea>
