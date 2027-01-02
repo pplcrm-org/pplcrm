@@ -334,6 +334,63 @@ describe('EventViewComponent', () => {
     expect(component['remainingCapacity']()).toBe('Unlimited');
   });
 
+  describe('the private preview link of an unpublished event', () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const row = () => (fixture.nativeElement as HTMLElement).querySelector('[data-testid="private-link"]');
+
+    async function open(event: object): Promise<void> {
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText }, writable: true });
+      writeText.mockClear();
+      component['event'].set({ ...mockEventData, ...event } as never);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      component['event'].set({ ...mockEventData, ...event } as never);
+      fixture.detectChanges();
+    }
+
+    it('is not offered for a published event', async () => {
+      await open({ is_published: true, preview_token: null });
+      expect(row()).toBeNull();
+    });
+
+    it('makes the link, copies it with its word, and offers to turn it off', async () => {
+      mockEventsFrontendSvc.sharePreview = vi.fn().mockResolvedValue({ preview_token: 'a secret/word' });
+      await open({ is_published: false, preview_token: null });
+      expect(row()?.textContent).not.toContain('Turn link off');
+
+      await component['copyPreviewLink']();
+      fixture.detectChanges();
+
+      expect(mockEventsFrontendSvc.sharePreview).toHaveBeenCalledWith('1');
+      expect(writeText).toHaveBeenCalledWith('https://testorg.localhost/e/town-hall?preview=a%20secret%2Fword');
+      expect(row()?.textContent).toContain('Turn link off');
+    });
+
+    it('copies the link it already has without making another', async () => {
+      mockEventsFrontendSvc.sharePreview = vi.fn();
+      await open({ is_published: false, preview_token: 'kept' });
+
+      await component['copyPreviewLink']();
+
+      expect(mockEventsFrontendSvc.sharePreview).not.toHaveBeenCalled();
+      expect(writeText).toHaveBeenCalledWith('https://testorg.localhost/e/town-hall?preview=kept');
+    });
+
+    it('turns the link off only after a yes', async () => {
+      mockEventsFrontendSvc.stopPreview = vi.fn().mockResolvedValue({ preview_token: null });
+      await open({ is_published: false, preview_token: 'kept' });
+
+      mockDialogSvc.confirm.mockResolvedValueOnce(false);
+      await component['stopPreviewLink']();
+      expect(mockEventsFrontendSvc.stopPreview).not.toHaveBeenCalled();
+
+      await component['stopPreviewLink']();
+      fixture.detectChanges();
+      expect(mockEventsFrontendSvc.stopPreview).toHaveBeenCalledWith('1');
+      expect(row()?.textContent).not.toContain('Turn link off');
+    });
+  });
+
   it('should build the public RSVP url on the tenant subdomain from the event slug', async () => {
     await fixture.whenStable();
     fixture.detectChanges();

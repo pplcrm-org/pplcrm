@@ -226,6 +226,77 @@ describe('events public route (/api/event-pages)', () => {
       expect(res.json()).toEqual({ error: 'We couldn’t find that event. It may have been deleted.' });
     });
 
+    describe('with the word of a private preview link', () => {
+      const events = new EventsController();
+      const auth = () => ({ tenant_id: seed.tenantId, user_id: seed.userId }) as never;
+      const preview = (slug: string, word: string, tenantSlug = seed.tenantSlug) =>
+        app.inject({
+          method: 'GET',
+          url: `/api/event-pages/e/${slug}?t=${tenantSlug}&preview=${word}`,
+          remoteAddress: nextIp(),
+        });
+      const draft = () =>
+        addEvent(seed.tenantId, seed.userId, seed.campaignId, { slug: 'draft-event', is_published: false });
+
+      it('shows the unpublished event, marked as a preview and never cached, without the word in it', async () => {
+        const { preview_token: word } = await events.sharePreview(await draft(), auth());
+        expect(word.length).toBeGreaterThanOrEqual(32);
+
+        const res = await preview('draft-event', word);
+
+        expect(res.statusCode).toBe(200);
+        expect(res.json().preview).toBe(true);
+        expect(res.json().event.name).toBe('Town hall');
+        expect(res.body).not.toContain(word);
+        expect(res.headers['cache-control']).toBe('no-store');
+        expect(res.headers['x-robots-tag']).toBe('noindex');
+      });
+
+      it('gives the same link when asked again, and takes no registration through it', async () => {
+        const id = await draft();
+        const { preview_token: word } = await events.sharePreview(id, auth());
+        expect((await events.sharePreview(id, auth())).preview_token).toBe(word);
+
+        const res = await app.inject({
+          method: 'POST',
+          url: `/api/event-pages/rsvp/draft-event?t=${seed.tenantSlug}&preview=${word}`,
+          remoteAddress: nextIp(),
+          headers: { 'content-type': 'application/json' },
+          payload: { email: 'a@example.com' },
+        });
+        expect(res.statusCode).toBe(404);
+        expect(await registrations()).toHaveLength(0);
+      });
+
+      it('shows nothing with a wrong word, in another workspace, or once the link is turned off', async () => {
+        const id = await draft();
+        const { preview_token: word } = await events.sharePreview(id, auth());
+
+        expect((await preview('draft-event', 'x'.repeat(word.length))).statusCode).toBe(404);
+        expect((await preview('draft-event', word, seed.otherTenantSlug)).statusCode).toBe(404);
+
+        await events.stopPreview(id, auth());
+        expect((await preview('draft-event', word)).statusCode).toBe(404);
+      });
+
+      it('is not marked as a preview once the event is published', async () => {
+        const id = await draft();
+        const { preview_token: word } = await events.sharePreview(id, auth());
+        await db.updateTable('events').set({ is_published: true }).where('id', '=', id).execute();
+
+        const res = await preview('draft-event', word);
+        expect(res.statusCode).toBe(200);
+        expect(res.json().preview).toBeUndefined();
+      });
+
+      it('is not made or turned off for an event of another workspace', async () => {
+        const id = await draft();
+        const elsewhere = { tenant_id: seed.otherTenantId, user_id: seed.userId } as never;
+        await expect(events.sharePreview(id, elsewhere)).rejects.toThrow(/couldn’t find that event/);
+        await expect(events.stopPreview(id, elsewhere)).rejects.toThrow(/couldn’t find that event/);
+      });
+    });
+
     // X1:FE-05: the page shows the times on the workspace's clock, like the emails.
     it('names the time zone of the workspace, and the default one when none is set', async () => {
       await addEvent(seed.tenantId, seed.userId, seed.campaignId);

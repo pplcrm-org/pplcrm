@@ -1,6 +1,13 @@
 import { Component, ElementRef, Injector, OnInit, afterNextRender, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { DEFAULT_CURRENCY, formatMoney, toWorkspaceCurrency, workspaceTimeZone, type WorkspaceCurrency } from '@common';
+import {
+  DEFAULT_CURRENCY,
+  PREVIEW_LINK_PARAM,
+  formatMoney,
+  toWorkspaceCurrency,
+  workspaceTimeZone,
+  type WorkspaceCurrency,
+} from '@common';
 import { PcNumberPipe } from '@uxcommon/pipes/number.pipe';
 
 import { PublicField } from '../../../shared/components/public-page/public-field';
@@ -51,6 +58,12 @@ type PageState = 'loading' | 'open' | 'closed' | 'notfound' | 'error' | 'thanks'
       @switch (currentState) {
         @case ('loading') {}
         @case ('open') {
+          @if (previewOnly()) {
+            <p class="mb-3 rounded-field bg-base-200 px-3 py-2 text-sm" data-testid="preview-bar">
+              <strong>Private preview.</strong> Only people with this link can see this event. It is not published yet,
+              so it takes no registrations.
+            </p>
+          }
           @if (kind === 'volunteer' && !event()!.is_private) {
             <a
               class="link link-primary link-hover mb-4 inline-flex min-h-11 items-center text-sm"
@@ -151,7 +164,11 @@ type PageState = 'loading' | 'open' | 'closed' | 'notfound' | 'error' | 'thanks'
                   <p class="text-sm text-error" role="alert">{{ submitError() }}</p>
                 }
 
-                <button class="btn btn-primary min-h-11 w-full" [disabled]="submitting()" type="submit">
+                <button
+                  class="btn btn-primary min-h-11 w-full"
+                  [disabled]="submitting() || previewOnly()"
+                  type="submit"
+                >
                   @if (submitting()) {
                     <span class="loading loading-spinner loading-sm"></span>
                   }
@@ -244,6 +261,8 @@ export class PublicEventComponent implements OnInit {
   protected readonly errors = signal<Record<string, string>>({});
   protected readonly submitError = signal<string | null>(null);
   protected readonly submitting = signal(false);
+  /** The server answered a private preview link: the event is not published, and the page sends nothing. */
+  protected readonly previewOnly = signal(false);
 
   private readonly values = new Map<string, string>();
 
@@ -270,7 +289,7 @@ export class PublicEventComponent implements OnInit {
   }
 
   protected async submit(): Promise<void> {
-    if (this.submitting()) return;
+    if (this.submitting() || this.previewOnly()) return;
 
     const fields = this.formFields();
     const errors = answerErrors(fields, this.values);
@@ -344,9 +363,11 @@ export class PublicEventComponent implements OnInit {
       this.isPast.set(!!data.isPast);
       this.isFull.set(!!data.isFull);
       this.remaining.set(typeof data.remaining === 'number' ? data.remaining : null);
+      this.previewOnly.set(data.preview === true);
       this.state.set('open');
       // Tab title and share card, now that the org and event names are known.
       this.pageMeta.set(this.event()?.name ?? '', this.orgName(), this.event()?.description ?? undefined);
+      if (this.previewOnly()) this.pageMeta.markPrivate();
     } catch {
       this.state.set('error');
     }
@@ -354,7 +375,16 @@ export class PublicEventComponent implements OnInit {
 
   private configUrl(slug: string): string {
     const path = this.kind === 'volunteer' ? 'api/events/v' : 'api/event-pages/e';
-    return `${apiBase()}/${path}/${encodeURIComponent(slug)}${tenantQuery()}`;
+    return `${apiBase()}/${path}/${encodeURIComponent(slug)}${this.loadQuery()}`;
+  }
+
+  /** The query of the request for the page: the organization, and the word of a private preview link if the address has one. */
+  private loadQuery(): string {
+    const params = new URLSearchParams(tenantQuery());
+    const word = new URLSearchParams(window.location.search).get(PREVIEW_LINK_PARAM);
+    if (word) params.set(PREVIEW_LINK_PARAM, word);
+    const query = params.toString();
+    return query ? `?${query}` : '';
   }
 
   private submitUrl(): string {

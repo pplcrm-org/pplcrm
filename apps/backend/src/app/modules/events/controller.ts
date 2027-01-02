@@ -12,6 +12,7 @@ import { sql } from 'kysely';
 import { slugAfterRename } from '@common';
 import type { IAuthKeyPayload } from '../../../../../../libs/common/src/lib/auth';
 import type { Models, OperationDataType } from '../../../../../../libs/common/src/lib/kysely.models';
+import { NotFoundError } from '../../errors/app-errors';
 import { BaseController } from '../../lib/base.controller';
 import {
   checkSignupLimit,
@@ -21,6 +22,7 @@ import {
 } from '../../lib/public-submission';
 import { notesWithAddress, readPublicEventAnswers } from '../../lib/public-event-answers';
 import { hasPlanFeature } from '../../lib/plan-gate';
+import { newPreviewToken, samePreviewToken } from '../../lib/preview-link';
 import { isRateLimited } from '../../lib/rate-limiter';
 import { MISSING_REFERENCE, runAgainAfterCollision } from '../../lib/run-again';
 import { CampaignsRepo } from '../campaigns/repositories/campaigns.repo';
@@ -139,11 +141,15 @@ export class EventsController extends BaseController<'events', EventsRepo> {
    * time zone the event's times are in. Unpublished/unknown slugs throw NOT_FOUND.
    * An event that takes no registrations (`isClosedToVisitors`) answers `closed`, with only its name and the org name.
    */
-  public async getPublicEventConfig(tenantId: string, slug: string) {
-    const event = await this.getEventBySlug(tenantId, slug);
+  public async getPublicEventConfig(tenantId: string, slug: string, previewToken: string | null = null) {
+    const published = await this.getEventBySlug(tenantId, slug);
+    // An unpublished event is shown only to a request that carries the word of its private preview
+    // link. The page marks it `preview` and sends nothing; `rsvpPublic` refuses it in any case.
+    const event = published ?? (await this.findPreviewedEvent(tenantId, slug, previewToken));
     if (!event) {
-      throw new TRPCError({ code: 'NOT_FOUND', message: 'We couldn’t find that event. It may have been deleted.' });
+      throw new NotFoundError('We couldn’t find that event. It may have been deleted.');
     }
+    const preview = !published;
 
     if (await this.isClosedToVisitors(event)) {
       return { status: 'closed' as const, orgName: await publicOrgName(tenantId), name: String(event.name) };
@@ -173,6 +179,7 @@ export class EventsController extends BaseController<'events', EventsRepo> {
       orgName,
       currency,
       timeZone,
+      ...(preview ? { preview: true as const } : {}),
       event: {
         name: String(event.name),
         description: event.description ?? null,
@@ -194,6 +201,34 @@ export class EventsController extends BaseController<'events', EventsRepo> {
       isFull,
       remaining,
     };
+  }
+
+  private async findPreviewedEvent(tenantId: string, slug: string, previewToken: string | null) {
+    if (previewToken === null) return undefined;
+    const event = await this.getRepo().findEventBySlug(tenantId, slug);
+    if (!event?.preview_token || !samePreviewToken(previewToken, event.preview_token)) return undefined;
+    return event;
+  }
+
+  /**
+   * The private preview link of an event: whoever has it sees the RSVP page before the event is
+   * published. Asking again gives the same link, so one that was already sent keeps working.
+   */
+  public async sharePreview(id: string, auth: IAuthKeyPayload): Promise<{ preview_token: string }> {
+    const existing = await this.getOneById({ tenant_id: auth.tenant_id, id });
+    if (!existing) throw new NotFoundError('We couldn’t find that event. It may have been deleted.');
+    if (existing.preview_token) return { preview_token: existing.preview_token };
+    const token = newPreviewToken();
+    await this.getRepo().setPreviewToken(auth.tenant_id, id, auth.user_id, token);
+    return { preview_token: token };
+  }
+
+  /** Turns the private preview link off. The old link stops working at once. */
+  public async stopPreview(id: string, auth: IAuthKeyPayload): Promise<{ preview_token: null }> {
+    if (!(await this.getRepo().setPreviewToken(auth.tenant_id, id, auth.user_id, null))) {
+      throw new NotFoundError('We couldn’t find that event. It may have been deleted.');
+    }
+    return { preview_token: null };
   }
 
   /**

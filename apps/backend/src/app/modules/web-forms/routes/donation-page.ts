@@ -40,31 +40,45 @@ function donationPage(page: {
   intro: TrustedHtml;
   submitAction: string;
   fields: TrustedHtml;
+  /** A private preview of a draft: the page looks the same, runs no script and cannot be sent. */
+  preview?: boolean;
 }): string {
   const siteKey = turnstileSiteKey();
-  const securityCheck = siteKey
-    ? html`<div class="field">
-        <div id="security-check" data-sitekey="${siteKey}"></div>
-        <p id="security-check-status" class="hint" role="status"></p>
-        <noscript
-          ><p class="error">
-            This form needs JavaScript for a security check. Turn on JavaScript, then reload the page.
-          </p></noscript
-        >
-      </div>`
-    : '';
+  const securityCheck = page.preview
+    ? ''
+    : siteKey
+      ? html`<div class="field">
+          <div id="security-check" data-sitekey="${siteKey}"></div>
+          <p id="security-check-status" class="hint" role="status"></p>
+          <noscript
+            ><p class="error">
+              This form needs JavaScript for a security check. Turn on JavaScript, then reload the page.
+            </p></noscript
+          >
+        </div>`
+      : '';
   return renderPublicPage({
     title: page.title,
     orgName: page.orgName,
-    scriptSrc: PAGE_SCRIPT,
-    body: html`<h1>${page.title}</h1>
+    scriptSrc: page.preview ? undefined : PAGE_SCRIPT,
+    body: html`${
+        page.preview
+          ? html`<p class="notice" role="status" data-preview>
+              <strong>Private preview.</strong> Only people with this link can see this page. It is not published yet,
+              so it takes no gifts.
+            </p>`
+          : ''
+      }
+      <h1>${page.title}</h1>
       ${page.intro}
       <form id="donation-form" action="${page.submitAction}" method="POST">
         <!-- Left empty by people. Programs that fill in every field are refused. -->
         <input type="text" name="_hp" class="hp-field" tabindex="-1" autocomplete="off" />
         ${page.fields} ${securityCheck}
         <p id="form-error" class="error" role="alert"></p>
-        <button type="submit" id="donation-submit" class="wide">${CONTINUE_TO_PAYMENT}</button>
+        <button type="submit" id="donation-submit" class="wide" ${page.preview ? html`disabled` : ''}>
+          ${CONTINUE_TO_PAYMENT}
+        </button>
       </form>`,
   });
 }
@@ -95,6 +109,8 @@ export interface DonationFormPage {
   countries: readonly { code: string; name: string }[];
   /** The donor pressed "back" on the payment page. */
   paymentCancelled: boolean;
+  /** Shown through the private preview link of a draft: it takes no gifts. */
+  preview?: boolean;
 }
 
 export function renderDonationForm(form: DonationFormPage): string {
@@ -139,6 +155,7 @@ export function renderDonationForm(form: DonationFormPage): string {
     orgName: form.orgName,
     intro: html`${cancelled}${form.description ? html`<p>${form.description}</p>` : ''}${form.orgName ? html`<p>Your donation goes to <strong>${form.orgName}</strong>.</p>` : ''}`,
     submitAction: form.submitAction,
+    preview: form.preview,
     fields: html`${amount} ${ask('first_name', contactInput('first_name'))}
     ${ask('last_name', contactInput('last_name'))} ${ask('email', contactInput('email'))}
     ${ask('street1', contactInput('street1'))} ${ask('city', contactInput('city'))} ${ask('country', country)}

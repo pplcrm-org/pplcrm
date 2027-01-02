@@ -146,6 +146,27 @@ export class EventsRepo extends BaseRepository<'events'> {
       .executeTakeFirst();
   }
 
+  /** An event by its address, published or not: for its private preview link. */
+  public async findEventBySlug(tenantId: string, slug: string): Promise<Selectable<Models['events']> | undefined> {
+    return this.db
+      .selectFrom('events')
+      .selectAll()
+      .where('tenant_id', '=', tenantId)
+      .where('slug', '=', slug)
+      .executeTakeFirst();
+  }
+
+  /** Sets or clears the word of an event's private preview link. */
+  public async setPreviewToken(tenantId: string, id: string, userId: string, token: string | null): Promise<boolean> {
+    const result = await this.db
+      .updateTable('events')
+      .set({ preview_token: token, updatedby_id: userId, updated_at: new Date() })
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', id)
+      .executeTakeFirst();
+    return Number(result.numUpdatedRows) > 0;
+  }
+
   /**
    * The published events of the workspace that have not ended, soonest first, for a public listing.
    * Those of an archived campaign are left out: their pages take no registrations.

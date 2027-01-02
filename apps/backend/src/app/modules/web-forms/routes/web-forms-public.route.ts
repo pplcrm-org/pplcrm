@@ -12,7 +12,7 @@ import {
   resolveTenantFromRequest,
   type PublicTenant,
 } from '../../../lib/public-tenant';
-import { previewTokenOf } from '../../../lib/preview-link';
+import { previewTokenOf, samePreviewToken } from '../../../lib/preview-link';
 import { renderPublicMessage } from '../../../lib/public-page-shell';
 import { sendsContactMail } from '../../../lib/mail/transactional-send-guard';
 import { readPaidAmount } from '../paid-amount-link';
@@ -245,7 +245,7 @@ const webFormsPublicRoute: FastifyPluginCallback = (fastify, _, done) => {
   fastify.get<{
     Params: { slug: string };
     /** `checkout_cancel` is set when the donor comes back from the payment page without paying. */
-    Querystring: { checkout_cancel?: string };
+    Querystring: { checkout_cancel?: string; preview?: string };
   }>('/d/:slug', { helmet: donationPageHelmetOptions }, async (req, reply) => {
     const { slug } = req.params;
     let orgName: string | null = null;
@@ -255,7 +255,16 @@ const webFormsPublicRoute: FastifyPluginCallback = (fastify, _, done) => {
       const tenant = await resolveTenantFromRequest(req);
       if (tenant) orgName = await publicOrgNameOrNull(tenant.id);
       const form = tenant ? await webFormsController.getDonationFormPublic(tenant.id, String(slug)) : undefined;
-      if (!tenant || !form || form.status !== 'published') {
+      // A draft is shown only to a request that carries the word of its private preview link. The
+      // page then takes no gifts; the submit route refuses a draft in any case.
+      const previewToken = previewTokenOf(req.query);
+      const preview =
+        form?.status === 'draft' &&
+        previewToken !== null &&
+        !!form.preview_token &&
+        samePreviewToken(previewToken, form.preview_token);
+      if (previewToken !== null) void reply.header('Cache-Control', 'no-store').header('X-Robots-Tag', 'noindex');
+      if (!tenant || !form || (form.status !== 'published' && !preview)) {
         reply.status(404).type('text/html');
         return reply.send(renderFormNotAvailable(orgName));
       }
@@ -273,7 +282,7 @@ const webFormsPublicRoute: FastifyPluginCallback = (fastify, _, done) => {
 
       // Fail-closed residency gate: don't render a live donation form for an org that hasn't
       // confirmed its residency settings. Friendly copy, not the generic 404.
-      if (!(await donationsController.mayAcceptDonations(tenant.id))) {
+      if (!preview && !(await donationsController.mayAcceptDonations(tenant.id))) {
         reply.status(403).type('text/html');
         return reply.send(
           renderPublicMessage({
@@ -306,6 +315,7 @@ const webFormsPublicRoute: FastifyPluginCallback = (fastify, _, done) => {
           currency: await donationsController.getWorkspaceCurrency(tenant.id),
           countries: await donationsController.donorCountries(tenant.id),
           paymentCancelled: req.query.checkout_cancel === 'true',
+          preview,
         }),
       );
     } catch (err) {

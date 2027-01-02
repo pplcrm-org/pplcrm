@@ -232,13 +232,23 @@ draft starts with in `draftFields`, and the preview follows.
 ## The private preview link of a draft (2027-01-08)
 
 `web_forms.preview_token` (random, NULL = off; helpers in `lib/preview-link.ts`, shared with the
-website). `webForms.sharePreview` makes it (an existing word is kept; refused for donation pages),
+website). `webForms.sharePreview` makes it (an existing word is kept; donation pages too, since 2027-01-09),
 `webForms.stopPreview` clears it. `GET /api/forms/f/:slug?preview=<word>` (`PREVIEW_LINK_PARAM`)
 answers a **draft** as `{ status: 'open', preview: true, form }` with `no-store`; a wrong or cleared
 word, an archived form or a Free plan is the ordinary `closed`. A published form ignores the word.
 `public-form.ts` then shows a bar, disables the button and marks the page private; submitting to a
 draft is refused by the server whatever the page does. The word must never be in a public answer:
 `getPublicFormBySlug` picks its fields by name, so keep it that way.
+
+**Donation pages and events (2027-01-09).** A draft donation page uses the same column: `GET
+/api/forms/d/:slug?preview=<word>` draws it with a notice, a disabled button, no page script and no
+security check, and skips the residency gate (it takes no money); the control is in
+`fundraising-form.html`, and the link is the page **as last saved**. An unpublished event has
+`events.preview_token` (`events.sharePreview` / `events.stopPreview`, `GET
+/api/event-pages/e/:slug?preview=<word>` answers with `preview: true`); the control is in
+`event-view.html` and `public-event.ts` shows the bar. `rsvpPublic` only finds published events.
+**Shifts have no preview link**: a shift's `/v/:slug` page is live from creation, and `is_private`
+only keeps it off the public list.
 
 **Trap:** `/f/:slug` is a routed page and the router sets every input it has no value for to
 `undefined` (`withComponentInputBinding`). Compare such inputs with `== null`, never `=== null`:

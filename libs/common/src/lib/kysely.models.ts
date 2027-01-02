@@ -2260,6 +2260,8 @@ export interface Events extends RecordType {
   send_reminder: Generated<boolean>;
   send_registration_confirmation: Generated<boolean>;
   fields: Generated<string[]>;
+  /** The word of the private preview link of an unpublished event. NULL = the link is off. */
+  preview_token: string | null;
 }
 
 export interface EventTicketTypes extends RecordType {

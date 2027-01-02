@@ -328,6 +328,8 @@ const SIGNED_IN_MUTATIONS: readonly string[] = [
   'events.deleteRegistration',
   'events.deleteTicketType',
   'events.reorderTicketTypes',
+  'events.sharePreview',
+  'events.stopPreview',
   'events.update',
   'events.updateRegistration',
   'events.updateTicketType',

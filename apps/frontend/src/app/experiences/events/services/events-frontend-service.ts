@@ -66,6 +66,16 @@ export class EventsFrontendService extends AbstractAPIService<'events', UpdateEv
     return Promise.resolve([]);
   }
 
+  /** Makes (or returns) the private preview link of an unpublished event. */
+  public sharePreview(id: string): Promise<{ preview_token: string }> {
+    return this.api.events.sharePreview.mutate(id);
+  }
+
+  /** Turns the private preview link off. */
+  public stopPreview(id: string): Promise<{ preview_token: null }> {
+    return this.api.events.stopPreview.mutate(id);
+  }
+
   public update(id: string, data: UpdateEventType) {
     return this.api.events.update.mutate({ id, data });
   }

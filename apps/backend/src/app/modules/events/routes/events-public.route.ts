@@ -2,6 +2,7 @@ import type { FastifyPluginCallback } from 'fastify';
 import { TRPCError } from '@trpc/server';
 
 import { EventsController } from '../controller';
+import { previewTokenOf } from '../../../lib/preview-link';
 import { resolveTenantById, resolveTenantFromRequest } from '../../../lib/public-tenant';
 import { checkKeyedSubmissionRateLimit, tenantIdFromOptionalApiKey } from '../../../lib/validate-api-key';
 import { checkRateLimit } from '../../../lib/rate-limiter';
@@ -77,7 +78,10 @@ const eventsPublicRoute: FastifyPluginCallback = (fastify, _, done) => {
       if (!tenant) {
         return reply.status(404).send({ error: 'We couldn’t find that event. It may have been deleted.' });
       }
-      const result = await ctrl.getPublicEventConfig(tenant.id, String(slug));
+      // A private preview link (`?preview=`) opens an unpublished event: never stored by a cache.
+      const previewToken = previewTokenOf(req.query);
+      if (previewToken !== null) void reply.header('Cache-Control', 'no-store').header('X-Robots-Tag', 'noindex');
+      const result = await ctrl.getPublicEventConfig(tenant.id, String(slug), previewToken);
       return reply.status(200).send(result);
     } catch (err) {
       const status = getStatusFromError(err);

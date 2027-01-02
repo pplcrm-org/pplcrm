@@ -16,6 +16,7 @@ import { FormsService } from '@experiences/forms/services/forms-service';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Tags } from '@experiences/tags/ui/tags';
 import { TagItem } from '@uxcommon/components/tags/tagitem';
+import { PREVIEW_LINK_PARAM } from '@common';
 import { Icon } from '@icons/icon';
 import type { PcBreadcrumb } from '@uxcommon/components/breadcrumbs/breadcrumbs';
 import { DetailHeader } from '@uxcommon/components/detail-header/detail-header';
@@ -114,6 +115,10 @@ export class FundraisingFormComponent implements OnInit {
   protected readonly formId = signal<string | null>(null);
   /** The page was loaded as a draft. Only then is Draft a choice: a live page is archived, not unpublished. */
   protected readonly loadedAsDraft = signal(false);
+  /** The word of the draft's private preview link; null while the link is off. */
+  protected readonly previewToken = signal<string | null>(null);
+  /** The private preview link is being made, copied or turned off. */
+  protected readonly sharing = signal(false);
   private readonly loadedAsArchived = signal(false);
   /** Gifts and answers this page has received. Null while that is not known. */
   private readonly responses = signal<number | null>(null);
@@ -302,9 +307,57 @@ ${countries}
   protected readonly linkUnavailable = computed(() => {
     if (this.isNew()) return 'Create the page to get its link and the code for your website.';
     return this.loadedAsDraft()
-      ? 'This page is a draft. Set its status to Published and save to open it to donors.'
+      ? 'This page is a draft. Set its status to Published and save to open it to donors, or copy a private preview link to show it to someone first.'
       : '';
   });
+
+  /** Copies the draft's private preview link, making it first if the page has none. */
+  protected async copyPreviewLink(): Promise<void> {
+    const id = this.formId();
+    if (!id || this.sharing()) return;
+    this.sharing.set(true);
+    try {
+      let token = this.previewToken();
+      if (!token) {
+        token = (await this.formsSvc.sharePreview(id)).preview_token;
+        this.previewToken.set(token);
+      }
+      if (!token) return;
+      const url = this.formUrl();
+      // The development address already carries the workspace in its query.
+      const separator = url.includes('?') ? '&' : '?';
+      await navigator.clipboard.writeText(`${url}${separator}${PREVIEW_LINK_PARAM}=${encodeURIComponent(token)}`);
+      this.alertSvc.showSuccess(
+        'Link copied. Anyone with the link can see this draft as last saved. It takes no gifts until you publish.',
+      );
+    } catch (err) {
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t copy the link. Try again.'));
+    } finally {
+      this.sharing.set(false);
+    }
+  }
+
+  protected async stopPreviewLink(): Promise<void> {
+    const id = this.formId();
+    if (!id || this.sharing()) return;
+    const confirmed = await this.dialogs.confirm({
+      title: 'Turn the private link off?',
+      message: 'The link stops working for everyone you sent it to. You can make a new one at any time.',
+      confirmText: 'Turn it off',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
+    this.sharing.set(true);
+    try {
+      await this.formsSvc.stopPreview(id);
+      this.previewToken.set(null);
+      this.alertSvc.showSuccess('The private link is turned off.');
+    } catch (err) {
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t turn the link off. Try again.'));
+    } finally {
+      this.sharing.set(false);
+    }
+  }
 
   public ngOnInit(): void {
     const id = this.route.snapshot.paramMap.get('id');
@@ -559,6 +612,7 @@ ${countries}
       const fields = typeof record.fields === 'string' ? JSON.parse(record.fields) : record.fields;
       this.formSlug.set(record.slug ?? null);
       this.loadedAsDraft.set(record.status === 'draft');
+      this.previewToken.set(record.preview_token ?? null);
       this.loadedAsArchived.set(record.status === 'archived');
       if (record.status === 'draft') await this.loadResponses(id);
       this.payload.set({

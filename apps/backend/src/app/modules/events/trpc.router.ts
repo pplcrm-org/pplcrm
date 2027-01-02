@@ -42,6 +42,10 @@ export const EventsRouter = router({
     .input(idSchema)
     .mutation(({ input, ctx }) => ctrl.delete(ctx.auth.tenant_id, input, ctx.auth.user_id)),
 
+  /** Makes (or returns) the private preview link of an unpublished event; `stopPreview` turns it off. */
+  sharePreview: authProcedure.input(idSchema).mutation(({ input, ctx }) => ctrl.sharePreview(input, ctx.auth)),
+  stopPreview: authProcedure.input(idSchema).mutation(({ input, ctx }) => ctrl.stopPreview(input, ctx.auth)),
+
   // Ticket types
   getTicketTypesForEvent: authProcedure
     .input(idSchema)

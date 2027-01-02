@@ -65,6 +65,32 @@ describe('registering on the public event page', () => {
     fixture.detectChanges();
   }
 
+  describe('opened from a private preview link', () => {
+    afterEach(() => window.history.replaceState(null, '', '/'));
+
+    it('asks for the event with the word of the link, says it is a preview, and sends nothing', async () => {
+      window.history.replaceState(null, '', '/e/spring-bbq?preview=a-secret-word');
+      const { fixture, posts } = await open('event', { preview: true }, () => Promise.resolve(answer(200, {})));
+      const asked = String(vi.mocked(fetch).mock.calls[0]?.[0]);
+      expect(asked).toMatch(/\/api\/event-pages\/e\/spring-bbq\?(t=[^&]+&)?preview=a-secret-word$/);
+      expect(root(fixture).querySelector('[data-testid="preview-bar"]')?.textContent).toContain('Private preview.');
+      expect(root(fixture).querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
+      expect(document.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('noindex, nofollow');
+
+      type(fixture, 'first_name', 'Ada');
+      submit(fixture);
+      await fixture.whenStable();
+      expect(posts()).toHaveLength(0);
+    });
+
+    it('is an ordinary page when the event is published, whatever the address says', async () => {
+      window.history.replaceState(null, '', '/e/spring-bbq?preview=a-secret-word');
+      const { fixture } = await open('event', {}, () => Promise.resolve(answer(200, {})));
+      expect(root(fixture).querySelector('[data-testid="preview-bar"]')).toBeNull();
+      expect(root(fixture).querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(false);
+    });
+  });
+
   it.each([
     ['event', '/api/event-pages/rsvp/spring-bbq', 'You’re registered!'],
     ['volunteer', '/api/events/signup/spring-bbq', 'You’re signed up!'],

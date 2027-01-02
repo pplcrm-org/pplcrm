@@ -397,14 +397,7 @@ describe('web-forms public route (/api/forms)', () => {
         expect((await preview(seed.draftSlug, shared.preview_token)).json().status).toBe('closed');
       });
 
-      it('is not made for a donation page, or for a form of another workspace', async () => {
-        const donation = await db
-          .selectFrom('web_forms')
-          .select('id')
-          .where('tenant_id', '=', seed.tenantId)
-          .where('slug', '=', seed.donationSlug)
-          .executeTakeFirstOrThrow();
-        await expect(forms.sharePreview(String(donation.id), auth())).rejects.toThrow(/no private preview link/);
+      it('is not made for a form of another workspace', async () => {
         const elsewhere = { tenant_id: seed.otherTenantId, user_id: seed.userId } as never;
         await expect(forms.sharePreview(await draftId(), elsewhere)).rejects.toThrow(/couldn’t find that form/);
         await expect(forms.stopPreview(await draftId(), elsewhere)).rejects.toThrow(/couldn’t find that form/);
@@ -475,6 +468,88 @@ describe('web-forms public route (/api/forms)', () => {
   // GET /d/:slug --------------------------------------------------------------------------------
 
   describe('GET /d/:slug', () => {
+    describe('with the word of a private preview link', () => {
+      const forms = new WebFormsController();
+      const auth = () => ({ tenant_id: seed.tenantId, user_id: seed.userId }) as never;
+      const page = (query: string) =>
+        app.inject({
+          method: 'GET',
+          url: `/api/forms/d/${seed.donationSlug}?t=${seed.tenantSlug}${query}`,
+          remoteAddress: nextIp(),
+        });
+      /** Makes the seeded donation page a draft and returns the word of its preview link. */
+      const draftWithLink = async (): Promise<string> => {
+        const row = await db
+          .updateTable('web_forms')
+          .set({ status: 'draft' })
+          .where('tenant_id', '=', seed.tenantId)
+          .where('slug', '=', seed.donationSlug)
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        const shared = (await forms.sharePreview(String(row.id), auth())) as { preview_token: string };
+        return shared.preview_token;
+      };
+
+      it('shows the draft as a preview that cannot be sent, never cached, before payments are set up', async () => {
+        vi.spyOn(DonationsController.prototype, 'mayAcceptDonations').mockResolvedValue(false as any);
+        const word = await draftWithLink();
+
+        const res = await page(`&preview=${word}`);
+
+        expect(res.statusCode).toBe(200);
+        expect(res.body).toContain('Give today');
+        expect(res.body).toContain('Private preview.');
+        expect(res.body).toMatch(/<button type="submit" id="donation-submit" class="wide" disabled>/);
+        expect(res.body).not.toContain('<script');
+        expect(res.body).not.toContain(word);
+        expect(res.headers['cache-control']).toBe('no-store');
+        expect(res.headers['x-robots-tag']).toBe('noindex');
+      });
+
+      it('shows nothing without the word, with a wrong word, or once the link is turned off', async () => {
+        const word = await draftWithLink();
+
+        expect((await page('')).statusCode).toBe(404);
+        expect((await page(`&preview=${'x'.repeat(word.length)}`)).statusCode).toBe(404);
+
+        const row = await db
+          .selectFrom('web_forms')
+          .select('id')
+          .where('tenant_id', '=', seed.tenantId)
+          .where('slug', '=', seed.donationSlug)
+          .executeTakeFirstOrThrow();
+        await forms.stopPreview(String(row.id), auth());
+        expect((await page(`&preview=${word}`)).statusCode).toBe(404);
+      });
+
+      it('takes no gift for the draft, and a published page ignores the word', async () => {
+        const word = await draftWithLink();
+        const sent = await app.inject({
+          method: 'POST',
+          url: `/api/forms/submit/${seed.donationSlug}?t=${seed.tenantSlug}&preview=${word}`,
+          remoteAddress: nextIp(),
+          headers: { 'content-type': 'application/json' },
+          payload: { amount: '25', email: 'donor@example.com', first_name: 'A', last_name: 'B' },
+        });
+        expect(sent.statusCode).toBeGreaterThanOrEqual(400);
+        expect(await db.selectFrom('donations').select('id').where('tenant_id', '=', seed.tenantId).execute()).toEqual(
+          [],
+        );
+
+        vi.spyOn(DonationsController.prototype, 'mayAcceptDonations').mockResolvedValue(true as any);
+        await db
+          .updateTable('web_forms')
+          .set({ status: 'published' })
+          .where('tenant_id', '=', seed.tenantId)
+          .where('slug', '=', seed.donationSlug)
+          .execute();
+        const live = await page(`&preview=${word}`);
+        expect(live.statusCode).toBe(200);
+        expect(live.body).not.toContain('Private preview.');
+        expect(live.body).toContain('<script');
+      });
+    });
+
     it('renders the donation page HTML with honeypot and amount fields', async () => {
       vi.spyOn(DonationsController.prototype, 'mayAcceptDonations').mockResolvedValue(true as any);
 

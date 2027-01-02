@@ -384,9 +384,6 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
   public async sharePreview(id: string, auth: IAuthKeyPayload) {
     const existing = await this.getRepo().getOneById({ id, tenant_id: auth.tenant_id });
     if (!existing) throw new NotFoundError('We couldn’t find that form. It may have been deleted.');
-    if (existing.form_type !== 'standard') {
-      throw new BadRequestError('A donation page has no private preview link.');
-    }
     if (existing.preview_token) return normalizeForm(existing);
     return this.setPreviewToken(id, auth, newPreviewToken());
   }

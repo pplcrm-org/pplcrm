@@ -80,6 +80,19 @@
             Publish
           </button>
         </pc-notice>
+        <div *pcCanWrite class="flex flex-wrap items-center gap-x-3 gap-y-1 pt-3 text-sm" data-testid="private-link">
+          <button type="button" class="btn btn-outline btn-sm" [disabled]="sharing()" (click)="copyPreviewLink()">
+            <pc-icon name="document-duplicate" [size]="4" /> Copy private preview link
+          </button>
+          @if (e.preview_token) {
+          <span class="text-base-content/75">Anyone with the link can see this event.</span>
+          <button type="button" class="btn btn-ghost btn-sm" [disabled]="sharing()" (click)="stopPreviewLink()">
+            Turn link off
+          </button>
+          } @else {
+          <span class="text-base-content/75">Show the RSVP page to someone before you publish it.</span>
+          }
+        </div>
         }
       </pc-public-link-panel>
       }

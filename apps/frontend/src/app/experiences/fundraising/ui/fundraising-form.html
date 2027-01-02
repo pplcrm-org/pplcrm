@@ -202,6 +202,25 @@
         [unavailable]="linkUnavailable()"
         [embed]="embedCodes()"
       />
+      @if (loadedAsDraft()) {
+      <div
+        *pcCanWrite
+        class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-3 text-sm"
+        data-testid="private-link"
+      >
+        <button type="button" class="btn btn-outline btn-sm" [disabled]="sharing()" (click)="copyPreviewLink()">
+          <pc-icon name="document-duplicate" [size]="4" /> Copy private preview link
+        </button>
+        @if (previewToken()) {
+        <span class="text-base-content/75">Anyone with the link can see this draft as last saved.</span>
+        <button type="button" class="btn btn-ghost btn-sm" [disabled]="sharing()" (click)="stopPreviewLink()">
+          Turn link off
+        </button>
+        } @else {
+        <span class="text-base-content/75">Show the page as last saved to someone before you publish it.</span>
+        }
+      </div>
+      }
       <div class="min-h-0 flex-1 overflow-y-auto py-6">
         <pc-donation-render
           [form]="preview()"

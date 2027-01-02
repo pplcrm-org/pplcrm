@@ -1,6 +1,7 @@
 import { Component, DestroyRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterModule } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { PREVIEW_LINK_PARAM } from '@common';
 import { Icon } from '@icons/icon';
 import { RecordActivities } from '@experiences/activity/ui/record-activities/record-activities';
 import { getServerErrorCode, loadFailureReason } from '../../../services/api/user-message';
@@ -160,6 +161,8 @@ export class EventViewComponent {
   /** True while the form for somebody who is not in the workspace yet is open. */
   protected readonly addingPerson = signal(false);
   protected readonly publishing = signal(false);
+  /** A private preview link is being made, copied or turned off. */
+  protected readonly sharing = signal(false);
 
   // Finding one guest in the list, by part of the name, email address or mobile number
   protected readonly attendeeFilter = signal('');
@@ -273,6 +276,50 @@ export class EventViewComponent {
       this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t publish the event. Try again.'));
     } finally {
       this.publishing.set(false);
+    }
+  }
+
+  /** Copies the private preview link of the unpublished event, making it first if there is none. */
+  protected async copyPreviewLink(): Promise<void> {
+    const id = this.recordId();
+    if (!id || this.sharing()) return;
+    this.sharing.set(true);
+    try {
+      let token = this.event()?.preview_token ?? null;
+      if (!token) {
+        token = (await this.eventsFrontendSvc.sharePreview(id)).preview_token;
+        if (this.recordId() === id) this.event.update((event) => event && { ...event, preview_token: token });
+      }
+      await navigator.clipboard.writeText(`${this.publicUrl()}?${PREVIEW_LINK_PARAM}=${encodeURIComponent(token)}`);
+      this.alertSvc.showSuccess(
+        'Link copied. Anyone with the link can see this event. It takes no registrations until you publish.',
+      );
+    } catch (err) {
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t copy the link. Try again.'));
+    } finally {
+      this.sharing.set(false);
+    }
+  }
+
+  protected async stopPreviewLink(): Promise<void> {
+    const id = this.recordId();
+    if (!id || this.sharing()) return;
+    const confirmed = await this.dialogs.confirm({
+      title: 'Turn the private link off?',
+      message: 'The link stops working for everyone you sent it to. You can make a new one at any time.',
+      confirmText: 'Turn it off',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
+    this.sharing.set(true);
+    try {
+      await this.eventsFrontendSvc.stopPreview(id);
+      if (this.recordId() === id) this.event.update((event) => event && { ...event, preview_token: null });
+      this.alertSvc.showSuccess('The private link is turned off.');
+    } catch (err) {
+      this.alertSvc.showError(getUserErrorMessage(err, 'We couldn’t turn the link off. Try again.'));
+    } finally {
+      this.sharing.set(false);
     }
   }
 

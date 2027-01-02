@@ -421,6 +421,59 @@ describe('FundraisingFormComponent', () => {
     expect(snippet).toContain('<option value="IN">India</option>');
   });
 
+  describe('the private preview link of a draft', () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const row = () => (fixture.nativeElement as HTMLElement).querySelector('[data-testid="private-link"]');
+
+    async function open(record: object): Promise<void> {
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText }, writable: true });
+      writeText.mockClear();
+      mockActivatedRoute.snapshot.paramMap.get.mockReturnValue('page-123');
+      mockFormsSvc.getById.mockResolvedValue({
+        id: 'page-123',
+        name: 'Gala',
+        slug: 'gala',
+        form_type: 'donation',
+        ...record,
+      });
+      await createComponent();
+      fixture.detectChanges();
+      await flush();
+    }
+
+    it('is not offered for a published page', async () => {
+      await open({ status: 'published' });
+      expect(row()).toBeNull();
+    });
+
+    it('makes the link, copies it with its word, and offers to turn it off', async () => {
+      mockFormsSvc.sharePreview = vi.fn().mockResolvedValue({ preview_token: 'a secret/word' });
+      await open({ status: 'draft', preview_token: null });
+      expect(row()?.textContent).not.toContain('Turn link off');
+
+      await component['copyPreviewLink']();
+      fixture.detectChanges();
+
+      expect(mockFormsSvc.sharePreview).toHaveBeenCalledWith('page-123');
+      expect(writeText.mock.calls[0]?.[0]).toMatch(/gala(\?t=testorg&|\?)preview=a%20secret%2Fword$/);
+      expect(row()?.textContent).toContain('Turn link off');
+    });
+
+    it('turns the link off only after a yes', async () => {
+      mockFormsSvc.stopPreview = vi.fn().mockResolvedValue({ preview_token: null });
+      await open({ status: 'draft', preview_token: 'kept' });
+
+      mockConfirmDialogSvc.confirm.mockResolvedValueOnce(false);
+      await component['stopPreviewLink']();
+      expect(mockFormsSvc.stopPreview).not.toHaveBeenCalled();
+
+      await component['stopPreviewLink']();
+      fixture.detectChanges();
+      expect(mockFormsSvc.stopPreview).toHaveBeenCalledWith('page-123');
+      expect(row()?.textContent).not.toContain('Turn link off');
+    });
+  });
+
   it('copies the code for another website', async () => {
     mockActivatedRoute.snapshot.paramMap.get.mockReturnValue('page-123');
     mockFormsSvc.getById.mockResolvedValue({ id: 'page-123', name: 'Gala', slug: 'gala', form_type: 'donation' });

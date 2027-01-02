@@ -196,7 +196,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           {
             title: 'Open [Donations](/donations) and click **New donation page**',
             detail:
-              'Write your appeal and set up the page. Every page you have made is listed on the **Donation pages** tab of Donations; click its name to open it. A published page also has **Copy link** there.',
+              'Write your appeal and set up the page. Every page you have made is listed on the **Donation pages** tab of Donations; click its name to open it. A published page also has **Copy link** there. To show a draft to someone before you publish it, save it, then click **Copy private preview link** above the preview in the editor. Anyone with that link sees the page as last saved, marked as a private preview, and it takes no gifts. The link stays the same until you click **Turn link off**.',
           },
           {
             title: 'Share the link',
@@ -379,7 +379,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           {
             title: 'Share the page',
             detail:
-              'Copy the registration URL from the event’s **Public link** panel. The page uses your organization’s web address. To show the RSVP page inside your own website, click **Put it on your website** beside the link and copy the code; [Put a form, event or shift on your website](/help/website-embed) has the steps for each website builder. Registrations appear in pplCRM as guests sign up.',
+              'Copy the registration URL from the event’s **Public link** panel. The page uses your organization’s web address. To show the RSVP page inside your own website, click **Put it on your website** beside the link and copy the code; [Put a form, event or shift on your website](/help/website-embed) has the steps for each website builder. Registrations appear in pplCRM as guests sign up. To show the page to someone before you publish the event, open the event and click **Copy private preview link**. Anyone with that link sees the page, marked as a private preview, and it takes no registrations. The link stays the same until you click **Turn link off**.',
           },
           {
             title: 'Add ticket tiers and set their order',
