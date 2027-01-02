@@ -305,6 +305,8 @@ interface Sites extends Omit<RecordType, 'createdby_id' | 'updatedby_id'> {
   show_shifts: Generated<boolean>;
   /** When it was last made public. NULL for a site that never was. */
   published_at: Timestamp | null;
+  /** The random word of the private preview link. NULL while the link is off. */
+  preview_token: string | null;
   createdby_id: string | null;
   updatedby_id: string | null;
 }

@@ -2,6 +2,7 @@ import { Component, ElementRef, computed, inject, signal, type OnInit } from '@a
 import { RouterLink } from '@angular/router';
 import { form, validateTree } from '@angular/forms/signals';
 import {
+  SITE_PREVIEW_PARAM,
   SITE_READY_FORM,
   SITE_TEMPLATES,
   SITE_TEMPLATE_INFO,
@@ -203,6 +204,14 @@ export class SiteEditor implements OnInit {
     previewSite(this.payload(), this.forms(), this.orgName(), this.tenantSlug()),
   );
 
+  /** The word of the private preview link, or null while the link is off. */
+  protected readonly previewToken = signal<string | null>(null);
+  protected readonly previewLink = computed(() => {
+    const token = this.previewToken();
+    return token ? `${this.publicUrl()}?${SITE_PREVIEW_PARAM}=${token}` : '';
+  });
+  protected readonly sharing = signal(false);
+
   /** The whole page at full size over the editor, as a visitor will see it. */
   protected readonly fullPreview = signal(false);
   protected readonly previewWidth = signal<'desktop' | 'phone'>('desktop');
@@ -343,6 +352,45 @@ export class SiteEditor implements OnInit {
     this.alerts.showSuccess('Your website is taken down.');
   }
 
+  /** Makes the private link if there is none, and copies it. It shows the page as last saved. */
+  protected async copyPreviewLink(): Promise<void> {
+    if (this.sharing()) return;
+    this.sharing.set(true);
+    try {
+      if (!this.previewToken()) this.previewToken.set((await this.sites.sharePreview()).previewToken);
+      await navigator.clipboard.writeText(this.previewLink());
+      this.alerts.showSuccess(
+        this.hasChanges()
+          ? 'Link copied. It shows your website as last saved, so save your changes for others to see them.'
+          : 'Link copied. Anyone with the link can see your website as last saved.',
+      );
+    } catch (err) {
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t copy the link. Try again.'));
+    } finally {
+      this.sharing.set(false);
+    }
+  }
+
+  protected async stopPreviewLink(): Promise<void> {
+    if (this.sharing()) return;
+    const confirmed = await this.dialogs.confirm({
+      title: 'Turn the private link off?',
+      message: 'The link stops working for everyone you sent it to. You can make a new one at any time.',
+      confirmText: 'Turn it off',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
+    this.sharing.set(true);
+    try {
+      this.previewToken.set((await this.sites.stopPreview()).previewToken);
+      this.alerts.showSuccess('The private link is turned off.');
+    } catch (err) {
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t turn the link off. Try again.'));
+    } finally {
+      this.sharing.set(false);
+    }
+  }
+
   /** Saves the form. Null when a field needs a correction, which the form then shows. */
   private async store(): Promise<SiteDetail | null> {
     this.form().markAsTouched();
@@ -355,7 +403,8 @@ export class SiteEditor implements OnInit {
     return saved.site;
   }
 
-  private showEditor({ site, orgName, forms }: SiteEditorData): void {
+  private showEditor({ site, orgName, forms, previewToken }: SiteEditorData): void {
+    this.previewToken.set(previewToken);
     this.orgName.set(orgName);
     this.forms.set(forms);
     this.show(site);

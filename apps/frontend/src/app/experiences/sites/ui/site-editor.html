@@ -332,6 +332,28 @@
         [unavailable]="linkUnavailable()"
         label="Website address"
       />
+      <!-- A link for someone who is not signed in, to the page as last saved. -->
+      <div class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 pb-4 text-sm" data-testid="private-link">
+        @if (status() === null) {
+        <span class="text-muted">Save a draft to get a private link you can send to others before you publish.</span>
+        } @else {
+        <button
+          type="button"
+          class="btn btn-outline btn-sm"
+          [disabled]="sharing() || !onPlan()"
+          (click)="copyPreviewLink()"
+        >
+          <pc-icon name="document-duplicate" [size]="4" /> Copy private preview link
+        </button>
+        @if (previewToken()) {
+        <span class="text-muted">Anyone with the link can see your saved page.</span>
+        <button type="button" class="btn btn-ghost btn-sm" [disabled]="sharing()" (click)="stopPreviewLink()">
+          Turn link off
+        </button>
+        } @else {
+        <span class="text-muted">For showing the page to someone before you publish.</span>
+        } }
+      </div>
       <div class="min-h-0 flex-1 overflow-y-auto rounded-box border border-line" data-testid="site-preview">
         <pc-site-view [site]="preview()" [preview]="true" />
       </div>

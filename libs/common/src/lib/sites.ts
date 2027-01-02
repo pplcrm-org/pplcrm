@@ -1091,7 +1091,12 @@ export interface SiteEditorData {
   /** The organization's public name, which a site shows where its own name is blank. */
   orgName: string;
   forms: SiteFormChoice[];
+  /** The random word of the private preview link, or null while the link is off. */
+  previewToken: string | null;
 }
+
+/** The name the private preview link carries its word under: `https://<address>/?preview=<word>`. */
+export const SITE_PREVIEW_PARAM = 'preview';
 
 /** What the public page gets about a published site. */
 export interface PublicSite {
