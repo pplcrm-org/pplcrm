@@ -182,7 +182,7 @@ const AUDIENCE_SAMPLES: Record<OrgMode, Samples> = {
     ],
     inbox:
       'Connect the office’s Gmail or Outlook mailbox. Each message shows who owns it and when the first reply is due, so a colleague can pick it up while you’re away. The shared inbox is part of Movement.',
-    movement: 'Has the shared inbox, and finds the riding for 500 new addresses a month.',
+    movement: 'Has the shared inbox, and shows the riding when you open a household, for 500 new addresses a month.',
     campaign: 'Adds door-to-door visits and an app for your volunteers. Keep election work in a separate workspace.',
   },
   campaign: {

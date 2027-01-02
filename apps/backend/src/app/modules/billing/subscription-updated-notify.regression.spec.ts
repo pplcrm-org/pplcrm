@@ -195,7 +195,7 @@ describe('customer.subscription.updated only notifies on a real plan change', ()
     expect(msg.text).toContain('January 29, 2027');
   });
 
-  it('an upgrade to Movement queues the addresses marked "Not geocoded", once', async () => {
+  it('a subscription change queues the addresses marked "Not geocoded" only with the add-on, once', async () => {
     await db
       .insertInto('households')
       .values({
@@ -215,10 +215,11 @@ describe('customer.subscription.updated only notifies on a real plan change', ()
         .execute();
 
     await controller.processWebhookEvent(updatedEvent('price_test_grassroots', 5));
+    await controller.processWebhookEvent(updatedEvent('price_test_movement', 3));
     expect(await lookups()).toHaveLength(0);
     await db.updateTable('tenants').set({ campaign_addon_status: 'active' }).where('id', '=', tenantId).execute();
 
-    await controller.processWebhookEvent(updatedEvent('price_test_movement', 3));
+    await controller.processWebhookEvent(updatedEvent('price_test_grassroots', 5));
     await controller.processWebhookEvent(updatedEvent('price_test_movement', 3));
     expect(await lookups()).toHaveLength(1);
   });

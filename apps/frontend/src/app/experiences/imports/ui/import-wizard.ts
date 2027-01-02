@@ -55,7 +55,7 @@ import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
 import { Stepper } from '@uxcommon/components/stepper/stepper';
 import { subscriberPriceNote, type SubscriberPriceNote } from './subscriber-price-note';
-import { workspaceLooksUpAddresses } from '../../../auth/workspace-access';
+import { addressLookupTiming } from '../../../auth/workspace-access';
 
 /** The four steps of the CSV import wizard (spec §17), in order. */
 type WizardStep = 'upload' | 'map' | 'review' | 'confirm';
@@ -440,11 +440,13 @@ export class ImportWizard {
    * advertise the absence. Deliberately number-free: no user-facing copy states the daily
    * lookup budget's size.
    */
+  protected readonly looksUpWhenOpened = computed(() => addressLookupTiming(this.user()) === 'when_opened');
+
   protected readonly showGeocodePacingNote = computed(() => {
     const entity = this.entity();
     if (entity !== 'people' && entity !== 'households') return false;
     const user = this.user();
-    if (!workspaceLooksUpAddresses(user)) return false;
+    if (addressLookupTiming(user) === 'never') return false;
     return this.mapping().some((field) => ImportWizard.ADDRESS_FIELDS.has(field));
   });
 

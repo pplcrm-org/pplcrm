@@ -1,16 +1,16 @@
 import type { Kysely, Transaction } from 'kysely';
 import { sql } from 'kysely';
 
-import { campaignAddonIsOn, workspaceAllowsGeocoding } from '@common';
+import { campaignAddonIsOn, looksUpEveryAddress, workspaceAllowsGeocoding } from '@common';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { logger } from '../../logger';
-import { GEOCODE_PRIORITY } from '../jobs/job-claim';
+import { GEOCODE_PRIORITY, OPENED_GEOCODE_PRIORITY } from '../jobs/job-claim';
 import { OUTSIDE_SERVICE_MAX_ATTEMPTS } from '../jobs/job-errors';
 import { LONG_STATEMENT_TIMEOUT_MS, withStatementTimeout } from '../statement-timeout';
 import { runAcrossTenants } from '../tenant-context';
 import { isMockOrTestGeocode } from './geocode-address';
 import type { GeocodeLimitScope } from './geocode-errors';
-import type { GeocodeDailyLimits, GeocodeLimits } from './geocode-limits';
+import type { GeocodeDailyLimits } from './geocode-limits';
 import { geocodeDailyLimits, geocodeLimitEnds, nextGeocodeMonthStart } from './geocode-limits';
 
 type Db = Kysely<Models> | Transaction<Models>;
@@ -32,15 +32,20 @@ const REARRANGE_LOCK = 'geocode_rearrange';
 
 const IS_GEOCODE_JOB = sql<boolean>`payload->>'type' = 'geocode_household'`;
 
-function geocodeJobRow(tenantId: string, householdId: string, runAt: Date) {
+function geocodeJobRow(tenantId: string, householdId: string, runAt: Date, opened: boolean) {
   return {
     tenant_id: tenantId,
     queue: 'default',
     status: 'pending' as const,
-    payload: JSON.stringify({ type: 'geocode_household', household_id: householdId, tenant_id: tenantId }),
+    payload: JSON.stringify({
+      type: 'geocode_household',
+      household_id: householdId,
+      tenant_id: tenantId,
+      ...(opened ? { opened } : {}),
+    }),
     run_at: runAt,
     max_attempts: OUTSIDE_SERVICE_MAX_ATTEMPTS,
-    priority: GEOCODE_PRIORITY,
+    priority: opened ? OPENED_GEOCODE_PRIORITY : GEOCODE_PRIORITY,
   };
 }
 
@@ -69,6 +74,8 @@ export async function hasWaitingGeocodeJob(db: Db, tenantId: string, householdId
 /** Whether a workspace may have paid lookups made for it now. */
 export type GeocodeStanding =
   | 'allowed'
+  /** Only for a household somebody opens: Movement without the Campaign add-on. */
+  | 'when_opened'
   /** Neither its plan nor the Campaign add-on gives it lookups. */
   | 'plan'
   /** It is suspended, paused or scheduled for deletion. */
@@ -87,17 +94,17 @@ export async function geocodeStanding(db: Db, tenantId: string): Promise<Geocode
     ])
     .where('id', '=', tenantId)
     .executeTakeFirst();
-  const included = workspaceAllowsGeocoding({
+  const access = {
     plan: tenant?.subscription_plan,
     demoModeAt: tenant?.demo_mode_at,
     campaignAddon: campaignAddonIsOn(tenant?.campaign_addon_status),
-  });
-  if (!included) return 'plan';
+  };
+  if (!workspaceAllowsGeocoding(access)) return 'plan';
   if (tenant?.suspended_at || tenant?.paused_at || tenant?.deletion_scheduled_at) return 'on_hold';
-  return 'allowed';
+  return looksUpEveryAddress(access) ? 'allowed' : 'when_opened';
 }
 
-/** Mark households "Not geocoded": the workspace has no address lookups. */
+/** Mark households "Not geocoded": the workspace has no address lookups, or only for households it opens. */
 export async function markGeocodingSkipped(db: Db, tenantId: string, householdIds: string[]): Promise<void> {
   await db
     .updateTable('households')
@@ -109,8 +116,9 @@ export async function markGeocodingSkipped(db: Db, tenantId: string, householdId
 }
 
 /**
- * Look up the addresses marked "Not geocoded" once the workspace has address lookups, and the ones
- * that wait for the next month once it has more of them. Returns how many were queued. Safe to call
+ * Look up the addresses marked "Not geocoded" once the workspace looks up every address, and the ones
+ * that wait for the next month once it has more lookups. On Movement without the Campaign add-on the
+ * marked ones stay as they are until somebody opens them. Returns how many were queued. Safe to call
  * after any billing change: it does nothing without lookups, and a household that is already queued is
  * not queued again.
  *
@@ -120,7 +128,8 @@ export async function markGeocodingSkipped(db: Db, tenantId: string, householdId
 export async function queueSkippedHouseholds(db: Db, tenantId: string): Promise<number> {
   const standing = await geocodeStanding(db, tenantId);
   if (standing === 'plan') return 0;
-  if (standing === 'allowed') await bringForwardFromNextMonth(db, tenantId);
+  if (standing !== 'on_hold') await bringForwardFromNextMonth(db, tenantId);
+  if (standing === 'when_opened') return 0;
   const result = await withStatementTimeout(db, LONG_STATEMENT_TIMEOUT_MS, (trx) =>
     sql`
       WITH queued AS (
@@ -171,6 +180,8 @@ async function bringForwardFromNextMonth(db: Db, tenantId: string): Promise<void
  *    tenants are exempt — the sample workspace is a handful of households and needs its pins).
  *    Other workspaces are never sent to the API: their households are marked `skipped` (the chip shows "Not geocoded")
  *    and no job is enqueued.
+ *  - **Movement without the add-on**: the same, unless `opened` says that a person asked for this household.
+ *    `enqueueOpenedHousehold` looks the address up when its page is opened.
  *  - **Allowed tenants**: the jobs may run now, or from the next day or month when a limit is already
  *    used up. The limits themselves are enforced when a request is made (`geocode-limits.ts`).
  */
@@ -178,7 +189,7 @@ export async function enqueueGeocodeJobs(
   db: Db,
   tenantId: string,
   householdIds: string[],
-  limits?: GeocodeLimits,
+  { opened = false }: { opened?: boolean } = {},
 ): Promise<void> {
   const ids = householdIds.map(String).filter(Boolean);
   if (ids.length === 0) return;
@@ -187,11 +198,12 @@ export async function enqueueGeocodeJobs(
   let startAt = (_index: number): Date => now;
 
   if (!isMockOrTestGeocode()) {
-    if ((await geocodeStanding(db, tenantId)) === 'plan') {
+    const standing = await geocodeStanding(db, tenantId);
+    if (standing === 'plan' || (standing === 'when_opened' && !opened)) {
       await markGeocodingSkipped(db, tenantId, ids);
       return;
     }
-    const resumesAt = await geocodeLimitEnds(db, tenantId, limits, now);
+    const resumesAt = await geocodeLimitEnds(db, tenantId, undefined, now);
     if (resumesAt !== null) {
       const waiting = await db
         .selectFrom('background_jobs')
@@ -209,8 +221,54 @@ export async function enqueueGeocodeJobs(
 
   await db
     .insertInto('background_jobs')
-    .values(ids.map((id, index) => geocodeJobRow(tenantId, id, startAt(index))))
+    .values(ids.map((id, index) => geocodeJobRow(tenantId, id, startAt(index), opened)))
     .execute();
+}
+
+/**
+ * Somebody opened this household: look its address up if it has no position yet and the workspace looks
+ * up only what is opened. Call it in a transaction; the household row is locked, so two people who open
+ * it at once make one lookup.
+ *
+ * A lookup that was queued before the workspace lost the Campaign add-on would be dropped when its turn
+ * comes (`handleGeocodeHousehold`), so that job is turned into one for an opened household.
+ */
+export async function enqueueOpenedHousehold(
+  trx: Transaction<Models>,
+  tenantId: string,
+  householdId: string,
+): Promise<void> {
+  if (isMockOrTestGeocode() || (await geocodeStanding(trx, tenantId)) !== 'when_opened') return;
+  const household = await trx
+    .selectFrom('households')
+    .select('geocoding_status')
+    .where('tenant_id', '=', tenantId)
+    .where('id', '=', householdId)
+    .forUpdate()
+    .executeTakeFirst();
+  if (household?.geocoding_status !== 'skipped' && household?.geocoding_status !== 'pending') return;
+
+  const jobs = await trx
+    .selectFrom('background_jobs')
+    .select(['id', 'status', sql<boolean>`coalesce((payload->>'opened')::boolean, false)`.as('opened')])
+    .where('tenant_id', '=', tenantId)
+    .where('status', 'in', ['pending', 'processing'])
+    .where(IS_GEOCODE_JOB)
+    .where(sql<boolean>`payload->>'household_id' = ${householdId}`)
+    .execute();
+  const stale = jobs.filter((job) => job.status === 'pending' && !job.opened).map((job) => job.id);
+  if (stale.length > 0) {
+    await trx.deleteFrom('background_jobs').where('tenant_id', '=', tenantId).where('id', 'in', stale).execute();
+  }
+
+  await trx
+    .updateTable('households')
+    .set({ geocoding_status: 'pending', updated_at: new Date() })
+    .where('tenant_id', '=', tenantId)
+    .where('id', '=', householdId)
+    .where('geocoding_status', '=', 'skipped')
+    .execute();
+  if (!jobs.some((job) => job.opened)) await enqueueGeocodeJobs(trx, tenantId, [householdId], { opened: true });
 }
 
 /** Run `work` unless another worker is rearranging jobs right now, in which case it covers this call. */

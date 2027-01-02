@@ -109,12 +109,12 @@ Surface it with `<pc-geocode-chip [status]="...">`
 (`@uxcommon/components/geocode-chip/geocode-chip`) or the pure `geocodeChipSpec()`
 helper — **never invent your own labels**, and never hide the row:
 
-| DB status        | Chip label          | Tone (semantic)      |
-| ---------------- | ------------------- | -------------------- |
-| `success`        | **Located**         | success (done)       |
-| `pending` / null | **Locating…**       | info (in progress)   |
-| `failed`         | **Address problem** | warning (attention)  |
-| `skipped`        | **Not geocoded**    | neutral (plan-gated) |
+| DB status        | Chip label          | Tone (semantic)     |
+| ---------------- | ------------------- | ------------------- |
+| `success`        | **Located**         | success (done)      |
+| `pending` / null | **Locating…**       | info (in progress)  |
+| `failed`         | **Address problem** | warning (attention) |
+| `skipped`        | **Not geocoded**    | neutral (not sent)  |
 
 A `pending` / null address reads **Waiting: daily limit** (still info) when the chip's second
 argument `overLimit` is true: today's paid lookups are used up and the address is looked up on a
@@ -130,6 +130,14 @@ helper `apps/backend/src/app/lib/gis/geocode-queue.ts` (`enqueueGeocodeJobs`) �
 `HouseholdRepo.addMany` and the single-address update path call it. The plan check is
 `workspaceAllowsGeocoding` (`@common`). After a billing change `queueSkippedHouseholds`
 also starts what waited for the next month.
+
+**Movement without the add-on looks up only opened households** (`looksUpEveryAddress` in `@common` is
+false, `geocodeStanding` answers `when_opened`; owner decision 2027-01-02). Imports, edits, merges and plan
+changes leave the household `skipped`. The household page calls `households.lookUpOpened`, which queues one
+job with `opened: true` and a normal claim priority, and then checks for the pin for about a minute. "Try
+again" on a failed address counts as opened too. `handleGeocodeHousehold` marks a job without that flag
+`skipped`, so jobs left from a removed add-on drain without a request. Viewers start no lookup. Beside every
+filter by area the app says that it finds only opened or imported households (`areaFilterNote`).
 
 **Three limits on paid requests**, counted when a request is about to be made, not when a
 job is queued (`lib/gis/geocode-limits.ts`, `takeGeocodeRequest`). Two are per UTC day: one per

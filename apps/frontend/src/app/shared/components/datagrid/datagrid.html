@@ -214,7 +214,9 @@
                         <span i18n="Datagrid|Label for column filter option@@datagrid.columns.filterLabel">Filter</span>
                       </summary>
                       <ul>
-                        @if (filterFields() && filterChoicesFor(h.column.id)?.length) {
+                        @if (col?.filterNote; as note) {
+                        <li class="px-2 py-1 text-xs whitespace-normal text-muted">{{ note }}</li>
+                        } @if (filterFields() && filterChoicesFor(h.column.id)?.length) {
                         <li class="px-2 py-1">
                           <select
                             class="select select-xs w-full"
@@ -830,6 +832,7 @@
   [panelFields]="panelFields()"
   [panelFilters]="panelFilters()"
   [labelFor]="labelForFn"
+  [noteFor]="filterNoteFor"
   [optionsFor]="filterChoicesFor"
   [operatorsFor]="filterOperatorsFor"
   [inputTypeFor]="filterInputTypeFor"

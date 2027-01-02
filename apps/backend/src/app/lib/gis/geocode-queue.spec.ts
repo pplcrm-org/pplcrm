@@ -107,7 +107,21 @@ describe('enqueueGeocodeJobs (plan gate)', () => {
     expect((await statuses(tenantId)).every((s) => s === 'skipped')).toBe(true);
   });
 
-  it('with a real key, geocodes Movement tenants', async () => {
+  it.each([
+    [false, 0, 'skipped'],
+    [true, 2, 'pending'],
+  ])('on Movement without the add-on, opened = %s queues %i lookups', async (opened, count, status) => {
+    vi.spyOn(geocodeAddress, 'isMockOrTestGeocode').mockReturnValue(false);
+    await db.updateTable('tenants').set({ subscription_plan: 'movement' }).where('id', '=', tenantId).execute();
+    ids = await seedHouseholds(2);
+
+    await enqueueGeocodeJobs(db, tenantId, ids, { opened });
+
+    expect(await geocodeJobs(tenantId)).toHaveLength(count);
+    expect(await statuses(tenantId)).toEqual([status, status]);
+  });
+
+  it('with a real key, geocodes Movement tenants with the Campaign add-on', async () => {
     vi.spyOn(geocodeAddress, 'isMockOrTestGeocode').mockReturnValue(false);
     await db
       .updateTable('tenants')

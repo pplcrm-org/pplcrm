@@ -22,6 +22,9 @@ import { LogInteraction } from '@experiences/activity/ui/log-interaction/log-int
 import { LogInteractionWindow } from '@experiences/activity/ui/log-interaction/log-interaction-window';
 import { PeopleInCompany } from './people-in-company';
 import { CompaniesService } from '../services/companies-service';
+import { AuthService } from '../../../auth/auth-service';
+import { workspaceLooksUpCompanies } from '../../../auth/workspace-access';
+import { PlanNotice } from '../../../shared/components/plan-notice';
 import { UserService } from '../../../services/user.service';
 import { PersonsService } from '../../persons/services/persons-service';
 import { replaceAddress } from '../../../routing/replace-address';
@@ -51,6 +54,7 @@ const QUIET = { skipErrorHandler: true };
 @Component({
   selector: 'pc-company-view',
   imports: [
+    PlanNotice,
     LoadingBlock,
     Section,
     RecordColumns,
@@ -79,6 +83,7 @@ export class CompanyView {
   protected readonly activityFeed = viewChild(RecordActivities);
   private readonly interactionWindow = viewChild(LogInteractionWindow);
 
+  private readonly auth = inject(AuthService);
   private readonly alertSvc = inject(AlertService);
   private readonly companiesSvc = inject(CompaniesService);
   private readonly personsSvc = inject(PersonsService);
@@ -162,6 +167,9 @@ export class CompanyView {
     if (n !== null) parts.push(countOf(n, 'person', 'people'));
     return parts.join(' · ');
   });
+
+  /** The plan includes company lookups. Without them the page offers none: the server would refuse. */
+  protected readonly canLookUp = computed(() => workspaceLooksUpCompanies(this.auth.getUserSignal()()));
 
   /** §7 header button label: "Re-check Google" once enriched, else "Enrich". */
   protected readonly enrichLabel = computed(() => (this.isEnriched() ? 'Re-check Google' : 'Enrich'));

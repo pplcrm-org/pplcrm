@@ -814,7 +814,7 @@ export async function handleGeocodeHousehold(
   // The workspace may have changed plan or been closed since the job was queued, possibly days ago.
   if (!isMockOrTestGeocode()) {
     const standing = await geocodeStanding(db, tenantId);
-    if (standing === 'plan') {
+    if (standing === 'plan' || (standing === 'when_opened' && !payload.opened)) {
       await markGeocodingSkipped(db, tenantId, [householdId]);
       return;
     }

@@ -21,8 +21,8 @@ interface GeocodeChipSpec {
  *                           With `overLimit`: **Waiting: lookup limit** — the paid lookups of
  *                           today or this month are used up, so this address is looked up on a later day.
  *  - `failed`             → **Address problem** (warning — needs attention)
- *  - `skipped`            → **Not geocoded** (neutral — lookups need Movement or the Campaign add-on; the
- *                           address is fine, it just wasn't sent to the geocoder on this plan)
+ *  - `skipped`            → **Not geocoded** (neutral — the address is fine, it just wasn't sent for a lookup: the
+ *                           plan has none, or only looks up households that somebody opens)
  */
 export function geocodeChipSpec(status: PcGeocodeStatus | string, overLimit = false): GeocodeChipSpec {
   switch (status) {

@@ -32,7 +32,7 @@ import { CAN_WRITE, CanWriteDirective } from '@uxcommon/write-access';
 import { DateFormatService } from '../../../shared/services/date-format.service';
 import { getUserErrorMessage, loadFailureReason } from '../../../services/api/user-message';
 import { ProgressBar } from '@uxcommon/components/progress-bar/progress-bar';
-import { workspaceLooksUpAddresses } from '../../../auth/workspace-access';
+import { addressLookupTiming } from '../../../auth/workspace-access';
 
 /**
  * Import/export History page (spec §17). Folds the old standalone Exports
@@ -144,9 +144,11 @@ export class ImportsPage {
    * geocode queue). Other workspaces get no note: their imports skip geocoding by design, and
    * we don't advertise the absence. Deliberately number-free, like the wizard's note.
    */
+  protected readonly looksUpWhenOpened = computed(() => addressLookupTiming(this.user()) === 'when_opened');
+
   protected readonly showGeocodePacingNote = computed(() => {
     const user = this.user();
-    if (!workspaceLooksUpAddresses(user)) return false;
+    if (addressLookupTiming(user) === 'never') return false;
     const cutoff = Date.now() - GEOCODE_NOTE_WINDOW_MS;
     return this.items().some(
       (item) =>

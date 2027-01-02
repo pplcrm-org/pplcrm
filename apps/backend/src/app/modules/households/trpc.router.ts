@@ -145,6 +145,9 @@ export const HouseholdsRouter = router({
     .input(idSchema)
     .mutation(({ input, ctx }) => households.retryGeocoding(input, ctx.auth)),
 
+  /** The page of a household was opened. May use a paid lookup, so Viewers are refused by `authProcedure`. */
+  lookUpOpened: authProcedure.input(idSchema).mutation(({ input, ctx }) => households.lookUpOpened(input, ctx.auth)),
+
   /** Removes the household's own do-not-contact mark. Viewers are refused by `authProcedure`, as for every edit. */
   clearDoNotContact: authProcedure
     .input(idSchema)

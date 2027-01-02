@@ -35,6 +35,8 @@ export interface ColumnDef {
    */
   exportParts?: readonly string[];
   field?: string;
+  /** What a filter on this column leaves out, shown beside the filter. */
+  filterNote?: string;
   headerName?: string;
   /** On a door column of people: a small circle with the person's initials before the name. */
   initials?: boolean;

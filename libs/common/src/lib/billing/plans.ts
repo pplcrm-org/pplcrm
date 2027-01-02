@@ -21,7 +21,8 @@
  *    the CAMPAIGN ADD-ON (see below). The shared inbox is Movement-only since 2026-12-30, when
  *    Grassroots also went from 5 staff seats to 3: Movement is the plan for a team that works
  *    together, an office included. So it also has 500 address lookups a month, which is what shows an
- *    office the riding of a caller. The add-on brings the 10,000 that canvassing needs.
+ *    office the riding of a caller. They are used only when a household is opened (`looksUpEveryAddress`,
+ *    2027-01-02), because an import would spend them on addresses nobody looks at. The add-on brings the 10,000 that canvassing needs.
  *  - Campaign add-on (2026-12-30): $99 a month at any list size, on either paid plan. An office or a
  *    small campaign needs field tools only before an election, so they are bought for some months and
  *    then removed, instead of being part of Movement all year. Always billed by the month, for annual
@@ -763,6 +764,15 @@ export function addressLookupsPerMonth(access: WorkspaceAccess): number {
 /** Whether paid (Google) address lookups may be made for a workspace at all. */
 export function workspaceAllowsGeocoding(access: WorkspaceAccess): boolean {
   return addressLookupsPerMonth(access) > 0;
+}
+
+/**
+ * Whether every new address is looked up by itself, in the background. Canvassing and deliveries need
+ * that, so it comes with the campaign tools. Movement alone has too few lookups for a whole list: there
+ * an address is looked up when somebody opens its household, and imports use none.
+ */
+export function looksUpEveryAddress(access: WorkspaceAccess): boolean {
+  return workspaceAllowsGeocoding(access) && hasCampaignTools(access);
 }
 
 /**

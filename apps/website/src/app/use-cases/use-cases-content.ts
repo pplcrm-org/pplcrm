@@ -258,7 +258,7 @@ export const USE_CASES: readonly UseCase[] = [
       },
       {
         title: 'Ridings and wards',
-        body: 'Movement looks up 500 new addresses a month and matches them to your boundary maps. Add a ward map if we don’t include yours.',
+        body: 'Open a household and Movement looks up its address and shows its riding, for up to 500 new addresses a month. To filter everyone by riding, import the riding column. Add a ward map if we don’t include yours.',
       },
     ],
   },

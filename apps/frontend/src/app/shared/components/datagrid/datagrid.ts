@@ -677,6 +677,7 @@ export class DataGrid<T extends keyof Models, U> implements OnInit, AfterViewIni
   public readonly archiveIcon = input<PcIconNameType>('archive-box');
   public readonly archiveTip = input<string>('See archived tasks');
   public readonly labelForFn = (f: string) => this.panelLabelFor(f);
+  protected readonly filterNoteFor = (f: string) => this.colDefsWithEdit.find((c) => c.field === f)?.filterNote ?? null;
   // Header handlers now called directly by pc-dg-header via injection
   // header resize handled by pcHeaderResize directive
 

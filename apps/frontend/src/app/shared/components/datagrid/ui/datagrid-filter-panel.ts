@@ -19,6 +19,7 @@ export class DataGridFilterPanelComponent {
   public inputTypeFor = input<(field: string) => GridFilterInput>((_f) => 'text');
   public isCount = input<(field: string) => boolean>((_f) => false);
   public labelFor = input<(field: string) => string>((f) => f);
+  public noteFor = input<(field: string) => string | null>((_f) => null);
   public optionsFor = input<(field: string) => readonly GridFilterOption[] | null>((_f) => null);
   public operatorsFor = input<(field: string) => readonly GridFilterOption[]>((_f) => GRID_FILTER_OPERATORS.text);
   public panelFields = input<string[]>([]);

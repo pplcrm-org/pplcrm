@@ -81,7 +81,7 @@ describe('address lookup jobs', () => {
   }
 
   /** Households with different addresses, each with one waiting job. Returns their ids, oldest job first. */
-  async function addWaiting(tenantId: string, count: number): Promise<string[]> {
+  async function addWaiting(tenantId: string, count: number, opened = false): Promise<string[]> {
     const ids: string[] = [];
     for (let i = 0; i < count; i++) {
       const id = rand();
@@ -103,7 +103,7 @@ describe('address lookup jobs', () => {
         .values({
           tenant_id: tenantId,
           status: 'pending',
-          payload: JSON.stringify({ type: 'geocode_household', household_id: id, tenant_id: tenantId }),
+          payload: JSON.stringify({ type: 'geocode_household', household_id: id, tenant_id: tenantId, opened }),
           run_at: new Date(),
           priority: SPEC_CLAIM_PRIORITY,
           max_attempts: 3,
@@ -227,7 +227,7 @@ describe('address lookup jobs', () => {
     expect(bigTimes.map((time) => Math.floor((time - nextDay.getTime()) / DAY_MS))).toEqual([0, 0, 0, 1, 1, 1]);
   });
 
-  it('looks up "Not geocoded" addresses once the plan has lookups, and queues each one once', async () => {
+  it('looks up "Not geocoded" addresses once the workspace has the add-on, and queues each one once', async () => {
     const tenantId = await addTenant({ subscription_plan: 'grassroots', campaign_addon_status: null });
     const other = await addTenant({ subscription_plan: 'grassroots', campaign_addon_status: null });
     for (const id of [tenantId, other]) {
@@ -239,7 +239,12 @@ describe('address lookup jobs', () => {
     expect(await queueSkippedHouseholds(db, tenantId)).toBe(0);
     expect(await statusesOf(tenantId)).toEqual(['skipped', 'skipped']);
 
+    // Movement alone looks up what somebody opens, so the change of plan starts nothing.
     await db.updateTable('tenants').set({ subscription_plan: 'movement' }).where('id', '=', tenantId).execute();
+    expect(await queueSkippedHouseholds(db, tenantId)).toBe(0);
+    expect(await statusesOf(tenantId)).toEqual(['skipped', 'skipped']);
+
+    await db.updateTable('tenants').set({ campaign_addon_status: 'active' }).where('id', '=', tenantId).execute();
     expect(await queueSkippedHouseholds(db, tenantId)).toBe(2);
     expect(await queueSkippedHouseholds(db, tenantId)).toBe(0);
     expect(await jobsOf(tenantId)).toHaveLength(2);
@@ -256,7 +261,7 @@ describe('address lookup jobs', () => {
 
   it('waits for the next month after the lookups of Movement, and goes on at once with the add-on', async () => {
     const tenantId = await addTenant({ subscription_plan: 'movement', campaign_addon_status: null });
-    await addWaiting(tenantId, 3);
+    await addWaiting(tenantId, 3, true);
     const now = new Date();
     const thisMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString().slice(0, 10);
     await db
@@ -333,6 +338,17 @@ describe('address lookup jobs', () => {
 
     expect(google).not.toHaveBeenCalled();
     expect(await statusesOf(tenantId)).toEqual(['skipped']);
+  });
+
+  it('drops a lookup nobody asked for on Movement without the add-on, and makes the one somebody did', async () => {
+    const tenantId = await addTenant({ subscription_plan: 'movement', campaign_addon_status: null });
+    await addWaiting(tenantId, 1);
+    await addWaiting(tenantId, 1, true);
+
+    for (let i = 0; i < 2; i++) expect(await worker.processNextJob()).toBe(true);
+
+    expect(google).toHaveBeenCalledTimes(1);
+    expect((await statusesOf(tenantId)).sort()).toEqual(['skipped', 'success']);
   });
 
   it.each(['suspended_at', 'paused_at', 'deletion_scheduled_at'])('waits while %s is set', async (column) => {

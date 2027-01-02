@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { vi, describe, beforeEach, it, expect } from 'vitest';
@@ -5,6 +6,7 @@ import { ActivatedRoute, provideRouter, Router } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { CompaniesService } from '../services/companies-service';
 import { CompanyView } from './company-view';
+import { AuthService } from '../../../auth/auth-service';
 import { UserService } from '../../../services/user.service';
 import { PersonsService } from '../../persons/services/persons-service';
 import { ActivityService } from '@experiences/activity/services/activity.service';
@@ -39,7 +41,10 @@ let mockDialogSvc: any;
 let mockRouter: any;
 
 describe('CompanyView', () => {
+  const user = signal<{ role: string; tenant_plan: string }>({ role: 'owner', tenant_plan: 'movement' });
+
   beforeEach(async () => {
+    user.set({ role: 'owner', tenant_plan: 'movement' });
     mockCompaniesSvc = {
       getById: vi.fn().mockResolvedValue(mockCompanyData),
       delete: vi.fn().mockResolvedValue(true),
@@ -88,6 +93,7 @@ describe('CompanyView', () => {
       providers: [
         provideRouter([]),
         { provide: Router, useValue: mockRouter },
+        { provide: AuthService, useValue: { getUserSignal: () => user } },
         { provide: CompaniesService, useValue: mockCompaniesSvc },
         { provide: AlertService, useValue: mockAlertSvc },
         { provide: ActivatedRoute, useValue: mockActivatedRoute },
@@ -122,6 +128,20 @@ describe('CompanyView', () => {
     fixture.detectChanges();
 
     expect(component['crumbs']()).toEqual([{ label: 'Companies', route: '/companies' }, { label: 'Acme Corp' }]);
+  });
+
+  it('offers the company lookup only on a plan that has it', async () => {
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const text = (): string => fixture.nativeElement.textContent;
+    expect(text()).toContain('Runs as a background job');
+    expect(text()).not.toContain('part of the Movement plan');
+
+    user.set({ role: 'owner', tenant_plan: 'grassroots' });
+    fixture.detectChanges();
+    expect(text()).toContain('Company lookup is part of the Movement plan.');
+    expect(text()).not.toContain('Runs as a background job');
+    expect(text()).not.toContain('Check Google for one');
   });
 
   it('should detect Google enrichment from the enrichment field', async () => {
