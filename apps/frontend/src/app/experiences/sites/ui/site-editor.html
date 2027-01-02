@@ -37,7 +37,7 @@
   } @else {
   <p class="max-w-prose text-sm text-muted">
     One page at your organization’s own address, built from a template. Choose a look, write a few lines, and pick the
-    forms it shows. Your events, volunteer shifts and donation page appear on it by themselves.
+    forms it shows. Click a section’s title to open or close it.
   </p>
 
   @if (!onPlan()) {
@@ -49,7 +49,7 @@
 
   <div class="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
     <form class="flex min-w-0 flex-col" novalidate [attr.inert]="saving() ? '' : null" (submit)="save($event)">
-      <pc-section title="Template">
+      <pc-disclosure [section]="true" label="Template" [status]="info().title" [open]="startsNew()">
         <div class="flex flex-col gap-2" role="group" aria-label="Template">
           @for (template of templates; track template.id) {
           <button
@@ -84,9 +84,9 @@
           }
           <span class="basis-full text-sm text-muted" data-testid="scheme-name">{{ schemeName() }}</span>
         </div>
-      </pc-section>
+      </pc-disclosure>
 
-      <pc-section title="Top of the page">
+      <pc-disclosure [section]="true" label="Top of the page" [open]="true">
         <div class="flex flex-col gap-3">
           <pc-input
             label="Name"
@@ -138,11 +138,11 @@
           </div>
           }
         </div>
-      </pc-section>
+      </pc-disclosure>
 
       @if (info().uses.facts) {
-      <pc-section title="At a glance">
-        <p class="mb-3 text-xs text-muted">Up to three short details, such as when and where you meet.</p>
+      <pc-disclosure [section]="true" label="At a glance" [status]="statuses().facts">
+        <p class="mb-3 text-sm text-muted">Up to three short details, such as when and where you meet.</p>
         <div class="flex flex-col gap-3">
           @for (slot of factSlots; track slot; let n = $index) { @if (form.facts[slot]; as fact) {
           <div class="grid grid-cols-[8rem_minmax(0,1fr)] gap-2">
@@ -151,10 +151,13 @@
           </div>
           } }
         </div>
-      </pc-section>
+      </pc-disclosure>
       }
 
-      <pc-section [title]="info().pointsLabel">
+      <pc-disclosure [section]="true" [label]="info().pointsLabel" [status]="statuses().points">
+        <p class="mb-3 text-sm text-muted">
+          Write a title, a sentence or two, or both for each. An item left blank is not shown.
+        </p>
         <div class="flex flex-col gap-3">
           @if (info().uses.pointsTitle) {
           <pc-input label="Heading" [formField]="form.points_title" />
@@ -169,12 +172,11 @@
             />
           </div>
           } }
-          <p class="text-xs text-muted">An item left blank is not shown.</p>
         </div>
-      </pc-section>
+      </pc-disclosure>
 
       @if (info().uses.quote) {
-      <pc-section title="In someone’s words">
+      <pc-disclosure [section]="true" label="In someone’s words" [status]="statuses().quote">
         <div class="flex flex-col gap-3">
           <pc-textarea
             label="Quotation"
@@ -184,61 +186,79 @@
           />
           <pc-input label="Who said it" [formField]="form.quote_by" />
         </div>
-      </pc-section>
+      </pc-disclosure>
       }
 
-      <pc-section title="Main form">
+      <pc-disclosure [section]="true" label="Main form" [status]="statuses().mainForm">
+        <p class="mb-3 text-sm text-muted">
+          The form visitors use to reach you. The ready-made contact form works as it is. To ask other questions,
+          <a class="link" routerLink="/forms/new">create a form</a>, publish it, then choose it here.
+        </p>
         <div class="flex flex-col gap-3">
           <pc-select
             label="Form"
             [formField]="form.main_form_id"
             placeholder="No form"
-            [hint]="isDraft(payload().main_form_id) ? 'This form is a draft. It shows on the website once you publish it in Forms.' : ''"
+            [hint]="formHint(payload().main_form_id)"
           >
-            @for (choice of pageForms(); track choice.id) {
+            @if (offersContact()) {
+            <option [value]="readyForm">Contact form (ready-made)</option>
+            } @for (choice of pageForms(); track choice.id) {
             <option [value]="choice.id">{{ formLabel(choice) }}</option>
             }
           </pc-select>
-          @if (pageForms().length === 0) {
-          <p class="text-xs text-muted">
-            You have no forms yet. <a class="link" routerLink="/forms/new">Create a form</a>, then choose it here.
-          </p>
+          @if (payload().main_form_id) {
+          <button type="button" class="btn btn-ghost btn-sm self-start" (click)="removeForm('main_form_id')">
+            Remove from the page
+          </button>
           }
           <pc-input label="Heading" [formField]="form.form_title" />
           <pc-textarea label="Text beside the form" [formField]="form.form_intro" [rows]="3" />
         </div>
-      </pc-section>
+      </pc-disclosure>
 
-      <pc-section title="Events">
+      <pc-disclosure [section]="true" label="Events" [status]="statuses().events">
+        <p class="mb-3 text-sm text-muted">
+          Your published events are listed by themselves, soonest first. To add one,
+          <a class="link" routerLink="/events/pages/add">create an event</a> and publish it.
+        </p>
         <div class="flex flex-col gap-3">
           <pc-toggle
             label="Show upcoming events"
-            hint="Your published events, soonest first. The section is left out when there are none."
+            hint="The section is left out while there are none."
             [formField]="form.show_events"
           />
           <pc-input label="Heading" [formField]="form.events_title" />
         </div>
-      </pc-section>
+      </pc-disclosure>
 
-      <pc-section title="Volunteer shifts">
+      <pc-disclosure [section]="true" label="Volunteer shifts" [status]="statuses().shifts">
+        <p class="mb-3 text-sm text-muted">
+          Your published shifts are listed by themselves, soonest first. To add one,
+          <a class="link" routerLink="/shifts/add">create a shift</a> and publish it.
+        </p>
         <div class="flex flex-col gap-3">
           <pc-toggle
             label="Show open shifts"
-            hint="Your published shifts, soonest first. The section is left out when there are none."
+            hint="The section is left out while there are none."
             [formField]="form.show_shifts"
           />
           <pc-input label="Heading" [formField]="form.shifts_title" />
           <pc-textarea label="Text" [formField]="form.shifts_intro" [rows]="2" />
         </div>
-      </pc-section>
+      </pc-disclosure>
 
-      <pc-section title="Giving">
+      <pc-disclosure [section]="true" label="Giving" [status]="statuses().giving">
+        <p class="mb-3 text-sm text-muted">
+          A button that opens your donation page. If you have none,
+          <a class="link" routerLink="/donation-pages/add">create a donation page</a>, then choose it here.
+        </p>
         <div class="flex flex-col gap-3">
           <pc-select
             label="Donation page"
             [formField]="form.donation_form_id"
             placeholder="No donation page"
-            [hint]="isDraft(payload().donation_form_id) ? 'This donation page is a draft. The section shows once you publish it in Donations.' : 'The section shows a button that opens this page.'"
+            [hint]="isDraft(payload().donation_form_id) ? 'This donation page is a draft. The section shows once you publish it in Donations.' : ''"
           >
             @for (choice of donationPages(); track choice.id) {
             <option [value]="choice.id">{{ formLabel(choice) }}</option>
@@ -248,26 +268,37 @@
           <pc-textarea label="Text" [formField]="form.giving_text" [rows]="2" />
           <pc-input label="Button" [formField]="form.giving_button" />
         </div>
-      </pc-section>
+      </pc-disclosure>
 
-      <pc-section title="Email sign-up">
+      <pc-disclosure [section]="true" label="Email sign-up" [status]="statuses().updatesForm">
+        <p class="mb-3 text-sm text-muted">
+          A short form near the end of the page for people who want your newsletter. The ready-made one works as it is.
+        </p>
         <div class="flex flex-col gap-3">
           <pc-select
             label="Form"
             [formField]="form.updates_form_id"
             placeholder="No form"
-            [hint]="isDraft(payload().updates_form_id) ? 'This form is a draft. It shows on the website once you publish it in Forms.' : 'A short second form near the end of the page, such as a newsletter sign-up.'"
+            [hint]="formHint(payload().updates_form_id)"
           >
-            @for (choice of pageForms(); track choice.id) {
+            @if (offersNewsletter()) {
+            <option [value]="readyForm">Newsletter sign-up (ready-made)</option>
+            } @for (choice of pageForms(); track choice.id) {
             <option [value]="choice.id">{{ formLabel(choice) }}</option>
             }
           </pc-select>
+          @if (payload().updates_form_id) {
+          <button type="button" class="btn btn-ghost btn-sm self-start" (click)="removeForm('updates_form_id')">
+            Remove from the page
+          </button>
+          }
           <pc-input label="Heading" [formField]="form.updates_title" />
           <pc-textarea label="Text" [formField]="form.updates_intro" [rows]="2" />
         </div>
-      </pc-section>
+      </pc-disclosure>
 
-      <pc-section title="Contact and footer">
+      <pc-disclosure [section]="true" label="Contact and footer">
+        <p class="mb-3 text-sm text-muted">Shown at the foot of the page. Leave a line blank to leave it out.</p>
         <div class="flex flex-col gap-3">
           <pc-textarea label="Address" [formField]="form.address" [rows]="2" autocomplete="off" />
           @if (info().uses.hours) {
@@ -289,7 +320,7 @@
             hint="For example, who authorized the page, or your charity number."
           />
         </div>
-      </pc-section>
+      </pc-disclosure>
     </form>
 
     <!-- The page itself. It stays in view while the fields scroll; 13rem is what the bars around the page take. -->

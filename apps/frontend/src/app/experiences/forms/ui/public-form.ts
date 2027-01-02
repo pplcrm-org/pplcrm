@@ -20,7 +20,7 @@ import { answerErrors, focusFirstError } from '../../../shared/public-answers';
 import { publicApiBase, submitRefusalMessage, tenantQuery } from '../../../shared/public-pages';
 import { PublicPageMeta } from '../../../shared/public-page-meta';
 
-interface PublicForm {
+export interface PublicForm {
   id: string;
   name: string;
   description: string | null;
@@ -143,6 +143,8 @@ export class PublicFormComponent implements OnInit {
   public readonly embeddedSlug = input<string | null>(null);
   /** With `embeddedSlug`: the organization's subdomain, where the page's address does not say it (a preview in the CRM). */
   public readonly tenant = input<string | null>(null);
+  /** The form itself, for a preview of one that does not exist yet. Nothing is fetched then. */
+  public readonly definition = input<PublicForm | null>(null);
   /** Shows the form but sends nothing: for a preview. */
   public readonly inert = input(false);
 
@@ -163,6 +165,12 @@ export class PublicFormComponent implements OnInit {
   }
 
   protected async load(): Promise<void> {
+    const definition = this.definition();
+    if (definition) {
+      this.form.set(definition);
+      this.state.set('open');
+      return;
+    }
     this.state.set('loading');
     const slug = this.slug();
     if (!slug) {

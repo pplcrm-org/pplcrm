@@ -19,6 +19,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { form, maxLength, validate } from '@angular/forms/signals';
 import { Router, RouterLink } from '@angular/router';
 import {
+  FORM_NEWS_FIELD,
   FormField,
   FormType,
   MAX_PAGE_SIZE,
@@ -333,6 +334,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
 
   protected readonly templateCards = TEMPLATE_CARDS;
   protected readonly elsewhereLinks = ELSEWHERE_LINKS;
+  protected readonly newsFieldKey = FORM_NEWS_FIELD.key;
   /**
    * The fields the server would give a draft of some template. A survey's issue list is the campaign's
    * own, which only the server knows, so the template's fields stand in until this arrives.

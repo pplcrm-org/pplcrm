@@ -1,8 +1,10 @@
 import type { Selectable, Transaction } from 'kysely';
 
-import type { SaveSiteType, SiteFormChoice, SiteStatus } from '../../../../../../../libs/common/src';
+import type { SaveSiteType, SiteFormChoice, SiteReadyForm, SiteStatus } from '../../../../../../../libs/common/src';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
+import { slugifyRecordName } from '../../../../../../../libs/common/src';
 import { BaseRepository } from '../../../lib/base.repo';
+import { uniqueSlug } from '../../../lib/slug';
 
 export type SiteRow = Selectable<Models['sites']>;
 
@@ -32,7 +34,7 @@ export class SitesRepo extends BaseRepository<'sites'> {
    * Saves the site of the workspace, creating it as a draft the first time. The status is not
    * touched: saving a published site changes what visitors see at once.
    */
-  public async save(tenantId: string, userId: string, site: SaveSiteType): Promise<SiteRow> {
+  public async save(tenantId: string, userId: string, site: SaveSiteType, trx?: Transaction<Models>): Promise<SiteRow> {
     const values = {
       template: site.template,
       accent: site.accent,
@@ -44,7 +46,7 @@ export class SitesRepo extends BaseRepository<'sites'> {
       show_shifts: site.show_shifts,
       updatedby_id: userId,
     };
-    return this.getInsert()
+    return this.getInsert(trx)
       .values({ ...values, tenant_id: tenantId, createdby_id: userId })
       .onConflict((conflict) => conflict.column('tenant_id').doUpdateSet(values))
       .returningAll()
@@ -99,6 +101,88 @@ export class SitesRepo extends BaseRepository<'sites'> {
       status: row.status === 'published' ? 'published' : 'draft',
       isDonation: DONATION_FORM_TYPES.includes(row.form_type),
     }));
+  }
+
+  /** The workspace's form of this name that is not archived, or null. The oldest, when there are several. */
+  public async findFormNamed(tenantId: string, name: string, trx: Transaction<Models>): Promise<string | null> {
+    const row = await trx
+      .selectFrom('web_forms')
+      .select('id')
+      .where('tenant_id', '=', tenantId)
+      .where('name', '=', name)
+      .where('form_type', '=', 'standard')
+      .where('status', 'in', ['draft', 'published'])
+      .orderBy('created_at')
+      .limit(1)
+      .executeTakeFirst();
+    return row ? String(row.id) : null;
+  }
+
+  /** The campaign a new form of the site belongs to: the one asked for, or the office. Null when it is archived or not the workspace's. */
+  public async findFormCampaign(
+    tenantId: string,
+    campaignId: string | null,
+    trx: Transaction<Models>,
+  ): Promise<string | null> {
+    const campaigns = trx
+      .selectFrom('campaigns')
+      .select('id')
+      .where('tenant_id', '=', tenantId)
+      .where('status', '=', 'active');
+    const row = await (campaignId ? campaigns.where('id', '=', campaignId) : campaigns.where('kind', '=', 'office'))
+      .orderBy('created_at')
+      .orderBy('id')
+      .executeTakeFirst();
+    return row ? String(row.id) : null;
+  }
+
+  /**
+   * Adds a form that a website comes with, as an ordinary form of the workspace. It is published from
+   * the start, because a site shows a form only then.
+   */
+  public async addReadyForm(
+    by: { tenantId: string; userId: string; campaignId: string },
+    ready: SiteReadyForm,
+    trx: Transaction<Models>,
+  ): Promise<string> {
+    const slug = await uniqueSlug(slugifyRecordName(ready.name, 'form'), async (candidate) => {
+      const taken = await trx
+        .selectFrom('web_forms')
+        .select('id')
+        .where('tenant_id', '=', by.tenantId)
+        .where('slug', '=', candidate)
+        .executeTakeFirst();
+      return taken !== undefined;
+    });
+    const row = await trx
+      .insertInto('web_forms')
+      .values({
+        tenant_id: by.tenantId,
+        campaign_id: by.campaignId,
+        name: ready.name,
+        description: ready.description,
+        target_tags: JSON.stringify([]),
+        target_lists: JSON.stringify([]),
+        fields: JSON.stringify(ready.fields),
+        status: 'published',
+        type: ready.type,
+        form_type: 'standard',
+        slug,
+        submit_label: ready.submitLabel,
+        thanks_title: 'Thank you!',
+        thanks_body: ready.thanksBody,
+        confirm_subject: ready.confirmSubject,
+        confirm_body: ready.confirmBody,
+        send_confirmation: true,
+        // `send_alert` is what the email job reads; `notify_team_on` is what the Forms page shows.
+        send_alert: ready.notifyTeam,
+        notify_team_on: ready.notifyTeam,
+        createdby_id: by.userId,
+        updatedby_id: by.userId,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    return String(row.id);
   }
 
   /** The type of an uploaded picture of the workspace by its public id, or null when it has none. */

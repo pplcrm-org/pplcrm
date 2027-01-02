@@ -1,6 +1,15 @@
-import { SITE_TEMPLATE_INFO, SaveSiteObj, defaultSiteContent, type SiteDetail, type SiteFormChoice } from '@common';
+import {
+  SITE_READY_FORM,
+  SITE_READY_FORMS,
+  SITE_TEMPLATE_INFO,
+  SaveSiteObj,
+  defaultSiteContent,
+  type SiteDetail,
+  type SiteFormChoice,
+} from '@common';
 
 import {
+  DRAFT_ADDRESS,
   FACT_SLOTS,
   POINT_SLOTS,
   previewSite,
@@ -82,6 +91,26 @@ describe('the website editor’s form', () => {
     expect(content.points.some(({ title, text }) => title === '' && text === '')).toBe(false);
   });
 
+  it('starts a new site with the ready-made forms, and keeps them off a saved site without forms', () => {
+    const fresh = toEditorPayload(null, 'church', FORMS);
+    expect(fresh).toMatchObject({ main_form_id: SITE_READY_FORM, updates_form_id: SITE_READY_FORM });
+    expect(SaveSiteObj.safeParse(toEditorInput(fresh)).success).toBe(true);
+
+    const without = toEditorPayload(saved({ main_form_id: null }), 'church', FORMS);
+    expect(toEditorInput(without)).toMatchObject({ main_form_id: null, updates_form_id: null });
+  });
+
+  it('uses a ready-made form the workspace already has', () => {
+    const made: SiteFormChoice = {
+      id: DRAFT_ID,
+      name: SITE_READY_FORMS.main.name,
+      slug: 'website-contact-form',
+      status: 'published',
+      isDonation: false,
+    };
+    expect(toEditorPayload(null, 'church', [made]).main_form_id).toBe(DRAFT_ID);
+  });
+
   it('turns a form that is not chosen into no form', () => {
     const payload = { ...toEditorPayload(saved(), 'church'), main_form_id: '' };
     expect(toEditorInput(payload).main_form_id).toBeNull();
@@ -129,10 +158,11 @@ describe('the preview', () => {
     });
   });
 
-  it('leaves out a draft form, and a form in the place of a donation page', () => {
+  it('marks the place of a draft form, and leaves out a form in the place of a donation page', () => {
     const payload = toEditorPayload(saved({ main_form_id: DRAFT_ID, donation_form_id: FORM_ID }), 'church');
     const site = previewSite(payload, FORMS, 'Riverside', 'riverside');
-    expect(site.mainFormSlug).toBeNull();
+    expect(site.mainFormSlug).toBe(DRAFT_ADDRESS);
+    expect(previewSite({ ...payload, main_form_id: '' }, FORMS, 'Riverside', 'riverside').mainFormSlug).toBeNull();
     expect(site.donationSlug).toBeNull();
   });
 });

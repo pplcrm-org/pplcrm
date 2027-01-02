@@ -1,6 +1,8 @@
 import { Directive, computed, input } from '@angular/core';
 import type { PublicSite, SiteFact, SitePoint } from '@common';
 
+import { DRAFT_ADDRESS } from '../site-editor-model';
+
 /** One upcoming event or volunteer shift, ready to show. */
 export interface SiteListingRow {
   slug: string;
@@ -51,8 +53,8 @@ export abstract class SiteTemplateView {
   protected readonly showsShifts = computed(
     () => this.site().showShifts && (this.shifts().length > 0 || this.preview()),
   );
-  protected readonly showsMainForm = computed(() => this.site().mainFormSlug !== null || this.preview());
-  protected readonly showsUpdatesForm = computed(() => this.site().updatesFormSlug !== null || this.preview());
+  protected readonly showsMainForm = computed(() => this.showsForm(this.site().mainFormSlug));
+  protected readonly showsUpdatesForm = computed(() => this.showsForm(this.site().updatesFormSlug));
   protected readonly showsGiving = computed(() => this.donationUrl() !== null);
   /** A link out of the editor opens beside it, so that the editor is not lost. */
   protected readonly linkTarget = computed(() => (this.preview() || this.inert() ? '_blank' : null));
@@ -60,4 +62,9 @@ export abstract class SiteTemplateView {
   protected readonly formsInert = computed(() => this.preview() || this.inert());
   protected readonly phoneHref = computed(() => `tel:${this.text().phone.replace(/[^\d+]/g, '')}`);
   protected readonly emailHref = computed(() => `mailto:${this.text().email}`);
+
+  /** A place without a form is left out, in the editor too: that is how a removed form looks. */
+  private showsForm(slug: string | null): boolean {
+    return slug !== null && (slug !== DRAFT_ADDRESS || this.preview());
+  }
 }

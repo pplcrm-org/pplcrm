@@ -36,6 +36,7 @@ import {
   gatherContactFields,
   HONEYPOT_FIELD,
   isDonationType,
+  consentsToEmail,
   isYardSignRequested,
   keepConfiguredAnswers,
   parseConfiguredFields,
@@ -525,18 +526,20 @@ export class PublicSubmissionService extends WebFormsService {
       address: readSubmittedAddress(payload),
     });
 
-    await recordFormConsent(trx, this.submissionRepo, {
-      tenantId,
-      campaignId,
-      personId,
-      email,
-      firstName: contact.firstName,
-      doubleOptIn,
-      mayConfirm: input.mayConfirm,
-      withinDailyLimit: input.withinDailyLimit,
-      creatorId,
-      consentAt: origin?.submittedAt,
-    });
+    if (consentsToEmail(fieldArray, payload)) {
+      await recordFormConsent(trx, this.submissionRepo, {
+        tenantId,
+        campaignId,
+        personId,
+        email,
+        firstName: contact.firstName,
+        doubleOptIn,
+        mayConfirm: input.mayConfirm,
+        withinDailyLimit: input.withinDailyLimit,
+        creatorId,
+        consentAt: origin?.submittedAt,
+      });
+    }
 
     // Yard-sign intake (2026-08-20): a checked `yard_sign` catalog box becomes a delivery
     // request — the self-serve twin of the canvasser's "wants a yard sign" survey answer.

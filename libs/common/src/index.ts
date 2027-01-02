@@ -258,6 +258,7 @@ export {
   FORM_TEMPLATES,
   FORM_STANDARD_CATALOG,
   FORM_EMAIL_FIELD,
+  FORM_NEWS_FIELD,
   normForm,
   fieldsForTemplate,
   WorkflowObj,
@@ -561,6 +562,8 @@ export {
   siteScheme,
   siteSchemeStyle,
 } from './lib/sites';
+export type { SiteReadyForm, SiteReadyPlace } from './lib/site-ready-forms';
+export { SITE_READY_FORM, SITE_READY_FORMS, SITE_READY_PLACES } from './lib/site-ready-forms';
 export type { SaveSiteType } from './lib/schemas/sites.schema';
 export { SaveSiteObj, SiteContentObj } from './lib/schemas/sites.schema';
 
