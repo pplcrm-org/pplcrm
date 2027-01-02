@@ -2189,6 +2189,8 @@ export interface Notifications {
   type: string;
   read: boolean;
   link: string | null;
+  /** The volunteer whose approval this asks for. The notice is deleted when someone decides. */
+  companion_volunteer_id: string | null;
   created_at: Generated<Timestamp>;
   updated_at: Generated<Timestamp>;
 }

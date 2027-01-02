@@ -380,6 +380,97 @@ describe('CompanionAccessController', () => {
     expect((await controller.getAccess('turf', s.token, confirm.sessionToken)).state).toBe('dead');
   });
 
+  describe('the notice that a volunteer is waiting, once someone decides', () => {
+    let secondAdminId: string;
+    let volunteerId: string;
+
+    /** Bell entries of this workspace, as "user id: title", in a stable order. */
+    async function bellEntries(): Promise<string[]> {
+      const rows = await db
+        .selectFrom('notifications')
+        .select(['user_id', 'title'])
+        .where('tenant_id', '=', s.tenantId)
+        .execute();
+      return rows.map((row) => `${row.user_id}: ${row.title}`).sort();
+    }
+
+    const waitingFor = (...userIds: string[]): string[] =>
+      userIds.map((id) => `${id}: Volunteer waiting for approval`).sort();
+
+    beforeEach(async () => {
+      secondAdminId = rand();
+      await db
+        .insertInto('authusers')
+        .values({
+          id: secondAdminId,
+          tenant_id: s.tenantId,
+          email: `t-${secondAdminId}@example.com`,
+          password: 'x',
+          first_name: 'Robin',
+          last_name: 'Staff',
+          role: 'owner',
+          verified: true,
+          createdby_id: secondAdminId,
+          updatedby_id: secondAdminId,
+        })
+        .execute();
+      await controller.verifyStart('turf', s.token, 'email');
+      await controller.verifyConfirm('turf', s.token, await lastCodeFromOutbox(db, s.tenantId), null);
+      volunteerId = String((await controller.getAllVolunteers(s.tenantId))[0]?.id);
+      expect(await bellEntries()).toEqual(waitingFor(s.adminId, secondAdminId));
+    });
+
+    it('leaves the bell of every admin when one approves', async () => {
+      await controller.approveVolunteer(adminAuth, volunteerId);
+      expect(await bellEntries()).toEqual([]);
+    });
+
+    it('leaves the bell of every admin when one declines', async () => {
+      await controller.revokeVolunteer(adminAuth, volunteerId);
+      expect(await bellEntries()).toEqual([]);
+    });
+
+    it('leaves the bell when the person is deleted', async () => {
+      await db.deleteFrom('persons').where('tenant_id', '=', s.tenantId).where('id', '=', s.personId).execute();
+      expect(await bellEntries()).toEqual([]);
+    });
+
+    it('keeps the notice about another volunteer, and every other kind', async () => {
+      const person = await db
+        .insertInto('persons')
+        .values((eb) => ({
+          tenant_id: s.tenantId,
+          household_id: eb
+            .selectFrom('persons')
+            .select('household_id')
+            .where('tenant_id', '=', s.tenantId)
+            .where('id', '=', s.personId),
+          // The same first name, so the two notices read the same.
+          first_name: 'Jordan',
+          createdby_id: s.adminId,
+          updatedby_id: s.adminId,
+        }))
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      const other = await db
+        .insertInto('companion_volunteers')
+        .values({ tenant_id: s.tenantId, person_id: person.id, status: 'verified' })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      const entry = { tenant_id: s.tenantId, user_id: s.adminId, message: 'm', type: 'info', read: false };
+      await db
+        .insertInto('notifications')
+        .values([
+          { ...entry, title: 'Volunteer waiting for approval', companion_volunteer_id: other.id },
+          { ...entry, title: 'Tasks Due' },
+        ])
+        .execute();
+
+      await controller.approveVolunteer(adminAuth, volunteerId);
+      expect(await bellEntries()).toEqual([`${s.adminId}: Tasks Due`, ...waitingFor(s.adminId)]);
+    });
+  });
+
   it('a volunteer removed while a code is on its way cannot use it, and gets no other', async () => {
     await controller.verifyStart('turf', s.token, 'email');
     const code = await lastCodeFromOutbox(db, s.tenantId);
