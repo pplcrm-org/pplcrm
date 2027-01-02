@@ -152,6 +152,20 @@ export const FORM_EMAIL_FIELD: FormField = {
   required: true,
 };
 
+/**
+ * The box that asks whether a person also wants the organization's email. A form without this field
+ * subscribes everyone who sends it. A form with it subscribes only those who tick it, so with the field
+ * switched off nobody is subscribed. It is not in the standard catalog: `normForm` would then add it,
+ * switched off, to every form, and no form would subscribe anyone.
+ */
+export const FORM_NEWS_FIELD: FormField = {
+  key: 'email_updates',
+  label: 'Also send me news by email',
+  type: 'checkbox',
+  on: true,
+  required: false,
+};
+
 const NAME_FIELD: FormField = {
   key: 'full_name',
   label: 'Full name',

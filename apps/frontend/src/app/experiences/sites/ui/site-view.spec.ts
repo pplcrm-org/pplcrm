@@ -4,6 +4,7 @@ import { ActivatedRoute } from '@angular/router';
 import { SITE_TEMPLATES, defaultSiteContent, siteAccent, type PublicSite, type SiteTemplate } from '@common';
 import { SITE_TEMPLATE_INFO } from '@common';
 
+import { DRAFT_ADDRESS } from '../site-editor-model';
 import { SiteView } from './site-view';
 
 const EVENTS = {
@@ -260,6 +261,14 @@ describe('an organization’s website', () => {
     await show(site('church', { mainFormSlug: null, updatesFormSlug: null }), true);
     expect(root.querySelector('.site-in-preview')).not.toBeNull();
     expect(root.textContent).toContain('Your picture shows here.');
+    // A form that was taken off is gone, with its heading.
+    expect(root.textContent).not.toContain('Plan a visit');
+
+    await show(site('church', { mainFormSlug: DRAFT_ADDRESS }), true);
+    expect(root.textContent).toContain('The form you chose shows here once you publish it in Forms.');
+    await show(site('church', { mainFormSlug: DRAFT_ADDRESS }));
+    expect(root.textContent).not.toContain('The form you chose shows here');
+    expect(root.textContent).not.toContain('Plan a visit');
 
     await show(site('church'), true);
     const send = root.querySelector<HTMLButtonElement>('form[aria-label="Plan a visit"] button[type="submit"]');

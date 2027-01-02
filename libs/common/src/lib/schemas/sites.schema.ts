@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { SITE_READY_FORM } from '../site-ready-forms';
 import {
   SITE_FACTS_MAX,
   SITE_POINTS_MAX,
@@ -8,6 +9,7 @@ import {
   SITE_TEXT_MAX,
   type SiteContent,
 } from '../sites';
+import { idSchema } from './core.schema';
 
 const text = (what: string, max: number) => z.string().trim().max(max, `${what} can be at most ${max} characters`);
 
@@ -61,17 +63,22 @@ export const SiteContentObj = z.object({
 /** The id of a form or donation page, or null for none. */
 const formChoice = z.string().uuid().nullable();
 
+/** The same, or the ready-made form of the place, which the save then makes. */
+const formOrReady = z.union([z.literal(SITE_READY_FORM), z.string().uuid()]).nullable();
+
 /** Everything the editor saves. The colour must be one the template offers. */
 export const SaveSiteObj = z
   .object({
     template: z.enum(SITE_TEMPLATES),
     accent: z.string().trim().toUpperCase(),
     content: SiteContentObj,
-    main_form_id: formChoice,
-    updates_form_id: formChoice,
+    main_form_id: formOrReady,
+    updates_form_id: formOrReady,
     donation_form_id: formChoice,
     show_events: z.boolean(),
     show_shifts: z.boolean(),
+    /** The campaign a ready-made form collects consent for; the office when absent. */
+    campaign_id: idSchema.optional(),
   })
   .refine((site) => SITE_TEMPLATE_INFO[site.template].accents.includes(site.accent), {
     message: 'Choose one of the colours of this template',

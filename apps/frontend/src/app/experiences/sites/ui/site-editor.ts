@@ -2,12 +2,14 @@ import { Component, ElementRef, computed, inject, signal, type OnInit } from '@a
 import { RouterLink } from '@angular/router';
 import { form, validateTree } from '@angular/forms/signals';
 import {
+  SITE_READY_FORM,
   SITE_TEMPLATES,
   SITE_TEMPLATE_INFO,
   SITE_TEXT_LIMITS,
   SITE_TEXT_MAX,
   SaveSiteObj,
   type SiteDetail,
+  type SiteEditorData,
   type SiteFormChoice,
   type SiteStatus,
   type SiteTemplate,
@@ -16,13 +18,13 @@ import {
 } from '@common';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
+import { Disclosure } from '@uxcommon/components/disclosure/disclosure';
 import { GridHeaderComponent } from '@uxcommon/components/grid-header/grid-header';
 import { Input as PcInput } from '@uxcommon/components/input/input';
 import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 import { Notice } from '@uxcommon/components/notice/notice';
 import { PublicLinkPanel } from '@uxcommon/components/public-link-panel/public-link-panel';
-import { Section } from '@uxcommon/components/section/section';
 import { Select as PcSelect } from '@uxcommon/components/select/select';
 import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { Textarea as PcTextarea } from '@uxcommon/components/textarea/textarea';
@@ -42,6 +44,7 @@ import {
   FACT_SLOTS,
   POINT_SLOTS,
   SITE_TEXT_KEYS,
+  madeReadyForm,
   previewSite,
   templateForMode,
   toEditorInput,
@@ -49,6 +52,9 @@ import {
   withTemplate,
 } from '../site-editor-model';
 import { SiteView } from './site-view';
+
+const SHOWN = 'On the page';
+const NOT_SHOWN = 'Not on the page';
 
 const tooLong = (limit: number): string => `Use at most ${limit} characters.`;
 
@@ -60,6 +66,7 @@ const tooLong = (limit: number): string => `Use at most ${limit} characters.`;
 @Component({
   selector: 'pc-site-editor',
   imports: [
+    Disclosure,
     GridHeaderComponent,
     Icon,
     LoadFailed,
@@ -70,7 +77,6 @@ const tooLong = (limit: number): string => `Use at most ${limit} characters.`;
     PcTextarea,
     PublicLinkPanel,
     RouterLink,
-    Section,
     SiteView,
     StatusBadge,
     Toggle,
@@ -107,6 +113,8 @@ export class SiteEditor implements OnInit {
 
   /** Null until the site is saved for the first time. */
   protected readonly status = signal<SiteStatus | null>(null);
+  /** No website when the page opened: the list of templates then starts open, as the first thing to choose. */
+  protected readonly startsNew = signal(false);
   protected readonly orgName = signal('');
   protected readonly forms = signal<readonly SiteFormChoice[]>([]);
   protected readonly saving = signal(false);
@@ -163,7 +171,34 @@ export class SiteEditor implements OnInit {
 
   protected readonly info = computed(() => SITE_TEMPLATE_INFO[this.payload().template]);
   protected readonly pageForms = computed(() => this.forms().filter(({ isDonation }) => !isDonation));
+  /** The ready-made form of a place is offered until it is made; then it is one of the forms. */
+  protected readonly readyForm = SITE_READY_FORM;
+  protected readonly offersContact = computed(() => !madeReadyForm('main', this.forms()));
+  protected readonly offersNewsletter = computed(() => !madeReadyForm('updates', this.forms()));
   protected readonly donationPages = computed(() => this.forms().filter(({ isDonation }) => isDonation));
+
+  /** What each section holds, beside its title: a closed section still says what is on the page. */
+  protected readonly statuses = computed(() => {
+    const payload = this.payload();
+    const { content } = toEditorInput(payload);
+    const count = (n: number): string => (n === 0 ? 'Empty' : `${n} filled in`);
+    const formName = (id: string, ready: string): string => {
+      if (id === SITE_READY_FORM) return ready;
+      const choice = this.forms().find((form) => form.id === id);
+      return choice ? this.formLabel(choice) : NOT_SHOWN;
+    };
+    return {
+      facts: count(content.facts.length),
+      points: count(content.points.length),
+      quote: content.quote ? SHOWN : NOT_SHOWN,
+      mainForm: formName(payload.main_form_id, 'Contact form'),
+      updatesForm: formName(payload.updates_form_id, 'Newsletter sign-up'),
+      giving: formName(payload.donation_form_id, ''),
+      events: payload.show_events ? SHOWN : NOT_SHOWN,
+      shifts: payload.show_shifts ? SHOWN : NOT_SHOWN,
+    };
+  });
+
   protected readonly preview = computed(() =>
     previewSite(this.payload(), this.forms(), this.orgName(), this.tenantSlug()),
   );
@@ -215,10 +250,9 @@ export class SiteEditor implements OnInit {
   protected async refresh(): Promise<void> {
     using _ = this._loading.begin();
     try {
-      const { site, orgName, forms } = await this.sites.editor();
-      this.orgName.set(orgName);
-      this.forms.set(forms);
-      this.show(site);
+      const editor = await this.sites.editor();
+      this.startsNew.set(editor.site === null);
+      this.showEditor(editor);
     } catch (err) {
       this._loading.fail(loadFailureReason(err));
     }
@@ -235,6 +269,19 @@ export class SiteEditor implements OnInit {
   /** "Plan a visit (draft)": a draft is offered, and the site shows it once it is published. */
   protected formLabel(choice: SiteFormChoice): string {
     return choice.status === 'published' ? choice.name : `${choice.name} (draft)`;
+  }
+
+  /** What the chosen form means for the page, under its field. */
+  protected formHint(id: string): string {
+    if (id === SITE_READY_FORM) {
+      return 'This form is ready to use. Saving the website adds it to Forms, where you can change its questions.';
+    }
+    if (this.isDraft(id)) return 'This form is a draft. It shows on the website once you publish it in Forms.';
+    return '';
+  }
+
+  protected removeForm(place: 'main_form_id' | 'updates_form_id'): void {
+    this.payload.update((payload) => ({ ...payload, [place]: '' }));
   }
 
   protected isDraft(id: string): boolean {
@@ -303,13 +350,19 @@ export class SiteEditor implements OnInit {
       focusFirstInvalidField(this.host.nativeElement);
       return null;
     }
-    const site = await this.sites.save(SaveSiteObj.parse(toEditorInput(this.payload())));
+    const saved = await this.sites.save(SaveSiteObj.parse(toEditorInput(this.payload())));
+    this.showEditor(saved);
+    return saved.site;
+  }
+
+  private showEditor({ site, orgName, forms }: SiteEditorData): void {
+    this.orgName.set(orgName);
+    this.forms.set(forms);
     this.show(site);
-    return site;
   }
 
   private show(site: SiteDetail | null): void {
-    const payload = toEditorPayload(site, templateForMode(this.orgMode.mode()));
+    const payload = toEditorPayload(site, templateForMode(this.orgMode.mode()), this.forms());
     this.payload.set(payload);
     this.form().reset();
     this.status.set(site?.status ?? null);

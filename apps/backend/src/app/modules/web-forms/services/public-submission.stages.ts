@@ -1,5 +1,6 @@
 import type { WorkspaceCurrency } from '../../../../../../../libs/common/src';
 import {
+  FORM_NEWS_FIELD,
   isWithinOnlineDonationLimits,
   onlineDonationAmountMessage,
   parseDonationAmountCents,
@@ -259,18 +260,34 @@ export function gatherContactFields(payload: Readonly<SubmissionPayload>): Submi
   };
 }
 
+/** A field of the form by its key, switched on or not. Undefined when the form does not have it. */
+function findField(fieldArray: readonly unknown[], key: string): { on: boolean } | undefined {
+  for (const field of fieldArray) {
+    if (typeof field === 'object' && field !== null && 'key' in field && field.key === key) {
+      return { on: 'on' in field && field.on === true };
+    }
+  }
+  return undefined;
+}
+
+/** A single box posts 'yes' from our own pages; a form pasted elsewhere can post the browser's 'on'. */
+function isTicked(payload: Readonly<SubmissionPayload>, key: string): boolean {
+  return ['yes', 'true', 'on', '1'].includes((payload[key] ?? '').trim().toLowerCase());
+}
+
 /**
  * Whether the submission asks for a yard sign. The field must be switched ON on this form (a
  * stale embed's stray key is not a request), and the checkbox posts 'yes'.
  */
 export function isYardSignRequested(fieldArray: readonly unknown[], payload: Readonly<SubmissionPayload>): boolean {
-  const yardSignOn = fieldArray.some(
-    (f) =>
-      typeof f === 'object' &&
-      f !== null &&
-      (f as Record<string, unknown>)['key'] === 'yard_sign' &&
-      (f as Record<string, unknown>)['on'] === true,
-  );
-  const yardSignChecked = ['yes', 'true', 'on', '1'].includes((payload['yard_sign'] ?? '').trim().toLowerCase());
-  return yardSignOn && yardSignChecked;
+  return findField(fieldArray, 'yard_sign')?.on === true && isTicked(payload, 'yard_sign');
+}
+
+/**
+ * Whether sending the form is consent to the organization's email. It is, unless the form asks with
+ * `FORM_NEWS_FIELD`: then only a tick is, and nobody consents while that field is switched off.
+ */
+export function consentsToEmail(fieldArray: readonly unknown[], payload: Readonly<SubmissionPayload>): boolean {
+  const question = findField(fieldArray, FORM_NEWS_FIELD.key);
+  return question === undefined || (question.on && isTicked(payload, FORM_NEWS_FIELD.key));
 }

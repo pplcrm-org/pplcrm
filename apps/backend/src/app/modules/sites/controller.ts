@@ -1,23 +1,31 @@
+import type { Transaction } from 'kysely';
+
 import type {
   IAuthKeyPayload,
   PublicSite,
   SaveSiteType,
   SiteDetail,
   SiteEditorData,
+  SiteReadyPlace,
   SiteStatus,
 } from '../../../../../../libs/common/src';
 import {
+  SITE_READY_FORM,
+  SITE_READY_FORMS,
   extractNewsletterImagePublicIds,
   isNewsletterImageType,
   newsletterImageUrl,
   normSiteContent,
   siteAccent,
 } from '../../../../../../libs/common/src';
+import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { env } from '../../../env';
 import { BadRequestError, NotFoundError } from '../../errors/app-errors';
 import { readCustomDomain } from '../../lib/custom-domain';
 import { hasPlanFeature } from '../../lib/plan-gate';
 import { publicOrgName } from '../../lib/public-tenant';
+import { pinnedCampaignId } from '../../lib/tenant-context';
+import { UserActivityRepo } from '../../lib/user-activity.repo';
 import { SitesRepo, type SiteRow } from './repositories/sites.repo';
 
 const NO_SITE_MESSAGE = 'Save your website first.';
@@ -42,6 +50,7 @@ function toDetail(row: SiteRow): SiteDetail {
  */
 export class SitesController {
   private readonly repo = new SitesRepo();
+  private readonly activity = new UserActivityRepo();
 
   /** Null while the workspace has not made a site. */
   public async get(auth: IAuthKeyPayload): Promise<SiteDetail | null> {
@@ -59,10 +68,28 @@ export class SitesController {
     return { site, orgName, forms };
   }
 
+  /**
+   * Saves the site. Where it asks for a ready-made form, that form is made in the same step, so a
+   * refused save leaves no form behind.
+   */
   public async save(input: SaveSiteType, auth: IAuthKeyPayload): Promise<SiteDetail> {
     await this.refuseForeignForms(input, auth.tenant_id);
     await this.refuseForeignPicture(input.content.photo_url, auth.tenant_id);
-    return toDetail(await this.repo.save(auth.tenant_id, auth.user_id, input));
+    const row = await this.repo.transaction().execute(async (trx) => {
+      const site = {
+        ...input,
+        main_form_id: await this.formOf('main', input.main_form_id, input, auth, trx),
+        updates_form_id: await this.formOf('updates', input.updates_form_id, input, auth, trx),
+      };
+      return this.repo.save(auth.tenant_id, auth.user_id, site, trx);
+    });
+    return toDetail(row);
+  }
+
+  /** Saves, and answers with what the editor shows next: the forms now include any that were just made. */
+  public async saveFromEditor(input: SaveSiteType, auth: IAuthKeyPayload): Promise<SiteEditorData> {
+    await this.save(input, auth);
+    return this.getEditor(auth);
   }
 
   public async publish(auth: IAuthKeyPayload): Promise<SiteDetail> {
@@ -112,6 +139,40 @@ export class SitesController {
     };
   }
 
+  /**
+   * The form for a place: the chosen one, or the ready-made one. A ready-made form that the workspace
+   * still has is used again, so taking it off the page and putting it back makes no second one.
+   */
+  private async formOf(
+    place: SiteReadyPlace,
+    choice: string | null,
+    input: SaveSiteType,
+    auth: IAuthKeyPayload,
+    trx: Transaction<Models>,
+  ): Promise<string | null> {
+    if (choice !== SITE_READY_FORM) return choice;
+    const ready = SITE_READY_FORMS[place];
+    const existing = await this.repo.findFormNamed(auth.tenant_id, ready.name, trx);
+    if (existing) return existing;
+
+    const campaignId = await this.repo.findFormCampaign(auth.tenant_id, input.campaign_id ?? pinnedCampaignId(), trx);
+    if (!campaignId) throw new BadRequestError('Choose a campaign that is not archived, then save again.');
+    const id = await this.repo.addReadyForm({ tenantId: auth.tenant_id, userId: auth.user_id, campaignId }, ready, trx);
+    await this.activity.log(
+      {
+        tenant_id: auth.tenant_id,
+        user_id: auth.user_id,
+        activity: 'create',
+        entity: 'web_forms',
+        entity_id: id,
+        quantity: 1,
+        metadata: { id, entity_label: ready.name },
+      },
+      trx,
+    );
+    return id;
+  }
+
   private async setStatus(auth: IAuthKeyPayload, status: SiteStatus): Promise<SiteDetail> {
     const row = await this.repo.setStatus(auth.tenant_id, auth.user_id, status);
     if (!row) throw new NotFoundError(NO_SITE_MESSAGE);
@@ -120,7 +181,9 @@ export class SitesController {
 
   /** A site shows only the workspace's own forms, each in a place that fits its kind. */
   private async refuseForeignForms(input: SaveSiteType, tenantId: string): Promise<void> {
-    const shown = [input.main_form_id, input.updates_form_id].filter((id): id is string => id != null);
+    const shown = [input.main_form_id, input.updates_form_id].filter(
+      (id): id is string => id != null && id !== SITE_READY_FORM,
+    );
     const ids = [...new Set([...shown, ...(input.donation_form_id ? [input.donation_form_id] : [])])];
     const forms = await this.repo.findForms(tenantId, ids);
     const byId = new Map(forms.map((form) => [form.id, form]));

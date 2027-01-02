@@ -31,6 +31,12 @@ texts, not a page builder: there are no blocks to drag. Added 2027-01-01.
 - **A form shows only when it is published and of the right kind.** `SitesController.getPublic` gives
   a slug only then; `previewSite()` in the editor model applies the same rule, so the preview and the
   live page agree. Change one, change the other.
+- **Ready-made forms.** A new site starts with a contact form (main) and a newsletter sign-up (updates), defined in
+  `libs/common/src/lib/site-ready-forms.ts`. Until the first save the editor holds `SITE_READY_FORM` ('ready') in place
+  of the id, and the preview draws the form from its definition (`readyPlaceOf` in the editor model, `definition` on
+  `PublicFormComponent`). `SitesController.save` turns 'ready' into a published `web_forms` row in the same transaction,
+  or uses the workspace's own unarchived form of that name again. Renaming an entry of `SITE_READY_FORMS` breaks that
+  match. A saved site with no form keeps none: null means "taken off".
 - **Plan:** a site is on the plans with `forms`. `sites.save/publish/unpublish` are
   `adminOrOwnerProcedure` + `planFeatureGate('forms')`; `sites.editor` (the read) has no plan gate,
   so a workspace that moved to Free still sees what it made. `getPublic` returns null without the
@@ -51,7 +57,8 @@ texts, not a page builder: there are no blocks to drag. Added 2027-01-01.
 
 - Each template is a component extending `SiteTemplateView` (`site-template.ts`), which holds the
   inputs and the "is there anything to show" computeds. A template shows a section only when it has
-  content; in the editor (`preview`) an empty place says what goes there.
+  content; in the editor (`preview`) an empty place says what goes there,
+  except a form place: with no form it is left out, and a chosen draft form (`DRAFT_ADDRESS`) says it is not published.
 - The look is a **scoped DaisyUI theme**, not custom colour classes: `pc-site-view` renders
   `.pc-site[data-site=<template>][data-theme=light]` and `site-templates.css` maps `--color-primary`
   and friends from the site's own properties. That is how the embedded DaisyUI form controls take the
@@ -97,6 +104,9 @@ texts, not a page builder: there are no blocks to drag. Added 2027-01-01.
   event (when events are switched on); it fills the big date and, without a headline, the `h1`.
   `laterEvents` is the rest. There is no stored date and no map (nothing loads from third parties).
 - `templateForMode`: a non-profit workspace starts on `community`.
+- **Editor sections** are `<pc-disclosure [section]="true">`, closed except **Top of the page** (and
+  **Template** on a new site). A new one needs a `[status]`
+  (`statuses` in `site-editor.ts`) and a line that says how to add what it shows.
 - **Two previews.** `[preview]="true"` is the editor's panel: drawn at `zoom: 0.6`, empty places say
   what goes there, forms send nothing. `[inert]="true"` is the full-page preview (the **Preview**
   button, an overlay in `site-editor.html`): the page exactly as a visitor gets it, at full size,
