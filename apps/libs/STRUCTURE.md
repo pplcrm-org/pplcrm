@@ -24,8 +24,10 @@ libs/
             index.ts
           property-text.ts
         geo/
+          address-data-credits.ts
           haversine.ts
           live-geometry.ts
+          position-type.ts
           walk-order.ts
         help/
           articles/
