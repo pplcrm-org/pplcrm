@@ -56,6 +56,17 @@ export class NotificationsRepo extends BaseRepository<'notifications'> {
       .execute();
   }
 
+  /** Delete every admin's "waiting for approval" notice about one volunteer, once someone has decided. */
+  public async deleteForVolunteer(
+    input: { tenant_id: string; volunteer_id: string },
+    trx: Transaction<Models>,
+  ): Promise<void> {
+    await this.getDelete(trx)
+      .where('tenant_id', '=', input.tenant_id)
+      .where('companion_volunteer_id', '=', input.volunteer_id)
+      .execute();
+  }
+
   public async pushNotification(
     input: {
       tenant_id: string;
@@ -64,6 +75,8 @@ export class NotificationsRepo extends BaseRepository<'notifications'> {
       message: string;
       type: string;
       link?: string | null;
+      /** Set on a request to approve this volunteer, so `deleteForVolunteer` can find it. */
+      companion_volunteer_id?: string | null;
     },
     trx?: Transaction<Models>,
   ) {
@@ -75,6 +88,7 @@ export class NotificationsRepo extends BaseRepository<'notifications'> {
       type: input.type,
       read: false,
       link: input.link ?? null,
+      companion_volunteer_id: input.companion_volunteer_id ?? null,
     } as OperationDataType<'notifications', 'insert'>;
     return this.add({ row }, trx);
   }

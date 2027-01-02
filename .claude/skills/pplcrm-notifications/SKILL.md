@@ -56,7 +56,7 @@ See `modules/tasks/controller.ts` (`task_assigned`) or `modules/emails/controlle
    organization's name on it and sends replies to its contact email.
 
 `checkDueTasks` (daily due/overdue digest, `jobs/handlers/notifications.handlers.ts`) repeats
-every day while a task stays overdue, and nothing deletes `notifications` rows. Both are known
+every day while a task stays overdue, and task rows in `notifications` stay until they are pruned. Both are known
 and left as product decisions (2026-12-21) — do not "fix" them without asking.
 
 ## Adding a new preference key — ALL of these, or the build/tests break
@@ -87,6 +87,8 @@ and left as product decisions (2026-12-21) — do not "fix" them without asking.
   unconditionally (no preference key, deliberate). It also mints a per-admin
   approve-by-text token and, for the **inviter only**, texts them a one-tap approval
   link when `companion_approval_sms` is on and `profiles.mobile` normalizes.
+  The bell entry stores `companion_volunteer_id`, and approving or declining deletes it for every
+  admin (`NotificationsRepo.deleteForVolunteer`). Entries from before the 2027-01-05 migration have no id and stay.
 - Sign-up sheet entries uploaded after their volunteer's access ended also tell every admin/owner,
   by bell only and with no preference key (`modules/stall/services/stall-device.service.ts` →
   `tellAdminsOfHeldEntries`).

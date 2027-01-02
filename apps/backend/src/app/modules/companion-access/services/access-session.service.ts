@@ -589,6 +589,7 @@ export class AccessSessionService extends CompanionAccessService {
           message: `${volunteerName} verified their contact and is waiting for approval to use their volunteer link.`,
           type: 'info',
           link: approvePath,
+          companion_volunteer_id: volunteerId,
         },
         trx,
       );

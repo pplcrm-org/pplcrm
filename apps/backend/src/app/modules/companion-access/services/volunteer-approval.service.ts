@@ -202,6 +202,8 @@ export class VolunteerApprovalService extends CompanionAccessService {
     if (!volunteer) throw new NotFoundError('We couldn’t find that volunteer.');
     await this.volunteersRepo.transaction().execute(async (trx) => {
       await this.volunteersRepo.approve({ tenant_id: auth.tenant_id, id, admin_id: auth.user_id }, trx);
+      // Nobody is waiting any more, so the request leaves every admin's bell.
+      await this.notificationsRepo.deleteForVolunteer({ tenant_id: auth.tenant_id, volunteer_id: id }, trx);
       // A turf-scoped QR promises "scan this and you're walking Maple with us". That
       // promise is kept here rather than at scan time, so a volunteer who is never
       // approved (or is declined) never holds an assignment. An already-approved
@@ -270,6 +272,7 @@ export class VolunteerApprovalService extends CompanionAccessService {
     if (!volunteer) throw new NotFoundError('We couldn’t find that volunteer.');
     await this.volunteersRepo.transaction().execute(async (trx) => {
       await this.volunteersRepo.revoke({ tenant_id: auth.tenant_id, id, admin_id: auth.user_id }, trx);
+      await this.notificationsRepo.deleteForVolunteer({ tenant_id: auth.tenant_id, volunteer_id: id }, trx);
       await this.sessionsRepo.revokeForVolunteer({ tenant_id: auth.tenant_id, volunteer_id: id }, trx);
       await this.activityRepo.log(
         {

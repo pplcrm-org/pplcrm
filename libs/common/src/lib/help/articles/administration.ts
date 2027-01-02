@@ -377,7 +377,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Select **Approve** to unlock the volunteer’s open Companion page within seconds. A new device may require another code. If you don’t recognize the request, select **Decline** to disable the link and remove the request from the queue. You can approve it later.',
+        text: 'Select **Approve** to unlock the volunteer’s open Companion page within seconds. A new device may require another code. If you don’t recognize the request, select **Decline** to disable the link and remove the request from the queue. You can approve it later. Once an administrator approves or declines, the notification leaves every administrator’s bell menu.',
       },
       {
         kind: 'p',
