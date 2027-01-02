@@ -25,6 +25,7 @@ import {
 import { isRateLimited } from '../../../lib/rate-limiter';
 import { MISSING_REFERENCE, runAgainAfterCollision } from '../../../lib/run-again';
 import { checkDurableRateLimit } from '../../../lib/durable-rate-limiter';
+import { samePreviewToken } from '../../../lib/preview-link';
 import { assertPlanFeature, hasPlanFeature } from '../../../lib/plan-gate';
 import { BadRequestError, NotFoundError, TooManyRequestsError } from '../../../errors/app-errors';
 import { assertTurnstilePassed } from '../../../lib/turnstile';
@@ -759,7 +760,12 @@ export class PublicSubmissionService extends WebFormsService {
    * plus the org name; closed forms (unpublished, archived, of an archived campaign, or of a workspace
    * whose plan has no forms) return a status the page shows as a "closed" card. Throws NOT_FOUND when the slug doesn't exist at all.
    */
-  public async getPublicFormBySlug(slug: string, tenantId: string) {
+  /**
+   * What the public page of a form is given. A draft is closed to everyone, except to a request that
+   * carries the word of the draft's private preview link: that one gets the form marked `preview`,
+   * which the page shows with a notice and sends nothing from (a draft refuses submissions anyway).
+   */
+  public async getPublicFormBySlug(slug: string, tenantId: string, previewToken: string | null = null) {
     const form = await this.getRepo().getBySlugPublic(tenantId, slug);
     // Donation forms have slugs too (every form does) but render on the separate server-rendered
     // /api/forms/d/:slug page with the amount field — never on the /f/:slug SPA page.
@@ -767,7 +773,12 @@ export class PublicSubmissionService extends WebFormsService {
       throw new NotFoundError('We couldn’t find that form. It may have been deleted.');
     }
     const orgName = await publicOrgName(String(form.tenant_id));
-    if (form.status !== 'published' || (await this.isClosedToVisitors(form))) {
+    const preview =
+      form.status === 'draft' &&
+      previewToken !== null &&
+      form.preview_token != null &&
+      samePreviewToken(previewToken, form.preview_token);
+    if ((form.status !== 'published' && !preview) || (await this.isClosedToVisitors(form))) {
       return { status: 'closed' as const, orgName, name: String(form.name) };
     }
     const normalized = normalizeForm(form) as {
@@ -783,6 +794,7 @@ export class PublicSubmissionService extends WebFormsService {
     return {
       status: 'open' as const,
       orgName,
+      ...(preview ? { preview: true as const } : {}),
       form: {
         id: normalized.id,
         name: normalized.name,

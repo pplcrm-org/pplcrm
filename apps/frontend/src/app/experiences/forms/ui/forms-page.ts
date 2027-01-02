@@ -23,6 +23,7 @@ import {
   FormField,
   FormType,
   MAX_PAGE_SIZE,
+  PREVIEW_LINK_PARAM,
   UpdateFormObj,
   UpdateFormType,
   debounce,
@@ -368,6 +369,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
       target_tags: [],
       target_lists: [],
       fields: this.newFormFields(),
+      preview_token: null,
       submission_count: 0,
       updated_at: now,
       created_at: now,
@@ -703,6 +705,47 @@ export class FormsPageComponent implements OnInit, OnDestroy {
     await this.runVerb(
       (id) => this.formsSvc.unpublish(id),
       (f) => `Unpublished “${f.name}”. The public link is paused.`,
+    );
+  }
+
+  /** Copies the draft's private preview link, making it first if the form has none. */
+  protected async copyPreviewLink(): Promise<void> {
+    const form = this.selected();
+    if (!form || this.mutating()) return;
+    this.mutating.set(true);
+    const release = this.loader.hold();
+    try {
+      let token = form.preview_token;
+      if (!token) {
+        await this.saveEdits(form.id);
+        const updated = await this.formsSvc.sharePreview(form.id);
+        this.replaceForm(this.withUnsavedEdits(updated));
+        token = updated.preview_token;
+      }
+      if (!token) return;
+      await navigator.clipboard.writeText(`${this.publicUrl()}?${PREVIEW_LINK_PARAM}=${encodeURIComponent(token)}`);
+      this.alerts.showSuccess(
+        'Link copied. Anyone with the link can see this draft. It sends nothing until you publish.',
+      );
+    } catch (err) {
+      this.alerts.showError(getUserErrorMessage(err, 'We couldn’t copy the link. Try again.'));
+    } finally {
+      this.mutating.set(false);
+      release();
+    }
+  }
+
+  protected async stopPreviewLink(): Promise<void> {
+    const confirmed = await this.confirm.confirm({
+      title: 'Turn the private link off?',
+      message: 'The link stops working for everyone you sent it to. You can make a new one at any time.',
+      confirmText: 'Turn it off',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
+    await this.runVerb(
+      (id) => this.formsSvc.stopPreview(id),
+      () => 'The private link is turned off.',
     );
   }
 
@@ -1045,7 +1088,7 @@ export class FormsPageComponent implements OnInit, OnDestroy {
   protected readonly linkUnavailable = computed(() => {
     const form = this.selected();
     if (form?.status !== 'draft') return '';
-    return 'Draft: only your team can see this preview. Publish the form to open its link and accept responses.';
+    return 'Draft: only your team can see this preview. Publish the form to open its link, or copy a private preview link to show it to someone first.';
   });
 
   /** The codes that put the form on another website. */

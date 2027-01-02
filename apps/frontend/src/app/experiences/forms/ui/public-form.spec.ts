@@ -274,6 +274,66 @@ describe('PublicFormComponent — a visitor who cannot see the page', () => {
   });
 });
 
+describe('PublicFormComponent — opened from a private preview link', () => {
+  const originalFetch = globalThis.fetch;
+  let fixture: ComponentFixture<PublicFormComponent>;
+  let fetchMock: ReturnType<typeof vi.fn>;
+  const page = (): HTMLElement => fixture.nativeElement;
+
+  async function open(answer: unknown, address: string): Promise<void> {
+    window.history.replaceState(null, '', address);
+    fetchMock = vi.fn().mockResolvedValue(jsonResponse(answer));
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    await TestBed.configureTestingModule({
+      imports: [PublicFormComponent],
+      providers: [{ provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: (): string => 'join-us' } } } }],
+    }).compileComponents();
+    fixture = TestBed.createComponent(PublicFormComponent);
+    fixture.detectChanges();
+    await flushMicrotasks();
+    fixture.detectChanges();
+  }
+
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+    globalThis.fetch = originalFetch;
+  });
+
+  it('asks for the draft with the word of the link, says it is a preview, and sends nothing', async () => {
+    await open({ ...FORM_CONFIG, preview: true }, '/f/join-us?preview=a-secret-word');
+    expect(String(fetchMock.mock.calls[0]?.[0])).toMatch(/\/api\/forms\/f\/join-us\?(t=[^&]+&)?preview=a-secret-word$/);
+    expect(page().querySelector('[data-testid="preview-bar"]')?.textContent).toContain('Private preview.');
+    const send = page().querySelector<HTMLButtonElement>('button[type="submit"]');
+    expect(send?.disabled).toBe(true);
+
+    await (fixture.componentInstance as unknown as { submit(): Promise<void> }).submit();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(document.head.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('noindex, nofollow');
+  });
+
+  // The router sets the inputs it has no value for to undefined; the page then showed as a bare part of another page.
+  it('is a whole page, with the organization’s name, when the router leaves its inputs undefined', async () => {
+    await open(FORM_CONFIG, '/f/join-us');
+    for (const name of ['embeddedSlug', 'tenant', 'definition', 'inert'])
+      fixture.componentRef.setInput(name, undefined);
+    fixture.detectChanges();
+    expect(page().querySelector('pc-public-page')).not.toBeNull();
+    expect(page().querySelector('h1')?.textContent).toContain('Join us');
+    expect(document.title).toContain('Join us');
+  });
+
+  it('is the ordinary form once it is published, even from the old link', async () => {
+    await open(FORM_CONFIG, '/f/join-us?preview=a-secret-word');
+    expect(page().querySelector('[data-testid="preview-bar"]')).toBeNull();
+    expect(page().querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(false);
+  });
+
+  it('sends no word when the address has none', async () => {
+    await open(FORM_CONFIG, '/f/join-us');
+    expect(String(fetchMock.mock.calls[0]?.[0])).not.toContain('preview=');
+  });
+});
+
 describe('PublicFormComponent — as a part of the organization’s website', () => {
   const originalFetch = globalThis.fetch;
   let fetchMock: ReturnType<typeof vi.fn>;

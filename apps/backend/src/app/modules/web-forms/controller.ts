@@ -18,6 +18,7 @@ import {
 import { BadRequestError, NotFoundError } from '../../errors/app-errors';
 import { BaseController } from '../../lib/base.controller';
 import { logger } from '../../logger';
+import { newPreviewToken } from '../../lib/preview-link';
 import { uniqueSlug } from '../../lib/slug';
 import { WebFormsRepo } from './repositories/web-forms.repo';
 import { PublicSubmissionRepo } from './repositories/public-submission.repo';
@@ -80,8 +81,8 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
     return this.publicSubmission.confirmSubscription(token);
   }
 
-  public async getPublicFormBySlug(slug: string, tenantId: string) {
-    return this.publicSubmission.getPublicFormBySlug(slug, tenantId);
+  public async getPublicFormBySlug(slug: string, tenantId: string, previewToken: string | null = null) {
+    return this.publicSubmission.getPublicFormBySlug(slug, tenantId, previewToken);
   }
 
   /**
@@ -374,6 +375,36 @@ export class WebFormsController extends BaseController<'web_forms', WebFormsRepo
 
   public archiveForm(id: string, auth: IAuthKeyPayload) {
     return this.setStatus(id, auth, 'archived', new Date());
+  }
+
+  /**
+   * The private preview link of a draft: whoever has it sees the form before it is published. Asking
+   * again gives the same link, so one that was already sent keeps working.
+   */
+  public async sharePreview(id: string, auth: IAuthKeyPayload) {
+    const existing = await this.getRepo().getOneById({ id, tenant_id: auth.tenant_id });
+    if (!existing) throw new NotFoundError('We couldn’t find that form. It may have been deleted.');
+    if (existing.form_type !== 'standard') {
+      throw new BadRequestError('A donation page has no private preview link.');
+    }
+    if (existing.preview_token) return normalizeForm(existing);
+    return this.setPreviewToken(id, auth, newPreviewToken());
+  }
+
+  /** Turns the private preview link off. The old link stops working at once. */
+  public async stopPreview(id: string, auth: IAuthKeyPayload) {
+    const existing = await this.getRepo().getOneById({ id, tenant_id: auth.tenant_id });
+    if (!existing) throw new NotFoundError('We couldn’t find that form. It may have been deleted.');
+    return this.setPreviewToken(id, auth, null);
+  }
+
+  private async setPreviewToken(id: string, auth: IAuthKeyPayload, token: string | null) {
+    const updated = await this.update({
+      tenant_id: auth.tenant_id,
+      id,
+      row: { preview_token: token, updatedby_id: auth.user_id, updated_at: new Date() },
+    });
+    return normalizeForm(updated);
   }
 
   /** Restore always lands in draft — reopening a public link is a deliberate act. */

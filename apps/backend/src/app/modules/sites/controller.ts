@@ -1,4 +1,3 @@
-import { createHash, randomBytes, timingSafeEqual } from 'crypto';
 import type { Transaction } from 'kysely';
 
 import type {
@@ -23,6 +22,7 @@ import type { Models } from '../../../../../../libs/common/src/lib/kysely.models
 import { env } from '../../../env';
 import { BadRequestError, NotFoundError } from '../../errors/app-errors';
 import { readCustomDomain } from '../../lib/custom-domain';
+import { newPreviewToken, samePreviewToken } from '../../lib/preview-link';
 import { hasPlanFeature } from '../../lib/plan-gate';
 import { publicOrgName } from '../../lib/public-tenant';
 import { pinnedCampaignId } from '../../lib/tenant-context';
@@ -30,13 +30,6 @@ import { UserActivityRepo } from '../../lib/user-activity.repo';
 import { SitesRepo, type SiteRow } from './repositories/sites.repo';
 
 const NO_SITE_MESSAGE = 'Save your website first.';
-/** 24 random bytes: 32 characters in the link, far too many to guess. */
-const PREVIEW_TOKEN_BYTES = 24;
-
-const digest = (value: string): Buffer => createHash('sha256').update(value).digest();
-/** Compared as equal-length digests, so the time it takes says nothing about the stored word. */
-const sameToken = (sent: string, stored: string): boolean => timingSafeEqual(digest(sent), digest(stored));
-
 function toDetail(row: SiteRow): SiteDetail {
   return {
     template: row.template,
@@ -115,7 +108,7 @@ export class SitesController {
     const current = await this.repo.findSite(auth.tenant_id);
     if (!current) throw new NotFoundError(NO_SITE_MESSAGE);
     if (current.preview_token) return { previewToken: current.preview_token };
-    const previewToken = randomBytes(PREVIEW_TOKEN_BYTES).toString('base64url');
+    const previewToken = newPreviewToken();
     await this.repo.setPreviewToken(auth.tenant_id, auth.user_id, previewToken);
     return { previewToken };
   }
@@ -144,7 +137,7 @@ export class SitesController {
    */
   public async getPreview(tenant: { id: string; slug: string }, token: string): Promise<PublicSite | null> {
     const row = await this.repo.findSite(tenant.id);
-    if (!row?.preview_token || !sameToken(token, row.preview_token)) return null;
+    if (!row?.preview_token || !samePreviewToken(token, row.preview_token)) return null;
     return this.toPublic(row, tenant);
   }
 

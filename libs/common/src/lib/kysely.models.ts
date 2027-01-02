@@ -1755,6 +1755,8 @@ interface WebForms extends RecordType {
   confirm_body: string | null;
   notify_team_on: Generated<boolean>;
   archived_at: Timestamp | null;
+  /** The word of the private preview link of a draft. NULL = the link is off. */
+  preview_token: string | null;
 }
 
 interface FormSubmissions {

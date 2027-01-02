@@ -1098,6 +1098,9 @@ export interface SiteEditorData {
 /** The name the private preview link carries its word under: `https://<address>/?preview=<word>`. */
 export const SITE_PREVIEW_PARAM = 'preview';
 
+/** The same name, for every page that has a private preview link (a website, a form). */
+export const PREVIEW_LINK_PARAM = SITE_PREVIEW_PARAM;
+
 /** What the public page gets about a published site. */
 export interface PublicSite {
   orgName: string;

@@ -194,6 +194,12 @@ found:
 
 ## Not built
 
-- A redirect from the pplforms address to the custom domain, and Apple Pay on a custom domain.
+- A redirect from the pplforms address to the custom domain.
+- Nothing is needed for Apple Pay or Google Pay on a custom domain: a donation page (`/d/:slug`, on
+  either address) only collects the amount and contact, then sends the donor to Stripe's hosted
+  Checkout, which shows the wallets itself. Registering a domain with Stripe
+  (`payment_method_domains`) is for Elements and embedded Checkout, which pplCRM does not use. If a
+  payment form is ever drawn on our own pages, each custom domain must then be registered on the
+  workspace's connected account.
 
 - More than one page, a blog, or free-form blocks.

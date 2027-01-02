@@ -59,6 +59,13 @@ export const WebFormsRouter = router({
   unpublish: authProcedure
     .input(z.string().uuid())
     .mutation(({ input, ctx }) => webForms.unpublishForm(input, ctx.auth)),
+  /** Makes (or returns) the private preview link of a draft; `stopPreview` turns it off. */
+  sharePreview: authProcedure
+    .input(z.string().uuid())
+    .mutation(({ input, ctx }) => webForms.sharePreview(input, ctx.auth)),
+  stopPreview: authProcedure
+    .input(z.string().uuid())
+    .mutation(({ input, ctx }) => webForms.stopPreview(input, ctx.auth)),
   archive: authProcedure.input(z.string().uuid()).mutation(({ input, ctx }) => webForms.archiveForm(input, ctx.auth)),
   restore: authProcedure.input(z.string().uuid()).mutation(({ input, ctx }) => webForms.restoreForm(input, ctx.auth)),
   deleteDraft: authProcedure

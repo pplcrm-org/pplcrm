@@ -489,7 +489,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           {
             title: 'Publish when it’s ready',
             detail:
-              'Publish activates the public link and the form starts accepting responses. Your last edits are saved first; if one cannot be saved, a message says so and the form is not published. Unpublish pauses it; the link keeps working again the moment you republish. The link can be copied and opened only while the form is published.',
+              'To show a draft to someone who does not sign in to pplCRM, click **Copy private preview link** under the public link. Anyone with that link sees the draft, marked as a private preview, and it sends nothing. The link stays the same until you click **Turn link off**; once you publish, it opens the live form. Publish activates the public link and the form starts accepting responses. Your last edits are saved first; if one cannot be saved, a message says so and the form is not published. Unpublish pauses it; the link keeps working again the moment you republish. The link can be copied and opened only while the form is published.',
           },
         ],
       },
