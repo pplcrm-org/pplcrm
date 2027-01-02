@@ -1,3 +1,4 @@
+import { APPROXIMATE_ADDRESS } from '@common';
 import type { Kysely, Selectable } from 'kysely';
 
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
@@ -89,15 +90,31 @@ async function locate(db: Kysely<Models>, tenantId: string, hh: Household): Prom
  * lookup that a limit holds up. The waiting job replaces it with the exact one later.
  */
 export async function placeApproximately(db: Kysely<Models>, tenantId: string, householdId: string): Promise<void> {
-  const hh = await db
+  const hh = await waitingHousehold(db, tenantId, householdId);
+  const approximate = hh && (await findOfficialAddress(db, hh, 'approximate'));
+  if (approximate) await storePosition(db, hh, approximate);
+}
+
+/**
+ * Put a household on the map from the free address files alone, never with a paid lookup. Returns false
+ * when they do not have it, and then nothing has changed.
+ */
+export async function placeFromFreeFiles(db: Kysely<Models>, tenantId: string, householdId: string): Promise<boolean> {
+  const hh = await waitingHousehold(db, tenantId, householdId);
+  if (!hh) return true;
+  const found = (await findOfficialAddress(db, hh, 'exact')) ?? (await findOfficialAddress(db, hh, 'approximate'));
+  if (found) await storePosition(db, hh, found);
+  return found !== null;
+}
+
+function waitingHousehold(db: Kysely<Models>, tenantId: string, householdId: string): Promise<Household | undefined> {
+  return db
     .selectFrom('households')
     .selectAll()
     .where('id', '=', householdId)
     .where('tenant_id', '=', tenantId)
     .where('geocoding_status', '=', 'pending')
     .executeTakeFirst();
-  const approximate = hh && (await findOfficialAddress(db, hh, 'approximate'));
-  if (approximate) await storePosition(db, hh, approximate);
 }
 
 async function storePosition(db: Kysely<Models>, hh: Household, geocoded: GeocodeResult): Promise<void> {
@@ -117,7 +134,8 @@ async function storePosition(db: Kysely<Models>, hh: Household, geocoded: Geocod
   // district AND both legislative districts AND a precinct at the same time; the three text columns this
   // replaced could hold three answers, so each pass overwrote the last. This step makes no external call
   // and is free to repeat.
-  await matchHouseholdBoundaries(db, hh.tenant_id, hh.id, geocoded.lat, geocoded.lng);
+  const approximate = geocoded.type === APPROXIMATE_ADDRESS;
+  await matchHouseholdBoundaries(db, hh.tenant_id, hh.id, geocoded.lat, geocoded.lng, approximate);
 
   logger.info(`Geocoding & GIS mapping completed successfully for household ${hh.id}. Status set to success.`);
 }
@@ -180,13 +198,7 @@ async function markGeocodingFailed(db: Kysely<Models>, hh: Household): Promise<v
  * have been located or changed since.
  */
 export async function markGeocodingGivenUp(db: Kysely<Models>, tenantId: string, householdId: string): Promise<void> {
-  const waiting = await db
-    .selectFrom('households')
-    .selectAll()
-    .where('id', '=', householdId)
-    .where('tenant_id', '=', tenantId)
-    .where('geocoding_status', '=', 'pending')
-    .executeTakeFirst();
+  const waiting = await waitingHousehold(db, tenantId, householdId);
   if (!waiting || (await hasWaitingGeocodeJob(db, tenantId, householdId))) return;
   await markGeocodingFailed(db, waiting);
 }

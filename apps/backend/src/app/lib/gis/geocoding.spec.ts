@@ -127,6 +127,7 @@ describe('geocodeAndMapHousehold', () => {
       '100',
       expect.any(Number),
       expect.any(Number),
+      false,
     );
   });
 

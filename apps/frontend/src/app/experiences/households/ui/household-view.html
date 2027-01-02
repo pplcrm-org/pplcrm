@@ -111,7 +111,10 @@
           </span>
         </div>
         @if (h.geocoding_status === 'success' && approximate()) {
-        <p class="mt-2 text-xs text-muted">The pin is near this address, not at the exact door.</p>
+        <p class="mt-2 text-xs text-muted">
+          The pin is near this address, not at the exact door, so turfs and delivery routes leave this household out.
+          @if (hasUnconfirmedArea()) { It is close to a border, so check which side this address is on. }
+        </p>
         } @if (waitingForDailyLimit()) {
         <p class="mt-2 text-xs text-muted">
           Your address lookups are used up for now. This address is looked up automatically on a later day.

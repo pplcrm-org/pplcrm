@@ -208,9 +208,14 @@ describe('HouseholdView', () => {
       expect(mockHouseholdsSvc.getById).toHaveBeenCalledTimes(calls);
     });
 
-    it('says when the pin is not at the exact door', async () => {
-      await open({ ...located, type: 'approximate' });
+    it('says when the pin is not at the exact door, and asks for a better one', async () => {
+      mockHouseholdsSvc.lookUpOpened.mockResolvedValue({ geocoding_status: 'success', geocoding_over_limit: false });
+      const electoral_areas = [{ set_label: 'Ridings', name: 'Ottawa Centre', unconfirmed: true }];
+      await open({ ...located, type: 'approximate', electoral_areas });
       fixture.detectChanges();
+      expect(mockHouseholdsSvc.lookUpOpened).toHaveBeenCalledOnce();
+      expect(fixture.nativeElement.textContent).toContain('Ottawa Centre (not confirmed)');
+      expect(fixture.nativeElement.textContent).toContain('close to a border');
       expect(fixture.nativeElement.textContent).toContain('Approximate location');
       expect(fixture.nativeElement.textContent).toContain('near this address, not at the exact door');
     });

@@ -20,8 +20,8 @@ import { enqueueBoundaryMatch } from './boundary-jobs';
 
 /**
  * Rows of `household_districts` written by one INSERT. Postgres refuses a statement with more than
- * 65,535 bound values and every row binds 6, so one page of the matching job (500 households, each
- * in up to 50 maps: 25,000 rows, 150,000 values) cannot go in one statement. 1,000 rows bind 6,000.
+ * 65,535 bound values and every row binds 7, so one page of the matching job (500 households, each
+ * in up to 50 maps: 25,000 rows, 175,000 values) cannot go in one statement. 1,000 rows bind 7,000.
  */
 export const DISTRICT_INSERT_ROWS = 1_000;
 
@@ -30,7 +30,24 @@ export interface BoundaryMatch {
   set_id: string;
   name: string;
   code: string | null;
+  /** The position is approximate and another area, or none, is close by. Left out when it is certain. */
+  unconfirmed?: boolean;
 }
+
+/** A point to match. An approximate one may be up to {@link APPROXIMATE_ERROR_KM} from the address. */
+export interface PointToMatch extends MapPoint {
+  approximate?: boolean;
+}
+
+/**
+ * How far an approximate position is trusted. Of 80 addresses in rural Ottawa, nine in ten of the positions
+ * of Statistics Canada were within about 1.1 km of the city's own. In towns they are far closer.
+ */
+const APPROXIMATE_ERROR_KM = 1;
+/** Points looked at around an approximate position: two circles of eight. */
+const CHECK_CIRCLES_KM = [APPROXIMATE_ERROR_KM / 2, APPROXIMATE_ERROR_KM];
+const CHECK_DIRECTIONS = 8;
+const KM_PER_DEGREE = 111.2;
 
 /** One household's matches, for the batch form of {@link applyHouseholdMatches}. */
 export interface HouseholdBoundaryMatches {
@@ -118,18 +135,40 @@ export interface PointsMatch {
 export async function matchPointsToSets(
   db: Kysely<Models>,
   tenantId: string,
-  points: readonly MapPoint[],
+  points: readonly PointToMatch[],
   setIds: readonly string[],
 ): Promise<PointsMatch> {
   const sets = await findBoundarySets(db, tenantId, setIds);
-  const answers = await findAreasAt(db, tenantId, sets, points, 'first');
+  // The points themselves first, then the ones around each approximate point.
+  const all: MapPoint[] = [...points];
+  const around = points.map((point) => {
+    const from = all.length;
+    if (point.approximate) all.push(...pointsAround(point));
+    return { from, to: all.length };
+  });
+  const answers = await findAreasAt(db, tenantId, sets, all, 'first');
   const matches = points.map((_, i) =>
     [...answers].flatMap(([set_id, answer]) => {
       const area = answer[i]?.first;
-      return area ? [{ set_id, name: area.name, code: area.code }] : [];
+      if (!area) return [];
+      const nearby = answer.slice(around[i]?.from, around[i]?.to);
+      const unconfirmed = nearby.some(({ first }) => first?.name !== area.name || first.code !== area.code);
+      return [{ set_id, name: area.name, code: area.code, ...(unconfirmed ? { unconfirmed } : {}) }];
     }),
   );
   return { setIds: [...answers.keys()], matches };
+}
+
+function pointsAround({ lat, lng }: MapPoint): MapPoint[] {
+  return CHECK_CIRCLES_KM.flatMap((km) =>
+    Array.from({ length: CHECK_DIRECTIONS }, (_, direction) => {
+      const angle = (2 * Math.PI * direction) / CHECK_DIRECTIONS;
+      return {
+        lat: lat + (km * Math.cos(angle)) / KM_PER_DEGREE,
+        lng: lng + (km * Math.sin(angle)) / (KM_PER_DEGREE * Math.cos((lat * Math.PI) / 180)),
+      };
+    }),
+  );
 }
 
 /**
@@ -171,6 +210,7 @@ export async function applyHouseholdMatchesBatch(
         set_id: match.set_id,
         name: match.name,
         code: match.code,
+        unconfirmed: match.unconfirmed ?? false,
         matched_at: new Date(),
       })),
     );
@@ -217,11 +257,13 @@ export async function applyHouseholdMatchesBatch(
             .doUpdateSet({
               name: (eb) => eb.ref('excluded.name'),
               code: (eb) => eb.ref('excluded.code'),
+              unconfirmed: (eb) => eb.ref('excluded.unconfirmed'),
               matched_at: (eb) => eb.ref('excluded.matched_at'),
             })
             .where(
               sql<boolean>`household_districts.name IS DISTINCT FROM excluded.name
-                OR household_districts.code IS DISTINCT FROM excluded.code`,
+                OR household_districts.code IS DISTINCT FROM excluded.code
+                OR household_districts.unconfirmed IS DISTINCT FROM excluded.unconfirmed`,
             ),
         )
         .execute();
@@ -251,6 +293,7 @@ export async function matchHouseholdBoundaries(
   householdId: string,
   lat: number,
   lng: number,
+  approximate = false,
 ): Promise<BoundaryMatch[]> {
   const setIds = await requiredSetIdsForTenant(db, tenantId);
   if (setIds.length === 0) return [];
@@ -258,7 +301,7 @@ export async function matchHouseholdBoundaries(
   // Replace only the layers this call actually consulted, exactly as the batch job does: "we could not
   // open that map" is not the same answer as "that map places this household nowhere", and storing the
   // second in place of the first would erase a household's riding because of a storage hiccup.
-  const consulted = await matchPointsToSets(db, tenantId, [{ lat, lng }], setIds);
+  const consulted = await matchPointsToSets(db, tenantId, [{ lat, lng, approximate }], setIds);
   if (consulted.setIds.length === 0) return [];
 
   const matches = consulted.matches[0] ?? [];

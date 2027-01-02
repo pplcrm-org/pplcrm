@@ -10,6 +10,7 @@ import { chunk } from '../../../lib/chunk';
 import { isWaitingForGeocodeLimit } from '../../../lib/gis/geocode-queue';
 import { resolvePageWindow } from '../../../lib/paging';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
+import { isAtTheDoor } from '../../../lib/gis/door-position';
 
 type DeliveryRequestRow = Selectable<Models['delivery_requests']>;
 
@@ -433,6 +434,7 @@ export class DeliveryRequestsRepo extends BaseRepository<'delivery_requests'> {
       .where('h.geocoding_status', '=', 'success')
       .where('h.lat', 'is not', null)
       .where('h.lng', 'is not', null)
+      .where(isAtTheDoor('h'))
       .select(({ fn }) => fn.count<string>('dr.id').as('n'))
       .executeTakeFirst();
     return Number(row?.n ?? 0);
@@ -451,14 +453,14 @@ export class DeliveryRequestsRepo extends BaseRepository<'delivery_requests'> {
       .where('dr.tenant_id', '=', tenantId)
       .$if(campaignId !== null, (qb) => qb.where('dr.campaign_id', '=', campaignId))
       .where('dr.status', 'in', ['new', 'approved'])
-      .select(['dr.status as status', 'h.geocoding_status as geo'])
+      .select(['dr.status as status', 'h.geocoding_status as geo', 'h.type as position_type'])
       .execute();
     let awaiting = 0;
     let failed = 0;
     let notApproved = 0;
     for (const r of openRows) {
       if (r.status === 'new') notApproved++;
-      else if (r.geo === 'failed') failed++;
+      else if (r.geo === 'failed' || r.position_type === APPROXIMATE_ADDRESS) failed++;
       else if (r.geo !== 'success') awaiting++;
     }
     return { awaiting_geocode: awaiting, geocode_failed: failed, not_approved: notApproved };

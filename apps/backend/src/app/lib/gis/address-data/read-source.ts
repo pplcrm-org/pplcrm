@@ -3,6 +3,7 @@ import { createReadStream } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
+import { createGunzip } from 'node:zlib';
 
 import type { RawAddress } from './load-source';
 import type { AddressSource } from './sources';
@@ -122,11 +123,19 @@ async function* readFolder(source: Of<'folder'>, folder: string): AsyncGenerator
   const names = (await readdir(folder)).filter((name) => source.filePattern.test(name)).sort();
   if (names.length === 0) throw new Error(`${source.slug}: no file like ${source.filePattern.source} in ${folder}`);
   for (const name of names) {
-    for await (const values of csvRows(createReadStream(path.join(folder, name)))) {
+    for await (const values of csvRows(readFile(path.join(folder, name)))) {
       const found = source.positions.find(([lat, lng]) => values[lat] && values[lng]);
       if (found) yield { values, lat: Number(values[found[0]]), lng: Number(values[found[1]]) };
     }
   }
+}
+
+function readFile(file: string): Readable {
+  const input = createReadStream(file);
+  if (!file.toLowerCase().endsWith('.gz')) return input;
+  const unpacked = createGunzip();
+  input.on('error', (err) => unpacked.destroy(err));
+  return input.pipe(unpacked);
 }
 
 function csvRows(input: Readable): AsyncIterable<Record<string, string>> {

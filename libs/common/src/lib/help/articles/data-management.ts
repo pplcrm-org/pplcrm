@@ -369,14 +369,14 @@ export const DATA_ARTICLES: HelpArticle[] = [
         kind: 'list',
         items: [
           '**With the Campaign add-on**, every new or changed address is looked up in the background, because canvassing and deliveries need the whole list on the map.',
-          '**On Movement without the add-on**, an address is looked up the first time someone who can edit records opens the household’s page. The pin and the areas then appear there, normally within a minute, and are saved for everyone. Importing or editing uses no lookups, so your monthly lookups go to the households you work with.',
+          '**On Movement without the add-on**, every new or changed address is first checked against our [free address files](/help/address-sources), in the background and without a lookup. An address that is not there, or only roughly, is looked up the first time someone who can edit records opens the household’s page. The pin and the areas then appear there, normally within a minute, and are saved for everyone. Importing or editing uses no lookups, so your monthly lookups go to the households you work with.',
         ],
       },
       {
         kind: 'callout',
         tone: 'info',
         title: 'Filtering by riding or ward on Movement',
-        text: 'Without the add-on, a filter or a list by area finds only the households already on the map, or whose import file named the area. Opening a household puts it on the map. To cover everyone, [import the area names](/help/importing-districts) with your file.',
+        text: 'Without the add-on, a filter or a list by area finds only the households already on the map, or whose import file named the area. In Ontario our free address files put many of them there after an import. Opening a household puts it on the map too. To cover everyone, [import the area names](/help/importing-districts) with your file.',
       },
       { kind: 'h2', id: 'free', text: 'Boundary changes and imports that use no lookups' },
       {
@@ -402,7 +402,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
         kind: 'list',
         items: [
           '**An address in our official address files** uses no lookup. We keep these files for many cities and counties in Ontario. See [Where address locations come from](/help/address-sources).',
-          '**You add or edit one household in the app** — one address, at most one lookup. With the Campaign add-on it starts right away. On Movement alone it starts when someone opens the household.',
+          '**You add or edit one household in the app** — one address, at most one lookup. With the Campaign add-on it starts right away. On Movement alone it starts when someone opens the household, if our free files do not have the address.',
           '**When you import a file** with the Campaign add-on, the addresses are saved first and marked as waiting. The lookups start as soon as the import finishes. Addresses over the limit stay in the queue.',
           '**An address this workspace has looked up before** — free. The answer is remembered, including the answer “there is no such address”, so re-importing the same file, or importing one that overlaps something you loaded last month, costs nothing. It stays remembered even if you delete the household and add it back.',
         ],
@@ -416,18 +416,18 @@ export const DATA_ARTICLES: HelpArticle[] = [
         kind: 'list',
         items: [
           '**Located** — coordinates are on file. The map pin is set, boundary areas are matched, and the household can be cut into a turf or routed for a delivery.',
-          '**Approximate location** — the pin is near the address, not at the exact door. You can cut turfs and plan routes with it, but check the address on the way. Close to a border, the riding or ward could be the neighbouring one. See [Where address locations come from](/help/address-sources).',
+          '**Approximate location** — the pin is near the address, not at the exact door. Its riding and ward are filled in, so filters and lists by area include it. Within about a kilometre of a border the area is marked **(not confirmed)** on the household and person pages, because the address could be on the other side. Turfs and delivery routes leave the household out: the pin could send someone to the wrong place. On Movement, opening the household looks for the exact position. See [Where address locations come from](/help/address-sources).',
           '**Locating…** — waiting for a lookup. The household record itself is complete and saved; the only things missing are its pin and the boundary areas that depend on it. A single edit usually clears within a minute or two. Imported rows start clearing as soon as the import lands, and a very large import is spread across several days on purpose — a file of tens of thousands of addresses may not all be located on the first day.',
           '**Waiting: lookup limit** — the lookups for today or for this month are used up, so this address is looked up automatically on a later day. The household page and the delivery requests list both show this.',
           '**Address problem** — the address is incomplete, could not be found, or could not be looked up after several tries over a number of hours. If the address is wrong, open **Edit**, correct it and save; that queues a fresh lookup. If it is already right, press **Try again** beside the status, on the household page or in the delivery requests list. The address then shows as waiting. Each try counts towards the limits, and Viewers do not see the button. An address that could not be found is remembered, so leaving it alone does not keep costing you anything.',
-          '**Not geocoded** — the address is saved and perfectly usable; it was simply never sent for a lookup. On **Movement** without the add-on, open the household to look it up. On a plan without address lookups it stays this way. When the workspace gets the **Campaign add-on**, these addresses are looked up automatically, within the limits. When you remove the add-on, addresses that are still waiting change back to this. See [Settings and configuration](/help/settings) for what each plan includes.',
+          '**Not geocoded** — the address is saved and perfectly usable; it is not in our free address files and was never sent for a lookup. On **Movement** without the add-on, open the household to look it up. On a plan without address lookups it stays this way. When the workspace gets the **Campaign add-on**, these addresses are looked up automatically, within the limits. When you remove the add-on, addresses that are still waiting change back to this. See [Settings and configuration](/help/settings) for what each plan includes.',
         ],
       },
       {
         kind: 'callout',
         tone: 'info',
         title: 'Turfs and routes use located households only',
-        text: 'Turf cutting and delivery routing only use households that have been located. Addresses still on **Locating…** are counted and reported in the preview, never silently dropped — and once they resolve, **Refresh doors from list** on a turf brings the newly located doors in. See [Canvassing](/help/canvassing).',
+        text: 'Turf cutting and delivery routing only use households that have been located exactly, so not those with an **Approximate location**. Addresses still on **Locating…** are counted and reported in the preview, never silently dropped — and once they resolve, **Refresh doors from list** on a turf brings the newly located doors in. See [Canvassing](/help/canvassing).',
       },
       {
         kind: 'callout',
@@ -466,7 +466,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
           {
             title: 'Official city and county address files',
             detail:
-              'We keep copies on our own servers. An address found here uses none of your address lookups and is not sent to Google. The number, street and town or postal code must all match. If an address could be in more than one place, we go on to the next step.',
+              'We keep copies on our own servers. An address found here uses none of your address lookups and is not sent to Google. The number, street and town or postal code must all match. If an address could be in more than one place, we go on to the next step. Where a county writes the town differently from the people who live there, Statistics Canada’s register tells us which one is meant.',
           },
           {
             title: 'Google',
@@ -475,7 +475,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
           {
             title: 'Statistics Canada’s address register',
             detail:
-              'Only when Google does not know an Ontario address, or while it waits because your lookups are used up. These positions can be some way from the door, especially in the country, so the household shows **Approximate location**. If the address was waiting, the exact position replaces this one later.',
+              'When Google does not know an Ontario address, or has not been asked yet: on Movement until someone opens the household, and while an address waits because your lookups are used up. These positions can be some way from the door, especially in the country, so the household shows **Approximate location**. It counts for ridings and wards, but not for turfs and delivery routes. An exact position replaces it later if Google has one.',
           },
         ],
       },

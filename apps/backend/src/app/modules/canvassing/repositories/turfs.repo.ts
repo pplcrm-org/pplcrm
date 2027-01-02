@@ -4,6 +4,7 @@ import { BaseRepository } from '../../../lib/base.repo';
 import { chunk } from '../../../lib/chunk';
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
 import type { DoorPoint } from '../lib/cutting-engine';
+import { doorPosition, isAtTheDoor } from '../../../lib/gis/door-position';
 
 export interface TurfRow {
   id: string;
@@ -290,13 +291,12 @@ export class TurfsRepo extends BaseRepository<'turfs'> {
           .where('tenant_id', '=', input.tenant_id)
           .where('id', 'in', ids)
           .where('do_not_contact', '=', false)
-          .select(['id', 'lat', 'lng'])
+          .select(['id', 'lat', 'lng', 'type'])
           .execute();
         for (const r of rows) {
           out.push({
             household_id: String(r.id),
-            lat: r.lat ?? null,
-            lng: r.lng ?? null,
+            ...doorPosition(r),
             boundaryName: null,
             boundaryCode: null,
           });
@@ -319,6 +319,7 @@ export class TurfsRepo extends BaseRepository<'turfs'> {
           'households.id as id',
           'households.lat as lat',
           'households.lng as lng',
+          'households.type as type',
           'hd.name as boundary_name',
           'hd.code as boundary_code',
         ])
@@ -326,8 +327,7 @@ export class TurfsRepo extends BaseRepository<'turfs'> {
       for (const r of rows) {
         out.push({
           household_id: String(r.id),
-          lat: r.lat ?? null,
-          lng: r.lng ?? null,
+          ...doorPosition(r),
           boundaryName: r.boundary_name == null ? null : String(r.boundary_name),
           boundaryCode: r.boundary_code ?? null,
         });
@@ -347,6 +347,7 @@ export class TurfsRepo extends BaseRepository<'turfs'> {
       .where('tenant_id', '=', tenant_id)
       .where('lat', 'is not', null)
       .where('lng', 'is not', null)
+      .where(isAtTheDoor('households'))
       .select('id')
       .execute();
     return rows.map((r) => String(r.id));

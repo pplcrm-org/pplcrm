@@ -1,3 +1,4 @@
+import { APPROXIMATE_ADDRESS } from '@common';
 import * as Sentry from '@sentry/node';
 import type { ExpressionBuilder, Kysely } from 'kysely';
 import { sql } from 'kysely';
@@ -45,6 +46,7 @@ interface HouseholdPoint {
   id: string;
   lat: number;
   lng: number;
+  approximate: boolean;
   /** When a match pass last tested this household against every map the workspace held. */
   checkedAt: Date | null;
 }
@@ -103,7 +105,7 @@ async function fetchHouseholdPage(
   cursor: string | null,
 ): Promise<HouseholdPoint[]> {
   let query = locatedHouseholds(db, tenantId)
-    .select(['id', 'lat', 'lng', 'boundary_checked_at'])
+    .select(['id', 'lat', 'lng', 'type', 'boundary_checked_at'])
     .orderBy('id', 'asc')
     .limit(BOUNDARY_MATCH_BATCH_SIZE);
 
@@ -116,7 +118,13 @@ async function fetchHouseholdPage(
     const lat = asCoordinate(row.lat);
     const lng = asCoordinate(row.lng);
     if (lat === null || lng === null) continue;
-    points.push({ id: String(row.id), lat, lng, checkedAt: row.boundary_checked_at });
+    points.push({
+      id: String(row.id),
+      lat,
+      lng,
+      approximate: row.type === APPROXIMATE_ADDRESS,
+      checkedAt: row.boundary_checked_at,
+    });
   }
   return points;
 }

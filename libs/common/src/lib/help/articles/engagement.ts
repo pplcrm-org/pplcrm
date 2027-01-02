@@ -1636,7 +1636,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       },
       {
         kind: 'p',
-        text: 'Every request is tied to a household, so its map location comes from the household’s address. The **Readiness** chip tells you the geocode state (**Located**, **Locating…**, **Waiting: lookup limit**, or **Address problem**), and a request must be approved and located before it can go out. A red **Do not contact** beside the status means that the household asked not to be contacted: the request waits until staff remove that mark on the household page. Select rows and use **Approve** or **Decline** in the selection bar; the count is repeated on every button. The **Kind** column says what the household is owed — a yard sign or a flyer.',
+        text: 'Every request is tied to a household, so its map location comes from the household’s address. The **Readiness** chip tells you the geocode state (**Located**, **Locating…**, **Approximate location**, **Waiting: lookup limit**, or **Address problem**), and a request must be approved and **Located** before it can go out. A red **Do not contact** beside the status means that the household asked not to be contacted: the request waits until staff remove that mark on the household page. Select rows and use **Approve** or **Decline** in the selection bar; the count is repeated on every button. The **Kind** column says what the household is owed — a yard sign or a flyer.',
       },
       {
         kind: 'p',

@@ -4,11 +4,15 @@ name: Address data
 # there are found without a paid lookup (.claude/skills/pplcrm-maps-geo). Started by hand, for example
 # twice a year. It needs the tables, so release the back end first. A file that cannot be read keeps its
 # old addresses and makes the run fail at the end.
+#
+# `statcan-on` is Statistics Canada's address register for Ontario. Its site lets only people download it, so
+# somebody puts it in the private storage first: every file as `uploads` / `catalog/addresses/Address_35_*.csv.gz`.
+# How to make a small one: .claude/skills/pplcrm-maps-geo.
 on:
   workflow_dispatch:
     inputs:
       sources:
-        description: 'cities for all of them, or names such as: toronto york'
+        description: 'cities for all of them, or names such as: toronto york statcan-on'
         required: true
         default: cities
 
@@ -39,6 +43,20 @@ jobs:
       - uses: azure/login@v2
         with:
           creds: ${{ secrets.AZURE_CREDENTIALS }}
+      - name: Get the register of Statistics Canada from the private storage
+        if: contains(inputs.sources, 'statcan-on')
+        env:
+          RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+        run: |
+          account="$(az storage account list -g "$RESOURCE_GROUP" \
+            --query "[?starts_with(name, 'pplcrm') && ends_with(name, 'storage')].name | [0]" -o tsv)"
+          [ -n "$account" ] || { echo "::error::No storage account in $RESOURCE_GROUP."; exit 1; }
+          key="$(az storage account keys list -g "$RESOURCE_GROUP" -n "$account" --query '[0].value' -o tsv)"
+          echo "::add-mask::$key"
+          mkdir -p "$RUNNER_TEMP/addresses"
+          AZURE_STORAGE_KEY="$key" az storage blob download-batch --account-name "$account" -s uploads \
+            --pattern 'catalog/addresses/Address_35_*' -d "$RUNNER_TEMP/addresses" -o none
+          ls -l "$RUNNER_TEMP/addresses/catalog/addresses"
       # One rule, for this runner's single address. Runs of this workflow go one at a time, so any other
       # `address-data-` rule was left by a run that could not clean up, and is removed here.
       - name: Allow this runner through the database firewall
@@ -94,7 +112,8 @@ jobs:
           DB_SSL: 'true'
         run: |
           read -ra names <<< "$SOURCES"
-          npx tsx apps/backend/src/app/address-data-cli.ts "${names[@]}"
+          npx tsx apps/backend/src/app/address-data-cli.ts "${names[@]}" \
+            --folder="$RUNNER_TEMP/addresses/catalog/addresses"
       # Also runs after a failure or a cancel. The next run removes a
       # rule that stays behind.
       - name: Remove this runner from the database firewall

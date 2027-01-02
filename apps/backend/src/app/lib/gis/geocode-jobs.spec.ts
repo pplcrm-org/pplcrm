@@ -248,10 +248,20 @@ describe('address lookup jobs', () => {
     expect(await queueSkippedHouseholds(db, tenantId)).toBe(0);
     expect(await statusesOf(tenantId)).toEqual(['skipped', 'skipped']);
 
-    // Movement alone looks up what somebody opens, so the change of plan starts nothing.
+    const prefer = () =>
+      db
+        .updateTable('background_jobs')
+        .set({ priority: SPEC_CLAIM_PRIORITY })
+        .where('tenant_id', '=', tenantId)
+        .execute();
+    // On Movement alone only the free address files are read, and they do not have these.
     await db.updateTable('tenants').set({ subscription_plan: 'movement' }).where('id', '=', tenantId).execute();
-    expect(await queueSkippedHouseholds(db, tenantId)).toBe(0);
+    expect(await queueSkippedHouseholds(db, tenantId)).toBe(2);
+    await prefer();
+    for (let i = 0; i < 2; i++) expect(await worker.processNextJob()).toBe(true);
+    expect(google).not.toHaveBeenCalled();
     expect(await statusesOf(tenantId)).toEqual(['skipped', 'skipped']);
+    await db.deleteFrom('background_jobs').where('tenant_id', '=', tenantId).execute();
 
     await db.updateTable('tenants').set({ campaign_addon_status: 'active' }).where('id', '=', tenantId).execute();
     expect(await queueSkippedHouseholds(db, tenantId)).toBe(2);
@@ -259,11 +269,7 @@ describe('address lookup jobs', () => {
     expect(await jobsOf(tenantId)).toHaveLength(2);
     expect(await statusesOf(other)).toEqual(['skipped', 'skipped']);
 
-    await db
-      .updateTable('background_jobs')
-      .set({ priority: SPEC_CLAIM_PRIORITY })
-      .where('tenant_id', '=', tenantId)
-      .execute();
+    await prefer();
     for (let i = 0; i < 2; i++) expect(await worker.processNextJob()).toBe(true);
     expect(await statusesOf(tenantId)).toEqual(['success', 'success']);
   });
@@ -470,6 +476,25 @@ describe('address lookup jobs', () => {
       const [approximate, unknown] = await positionsOf(tenantId);
       expect(approximate).toMatchObject({ geocoding_status: 'success', lat: 45.2, type: 'approximate' });
       expect(unknown.geocoding_status).toBe('failed');
+    });
+
+    it('places an import on Movement without the add-on from these files alone, and never asks Google', async () => {
+      const tenantId = await addTenant({ subscription_plan: 'movement', campaign_addon_status: null });
+      await addPoint('spec-exact', '100', 45.1);
+      await addPoint('spec-approximate', '101', 45.2);
+      await addNew(tenantId, 3);
+      for (let i = 0; i < 3; i++) expect(await worker.processNextJob()).toBe(true);
+
+      expect(google).not.toHaveBeenCalled();
+      const [exact, approximate, unknown] = await positionsOf(tenantId);
+      expect(exact).toMatchObject({ geocoding_status: 'success', lat: 45.1, type: 'official_address' });
+      expect(approximate).toMatchObject({ geocoding_status: 'success', lat: 45.2, type: 'approximate' });
+      expect(unknown).toMatchObject({ geocoding_status: 'skipped', lat: null });
+
+      // The add-on looks up every address, so the approximate one is made exact too. The exact one is left.
+      await db.deleteFrom('background_jobs').where('tenant_id', '=', tenantId).execute();
+      await db.updateTable('tenants').set({ campaign_addon_status: 'active' }).where('id', '=', tenantId).execute();
+      expect(await queueSkippedHouseholds(db, tenantId)).toBe(2);
     });
   });
 

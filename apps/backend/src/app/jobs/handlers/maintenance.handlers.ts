@@ -12,7 +12,12 @@ import {
   postponeWorkspaceGeocodeJobs,
   waitForGoogle,
 } from '../../lib/gis/geocode-queue';
-import { geocodeAndMapHousehold, markGeocodingGivenUp, placeApproximately } from '../../lib/gis/geocoding';
+import {
+  geocodeAndMapHousehold,
+  markGeocodingGivenUp,
+  placeApproximately,
+  placeFromFreeFiles,
+} from '../../lib/gis/geocoding';
 import { logger } from '../../logger';
 import { ActivityController } from '../../modules/activity/controller';
 import { ListsController } from '../../modules/lists/controller';
@@ -815,8 +820,15 @@ export async function handleGeocodeHousehold(
   // The workspace may have changed plan or been closed since the job was queued, possibly days ago.
   if (!isMockOrTestGeocode()) {
     const standing = await geocodeStanding(db, tenantId);
-    if (standing === 'plan' || (standing === 'when_opened' && !payload.opened)) {
+    if (standing === 'plan') {
       await markGeocodingSkipped(db, tenantId, [householdId]);
+      return;
+    }
+    // Nobody asked for this household, so only the free files: a paid lookup waits until it is opened.
+    if (standing === 'when_opened' && !payload.opened) {
+      if (!(await placeFromFreeFiles(db, tenantId, householdId))) {
+        await markGeocodingSkipped(db, tenantId, [householdId]);
+      }
       return;
     }
     if (standing === 'on_hold') {

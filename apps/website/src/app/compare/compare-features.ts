@@ -328,7 +328,7 @@ export const COMPARE_GROUPS = [
         label: 'Matching addresses to districts',
         own: {
           support: 'yes',
-          note: `Six federal, provincial and state maps are included. Upload or draw others. Movement looks up an address when you open the household, up to ${count(movement.addressLookups)} a month. The add-on looks up every address, with ${count(CAMPAIGN_ADDON.addressLookups)} more a month.`,
+          note: `Six federal, provincial and state maps are included. Upload or draw others. Movement maps addresses in our Ontario address files by itself and looks up others when you open the household, up to ${count(movement.addressLookups)} a month. The add-on looks up every address, with ${count(CAMPAIGN_ADDON.addressLookups)} more a month.`,
           gate: 'boundaryMaps',
           link: '/districts',
         },

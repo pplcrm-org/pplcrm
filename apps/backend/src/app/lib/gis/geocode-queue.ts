@@ -1,14 +1,16 @@
 import type { Kysely, Transaction } from 'kysely';
 import { sql } from 'kysely';
 
-import { campaignAddonIsOn, looksUpEveryAddress, workspaceAllowsGeocoding } from '@common';
+import { APPROXIMATE_ADDRESS, campaignAddonIsOn, looksUpEveryAddress, workspaceAllowsGeocoding } from '@common';
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
 import { logger } from '../../logger';
+import { fingerprintGeocodeRequest } from '../address-normalize';
 import { GEOCODE_PRIORITY, OPENED_GEOCODE_PRIORITY } from '../jobs/job-claim';
 import { OUTSIDE_SERVICE_MAX_ATTEMPTS } from '../jobs/job-errors';
 import { LONG_STATEMENT_TIMEOUT_MS, withStatementTimeout } from '../statement-timeout';
 import { runAcrossTenants } from '../tenant-context';
 import { isMockOrTestGeocode } from './geocode-address';
+import { lookupGeocodeCache } from './geocode-cache';
 import type { GeocodeLimitScope } from './geocode-errors';
 import type { GeocodeDailyLimits } from './geocode-limits';
 import { geocodeDailyLimits, geocodeLimitEnds, nextGeocodeMonthStart } from './geocode-limits';
@@ -74,7 +76,7 @@ export async function hasWaitingGeocodeJob(db: Db, tenantId: string, householdId
 /** Whether a workspace may have paid lookups made for it now. */
 export type GeocodeStanding =
   | 'allowed'
-  /** Only for a household somebody opens: Movement without the Campaign add-on. */
+  /** Only for a household somebody opens: Movement without the Campaign add-on. The free files are for all. */
   | 'when_opened'
   /** Neither its plan nor the Campaign add-on gives it lookups. */
   | 'plan'
@@ -116,11 +118,12 @@ export async function markGeocodingSkipped(db: Db, tenantId: string, householdId
 }
 
 /**
- * Look up the addresses marked "Not geocoded" once the workspace looks up every address, and the ones
- * that wait for the next month once it has more lookups. On Movement without the Campaign add-on the
- * marked ones stay as they are until somebody opens them. Returns how many were queued. Safe to call
- * after any billing change: it does nothing without lookups, and a household that is already queued is
- * not queued again.
+ * After a billing change: look up the addresses marked "Not geocoded", and start the ones that wait for the
+ * next month if there are more lookups now. On Movement without the Campaign add-on the jobs use only the
+ * free address files. With the add-on, which looks up every address, the approximate positions that those
+ * files gave are looked up too. Returns how many were queued. Safe to call at any time: it does nothing
+ * without lookups, a household that is already queued is not queued again, and an address Google does not
+ * know is answered from `geocode_cache`.
  *
  * The jobs are due now. When a daily limit is used up, the first one refused moves the rest to later
  * days (`moveGeocodeJobsToLaterDays`).
@@ -129,13 +132,21 @@ export async function queueSkippedHouseholds(db: Db, tenantId: string): Promise<
   const standing = await geocodeStanding(db, tenantId);
   if (standing === 'plan') return 0;
   if (standing !== 'on_hold') await bringForwardFromNextMonth(db, tenantId);
-  if (standing === 'when_opened') return 0;
+  const again =
+    standing === 'when_opened'
+      ? sql`h.geocoding_status = 'skipped'`
+      : sql`(h.geocoding_status = 'skipped' OR (h.geocoding_status = 'success' AND h.type = ${APPROXIMATE_ADDRESS}))`;
   const result = await withStatementTimeout(db, LONG_STATEMENT_TIMEOUT_MS, (trx) =>
     sql`
       WITH queued AS (
-        UPDATE households SET geocoding_status = 'pending', updated_at = now()
-        WHERE tenant_id = ${tenantId} AND geocoding_status = 'skipped'
-        RETURNING id
+        UPDATE households h SET geocoding_status = 'pending', updated_at = now()
+        WHERE h.tenant_id = ${tenantId} AND ${again}
+          AND NOT EXISTS (
+            SELECT 1 FROM background_jobs j
+            WHERE j.tenant_id = ${tenantId} AND j.status IN ('pending', 'processing')
+              AND j.payload->>'type' = 'geocode_household' AND j.payload->>'household_id' = h.id::text
+          )
+        RETURNING h.id
       )
       INSERT INTO background_jobs (tenant_id, queue, status, payload, run_at, max_attempts, priority)
       SELECT ${tenantId}::bigint, 'default', 'pending',
@@ -180,8 +191,8 @@ async function bringForwardFromNextMonth(db: Db, tenantId: string): Promise<void
  *    tenants are exempt — the sample workspace is a handful of households and needs its pins).
  *    Other workspaces are never sent to the API: their households are marked `skipped` (the chip shows "Not geocoded")
  *    and no job is enqueued.
- *  - **Movement without the add-on**: the same, unless `opened` says that a person asked for this household.
- *    `enqueueOpenedHousehold` looks the address up when its page is opened.
+ *  - **Movement without the add-on**: a job that reads only the free address files, unless `opened` says that
+ *    a person asked for this household. `enqueueOpenedHousehold` queues the paid lookup when its page is opened.
  *  - **Allowed tenants**: the jobs may run now, also when a limit is used up, because the official address
  *    files answer without a lookup. The limits are enforced when a request is made (`geocode-limits.ts`),
  *    and an address that needs one waits from then on (`waitForGoogle`).
@@ -196,8 +207,7 @@ export async function enqueueGeocodeJobs(
   if (ids.length === 0) return;
 
   if (!isMockOrTestGeocode()) {
-    const standing = await geocodeStanding(db, tenantId);
-    if (standing === 'plan' || (standing === 'when_opened' && !opened)) {
+    if ((await geocodeStanding(db, tenantId)) === 'plan') {
       await markGeocodingSkipped(db, tenantId, ids);
       return;
     }
@@ -210,12 +220,12 @@ export async function enqueueGeocodeJobs(
 }
 
 /**
- * Somebody opened this household: look its address up if it has no position yet and the workspace looks
- * up only what is opened. Call it in a transaction; the household row is locked, so two people who open
+ * Somebody opened this household: look its address up if it has no exact position yet and the workspace
+ * looks up only what is opened. An approximate position that Google could not improve stays as it is. Call it in a transaction; the household row is locked, so two people who open
  * it at once make one lookup.
  *
- * A lookup that was queued before the workspace lost the Campaign add-on would be dropped when its turn
- * comes (`handleGeocodeHousehold`), so that job is turned into one for an opened household.
+ * A job that waits and would read only the free files (`handleGeocodeHousehold`) is turned into one for an
+ * opened household.
  */
 export async function enqueueOpenedHousehold(
   trx: Transaction<Models>,
@@ -225,12 +235,19 @@ export async function enqueueOpenedHousehold(
   if (isMockOrTestGeocode() || (await geocodeStanding(trx, tenantId)) !== 'when_opened') return;
   const household = await trx
     .selectFrom('households')
-    .select('geocoding_status')
+    .selectAll()
     .where('tenant_id', '=', tenantId)
     .where('id', '=', householdId)
     .forUpdate()
     .executeTakeFirst();
-  if (household?.geocoding_status !== 'skipped' && household?.geocoding_status !== 'pending') return;
+  if (!household) return;
+  const status = household.geocoding_status;
+  const approximate = status === 'success' && household.type === APPROXIMATE_ADDRESS;
+  if (status !== 'skipped' && status !== 'pending' && !approximate) return;
+  if (approximate) {
+    const fingerprint = fingerprintGeocodeRequest(household);
+    if (fingerprint && (await lookupGeocodeCache(trx, tenantId, fingerprint))) return;
+  }
 
   const jobs = await trx
     .selectFrom('background_jobs')
@@ -240,6 +257,8 @@ export async function enqueueOpenedHousehold(
     .where(IS_GEOCODE_JOB)
     .where(sql<boolean>`payload->>'household_id' = ${householdId}`)
     .execute();
+  // Shown as approximate while its lookup waits for a later day.
+  if (approximate && jobs.some((job) => job.opened)) return;
   const stale = jobs.filter((job) => job.status === 'pending' && !job.opened).map((job) => job.id);
   if (stale.length > 0) {
     await trx.deleteFrom('background_jobs').where('tenant_id', '=', tenantId).where('id', 'in', stale).execute();
@@ -250,7 +269,6 @@ export async function enqueueOpenedHousehold(
     .set({ geocoding_status: 'pending', updated_at: new Date() })
     .where('tenant_id', '=', tenantId)
     .where('id', '=', householdId)
-    .where('geocoding_status', '=', 'skipped')
     .execute();
   if (!jobs.some((job) => job.opened)) await enqueueGeocodeJobs(trx, tenantId, [householdId], { opened: true });
 }

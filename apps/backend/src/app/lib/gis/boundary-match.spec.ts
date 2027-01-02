@@ -267,6 +267,31 @@ describe('boundary matching', () => {
     expect(await matchPointToSets(tenantId, 10, 10, [setId])).toEqual([]);
   });
 
+  it('marks the area of an approximate position unconfirmed close to a border, until the position is exact', async () => {
+    const setId = await makeSet({ slug: 'border', label: 'Border', jurisdiction: 'other', role: 'seat_area' });
+    await addFeature(setId, 'West', box(-76, 45, -75.5, 46));
+    await addFeature(setId, 'East', box(-75.5, 45, -75, 46));
+    const householdId = await makeHousehold(45.5, -75.505);
+    const stored = async () =>
+      (
+        await db
+          .selectFrom('household_districts')
+          .select(['name', 'unconfirmed'])
+          .where('tenant_id', '=', tenantId)
+          .where('household_id', '=', householdId)
+          .execute()
+      )[0];
+
+    // About 400 m from the border, and then about 1.6 km.
+    await matchHouseholdBoundaries(db, tenantId, householdId, 45.5, -75.505, true);
+    expect(await stored()).toEqual({ name: 'West', unconfirmed: true });
+    await matchHouseholdBoundaries(db, tenantId, householdId, 45.5, -75.52, true);
+    expect(await stored()).toEqual({ name: 'West', unconfirmed: false });
+    await matchHouseholdBoundaries(db, tenantId, householdId, 45.5, -75.505, true);
+    await matchHouseholdBoundaries(db, tenantId, householdId, 45.5, -75.505);
+    expect(await stored()).toEqual({ name: 'West', unconfirmed: false });
+  });
+
   it('leaves imported districts alone when geometry-derived areas are replaced', async () => {
     const drawn = await makeSet({ slug: 'drawn-2', label: 'Drawn', jurisdiction: 'other', role: 'subdivision' });
     const imported = await makeSet({

@@ -394,9 +394,9 @@ describe('HouseholdsController', () => {
     };
 
     expect(fetched.electoral_areas).toEqual([
-      { set_label: 'City wards', name: 'Ward 4' },
-      { set_label: 'Federal ridings', name: 'Ottawa Centre' },
-      { set_label: 'Polling divisions', name: 'Poll 12' },
+      { set_label: 'City wards', name: 'Ward 4', unconfirmed: false },
+      { set_label: 'Federal ridings', name: 'Ottawa Centre', unconfirmed: false },
+      { set_label: 'Polling divisions', name: 'Poll 12', unconfirmed: false },
     ]);
   });
 
@@ -447,7 +447,7 @@ describe('HouseholdsController', () => {
       const fetchedMine = (await controller.getOneById({ tenant_id: tenantId, id: mine.id })) as {
         electoral_areas: { set_label: string; name: string }[];
       };
-      expect(fetchedMine.electoral_areas).toEqual([{ set_label: 'City wards', name: 'Ward 1' }]);
+      expect(fetchedMine.electoral_areas).toEqual([{ set_label: 'City wards', name: 'Ward 1', unconfirmed: false }]);
 
       // Asking for their household with my workspace id returns nothing at all.
       const fetchedTheirs = await controller.getOneById({ tenant_id: tenantId, id: String(theirHousehold.id) });

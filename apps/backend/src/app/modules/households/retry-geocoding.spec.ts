@@ -8,6 +8,7 @@ import { BaseRepository } from '../../lib/base.repo';
 import { lookupGeocodeCache, rememberGeocode } from '../../lib/gis/geocode-cache';
 import { geocodeDayStart, nextGeocodeDayStart } from '../../lib/gis/geocode-limits';
 import { DB_TEST_LOCKS, useExclusiveDbLock } from '../../lib/test-utils/exclusive-db-lock';
+import { TurfsRepo } from '../canvassing/repositories/turfs.repo';
 import { DeliveryRequestsRepo } from '../deliveries/repositories/delivery-requests.repo';
 import { hashToken } from '../../lib/token-hash';
 import { HouseholdsController } from './controller';
@@ -299,6 +300,58 @@ describe('households.retryGeocoding and lookUpOpened', () => {
 
     expect(await controller.lookUpOpened(id, auth)).toEqual({ geocoding_status: status, geocoding_over_limit: false });
     expect(await jobsOf(auth)).toHaveLength(0);
+  });
+
+  it('looks for the door of an approximate household once: not again while it waits, or when Google has none', async () => {
+    const auth = await addTenant('movement', false);
+    const id = await addHousehold(auth, { geocoding_status: 'success', type: 'approximate', lat: 45, lng: -75 });
+    const approximateAgain = () =>
+      db
+        .updateTable('households')
+        .set({ geocoding_status: 'success' })
+        .where('tenant_id', '=', auth.tenant_id)
+        .where('id', '=', id)
+        .execute();
+
+    expect(await controller.lookUpOpened(id, auth)).toMatchObject({ geocoding_status: 'pending' });
+    await approximateAgain();
+    expect(await controller.lookUpOpened(id, auth)).toMatchObject({ geocoding_status: 'success' });
+    expect(await jobsOf(auth)).toHaveLength(1);
+
+    await db.deleteFrom('background_jobs').where('tenant_id', '=', auth.tenant_id).execute();
+    await rememberGeocode(db, auth.tenant_id, fingerprintGeocodeRequest(ADDRESS) ?? '', null);
+    expect(await controller.lookUpOpened(id, auth)).toMatchObject({ geocoding_status: 'success' });
+    expect(await jobsOf(auth)).toHaveLength(0);
+  });
+
+  it('keeps an approximate household out of turfs and delivery routes', async () => {
+    const auth = await addTenant();
+    const exact = await addHousehold(auth, { geocoding_status: 'success', type: 'ROOFTOP', lat: 45, lng: -75 });
+    const unnamed = await addHousehold(auth, { geocoding_status: 'success', type: null, lat: 45, lng: -75 });
+    const near = await addHousehold(auth, { geocoding_status: 'success', type: 'approximate', lat: 45, lng: -75 });
+    const ids = [exact, unnamed, near];
+    const campaign_id = rand();
+    const who = { tenant_id: auth.tenant_id, createdby_id: auth.user_id, updatedby_id: auth.user_id };
+    await db
+      .insertInto('campaigns')
+      .values({ id: campaign_id, admin_id: auth.user_id, name: 'C', ...who })
+      .execute();
+    await db
+      .insertInto('delivery_requests')
+      .values(ids.map((household_id) => ({ campaign_id, household_id, status: 'approved' as const, ...who })))
+      .execute();
+
+    const turfs = new TurfsRepo();
+    expect((await turfs.getLocatedHouseholdIds(auth.tenant_id)).sort()).toEqual([exact, unnamed].sort());
+    const doors = await turfs.getHouseholdsGeo({
+      tenant_id: auth.tenant_id,
+      household_ids: ids,
+      boundary_set_id: null,
+    });
+    expect(doors.filter((door) => door.lat === null).map((door) => door.household_id)).toEqual([near]);
+    const requests = new DeliveryRequestsRepo();
+    expect(await requests.getReadyCount(auth.tenant_id)).toBe(2);
+    expect(await requests.getIneligibleBuckets(auth.tenant_id)).toMatchObject({ geocode_failed: 1 });
   });
 
   it('looks up a failed address again on Movement without the add-on', async () => {

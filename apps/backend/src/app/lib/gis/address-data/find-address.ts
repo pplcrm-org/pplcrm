@@ -17,17 +17,25 @@ import { numberKey, placeKey, postalKey, splitAddress, streetKey } from './addre
 type Db = Kysely<Models> | Transaction<Models>;
 type Point = Pick<Selectable<Models['address_points']>, 'lat' | 'lng' | 'places' | 'postal_code'> & {
   source_places: string[];
+  approximate: boolean;
 };
 type HouseholdAddress = Partial<Record<'street_num' | 'street1' | 'city' | 'state' | 'zip' | 'country', string | null>>;
 
 /** One address can have a point for the lot, the building and each entrance. Farther apart, they are two places. */
 const SAME_PLACE_KM = 0.15;
+/** How far the register may be from the door of the same number and street in a city's file. */
+const REGISTER_ERROR_KM = 2;
 /** The first half of a postal code names an area. */
 const POSTAL_AREA_LENGTH = 3;
 
 /**
- * `exact` reads the files that place the building itself, `approximate` those that may be well away from
- * the door. Returns null when the address is not in them or could be more than one place.
+ * `exact` reads the files that place the building itself, `approximate` the register of Statistics Canada,
+ * which may be well away from the door. Returns null when the address is not in them or could be more than
+ * one place.
+ *
+ * The register also helps to find an exact place. A county's file says "Greater Napanee" where people
+ * write "Napanee", and has no postal codes. The register has both, so it tells roughly where the address
+ * is, and the same number and street in the county's file near there is the door.
  */
 export async function findOfficialAddress(
   db: Db,
@@ -50,16 +58,25 @@ export async function findOfficialAddress(
       'address_points.places',
       'address_points.postal_code',
       'address_sources.places as source_places',
+      'address_sources.approximate',
     ])
     .where('address_points.street', '=', written.street)
     .where('address_points.street_number', '=', written.number)
     .where('address_sources.country', '=', region.country)
     .where('address_sources.region', '=', region.region)
-    .where('address_sources.approximate', '=', precision === 'approximate')
     .orderBy('address_points.id')
     .execute();
 
-  const point = onlyPlace(points, city, postalCode);
+  const registered = onlyPlace(
+    points.filter((p) => p.approximate),
+    city,
+    postalCode,
+  );
+  const official = points.filter((p) => !p.approximate);
+  const point =
+    precision === 'approximate'
+      ? registered
+      : (onlyPlace(official, city, postalCode) ?? (registered && onlyPlaceNear(official, registered)));
   if (!point) return null;
   return {
     lat: point.lat,
@@ -91,9 +108,18 @@ function onlyPlace(points: Point[], city: string, postalCode: string | null): Po
   // A whole postal code decides where the town is written differently.
   const best =
     [samePostalCode.filter(isInTown), samePostalCode, inArea.filter(isInTown)].find((fit) => fit.length > 0) ?? [];
-  const first = best[0];
-  if (!first || best.some((point) => haversineKm(first, point) > SAME_PLACE_KM)) return null;
-  return first;
+  return allInOneSpot(best);
+}
+
+/** The point of a city's file at the address the register means, if all that are near it are in one spot. */
+function onlyPlaceNear(points: Point[], registered: Point): Point | null {
+  const near = points.filter((point) => haversineKm(registered, point) <= REGISTER_ERROR_KM);
+  return allInOneSpot(near);
+}
+
+function allInOneSpot(points: Point[]): Point | null {
+  const first = points[0];
+  return first && points.every((point) => haversineKm(first, point) <= SAME_PLACE_KM) ? first : null;
 }
 
 /** In the form of Google's answers: "100 Main St, Ottawa, ON K1A 0A1, Canada". */

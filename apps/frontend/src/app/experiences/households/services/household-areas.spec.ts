@@ -40,6 +40,11 @@ describe('electoralAreaSuffix', () => {
     expect(electoralAreaSuffix({ electoral_area: 'Ward 4' }, null)).toBe('Ward 4');
   });
 
+  it('says when the area is not confirmed', () => {
+    const record = { electoral_areas: [{ set_label: 'Ridings', name: 'Ottawa Centre', unconfirmed: true }] };
+    expect(electoralAreaSuffix(record, 'Riding')).toBe('Riding Ottawa Centre (not confirmed)');
+  });
+
   it('returns null so the caller can drop the separator entirely', () => {
     expect(electoralAreaSuffix({}, 'Ward')).toBeNull();
   });
@@ -55,9 +60,9 @@ describe('readHouseholdAreas', () => {
       ],
     });
     expect(areas).toEqual([
-      { setLabel: 'Federal ridings', name: 'Ottawa Centre' },
-      { setLabel: 'Wards', name: 'Ward 14' },
-      { setLabel: 'Polling divisions', name: '204' },
+      { setLabel: 'Federal ridings', name: 'Ottawa Centre', unconfirmed: false },
+      { setLabel: 'Wards', name: 'Ward 14', unconfirmed: false },
+      { setLabel: 'Polling divisions', name: '204', unconfirmed: false },
     ]);
   });
 
@@ -65,14 +70,14 @@ describe('readHouseholdAreas', () => {
     const areas = readHouseholdAreas({
       electoral_areas: [{ set_label: 'Wards', name: '' }, { set_label: 'Wards', name: 'Ward 14' }, 'nonsense'],
     });
-    expect(areas).toEqual([{ setLabel: 'Wards', name: 'Ward 14' }]);
+    expect(areas).toEqual([{ setLabel: 'Wards', name: 'Ward 14', unconfirmed: false }]);
   });
 
   it('falls back to the joined string the grid already reads, which carries no map names', () => {
     const areas = readHouseholdAreas({ any_electoral_area: 'Ottawa Centre · Ward 14' });
     expect(areas).toEqual([
-      { setLabel: '', name: 'Ottawa Centre' },
-      { setLabel: '', name: 'Ward 14' },
+      { setLabel: '', name: 'Ottawa Centre', unconfirmed: false },
+      { setLabel: '', name: 'Ward 14', unconfirmed: false },
     ]);
   });
 

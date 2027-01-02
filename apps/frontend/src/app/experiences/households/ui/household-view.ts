@@ -20,6 +20,7 @@ import type { Selectable } from 'kysely';
 import { HouseholdsService } from '../services/households-service';
 import {
   electoralAreaSuffix,
+  readHouseholdAreas,
   readPrimaryElectoralArea,
   seatStatusLabelFor,
   isWaitingForDailyLimit,
@@ -118,6 +119,9 @@ export class HouseholdView {
 
   protected readonly waitingForDailyLimit = computed(() => isWaitingForDailyLimit(this.household()));
   protected readonly approximate = computed(() => this.household()?.type === APPROXIMATE_ADDRESS);
+  protected readonly hasUnconfirmedArea = computed(() =>
+    readHouseholdAreas(this.household()).some((a) => a.unconfirmed),
+  );
 
   /** Show the new location status; nothing else on the page changes, so unsaved edits stay. */
   protected onLookupQueued(result: GeocodeRetryResult): void {
@@ -362,7 +366,8 @@ export class HouseholdView {
   private async lookUpOpened(id: string, isCurrent: () => boolean): Promise<void> {
     const record = this.household();
     const status = record?.geocoding_status;
-    if (!record || record.is_placeholder || (status !== 'skipped' && status !== 'pending')) return;
+    const improvable = status === 'success' && this.approximate();
+    if (!record || record.is_placeholder || (status !== 'skipped' && status !== 'pending' && !improvable)) return;
     if (!this.canWrite() || addressLookupTiming(this.user()) !== 'when_opened') return;
     try {
       const result = await this.householdsSvc.lookUpOpened(id);

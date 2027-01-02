@@ -3,6 +3,7 @@ import type { Kysely } from 'kysely';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Models } from '../../../../../../../libs/common/src/lib/kysely.models';
@@ -145,8 +146,10 @@ describe('readSource', () => {
         `\uFEFF${header}\na,1,10,,MAIN,ST,N,Ottawa,NEPEAN,K1A0A1,45.1,-75,45.9,-75\na,2,10,,MAIN,ST,N,Ottawa,NEPEAN,K1A0A1,45.1,-75,45.9,-75\n`,
       );
       await writeFile(
-        path.join(folder, 'Address_35_part_2.csv'),
-        `${header}\nb,,12,,MAIN,ST,N,Ottawa,NEPEAN,K1A0A1,,,45.9,-75\nc,,14,,MAIN,ST,N,Ottawa,NEPEAN,K1A0A1,,,,\n`,
+        path.join(folder, 'Address_35_part_2.csv.gz'),
+        gzipSync(
+          `${header}\nb,,12,,MAIN,ST,N,Ottawa,NEPEAN,K1A0A1,,,45.9,-75\nc,,14,,MAIN,ST,N,Ottawa,NEPEAN,K1A0A1,,,,\n`,
+        ),
       );
       await writeFile(
         path.join(folder, 'Address_24_part_1.csv'),

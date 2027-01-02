@@ -454,8 +454,8 @@ describe('ImportsPage', () => {
       fixture.detectChanges();
 
       const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
-      expect(text).toContain('when someone opens its household');
-      expect(text).not.toContain('We place imported addresses on the map');
+      expect(text).toContain('The rest are placed when someone opens the household');
+      expect(text).not.toContain('within your address lookups');
     });
 
     it('shows the note for a households import too', async () => {
@@ -468,7 +468,7 @@ describe('ImportsPage', () => {
       const text = await renderImportsTabWith([recentQualifyingItem], 'free');
 
       expect(component['showGeocodePacingNote']()).toBe(false);
-      expect(text).not.toContain('We place imported addresses on the map');
+      expect(text).not.toContain('within your address lookups');
     });
 
     it('stays silent when the import created no households (no addresses involved)', async () => {

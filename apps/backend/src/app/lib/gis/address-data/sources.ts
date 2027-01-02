@@ -312,7 +312,7 @@ export const ADDRESS_SOURCES: readonly AddressSource[] = [
     places: [],
     approximate: true,
     kind: 'folder',
-    filePattern: /^Address_35_.*\.csv$/i,
+    filePattern: /^Address_35_.*\.csv(\.gz)?$/i,
     positions: [
       ['BG_LATITUDE', 'BG_LONGITUDE'],
       ['BF_REPPOINT_LATITUDE', 'BF_REPPOINT_LONGITUDE'],

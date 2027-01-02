@@ -83,6 +83,7 @@ apps/
           2027-01-07-site-preview-link.ts
           2027-01-08-form-preview-link.ts
           2027-01-09-address-points.ts
+          2027-01-09-household-area-unconfirmed.ts
           schema.sql
         config/
           email-folders.config.ts
@@ -139,6 +140,7 @@ apps/
             boundary-match.ts
             boundary-set-order.ts
             boundary-store.ts
+            door-position.ts
             electoral-areas.ts
             geocode-address.ts
             geocode-cache.ts

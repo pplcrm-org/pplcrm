@@ -249,7 +249,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
         items: [
           '**Free** includes contact management, CSV import and export, reports and newsletters. The shared inbox requires **Movement**, and the mobile field tools require the **Campaign add-on**.',
           '**Grassroots** adds a third staff seat, forms, donations, automations, lists, volunteer teams, events and API access.',
-          '**Movement** adds the shared inbox and includes **5** staff seats. Each seat after that is **$20 a month**, or $200 a year with annual billing. It also has **boundary maps** and **500 address lookups a month**. When you open a household, its address is looked up and the page shows its riding or district.',
+          '**Movement** adds the shared inbox and includes **5** staff seats. Each seat after that is **$20 a month**, or $200 a year with annual billing. It also has **boundary maps** and **500 address lookups a month**. Many addresses are placed on the map by themselves, without a lookup. The others are looked up when you open the household, and the page shows its riding or district.',
           '**Campaign add-on** adds canvassing, delivery outings, field reports, the volunteer app for unlimited volunteers, **boundary maps**, **10,000** more address lookups a month and **5** more staff seats. It costs **$99 a month** with either paid plan.',
           '**Custom domain add-on** shows your public pages at a domain of your own, such as `www.example.org`. It costs **$10 a month**, or **$100 a year** on an annual plan, with either paid plan. See [Use your own domain](/help/custom-domain).',
           '**Enterprise**: for federations, parties, and multi-office operations with custom needs. Pricing is negotiated directly. Reach out from the [Billing](/workspace/billing) page.',
@@ -768,7 +768,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'matching', text: 'How a household gets its areas' },
       {
         kind: 'p',
-        text: 'Matching compares a household’s coordinates against each area’s outline and records the ones it falls inside. It is arithmetic on our own servers: it calls no outside service and uses none of your address lookups. On Movement or with the Campaign add-on it re-runs whenever coordinates change, whenever a map changes, and whenever a new map arrives. A household with no coordinates yet has no areas yet. On Movement without the add-on, a household gets its coordinates when someone opens it — see [Geocoding, boundary matching, and what each costs](/help/geocoding-and-costs).',
+        text: 'Matching compares a household’s coordinates against each area’s outline and records the ones it falls inside. It is arithmetic on our own servers: it calls no outside service and uses none of your address lookups. On Movement or with the Campaign add-on it re-runs whenever coordinates change, whenever a map changes, and whenever a new map arrives. A household with no coordinates yet has no areas yet. On Movement without the add-on, a household gets its coordinates from our free address files, or when someone opens it — see [Geocoding, boundary matching, and what each costs](/help/geocoding-and-costs).',
       },
       {
         kind: 'p',

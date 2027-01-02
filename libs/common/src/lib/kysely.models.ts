@@ -575,6 +575,8 @@ export interface HouseholdDistricts {
   set_id: string;
   name: string;
   code: string | null;
+  /** The position is approximate and close to a border of this area. */
+  unconfirmed: Generated<boolean>;
   matched_at: Generated<Timestamp>;
 }
 
