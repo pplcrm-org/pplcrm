@@ -88,7 +88,7 @@ and left as product decisions (2026-12-21) — do not "fix" them without asking.
   approve-by-text token and, for the **inviter only**, texts them a one-tap approval
   link when `companion_approval_sms` is on and `profiles.mobile` normalizes.
   The bell entry stores `companion_volunteer_id`, and approving or declining deletes it for every
-  admin (`NotificationsRepo.deleteForVolunteer`). Entries from before 2027-01-04 have no id and stay.
+  admin (`NotificationsRepo.deleteForVolunteer`). Entries from before the 2027-01-05 migration have no id and stay.
 - Sign-up sheet entries uploaded after their volunteer's access ended also tell every admin/owner,
   by bell only and with no preference key (`modules/stall/services/stall-device.service.ts` →
   `tellAdminsOfHeldEntries`).

@@ -1,15 +1,21 @@
 import { Component, computed, effect, input, signal, untracked } from '@angular/core';
-import { workspaceTimeZone, type PublicSite, type SiteListing } from '@common';
+import { siteScheme, siteSchemeStyle, workspaceTimeZone, type PublicSite, type SiteListing } from '@common';
 
 import { formatInZone, formatStartAndEnd } from '../../../shared/format-in-zone';
 import { donationPageUrl, publicApiBase, publicPageUrl, tenantFromHost } from '../../../shared/public-pages';
 import { SiteCampaign } from './site-campaign';
 import { SiteChurch } from './site-church';
+import { SiteCommunity } from './site-community';
+import { SiteEvent } from './site-event';
+import { SiteIssue } from './site-issue';
 import { SiteOffice } from './site-office';
 import type { SiteListingRow } from './site-template';
 
 const DAY = 'MMM d';
 const DAY_TIME = 'EEE, MMM d, h:mm a';
+const DAY_NUMBER = 'd';
+const MONTH = 'MMMM';
+const WEEKDAY_MONTH = 'EEEE, MMMM';
 
 /** Which of an organization's live lists a site shows, and where each row's own page is. */
 const LISTS = {
@@ -39,7 +45,7 @@ function isListing(value: unknown): value is SiteListing {
  */
 @Component({
   selector: 'pc-site-view',
-  imports: [SiteCampaign, SiteChurch, SiteOffice],
+  imports: [SiteCampaign, SiteChurch, SiteCommunity, SiteEvent, SiteIssue, SiteOffice],
   template: `
     @let shown = site();
     <!-- A site keeps its own colours whatever theme the reader's browser asks for. -->
@@ -48,7 +54,7 @@ function isListing(value: unknown): value is SiteListing {
       data-theme="light"
       [class.site-in-preview]="preview()"
       [attr.data-site]="shown.template"
-      [style.--site-accent]="shown.accent"
+      [style]="schemeStyle()"
     >
       @switch (shown.template) {
         @case ('church') {
@@ -58,6 +64,7 @@ function isListing(value: unknown): value is SiteListing {
             [shifts]="shifts()"
             [donationUrl]="donationUrl()"
             [preview]="preview()"
+            [inert]="inert()"
           />
         }
         @case ('campaign') {
@@ -67,6 +74,7 @@ function isListing(value: unknown): value is SiteListing {
             [shifts]="shifts()"
             [donationUrl]="donationUrl()"
             [preview]="preview()"
+            [inert]="inert()"
           />
         }
         @case ('office') {
@@ -76,6 +84,37 @@ function isListing(value: unknown): value is SiteListing {
             [shifts]="shifts()"
             [donationUrl]="donationUrl()"
             [preview]="preview()"
+            [inert]="inert()"
+          />
+        }
+        @case ('community') {
+          <pc-site-community
+            [site]="shown"
+            [events]="events()"
+            [shifts]="shifts()"
+            [donationUrl]="donationUrl()"
+            [preview]="preview()"
+            [inert]="inert()"
+          />
+        }
+        @case ('issue') {
+          <pc-site-issue
+            [site]="shown"
+            [events]="events()"
+            [shifts]="shifts()"
+            [donationUrl]="donationUrl()"
+            [preview]="preview()"
+            [inert]="inert()"
+          />
+        }
+        @case ('event') {
+          <pc-site-event
+            [site]="shown"
+            [events]="events()"
+            [shifts]="shifts()"
+            [donationUrl]="donationUrl()"
+            [preview]="preview()"
+            [inert]="inert()"
           />
         }
         @default never;
@@ -88,9 +127,17 @@ export class SiteView {
   public readonly site = input.required<PublicSite>();
   /** Inside the editor. */
   public readonly preview = input(false);
+  /** The full-page preview: the page as a visitor sees it, at full size, with forms that send nothing. */
+  public readonly inert = input(false);
 
   protected readonly events = signal<readonly SiteListingRow[]>([]);
   protected readonly shifts = signal<readonly SiteListingRow[]>([]);
+
+  /** Every colour of the site's scheme, as the custom properties the style sheet reads. */
+  protected readonly schemeStyle = computed(() => {
+    const { template, accent } = this.site();
+    return siteSchemeStyle(siteScheme(template, accent));
+  });
 
   protected readonly donationUrl = computed(() => {
     const { donationSlug, tenantSlug } = this.site();
@@ -148,6 +195,9 @@ export class SiteView {
       description: row.description || null,
       location: row.location_address || null,
       day: formatInZone(row.start_time, DAY, timeZone),
+      dayNumber: formatInZone(row.start_time, DAY_NUMBER, timeZone),
+      month: formatInZone(row.start_time, MONTH, timeZone),
+      weekdayMonth: formatInZone(row.start_time, WEEKDAY_MONTH, timeZone),
       dayTime: formatInZone(row.start_time, DAY_TIME, timeZone),
       when: formatStartAndEnd(row.start_time, row.end_time, timeZone),
       // On the organization's own address the page is right here. From the CRM it is on that address.

@@ -11,6 +11,8 @@ import {
   type SiteFormChoice,
   type SiteStatus,
   type SiteTemplate,
+  siteScheme,
+  type SiteScheme,
 } from '@common';
 import { Icon } from '@icons/icon';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
@@ -39,7 +41,6 @@ import { SitesService } from '../services/sites-service';
 import {
   FACT_SLOTS,
   POINT_SLOTS,
-  SITE_ACCENT_NAMES,
   SITE_TEXT_KEYS,
   previewSite,
   templateForMode,
@@ -93,7 +94,16 @@ export class SiteEditor implements OnInit {
   protected readonly templates = SITE_TEMPLATES.map((id) => ({ id, ...SITE_TEMPLATE_INFO[id] }));
   protected readonly factSlots = FACT_SLOTS;
   protected readonly pointSlots = POINT_SLOTS;
-  protected readonly accentNames = SITE_ACCENT_NAMES;
+  /** The name of the colour scheme in use. */
+  protected readonly schemeName = computed(() => {
+    const { template, accent } = this.payload();
+    return siteScheme(template, accent).name;
+  });
+
+  /** A scheme's two colours, side by side. */
+  protected swatch(scheme: SiteScheme): string {
+    return `linear-gradient(135deg, ${scheme.accent} 50%, ${scheme.second} 50%)`;
+  }
 
   /** Null until the site is saved for the first time. */
   protected readonly status = signal<SiteStatus | null>(null);
@@ -158,10 +168,32 @@ export class SiteEditor implements OnInit {
     previewSite(this.payload(), this.forms(), this.orgName(), this.tenantSlug()),
   );
 
+  /** The whole page at full size over the editor, as a visitor will see it. */
+  protected readonly fullPreview = signal(false);
+  protected readonly previewWidth = signal<'desktop' | 'phone'>('desktop');
+  protected readonly fullPreviewNote = computed(() => {
+    if (this.status() !== 'published') return 'This is how visitors will see your page. It is not published yet.';
+    return this.hasChanges()
+      ? 'This is how visitors will see your page once you save your changes.'
+      : 'This is how visitors see your page.';
+  });
+
   protected readonly publicUrl = computed(() => publicPageUrl(this.tenantSlug(), ''));
   protected readonly linkUnavailable = computed(() =>
     this.status() === 'published' ? '' : 'Publish your website to make this address work.',
   );
+
+  protected openFullPreview(): void {
+    this.previewWidth.set('desktop');
+    this.fullPreview.set(true);
+    // Keys go to the preview, so that Escape closes it.
+    setTimeout(() => this.host.nativeElement.querySelector<HTMLElement>('[data-testid="close-preview"]')?.focus());
+  }
+
+  protected closeFullPreview(): void {
+    this.fullPreview.set(false);
+    this.host.nativeElement.querySelector<HTMLElement>('[data-testid="open-preview"]')?.focus();
+  }
 
   public ngOnInit(): void {
     void this.refresh();

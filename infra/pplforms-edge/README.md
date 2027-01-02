@@ -108,6 +108,24 @@ One-time setup, in the Cloudflare dashboard of the `pplforms.com` zone:
 Try it with a domain of your own before telling customers: connect it in Workspace settings →
 Organization, add the record, and wait for **Live**.
 
+## Search engines
+
+The app's shell says `noindex`. For the front page of an organization that has published a one-page
+website, the Worker serves the shell with indexing allowed and the site's own title, description and
+canonical address (`src/site-page.ts`), and answers `/robots.txt` and `/sitemap.xml`. Those three
+paths are in `run_worker_first` in `wrangler.toml`.
+
+To check after a deploy, with the address of a workspace that has a published website:
+
+```bash
+curl -s https://<org>.pplforms.com/ | grep -i 'name="robots"\|rel="canonical"\|<title>'
+curl -s https://<org>.pplforms.com/robots.txt
+curl -s https://<org>.pplforms.com/sitemap.xml
+```
+
+The first should print `index, follow`, the site's name and its address. An address without a
+published website prints `noindex, follow` and pplCRM's own title.
+
 ## Notes
 
 - **Body size:** uploads inherit Cloudflare's 100 MB request-body ceiling; the backend caps

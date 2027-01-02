@@ -77,7 +77,8 @@ apps/
           2027-01-01-sites.ts
           2027-01-02-tenant-former-slugs.ts
           2027-01-03-custom-domain.ts
-          2027-01-04-notification-volunteer.ts
+          2027-01-04-site-templates.ts
+          2027-01-05-notification-volunteer.ts
           schema.sql
         config/
           email-folders.config.ts

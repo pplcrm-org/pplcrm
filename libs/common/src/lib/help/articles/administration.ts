@@ -944,7 +944,7 @@ export const ADMIN_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'info',
         title: 'What it costs',
-        text: 'The add-on is $10 a month, or $100 a year if you pay for your plan by the year. It is available on the Grassroots and Movement plans and covers one domain. You buy the domain name itself separately, from a domain seller.',
+        text: 'The add-on is $10 a month, or $100 a year if you pay for your plan by the year. It is available on the Grassroots and Movement plans and covers one domain. You buy the domain name itself separately, from a domain seller. [Billing](/workspace/billing) shows whether the add-on is on; you add, end and set it up in Organization settings.',
       },
       { kind: 'h2', id: 'connect', text: 'Connect your domain' },
       {

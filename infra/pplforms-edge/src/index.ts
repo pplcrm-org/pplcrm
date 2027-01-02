@@ -24,6 +24,8 @@
  * the submit POST and redirect ride the `/api/*` proxy above.
  */
 
+import { readSiteSummary, robotsTxt, siteHead, sitemapXml, type SiteSummary } from './site-page';
+
 interface Env {
   /** Static-assets binding — the built `dist/apps/frontend/browser` bundle (see wrangler.toml). */
   ASSETS: { fetch: (request: Request) => Promise<Response> };
@@ -201,6 +203,63 @@ function unavailableJson(): Response {
   });
 }
 
+/** How long the front page waits for the backend before it is served as the plain shell. */
+const SITE_LOOKUP_TIMEOUT_MS = 4_000;
+
+/** Whether the request is for an organization's address: a subdomain of ours, or its own domain. */
+function isOrganizationHost(url: URL, env: Env): boolean {
+  return customDomainOf(url.hostname, env) !== null || orgFromHost(url.hostname) !== null;
+}
+
+/** The organization's published website, as its page head needs it, or null without one. */
+async function lookUpSite(request: Request, url: URL, env: Env): Promise<SiteSummary | null> {
+  const target = backendTarget(new URL('/api/site', url), env);
+  if (target == null) return null;
+  try {
+    const headers = new Headers({
+      accept: 'application/json',
+      'x-forwarded-host': url.host,
+      'x-forwarded-proto': 'https',
+    });
+    const visitor = request.headers.get('cf-connecting-ip');
+    if (visitor) headers.set('cf-connecting-ip', visitor);
+    setVisitorAddress(headers, env);
+    const res = await fetch(target, { headers, signal: AbortSignal.timeout(SITE_LOOKUP_TIMEOUT_MS) });
+    return res.ok ? readSiteSummary(await res.json()) : null;
+  } catch {
+    // Backend down or slow: the page is served as the plain shell, which still opens.
+    return null;
+  }
+}
+
+/**
+ * What search engines ask of an organization's address (site-page.ts): its front page with the
+ * website's own head, `robots.txt` and the sitemap. Null for everything else, which is served from the
+ * page files as it is.
+ */
+async function searchPage(request: Request, url: URL, env: Env): Promise<Response | null> {
+  if (request.method !== 'GET' || !isOrganizationHost(url, env)) return null;
+  if (url.pathname === '/robots.txt') {
+    return new Response(robotsTxt(url.origin), { headers: { 'content-type': 'text/plain; charset=utf-8' } });
+  }
+  if (url.pathname === '/sitemap.xml') {
+    const xml = sitemapXml(url.origin, await lookUpSite(request, url, env));
+    return new Response(xml, { headers: { 'content-type': 'application/xml; charset=utf-8' } });
+  }
+  if (url.pathname !== '/') return null;
+
+  const site = await lookUpSite(request, url, env);
+  if (!site) return null;
+  const shell = await env.ASSETS.fetch(request);
+  if (!shell.ok || !(shell.headers.get('content-type') ?? '').includes('text/html')) return shell;
+  const html = siteHead(await shell.text(), site);
+  if (html == null) return env.ASSETS.fetch(request);
+  const headers = new Headers(shell.headers);
+  headers.delete('content-length');
+  headers.delete('etag');
+  return new Response(html, { status: shell.status, headers });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -209,7 +268,7 @@ export default {
     // No backend target → the static SPA. `not_found_handling` in wrangler.toml serves index.html
     // for unmatched client routes.
     if (target == null) {
-      return env.ASSETS.fetch(request);
+      return (await searchPage(request, url, env)) ?? env.ASSETS.fetch(request);
     }
 
     // The await matters: without it the rejected promise escapes the try.

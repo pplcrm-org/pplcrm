@@ -13,6 +13,9 @@ import {
   type BillingInterval,
   bracketIndexForSubscribers,
   CAMPAIGN_ADDON,
+  CUSTOM_DOMAIN_ADDON,
+  customDomainPriceLabel,
+  type CustomDomainDetail,
   extraSeatPriceLabel,
   GATED_FEATURES,
   type GatedFeature,
@@ -42,6 +45,9 @@ import { DateFormatService } from '../../../shared/services/date-format.service'
 import { getUserErrorMessage } from '../../../services/api/user-message';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 import { countOf, formatNumber } from '@uxcommon/number-text';
+
+/** Where the Custom domain add-on is bought and its domain connected. */
+const DOMAIN_SETTINGS_ROUTE = '/workspace/organization';
 
 /** The interval a first purchase starts on. */
 const DEFAULT_BILLING_INTERVAL: BillingInterval = 'month';
@@ -248,6 +254,12 @@ export class BillingSettingsComponent extends TRPCService implements OnInit {
   });
 
   protected readonly addonDef = CAMPAIGN_ADDON;
+  protected readonly domainAddonDef = CUSTOM_DOMAIN_ADDON;
+  protected readonly domainAddon = signal<CustomDomainDetail | null>(null);
+  /** '$10 a month' on the interval the workspace pays on, or the one chosen above the cards. */
+  protected readonly domainAddonPrice = computed(
+    () => this.domainAddon()?.price ?? customDomainPriceLabel(this.billingInterval()),
+  );
   protected readonly addon = computed(() => this.details()?.campaignAddon ?? null);
 
   /** Why the add-on cannot be bought or removed now, in the user's terms. Null when it can. */
@@ -529,6 +541,24 @@ export class BillingSettingsComponent extends TRPCService implements OnInit {
       .subscribe((params) => void this.handleQueryParams(params));
   }
 
+  /**
+   * The Custom domain add-on, which is bought and managed in Organization settings. This page only
+   * says what it costs and whether it is on, so a failed read leaves the price and the link.
+   */
+  private async loadDomainAddon(): Promise<void> {
+    try {
+      this.domainAddon.set(
+        await this.api.settings.getCustomDomain.query(undefined, { context: { skipErrorHandler: true } }),
+      );
+    } catch {
+      this.domainAddon.set(null);
+    }
+  }
+
+  protected openDomainSettings(): void {
+    void this.router.navigate([DOMAIN_SETTINGS_ROUTE]);
+  }
+
   protected async loadBilling() {
     using _ = this._loading.begin();
     this.loadError.set(null);
@@ -541,6 +571,7 @@ export class BillingSettingsComponent extends TRPCService implements OnInit {
       this.details.set(details);
       this.usage.set(usage);
       this.syncSliderToUsage(usage);
+      void this.loadDomainAddon();
       // `tenant_plan_selected` on the signed-in user is what unlocks sender verification
       // elsewhere in Settings; keep it in step with what this page just read.
       await this.auth.getCurrentUser().catch(() => undefined);

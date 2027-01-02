@@ -12,6 +12,8 @@ import {
   isSiteTemplate,
   normSiteContent,
   siteAccent,
+  siteScheme,
+  siteSchemeStyle,
   type SiteContent,
 } from './sites';
 
@@ -42,9 +44,17 @@ describe('the templates', () => {
     expect(start.facts.every((fact) => fact.value === '')).toBe(true);
   });
 
+  it('asks for a quotation and for directions only where a template shows them', () => {
+    const asking = (what: 'quote' | 'directions'): string[] =>
+      SITE_TEMPLATES.filter((template) => SITE_TEMPLATE_INFO[template].uses[what]);
+    expect(asking('quote')).toEqual(['issue']);
+    expect(asking('directions')).toEqual(['event']);
+  });
+
   it.each(SITE_TEMPLATES)('%s offers four colours, written the way the database checks them', (template) => {
     const { accents } = SITE_TEMPLATE_INFO[template];
-    expect(accents).toHaveLength(4);
+    expect(accents.length).toBeGreaterThanOrEqual(4);
+    expect(new Set(accents).size).toBe(accents.length);
     for (const accent of accents) expect(accent).toMatch(/^#[0-9A-F]{6}$/);
   });
 
@@ -147,5 +157,106 @@ describe('normSiteContent', () => {
     ]);
     expect(read.points).toHaveLength(SITE_POINTS_MAX);
     expect(read.points[0]).toEqual({ title: 'Point 0', text: 'x' });
+  });
+});
+
+/** Contrast of two colours as WCAG 2 measures it, from 1 (none) to 21 (black on white). */
+function contrast(first: string, second: string): number {
+  const luminance = (hex: string): number => {
+    const [red = 0, green = 0, blue = 0] = [1, 3, 5].map((at) => {
+      const part = parseInt(hex.slice(at, at + 2), 16) / 255;
+      return part <= 0.03928 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  };
+  const [light, dark] = [luminance(first), luminance(second)].sort((a, b) => b - a);
+  return ((light ?? 0) + 0.05) / ((dark ?? 0) + 0.05);
+}
+
+describe('the colour schemes of a template', () => {
+  const WHITE = '#FFFFFF';
+  /** Body text (AA for small text), and the stronger contrast the running text of a page is held to. */
+  const READABLE = 4.5;
+  const COMFORTABLE = 7;
+  /** The outline of a field or a button against what is behind it. */
+  const VISIBLE = 3;
+
+  const all = SITE_TEMPLATES.flatMap((template) =>
+    SITE_TEMPLATE_INFO[template].schemes.map((scheme) => [`${template}: ${scheme.name}`, template, scheme] as const),
+  );
+
+  it('are listed for every template, each with a name of its own', () => {
+    for (const template of SITE_TEMPLATES) {
+      const { schemes, accents } = SITE_TEMPLATE_INFO[template];
+      expect(schemes.length).toBeGreaterThan(0);
+      expect(accents).toEqual(schemes.map((scheme) => scheme.accent));
+      expect(new Set(schemes.map((scheme) => scheme.name)).size).toBe(schemes.length);
+    }
+  });
+
+  it.each(all)('%s is written as colours a style sheet takes', (_name, _template, scheme) => {
+    for (const colour of [scheme.accent, scheme.second, ...Object.values(scheme.colours)]) {
+      expect(colour).toMatch(/^#[0-9A-F]{6}$/);
+    }
+  });
+
+  it.each(all)('%s can be read everywhere it puts text', (_name, template, scheme) => {
+    const { colours, accent } = scheme;
+    const ground = colours.ground ?? WHITE;
+    const ink = colours.ink ?? '#16232B';
+    // White text on the main colour (buttons, a candidate’s top) and on the dark band.
+    expect(contrast(WHITE, accent)).toBeGreaterThanOrEqual(READABLE);
+    expect(contrast(WHITE, colours.band ?? ink)).toBeGreaterThanOrEqual(COMFORTABLE);
+    // Text, and the main colour used as text (links, headings of tiles), on the page and on white cards.
+    for (const behind of [ground, WHITE, colours.grey ?? WHITE]) {
+      expect(contrast(ink, behind)).toBeGreaterThanOrEqual(COMFORTABLE);
+      expect(contrast(colours.soft ?? ink, behind)).toBeGreaterThanOrEqual(COMFORTABLE);
+      expect(contrast(accent, behind)).toBeGreaterThanOrEqual(READABLE);
+    }
+    // The second colour’s band, and the button of the form.
+    if (colours.alt) {
+      expect(contrast(colours['alt-ink'] ?? ink, colours.alt)).toBeGreaterThanOrEqual(READABLE);
+      const button = colours['form-btn'] ?? colours.alt;
+      expect(contrast(colours['form-btn-ink'] ?? colours['alt-ink'] ?? ink, button)).toBeGreaterThanOrEqual(READABLE);
+    }
+    // The button on the dark band can be seen against it, and read.
+    if (colours.alt) {
+      const onBand = colours['band-btn'] ?? colours.alt;
+      expect(contrast(onBand, colours.band ?? ink)).toBeGreaterThanOrEqual(VISIBLE);
+      expect(contrast(colours['band-btn-ink'] ?? colours['alt-ink'] ?? ink, onBand)).toBeGreaterThanOrEqual(READABLE);
+    }
+    // The second colour on the main one: the date of an event and the form of a petition stand on it.
+    if (template === 'event' || template === 'issue') {
+      expect(contrast(colours.alt ?? WHITE, accent)).toBeGreaterThanOrEqual(VISIBLE);
+    }
+    if (colours['field-line']) expect(contrast(colours['field-line'], WHITE)).toBeGreaterThanOrEqual(VISIBLE);
+  });
+
+  it('gives a site the scheme of its stored colour, and the template’s own for any other', () => {
+    expect(siteScheme('campaign', '#b3261e').name).toBe('Red and parchment');
+    expect(siteScheme('campaign', '#2F5D4A')).toBe(SITE_TEMPLATE_INFO.campaign.schemes[0]);
+    expect(siteScheme('office', null)).toBe(SITE_TEMPLATE_INFO.office.schemes[0]);
+  });
+
+  it('keeps the colour of every site made before there were schemes', () => {
+    // These are stored in `sites.accent`. A scheme that drops one sends that site back to the first scheme.
+    expect(SITE_TEMPLATE_INFO.church.accents).toEqual(
+      expect.arrayContaining(['#2F5D4A', '#3B4F8C', '#7A3B2E', '#5B4A86']),
+    );
+    expect(SITE_TEMPLATE_INFO.campaign.accents).toEqual(
+      expect.arrayContaining(['#1D3FBF', '#B3261E', '#0F6B4F', '#5B2A86']),
+    );
+    expect(SITE_TEMPLATE_INFO.office.accents).toEqual(
+      expect.arrayContaining(['#0B5560', '#23427A', '#7A2E3A', '#4B3F72']),
+    );
+  });
+
+  it('draws a scheme as the custom properties of the page', () => {
+    expect(siteSchemeStyle(siteScheme('campaign', '#B3261E'))).toMatchObject({
+      '--site-accent': '#B3261E',
+      '--site-alt': '#F3E3C3',
+      '--site-form-btn': '#221518',
+      '--site-form-btn-ink': '#FFFFFF',
+    });
   });
 });

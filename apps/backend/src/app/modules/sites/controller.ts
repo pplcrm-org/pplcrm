@@ -15,6 +15,7 @@ import {
 } from '../../../../../../libs/common/src';
 import { env } from '../../../env';
 import { BadRequestError, NotFoundError } from '../../errors/app-errors';
+import { readCustomDomain } from '../../lib/custom-domain';
 import { hasPlanFeature } from '../../lib/plan-gate';
 import { publicOrgName } from '../../lib/public-tenant';
 import { SitesRepo, type SiteRow } from './repositories/sites.repo';
@@ -83,7 +84,11 @@ export class SitesController {
     if (!(await hasPlanFeature(this.repo.db, tenant.id, 'forms'))) return null;
 
     const ids = [row.main_form_id, row.updates_form_id, row.donation_form_id].filter((id): id is string => id != null);
-    const [orgName, forms] = await Promise.all([publicOrgName(tenant.id), this.repo.findForms(tenant.id, ids)]);
+    const [orgName, forms, ownDomain] = await Promise.all([
+      publicOrgName(tenant.id),
+      this.repo.findForms(tenant.id, ids),
+      readCustomDomain(this.repo.db, tenant.id),
+    ]);
     const openSlug = (id: string | null, donation: boolean): string | null => {
       const form = forms.find((candidate) => candidate.id === id);
       return form && form.status === 'published' && form.isDonation === donation ? form.slug : null;
@@ -100,6 +105,10 @@ export class SitesController {
       donationSlug: openSlug(row.donation_form_id, true),
       showEvents: row.show_events,
       showShifts: row.show_shifts,
+      canonicalUrl:
+        ownDomain?.status === 'active'
+          ? `https://${ownDomain.host}/`
+          : `https://${tenant.slug}.${env.publicBaseDomain.toLowerCase()}/`,
     };
   }
 

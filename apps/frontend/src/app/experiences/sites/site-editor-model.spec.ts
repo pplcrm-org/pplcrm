@@ -38,7 +38,7 @@ function saved(over: Partial<SiteDetail> = {}): SiteDetail {
 describe('the website editor’s form', () => {
   it.each([
     ['church', 'church'],
-    ['nonprofit', 'church'],
+    ['nonprofit', 'community'],
     ['campaign', 'campaign'],
     ['office', 'office'],
   ] as const)('starts a %s workspace on the %s template', (mode, template) => {

@@ -541,6 +541,8 @@ export type {
   SiteListing,
   SitePoint,
   SiteStatus,
+  SiteScheme,
+  SiteSchemeColour,
   SiteTemplate,
   SiteTemplateInfo,
 } from './lib/sites';
@@ -556,6 +558,8 @@ export {
   isSiteTemplate,
   normSiteContent,
   siteAccent,
+  siteScheme,
+  siteSchemeStyle,
 } from './lib/sites';
 export type { SaveSiteType } from './lib/schemas/sites.schema';
 export { SaveSiteObj, SiteContentObj } from './lib/schemas/sites.schema';

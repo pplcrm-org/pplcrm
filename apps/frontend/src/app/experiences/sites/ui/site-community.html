@@ -1,0 +1,176 @@
+@let content = text();
+<header class="site-wrap site-head">
+  <a class="site-brand" href="#top">{{ name() }}</a>
+  <nav class="site-nav" aria-label="On this page">
+    @if (points().length > 0) {
+    <a href="#work">{{ content.points_title || 'What we do' }}</a>
+    } @if (showsShifts()) {
+    <a href="#volunteer">{{ content.shifts_title || 'Volunteer' }}</a>
+    } @if (showsEvents()) {
+    <a href="#events">{{ content.events_title || 'Events' }}</a>
+    } @if (showsGiving()) {
+    <a class="site-btn" href="#give">{{ content.giving_title || 'Give' }}</a>
+    }
+  </nav>
+</header>
+
+<main id="top">
+  <section class="site-wrap site-opening">
+    <h1 class="site-display">{{ content.headline || name() }}</h1>
+    @if (content.intro) {
+    <p class="site-lead site-pre">{{ content.intro }}</p>
+    }
+  </section>
+
+  @if (showsMainForm() || showsShifts() || showsGiving()) {
+  <nav class="site-wrap site-doors" aria-label="What you can do here">
+    @if (showsMainForm()) {
+    <a class="site-door" href="#help">{{ content.form_title || 'Ask for help' }}</a>
+    } @if (showsShifts()) {
+    <a class="site-door site-door-alt" href="#volunteer">{{ content.shifts_title || 'Volunteer' }}</a>
+    } @if (showsGiving()) {
+    <a class="site-door site-door-soft" href="#give">{{ content.giving_title || 'Give' }}</a>
+    }
+  </nav>
+  } @if (points().length > 0) {
+  <section class="site-wrap site-split site-section" id="work">
+    @if (content.photo_url) {
+    <div class="site-photo-holder"><img class="site-photo" [src]="content.photo_url" alt="" /></div>
+    } @else if (preview()) {
+    <div class="site-photo-holder"><p class="site-photo site-placeholder">Your picture shows here.</p></div>
+    }
+    <div class="site-wide">
+      <h2 class="site-h2">{{ content.points_title || 'What we do' }}</h2>
+      <div class="site-rows mt-6">
+        @for (point of points(); track $index) {
+        <div class="site-row site-programme">
+          <h3 class="site-h3 site-row-when">{{ point.title }}</h3>
+          @if (point.text) {
+          <p class="site-text site-pre site-row-body">{{ point.text }}</p>
+          }
+        </div>
+        }
+      </div>
+    </div>
+  </section>
+  } @if (showsMainForm()) {
+  <section class="site-band site-band-grey" id="help">
+    <div class="site-wrap site-split site-section">
+      <div>
+        <h2 class="site-h2">{{ content.form_title || 'Ask for help' }}</h2>
+        @if (content.form_intro) {
+        <p class="site-text site-pre">{{ content.form_intro }}</p>
+        }
+      </div>
+      <div class="site-card site-form">
+        <pc-site-form
+          [slug]="site().mainFormSlug"
+          [tenant]="site().tenantSlug"
+          [preview]="preview()"
+          [inert]="formsInert()"
+        />
+      </div>
+    </div>
+  </section>
+  } @if (showsShifts()) {
+  <section class="site-band site-band-alt" id="volunteer">
+    <div class="site-wrap site-section">
+      <h2 class="site-h2">{{ content.shifts_title || 'Volunteer' }}</h2>
+      @if (content.shifts_intro) {
+      <p class="site-lead site-pre mt-0">{{ content.shifts_intro }}</p>
+      } @if (shifts().length > 0) {
+      <div class="site-grid mt-9">
+        @for (shift of shifts(); track shift.slug) {
+        <div class="site-card">
+          <div class="site-when">{{ shift.dayTime }}</div>
+          <h3 class="site-h3">{{ shift.name }}</h3>
+          @if (shift.description) {
+          <p class="line-clamp-3">{{ shift.description }}</p>
+          }
+          <div class="site-card-end">
+            <a class="site-btn site-btn-dark w-full" [href]="shift.href" [attr.target]="linkTarget()">
+              Take this shift<span class="sr-only"> for {{ shift.name }}</span>
+            </a>
+          </div>
+        </div>
+        }
+      </div>
+      } @else {
+      <p class="site-placeholder mt-9">Your upcoming volunteer shifts are listed here.</p>
+      }
+    </div>
+  </section>
+  } @if (showsEvents()) {
+  <section class="site-wrap site-section" id="events">
+    <h2 class="site-h2">{{ content.events_title || 'Events' }}</h2>
+    @if (events().length > 0) {
+    <div class="site-rows mt-6">
+      @for (event of events(); track event.slug) {
+      <div class="site-row">
+        <div class="site-row-when site-when">{{ event.dayTime }}</div>
+        <div class="site-row-body">
+          <div class="site-row-title">{{ event.name }}</div>
+          @if (event.location || event.description) {
+          <div class="site-text">{{ event.location || event.description }}</div>
+          }
+        </div>
+        <a [href]="event.href" [attr.target]="linkTarget()" [attr.aria-label]="'Details of ' + event.name">Details</a>
+      </div>
+      }
+    </div>
+    } @else {
+    <p class="site-placeholder mt-8">Your upcoming published events are listed here.</p>
+    }
+  </section>
+  } @if (showsGiving()) {
+  <section class="site-band" id="give">
+    <div class="site-wrap site-split site-split-center site-section">
+      <div>
+        <h2 class="site-h2">{{ content.giving_title || 'Give' }}</h2>
+        @if (content.giving_text) {
+        <p class="site-text site-pre">{{ content.giving_text }}</p>
+        }
+      </div>
+      <div>
+        <a class="site-btn site-btn-alt" [href]="donationUrl()" [attr.target]="linkTarget()">
+          {{ content.giving_button || 'Give' }}
+        </a>
+      </div>
+    </div>
+  </section>
+  }
+</main>
+
+<footer class="site-wrap site-split site-foot">
+  <div>
+    <div class="site-brand">{{ name() }}</div>
+    <p class="site-text mt-2">
+      @if (content.address) {
+      <span class="site-pre block">{{ content.address }}</span>
+      } @if (content.hours) {
+      <span class="site-pre block">{{ content.hours }}</span>
+      } @if (content.phone) {
+      <a class="block" [href]="phoneHref()">{{ content.phone }}</a>
+      } @if (content.email) {
+      <a class="block" [href]="emailHref()">{{ content.email }}</a>
+      }
+    </p>
+    @if (content.footer_note) {
+    <p class="site-note site-pre mt-4">{{ content.footer_note }}</p>
+    }
+  </div>
+  @if (showsUpdatesForm()) {
+  <div class="site-stack" id="updates">
+    <h2 class="site-h3">{{ content.updates_title || 'Get our news' }}</h2>
+    @if (content.updates_intro) {
+    <p class="site-text site-pre">{{ content.updates_intro }}</p>
+    }
+    <pc-site-form
+      [slug]="site().updatesFormSlug"
+      [tenant]="site().tenantSlug"
+      [preview]="preview()"
+      [inert]="formsInert()"
+    />
+  </div>
+  }
+</footer>

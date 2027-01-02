@@ -1,6 +1,6 @@
 ---
 name: pplcrm-website
-description: "The one-page public website of a workspace (`<org>.pplforms.com/`): the `sites` table (one row per workspace), the three templates (church / campaign / office) and their scoped styles, the `/website` editor, the public `GET /api/site` route, and how the page shows live forms, events, shifts and the donation page. USE WHEN editing anything under experiences/sites or the sites backend module, adding a template or a section, changing what the front page of the public domain shows, or embedding the live form in another page. EXAMPLES: 'add a fourth template', 'why is the website preview different from the live page', 'add a text to the website', 'the root of pplforms.com says Page not found'."
+description: "The one-page public website of a workspace (`<org>.pplforms.com/`): the `sites` table (one row per workspace), the six templates (church / campaign / office / community / issue / event) and their scoped styles, the `/website` editor, the public `GET /api/site` route, and how the page shows live forms, events, shifts and the donation page. USE WHEN editing anything under experiences/sites or the sites backend module, adding a template or a section, changing what the front page of the public domain shows, or embedding the live form in another page. EXAMPLES: 'add a fourth template', 'why is the website preview different from the live page', 'add a text to the website', 'the root of pplforms.com says Page not found'."
 ---
 
 # pplCRM one-page website
@@ -53,10 +53,27 @@ texts, not a page builder: there are no blocks to drag. Added 2027-01-01.
   inputs and the "is there anything to show" computeds. A template shows a section only when it has
   content; in the editor (`preview`) an empty place says what goes there.
 - The look is a **scoped DaisyUI theme**, not custom colour classes: `pc-site-view` renders
-  `.pc-site[data-site=<template>][data-theme=light]` with `--site-accent` set inline, and
-  `site-templates.css` maps `--color-primary` and friends from it. That is how the embedded DaisyUI
-  form controls take the template's look. The accent must be one of the template's four
-  (`SITE_TEMPLATE_INFO[template].accents`; the schema and the DB check both enforce a hex value).
+  `.pc-site[data-site=<template>][data-theme=light]` and `site-templates.css` maps `--color-primary`
+  and friends from the site's own properties. That is how the embedded DaisyUI form controls take the
+  template's look.
+- **Colour schemes.** A template has its own list (`SITE_TEMPLATE_INFO[template].schemes` in
+  `libs/common/src/lib/sites.ts`; the lists differ in length). A scheme is every colour of the page
+  chosen together: `accent` plus `colours` keyed by the `--site-*` property they set (`ink`, `soft`,
+  `ground`, `line`, `band`, `alt`, `alt-ink`, `rule`, `form-btn`, `band-btn`, `field-line`, `grey`…).
+  `pc-site-view` sets them all inline (`siteSchemeStyle(siteScheme(template, accent))`).
+  - **A site stores only the scheme's `accent`** (`sites.accent`, a hex value; the schema requires it
+    to be one of the template's). So an accent is a scheme's identity: never change or drop the
+    accent of a scheme in use, or those sites fall back to the first scheme. `sites.spec.ts` (common)
+    lists the ones that must stay.
+  - **In the style sheet, a colour that differs between schemes is a `var()`, never a value.** The
+    values in a template's block are its first scheme's, for a page drawn without one.
+  - **Text follows what it sits on:** inside `.site-band` it takes `--site-band-soft`; inside
+    `.site-card` (always white) it goes back to the page's own. A button on the dark band takes
+    `--site-band-btn` where the scheme's second colour is the band's own.
+  - **Adding a scheme:** add it to the template's list; `sites.spec.ts` holds every scheme to its
+    contrast (text on page, cards and bands; buttons against their band). Then look at it: the
+    numbers do not say whether it looks designed.
+
 - The CSS is a **global file** imported from `apps/frontend/src/styles.css`, because a component's
   styles may be 4 kB at most (`apps/frontend/project.json`). `styles.spec.ts` requires every class
   used in a template to be ruled there or be a Tailwind/DaisyUI class.
@@ -64,8 +81,27 @@ texts, not a page builder: there are no blocks to drag. Added 2027-01-01.
   panel. The preview is also drawn at `zoom: 0.6` (`.site-in-preview`) so the panel shows the desktop
   layout.
 - Fonts are self-hosted `@fontsource-variable/*` packages (Newsreader, Figtree, Archivo, Public
-  Sans). Do not load fonts from another host: the privacy page says public pages load nothing from
+  Sans, and the display faces Bricolage Grotesque for community, Fraunces for issue, Syne for
+  event). Do not load fonts from another host: the privacy page says public pages load nothing from
   third parties.
+
+- **Adding a template** needs: its name in `SITE_TEMPLATES`, an entry in `SITE_TEMPLATE_INFO` with
+  its schemes, a `defaultSiteContent` case, a component + HTML in `ui/`, a `@case` in
+  `site-view.ts`, a CSS block under `.pc-site[data-site='<name>']`, and a **migration** that
+  re-adds `chk_sites_template` with the new name (see `2027-01-04-site-templates.ts`). The common
+  spec checks every scheme's contrast; draw each scheme in a browser too.
+- **Template-only texts.** `quote` / `quote_by` show on `issue` and `directions` on `event`; the
+  editor asks for them only where `SITE_TEMPLATE_INFO[template].uses` says so. They are kept when
+  the template changes.
+- **The event template's date is live.** `SiteEvent.nextEvent` is the first upcoming published
+  event (when events are switched on); it fills the big date and, without a headline, the `h1`.
+  `laterEvents` is the rest. There is no stored date and no map (nothing loads from third parties).
+- `templateForMode`: a non-profit workspace starts on `community`.
+- **Two previews.** `[preview]="true"` is the editor's panel: drawn at `zoom: 0.6`, empty places say
+  what goes there, forms send nothing. `[inert]="true"` is the full-page preview (the **Preview**
+  button, an overlay in `site-editor.html`): the page exactly as a visitor gets it, at full size,
+  with forms that send nothing. Both draw the editor's current fields, saved or not. The phone
+  size is a 390px holder; it works because the site sizes itself by container units.
 
 ## The live form inside the page
 
@@ -117,9 +153,30 @@ Help article `custom-domain`; the block is `<pc-custom-domain>` in Workspace set
   loading script of `index.html`).
 - **Links pplCRM copies or emails** stay on the pplforms address. Both addresses work.
 
+## Search engines
+
+`index.html` says `noindex` for every page of the shell, and a crawler that reads `noindex` does not
+run the page's script, so the page cannot lift it alone. A published site is the one page meant to be
+found:
+
+- **The pplforms Worker** (`infra/pplforms-edge/src/site-page.ts`, called from `searchPage` in
+  `index.ts`) serves `/` of an organization's address with `index, follow`, the site's title,
+  description, picture and `<link rel="canonical">` in place of the shell's, when `GET /api/site`
+  answers with a site. Without one, or with the backend down, it serves the plain shell. It also
+  answers `/robots.txt` and `/sitemap.xml` there. `wrangler.toml` lists those three paths in
+  `run_worker_first`; without that the Worker never sees them.
+- **`PublicSite.canonicalUrl`** (backend, `SitesController.getPublic`) is the one address to list: the
+  workspace's own domain when it is live, else `<slug>.pplforms.com`. A former address and the other
+  domain point at it.
+- **The page** calls `PublicPageMeta.allowSearch(canonicalUrl)` once the site loads, so the head in
+  the browser agrees with the one the Worker sent. The title and description use the same order in
+  both places (name or organization; intro, headline, tagline): change one, change the other.
+- Form, event, shift and donation pages stay `noindex`, and the sitemap lists the front page only.
+- The Worker's head is tested against a cut-down shell. If `index.html`'s `<meta name="robots">` is
+  removed or renamed, `siteHead` returns null and the site silently goes back to hidden.
+
 ## Not built
 
 - A redirect from the pplforms address to the custom domain, and Apple Pay on a custom domain.
 
-- Search engines: `index.html` carries `noindex` for every page of the shell, the site included.
 - More than one page, a blog, or free-form blocks.

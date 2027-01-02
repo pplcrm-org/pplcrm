@@ -9,6 +9,12 @@ export interface SiteListingRow {
   location: string | null;
   /** "Oct 3" */
   day: string;
+  /** "3" */
+  dayNumber: string;
+  /** "October" */
+  month: string;
+  /** "Saturday, October" */
+  weekdayMonth: string;
   /** "Sat, Oct 3, 10:00 AM" */
   dayTime: string;
   /** "Saturday, October 3, 2026 · 10:00 AM – 12:00 PM EDT" */
@@ -18,7 +24,7 @@ export interface SiteListingRow {
 }
 
 /**
- * What the three templates share: the site, its live lists, and the parts of its text that are filled
+ * What the templates share: the site, its live lists, and the parts of its text that are filled
  * in. A template shows a line only when there is something to say, so a new site has no empty boxes.
  */
 @Directive()
@@ -30,6 +36,8 @@ export abstract class SiteTemplateView {
   public readonly donationUrl = input<string | null>(null);
   /** Inside the editor: forms send nothing, and places that are still empty say what goes there. */
   public readonly preview = input(false);
+  /** Shown to staff as a visitor would see it: nothing is added, but forms send nothing. */
+  public readonly inert = input(false);
 
   protected readonly text = computed(() => this.site().content);
   protected readonly name = computed(() => this.text().name || this.site().orgName);
@@ -47,7 +55,9 @@ export abstract class SiteTemplateView {
   protected readonly showsUpdatesForm = computed(() => this.site().updatesFormSlug !== null || this.preview());
   protected readonly showsGiving = computed(() => this.donationUrl() !== null);
   /** A link out of the editor opens beside it, so that the editor is not lost. */
-  protected readonly linkTarget = computed(() => (this.preview() ? '_blank' : null));
+  protected readonly linkTarget = computed(() => (this.preview() || this.inert() ? '_blank' : null));
+  /** Forms send nothing in the editor and in the full-page preview. */
+  protected readonly formsInert = computed(() => this.preview() || this.inert());
   protected readonly phoneHref = computed(() => `tel:${this.text().phone.replace(/[^\d+]/g, '')}`);
   protected readonly emailHref = computed(() => `mailto:${this.text().email}`);
 }

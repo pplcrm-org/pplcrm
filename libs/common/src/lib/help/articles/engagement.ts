@@ -857,32 +857,35 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
         title: 'Who can use it',
         text: 'Owners and Admins build the website, under [Website](/website). It is available on **Grassroots** and above, the plans that include Forms. If your workspace moves to the Free plan, the address shows “Page not found” until you upgrade again. Nothing is deleted.',
       },
-      { kind: 'h2', id: 'templates', text: 'The three templates' },
+      { kind: 'h2', id: 'templates', text: 'The six templates' },
       {
         kind: 'list',
         items: [
           '**Congregation.** For a church or other place of worship. It leads with your welcome and a picture, then service details, the week’s events, a visit form, giving and ways to serve.',
           '**Candidate.** For someone running for office. It leads with the candidate’s name and a supporter sign-up, then priorities, ways to help, events and donations.',
           '**Constituency office.** For an elected representative’s office. It leads with what the office helps with and a request form, then community events and contact details.',
+          '**Community organization.** For a non-profit, charity or association. It leads with your mission and a door to each thing a visitor can do (ask for help, volunteer, give), then what you do, a request form, shifts, events and giving.',
+          '**Single-issue campaign.** For one cause, such as a petition. It leads with the demand and the form to sign beside it, then the reasons, something a supporter said, the dates that matter, ways to help and donations.',
+          '**Event.** For one gathering. It leads with the date of your next published event and a form to reserve a place, then the schedule, how to get there, jobs on the day and giving.',
         ],
       },
       {
         kind: 'p',
-        text: 'Each template comes in four colours. You can change the template later: what you wrote is kept, and text you never changed is replaced by the new template’s starting text.',
+        text: 'Each template comes in several colour schemes of its own: five for Congregation and Community organization, seven for Candidate, and six each for Constituency office, Single-issue campaign and Event. A scheme sets every colour of the page together (the background, the text, the bands and the buttons), so the page looks designed in whichever you pick. You can change the template later: what you wrote is kept, and text you never changed is replaced by the new template’s starting text.',
       },
       { kind: 'h2', id: 'build', text: 'Build the page' },
       {
         kind: 'steps',
         items: [
           {
-            title: 'Choose a template and a colour',
+            title: 'Choose a template and its colours',
             detail:
-              'Open [Website](/website). pplCRM starts with the template for your kind of organization. The page on the right is the real page: it changes as you type.',
+              'Open [Website](/website). pplCRM starts with the template for your kind of organization. The page on the right is the real page: it changes as you type. To see it at full size before anyone else can, click **Preview** at the top: it shows the whole page as a visitor will see it, with what is in the fields now, and **Phone** shows it at the width of a phone. Nothing is saved or published by looking, and forms in the preview send nothing. Under **Colours**, click a swatch to see the page in that scheme; its name shows underneath.',
           },
           {
             title: 'Write the top of the page',
             detail:
-              'Fill in the headline and the introduction. Leave **Name** blank to show your organization’s name. The Congregation and Candidate templates take one picture: click **Upload picture**.',
+              'Fill in the headline and the introduction. Leave **Name** blank to show your organization’s name. Every template except Constituency office takes one picture: click **Upload picture**. On the Single-issue campaign template, **In someone’s words** adds a short quotation beside it. On the Event template, the date at the top comes from your next published event in [Events](/events), and **Getting there** is for how to arrive.',
           },
           {
             title: 'Choose the main form',
@@ -904,6 +907,20 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
             detail:
               'Click **Publish**. The page is then live at the address shown above the preview. **Copy** it for your emails, posters and social profiles.',
           },
+        ],
+      },
+      { kind: 'h2', id: 'search', text: 'Being found on Google and other search engines' },
+      {
+        kind: 'p',
+        text: 'A published website can be listed by search engines under its name, with the introduction as its description. Nothing needs switching on. A new page can take days or weeks to appear, and pplCRM cannot speed that up or promise a position.',
+      },
+      {
+        kind: 'list',
+        items: [
+          '**What search engines show:** the **Name** (or your organization’s name) as the title, and the **Introduction** as the description. Write an introduction that says who you are and where.',
+          '**One address is listed.** With a [domain of your own](/help/custom-domain) that is live, the page is listed under that domain; otherwise under your pplforms.com address.',
+          '**Your other pages stay unlisted.** Form, event, shift and donation pages are not offered to search engines. People reach them from your website or from a link you share.',
+          '**A page you take down** tells search engines to drop it. It can linger in results for a while.',
         ],
       },
       { kind: 'h2', id: 'change', text: 'Change it or take it down' },

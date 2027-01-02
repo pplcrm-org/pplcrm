@@ -1,6 +1,10 @@
 <div class="pc-page flex flex-col gap-5">
   <pc-grid-header title="Website" helpArticle="website">
-    @if (loaded() && !failed()) { @if (status() === 'published') {
+    @if (loaded() && !failed()) {
+    <button type="button" class="btn btn-ghost btn-sm" data-testid="open-preview" (click)="openFullPreview()">
+      <pc-icon name="eye" [size]="4" /> Preview
+    </button>
+    @if (status() === 'published') {
     <pc-status-badge type="success" size="sm">Live</pc-status-badge>
     <button type="button" class="btn btn-ghost btn-sm" [disabled]="saving()" (click)="unpublish()">Take down</button>
     <button type="button" class="btn btn-primary btn-sm" [disabled]="saving() || !hasChanges()" (click)="save()">
@@ -62,21 +66,23 @@
           </button>
           }
         </div>
-        <div class="mt-4 flex items-center gap-2" role="group" aria-label="Colour">
-          <span class="text-sm text-muted">Colour</span>
-          @for (accent of info().accents; track accent) {
+        <div class="mt-4 flex flex-wrap items-center gap-2" role="group" aria-label="Colours">
+          <span class="text-sm text-muted">Colours</span>
+          @for (scheme of info().schemes; track scheme.accent) {
+          <!-- Both colours of the scheme, so that the swatch looks like the page will. -->
           <button
             type="button"
-            class="size-7 rounded-full border-2"
-            [class.border-base-content]="payload().accent === accent"
-            [class.border-transparent]="payload().accent !== accent"
-            [style.background-color]="accent"
-            [attr.aria-label]="accentNames[accent] ?? accent"
-            [attr.title]="accentNames[accent] ?? accent"
-            [attr.aria-pressed]="payload().accent === accent"
-            (click)="chooseAccent(accent)"
+            class="size-8 rounded-full border border-base-300 ring-offset-2 ring-offset-base-100"
+            [class.ring-2]="payload().accent === scheme.accent"
+            [class.ring-base-content]="payload().accent === scheme.accent"
+            [style.background]="swatch(scheme)"
+            [attr.aria-label]="scheme.name"
+            [attr.title]="scheme.name"
+            [attr.aria-pressed]="payload().accent === scheme.accent"
+            (click)="chooseAccent(scheme.accent)"
           ></button>
           }
+          <span class="basis-full text-sm text-muted" data-testid="scheme-name">{{ schemeName() }}</span>
         </div>
       </pc-section>
 
@@ -167,6 +173,20 @@
         </div>
       </pc-section>
 
+      @if (info().uses.quote) {
+      <pc-section title="In someone’s words">
+        <div class="flex flex-col gap-3">
+          <pc-textarea
+            label="Quotation"
+            [formField]="form.quote"
+            [rows]="3"
+            hint="What someone affected said, with their permission. It shows beside the picture. Leave blank for none."
+          />
+          <pc-input label="Who said it" [formField]="form.quote_by" />
+        </div>
+      </pc-section>
+      }
+
       <pc-section title="Main form">
         <div class="flex flex-col gap-3">
           <pc-select
@@ -252,6 +272,13 @@
           <pc-textarea label="Address" [formField]="form.address" [rows]="2" autocomplete="off" />
           @if (info().uses.hours) {
           <pc-textarea label="Hours" [formField]="form.hours" [rows]="2" />
+          } @if (info().uses.directions) {
+          <pc-textarea
+            label="Getting there"
+            [formField]="form.directions"
+            [rows]="4"
+            hint="Transit, parking and access. It shows with the address."
+          />
           }
           <pc-input label="Phone" type="tel" [formField]="form.phone" autocomplete="off" />
           <pc-input label="Email" [formField]="form.email" autocomplete="off" />
@@ -279,5 +306,56 @@
       </div>
     </div>
   </div>
-  }
+
+  @if (fullPreview()) {
+  <!-- The whole page as a visitor will see it, with what is in the fields now. Nothing is saved or published. -->
+  <div
+    class="fixed inset-0 z-50 flex flex-col bg-base-200"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Preview of your website"
+    data-testid="full-preview"
+    (keydown.escape)="closeFullPreview()"
+  >
+    <div class="flex flex-wrap items-center gap-3 border-b border-line bg-base-100 px-4 py-2">
+      <p class="min-w-0 flex-1 text-sm text-base-content">
+        <span class="font-semibold">Preview.</span>
+        {{ fullPreviewNote() }}
+      </p>
+      <div class="join" role="group" aria-label="Screen size">
+        <button
+          type="button"
+          class="btn join-item btn-sm"
+          [class.btn-active]="previewWidth() === 'desktop'"
+          [attr.aria-pressed]="previewWidth() === 'desktop'"
+          (click)="previewWidth.set('desktop')"
+        >
+          Desktop
+        </button>
+        <button
+          type="button"
+          class="btn join-item btn-sm"
+          [class.btn-active]="previewWidth() === 'phone'"
+          [attr.aria-pressed]="previewWidth() === 'phone'"
+          (click)="previewWidth.set('phone')"
+        >
+          Phone
+        </button>
+      </div>
+      <button type="button" class="btn btn-primary btn-sm" data-testid="close-preview" (click)="closeFullPreview()">
+        Back to editing
+      </button>
+    </div>
+    <div class="min-h-0 flex-1 overflow-y-auto">
+      <div
+        class="mx-auto min-h-full bg-base-100"
+        [style.max-width]="previewWidth() === 'phone' ? '390px' : null"
+        [class.shadow-lg]="previewWidth() === 'phone'"
+        data-testid="full-preview-page"
+      >
+        <pc-site-view [site]="preview()" [inert]="true" />
+      </div>
+    </div>
+  </div>
+  } }
 </div>
