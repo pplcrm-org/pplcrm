@@ -177,6 +177,19 @@ describe('extractRefreshTokenSecret — selects the refresh token by account, ne
   });
 });
 
+/** Sign in and confirm the mailbox, as a person does who connects one for the first time. */
+async function connect(
+  service: MsOAuthService,
+  userId: string,
+  tenantId: string,
+  campaignId: string,
+  code = 'auth-code',
+): Promise<void> {
+  expect(await service.handleCallback(code, userId, tenantId, campaignId)).toBe('pending');
+  const pending = await service.getPending(tenantId, campaignId, userId);
+  await service.confirmPending(tenantId, campaignId, userId, pending?.id ?? '0');
+}
+
 describe('MsOAuthService — a refresh token is only ever stored for the account it belongs to', () => {
   const ctx = useTestTransaction();
 
@@ -244,7 +257,7 @@ describe('MsOAuthService — a refresh token is only ever stored for the account
       stubCache([ACCOUNT_A]);
       stubAuthenticatedAccount(ACCOUNT_A, 'access-A');
 
-      await new MsOAuthService(dbOnTransaction(ctx.trx), CONFIG).handleCallback('code', userId, tenantId, campaignId);
+      await connect(new MsOAuthService(dbOnTransaction(ctx.trx), CONFIG), userId, tenantId, campaignId);
 
       const row = await storedRow();
       expect(row?.ms_email).toBe(ACCOUNT_A.username);
@@ -258,7 +271,7 @@ describe('MsOAuthService — a refresh token is only ever stored for the account
       stubCache([ACCOUNT_A, ACCOUNT_B]);
       stubAuthenticatedAccount(ACCOUNT_B, 'access-B');
 
-      await new MsOAuthService(dbOnTransaction(ctx.trx), CONFIG).handleCallback('code', userId, tenantId, campaignId);
+      await connect(new MsOAuthService(dbOnTransaction(ctx.trx), CONFIG), userId, tenantId, campaignId);
 
       const row = await storedRow();
       // Setup guard: the row is for account B, so a wrong token below is the defect and not the fixture.
@@ -309,8 +322,8 @@ describe('MsOAuthService — a refresh token is only ever stored for the account
       // ONE service object for both tenants, as the callback route, the email-send route and the
       // tRPC router hold it.
       const service = new MsOAuthService(dbOnTransaction(ctx.trx), CONFIG);
-      await service.handleCallback('code-A', userId, tenantId, campaignId);
-      await service.handleCallback('code-B', other.userId, other.tenantId, other.campaignId);
+      await connect(service, userId, tenantId, campaignId, 'code-A');
+      await connect(service, other.userId, other.tenantId, other.campaignId, 'code-B');
 
       // Two connections used two MSAL clients, and neither client ever held two accounts.
       expect([...accountsHeldByClient.values()]).toEqual([[ACCOUNT_A], [ACCOUNT_B]]);

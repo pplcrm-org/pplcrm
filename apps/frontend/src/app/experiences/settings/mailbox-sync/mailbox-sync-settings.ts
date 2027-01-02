@@ -1,4 +1,4 @@
-import { loadFailureReason } from '@frontend/services/api/user-message';
+import { getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
 import { Component, OnInit, inject, signal, DestroyRef, computed, effect, input, untracked } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { Icon } from '@icons/icon';
@@ -34,6 +34,15 @@ interface MailboxStatus {
   lastSyncErrorAt?: Date | string | null;
   /** True when the provider refuses the stored permission and the user must connect again. */
   needsReconnect?: boolean;
+  /** The mailbox this person signed in to and has not confirmed yet. Nothing of it is synced. */
+  pending?: PendingMailbox | null;
+}
+
+interface PendingMailbox {
+  id: string;
+  email: string | null;
+  /** The address is also this person's own pplCRM login. */
+  isOwnLogin: boolean;
 }
 
 /** The connection of one campaign's mailbox with Google or Microsoft: connect, sync, disconnect. */
@@ -86,6 +95,8 @@ export class MailboxSyncSettings extends TRPCService implements OnInit {
   /** Reads the status. A status that could not be read is not "not connected". */
   protected readonly statusLoad = createLoadingGate();
   protected readonly isConnecting = signal(false);
+  /** The answer to "Is this the right mailbox?" is being saved. */
+  protected readonly isAnswering = signal(false);
   protected readonly isSyncing = signal(false);
   protected readonly connectError = signal<string | null>(null);
   protected readonly lastSyncResult = signal<{ inserted: number } | null>(null);
@@ -144,6 +155,36 @@ export class MailboxSyncSettings extends TRPCService implements OnInit {
     } catch {
       this.connectError.set(`We couldn’t open the ${this.provider()} sign-in page. Try again.`);
       this.isConnecting.set(false);
+    }
+  }
+
+  /** Connect the mailbox on screen. Only now does its mail start to arrive in the team's inbox. */
+  protected async confirmPending(pending: PendingMailbox): Promise<void> {
+    await this.answerPending(async (campaignId) => {
+      await this.sync.confirmConnection.mutate({ campaignId, pendingId: pending.id });
+      this.alertSvc.showSuccess(`${this.provider()} account connected.`);
+    }, 'We couldn’t connect the mailbox. Try again.');
+  }
+
+  protected async cancelPending(pending: PendingMailbox): Promise<void> {
+    await this.answerPending(async (campaignId) => {
+      await this.sync.cancelConnection.mutate({ campaignId, pendingId: pending.id });
+    }, 'We couldn’t cancel the connection. Try again.');
+  }
+
+  private async answerPending(send: (campaignId: string) => Promise<void>, failed: string): Promise<void> {
+    const campaignId = this.campaignId();
+    this.isAnswering.set(true);
+    try {
+      await send(campaignId);
+    } catch (err) {
+      this.alertSvc.showError(getUserErrorMessage(err, failed));
+    }
+    // Also after a failure: the sign-in may have expired or been replaced by a newer one.
+    try {
+      if (this.target()?.id === campaignId) await this.loadStatus();
+    } finally {
+      this.isAnswering.set(false);
     }
   }
 

@@ -85,7 +85,9 @@ const msSyncCallbackRoute: FastifyPluginCallback = (fastify, _opts, done) => {
 
     try {
       const oauthSvc = getOAuthService();
-      await oauthSvc.handleCallback(code, userId, tenantId, campaignId);
+      const result = await oauthSvc.handleCallback(code, userId, tenantId, campaignId);
+      // The settings page reads from the status that a mailbox waits to be confirmed.
+      if (result === 'pending') return reply.redirect(returnBase);
       return reply.redirect(`${returnBase}${sep(returnBase)}ms_connected=1`);
     } catch (err) {
       // Log the real cause server-side; never reflect internal error text back

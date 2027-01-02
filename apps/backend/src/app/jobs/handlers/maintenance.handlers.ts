@@ -635,6 +635,18 @@ export async function handlePruneRetention(db: Kysely<Models>): Promise<void> {
     return res.numAffectedRows ?? 0n;
   });
 
+  // Mailbox sign-ins nobody confirmed. They hold tokens, so they go as soon as they are of no use.
+  const prunedPendingMailboxes = await deleteInBatches(db, async (trx) => {
+    const res = await sql`
+      DELETE FROM pending_mailbox_connections
+      WHERE ctid IN (
+        SELECT ctid FROM pending_mailbox_connections
+        WHERE expires_at < now()
+        LIMIT ${RETENTION_BATCH})
+    `.execute(trx);
+    return res.numAffectedRows ?? 0n;
+  });
+
   // Volunteers' ended device sessions, approval and organizer links, and street claims.
   let prunedVolunteerAccess = 0n;
   for (const table of VOLUNTEER_ACCESS_TABLES) {
@@ -674,6 +686,7 @@ export async function handlePruneRetention(db: Kysely<Models>): Promise<void> {
       prunedCompanionOps: prunedCompanionOps.toString(),
       prunedDonorPortalLinks: prunedDonorPortalLinks.toString(),
       prunedRateLimits: prunedRateLimits.toString(),
+      prunedPendingMailboxes: prunedPendingMailboxes.toString(),
       prunedVolunteerAccess: prunedVolunteerAccess.toString(),
       prunedExports: prunedExports.rows,
       exportBlobDeleteFailures: prunedExports.blobFailures,

@@ -43,6 +43,8 @@ function getServices() {
 // Campaigns §15 — mailbox connections are per-campaign. The active context is
 // supplied by the client (the same activeCampaignId() it passes everywhere).
 const campaignInput = z.object({ campaignId: idSchema });
+/** `pendingId` names the sign-in on screen, so a newer one is not confirmed unseen. */
+const pendingInput = z.object({ campaignId: idSchema, pendingId: idSchema });
 
 // Connecting, disconnecting and resetting a mailbox change it for everyone in its campaign, so only
 // Admins and Owners may do it, like the rest of Workspace settings. Reading the status and fetching
@@ -85,6 +87,7 @@ function getConnectionStatus() {
         lastSyncErrorAt: null,
         needsReconnect: false,
         syncing: false,
+        pending: null,
       };
     }
     const { oauthSvc } = getServices();
@@ -104,7 +107,28 @@ function getConnectionStatus() {
       configured: true,
       ...status,
       syncing: !!activeJob,
+      // Only for the person who signed in: the address may be their personal one.
+      pending: await oauthSvc.getPending(ctx.auth.tenant_id, input.campaignId, ctx.auth.user_id),
     };
+  });
+}
+
+/** The person saw the address they signed in to and lets the team read that mailbox. */
+function confirmConnection() {
+  return adminOrOwnerProcedure.input(pendingInput).mutation(async ({ ctx, input }) => {
+    await assertPlanFeature(BaseRepository.dbInstance, ctx.auth.tenant_id, 'inbox');
+    const { oauthSvc } = getServices();
+    await oauthSvc.confirmPending(ctx.auth.tenant_id, input.campaignId, ctx.auth.user_id, input.pendingId);
+    return { success: true };
+  });
+}
+
+/** Not plan-gated, like `disconnect`: it takes a credential out of service. */
+function cancelConnection() {
+  return adminOrOwnerProcedure.input(pendingInput).mutation(async ({ ctx, input }) => {
+    const { oauthSvc } = getServices();
+    await oauthSvc.cancelPending(ctx.auth.tenant_id, input.campaignId, ctx.auth.user_id, input.pendingId);
+    return { success: true };
   });
 }
 
@@ -188,6 +212,8 @@ function resetSync() {
 export const MsSyncRouter = router({
   getAuthUrl: getAuthUrl(),
   getConnectionStatus: getConnectionStatus(),
+  confirmConnection: confirmConnection(),
+  cancelConnection: cancelConnection(),
   syncNow: syncNow(),
   disconnect: disconnect(),
   resetSync: resetSync(),

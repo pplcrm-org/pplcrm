@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { env } from '../../env';
 import { defaultSiteContent } from '../../../../../libs/common/src';
 import { CustomFieldsRouter } from '../modules/custom-fields/trpc.router';
 import { PersonsRouter } from '../modules/persons/trpc.router';
@@ -8,6 +9,7 @@ import { EmailsRouter } from '../modules/emails/trpc.router';
 import { FilesRouter } from '../modules/files/trpc.router';
 import { ExportsRouter } from '../modules/exports/trpc.router';
 import { NewslettersRouter } from '../modules/newsletters/trpc.router';
+import { MsSyncRouter } from '../modules/ms-sync/trpc.router';
 import { SitesRouter } from '../modules/sites/trpc.router';
 import { BaseRepository } from './base.repo';
 import { hashToken } from './token-hash';
@@ -761,6 +763,40 @@ describe('Cross-tenant API isolation (IDOR probe)', () => {
 
       expect(written.ok).toBe(false);
       expect(await owner.list()).toEqual([{ id, name, field_type: 'text', choices: [] }]);
+    });
+  });
+
+  describe('mailbox sign-in that waits to be confirmed', () => {
+    const credentials = { id: env.msClientId, secret: env.msClientSecret };
+    beforeAll(() => Object.assign(env, { msClientId: 'test-id', msClientSecret: 'test-secret' }));
+    afterAll(() => Object.assign(env, { msClientId: credentials.id, msClientSecret: credentials.secret }));
+
+    it("never shows, connects or cancels another tenant's", async () => {
+      const email = `waiting-${rand()}@example.com`;
+      const { id } = await db
+        .insertInto('pending_mailbox_connections')
+        .values({
+          tenant_id: tenantB.tenantId,
+          campaign_id: tenantB.campaignId,
+          provider: 'ms',
+          user_id: tenantB.userId,
+          email,
+          access_token: 'a',
+          refresh_token: 'r',
+          token_expires_at: new Date(),
+          expires_at: new Date(Date.now() + 60_000),
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      const input = { campaignId: tenantB.campaignId, pendingId: String(id) };
+
+      const caller = MsSyncRouter.createCaller(ctxFor(tenantA));
+      expect(payloadContains(await settle(caller.getConnectionStatus(input)), email)).toBe(false);
+      expect((await settle(caller.confirmConnection(input))).ok).toBe(false);
+      await settle(caller.cancelConnection(input));
+
+      const own = await MsSyncRouter.createCaller(ctxFor(tenantB)).getConnectionStatus(input);
+      expect(own).toMatchObject({ connected: false, pending: { id: String(id), email } });
     });
   });
 

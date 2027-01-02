@@ -106,6 +106,7 @@ export interface Models {
   user_activity: UserActivity;
   ms_oauth_tokens: MsOauthTokens;
   google_oauth_tokens: GoogleOauthTokens;
+  pending_mailbox_connections: PendingMailboxConnections;
   data_imports: DataImports;
   companies: Companies;
   files: Files;
@@ -2091,6 +2092,24 @@ export interface GoogleOauthTokens {
   last_sync_error_at: Timestamp | null;
   created_at: Generated<Timestamp>;
   updated_at: Generated<Timestamp>;
+}
+
+/** A mailbox sign-in that waits for the person to confirm the address. Nothing syncs from it. */
+export interface PendingMailboxConnections {
+  id: Generated<string>;
+  tenant_id: string;
+  campaign_id: string;
+  provider: string;
+  /** Who signed in. Only this person can confirm or cancel. */
+  user_id: string;
+  email: string | null;
+  access_token: string;
+  refresh_token: string;
+  /** When the access token expires. */
+  token_expires_at: Timestamp;
+  /** Until when the sign-in can be confirmed. */
+  expires_at: Timestamp;
+  created_at: Generated<Timestamp>;
 }
 
 export interface TaskComments extends RecordType {

@@ -79,6 +79,7 @@ apps/
           2027-01-03-custom-domain.ts
           2027-01-04-site-templates.ts
           2027-01-05-notification-volunteer.ts
+          2027-01-06-pending-mailbox-connections.ts
           schema.sql
         config/
           email-folders.config.ts
@@ -580,6 +581,7 @@ apps/
               email-ingester.service.ts
               inline-image-urls.ts
               mailbox-reconnect.ts
+              pending-mailbox.ts
               sync-retry-list.ts
             controller.ts
             inbox-campaign-scope.ts

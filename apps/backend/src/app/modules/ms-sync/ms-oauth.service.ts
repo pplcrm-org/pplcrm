@@ -1,7 +1,11 @@
 import type { AuthorizationCodeRequest } from '@azure/msal-node';
 import { ConfidentialClientApplication } from '@azure/msal-node';
-import type { Insertable, Kysely } from 'kysely';
-import type { Models, MsOauthTokens } from '../../../../../../libs/common/src/lib/kysely.models';
+import type { Insertable, Kysely, Selectable, Transaction } from 'kysely';
+import type {
+  Models,
+  MsOauthTokens,
+  PendingMailboxConnections,
+} from '../../../../../../libs/common/src/lib/kysely.models';
 import { PreconditionFailedError } from '../../errors/app-errors';
 import { decryptSecret, encryptSecret } from '../../lib/secret-crypto';
 import {
@@ -10,6 +14,16 @@ import {
   renewalFailedError,
   reportReconnectRequired,
 } from '../emails/services/mailbox-reconnect';
+import {
+  findPendingMailbox,
+  holdPendingMailbox,
+  isSameMailbox,
+  pendingMailboxGoneError,
+  takePendingMailbox,
+  type MailboxCallbackResult,
+  type PendingMailbox,
+  type PendingMailboxTokens,
+} from '../emails/services/pending-mailbox';
 
 export const NEEDS_FULL_SYNC = JSON.stringify({ _needs_full_sync: true });
 
@@ -117,7 +131,16 @@ export class MsOAuthService {
     });
   }
 
-  public async handleCallback(code: string, connectedBy: string, tenantId: string, campaignId: string): Promise<void> {
+  /**
+   * Finish a sign-in. A mailbox that is new to this campaign is only held until {@link confirmPending},
+   * so that its mail does not reach the team before the person has seen which address it is.
+   */
+  public async handleCallback(
+    code: string,
+    connectedBy: string,
+    tenantId: string,
+    campaignId: string,
+  ): Promise<MailboxCallbackResult> {
     const request: AuthorizationCodeRequest = {
       code,
       scopes: MS_SCOPES,
@@ -145,53 +168,105 @@ export class MsOAuthService {
       throw new Error('Consent required to obtain refresh token. Please disconnect and reconnect.');
     }
 
-    // Encrypt the mailbox tokens at the DB write boundary (both the insert values
-    // and the onConflict update below read these fields).
-    const insertObj: Insertable<MsOauthTokens> = {
-      tenant_id: tenantId,
-      campaign_id: campaignId,
-      user_id: connectedBy,
+    const msEmail = response.account.username || null;
+    // Encrypt the mailbox tokens at the DB write boundary: both tables hold them encrypted.
+    const tokens: PendingMailboxTokens = {
+      email: msEmail,
       access_token: encryptSecret(response.accessToken),
       refresh_token: encryptSecret(refreshTokenPlain),
-      expires_at: expiresAt,
-      ms_email: response.account?.username ?? null,
-      delta_link: NEEDS_FULL_SYNC,
-      synced_at: null,
+      token_expires_at: expiresAt,
     };
 
-    // Wrap the token upsert and initial sync job in a transaction (transactional outbox pattern)
-    await this.db.transaction().execute(async (trx) => {
-      await trx
-        .insertInto('ms_oauth_tokens')
-        .values(insertObj)
-        .onConflict((oc) =>
-          oc.columns(['tenant_id', 'campaign_id']).doUpdateSet({
-            user_id: connectedBy,
-            access_token: insertObj.access_token,
-            refresh_token: insertObj.refresh_token,
-            expires_at: insertObj.expires_at,
-            ms_email: insertObj.ms_email,
-            delta_link: NEEDS_FULL_SYNC,
-            synced_at: null,
-            last_sync_error: null,
-            last_sync_error_at: null,
-            updated_at: new Date(),
-          }),
-        )
-        .execute();
+    // Signing in again to the mailbox this campaign already has shows the team nothing new.
+    const current = await this.db
+      .selectFrom('ms_oauth_tokens')
+      .select('ms_email')
+      .where('tenant_id', '=', tenantId)
+      .where('campaign_id', '=', campaignId)
+      .executeTakeFirst();
+    if (!isSameMailbox(current?.ms_email, msEmail)) {
+      await holdPendingMailbox(this.db, { tenantId, campaignId, userId: connectedBy, provider: 'ms' }, tokens);
+      return 'pending';
+    }
 
-      await trx
-        .insertInto('background_jobs')
-        .values({
-          tenant_id: tenantId,
-          queue: 'default',
-          status: 'pending',
-          payload: JSON.stringify({ type: 'ms_sync', tenantId, campaignId, requestedBy: connectedBy }),
-          run_at: new Date(),
-          max_attempts: 3,
-        })
-        .execute();
+    await this.db
+      .transaction()
+      .execute(async (trx) => this.storeConnection(trx, { tenantId, campaignId, userId: connectedBy }, tokens));
+    return 'connected';
+  }
+
+  /** The sign-in this person still has to confirm for the campaign, if any. */
+  public async getPending(tenantId: string, campaignId: string, userId: string): Promise<PendingMailbox | null> {
+    return findPendingMailbox(this.db, { tenantId, campaignId, userId, provider: 'ms' });
+  }
+
+  /** Connect the mailbox the person signed in to, and start its first sync. */
+  public async confirmPending(tenantId: string, campaignId: string, userId: string, id: string): Promise<void> {
+    await this.db.transaction().execute(async (trx) => {
+      const pending = await takePendingMailbox(trx, { tenantId, campaignId, userId, provider: 'ms' }, id);
+      if (!pending) throw pendingMailboxGoneError();
+      await this.storeConnection(trx, { tenantId, campaignId, userId }, pending);
     });
+  }
+
+  /** Forget the mailbox the person signed in to. Cancelling one that is already gone changes nothing. */
+  public async cancelPending(tenantId: string, campaignId: string, userId: string, id: string): Promise<void> {
+    await takePendingMailbox(this.db, { tenantId, campaignId, userId, provider: 'ms' }, id);
+  }
+
+  /** Save the connection and queue its first sync, in the caller's transaction (transactional outbox pattern). */
+  private async storeConnection(
+    trx: Transaction<Models>,
+    owner: { tenantId: string; campaignId: string; userId: string },
+    tokens: Pick<Selectable<PendingMailboxConnections>, keyof PendingMailboxTokens>,
+  ): Promise<void> {
+    const row = {
+      tenant_id: owner.tenantId,
+      campaign_id: owner.campaignId,
+      user_id: owner.userId,
+      access_token: tokens.access_token,
+      refresh_token: tokens.refresh_token,
+      expires_at: tokens.token_expires_at,
+      ms_email: tokens.email,
+      delta_link: NEEDS_FULL_SYNC,
+      synced_at: null,
+    } satisfies Insertable<MsOauthTokens>;
+
+    await trx
+      .insertInto('ms_oauth_tokens')
+      .values(row)
+      .onConflict((oc) =>
+        oc.columns(['tenant_id', 'campaign_id']).doUpdateSet({
+          user_id: row.user_id,
+          access_token: row.access_token,
+          refresh_token: row.refresh_token,
+          expires_at: row.expires_at,
+          ms_email: row.ms_email,
+          delta_link: NEEDS_FULL_SYNC,
+          synced_at: null,
+          last_sync_error: null,
+          last_sync_error_at: null,
+          updated_at: new Date(),
+        }),
+      )
+      .execute();
+
+    await trx
+      .insertInto('background_jobs')
+      .values({
+        tenant_id: row.tenant_id,
+        queue: 'default',
+        status: 'pending',
+        payload: JSON.stringify({
+          type: 'ms_sync',
+          tenantId: row.tenant_id,
+          campaignId: row.campaign_id,
+          requestedBy: row.user_id,
+        }),
+        run_at: new Date(),
+        max_attempts: 3,
+      })
+      .execute();
   }
 
   /** `forceRefresh` asks for a new access token even when the stored one has not expired. */
