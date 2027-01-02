@@ -15,6 +15,5 @@ export const SitesRouter = router({
   publish: editProcedure.mutation(({ ctx }) => sites.publish(ctx.auth)),
   unpublish: editProcedure.mutation(({ ctx }) => sites.unpublish(ctx.auth)),
   sharePreview: editProcedure.mutation(({ ctx }) => sites.sharePreview(ctx.auth)),
-  // Turning the link off is never refused for the plan: a workspace that moved to Free can still close it.
-  stopPreview: adminOrOwnerProcedure.mutation(({ ctx }) => sites.stopPreview(ctx.auth)),
+  stopPreview: editProcedure.mutation(({ ctx }) => sites.stopPreview(ctx.auth)),
 });
