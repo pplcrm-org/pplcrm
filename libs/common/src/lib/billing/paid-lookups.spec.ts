@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   addressLookupsPerMonth,
   effectivePlanKeyForFeature,
+  looksUpEveryAddress,
   workspaceAllowsFeature,
   workspaceAllowsGeocoding,
 } from './plans';
@@ -25,6 +26,21 @@ describe('what a plan pays for', () => {
     // A map is of no use for addresses without a position, so both come with the same plans.
     expect(workspaceAllowsFeature(access, 'boundaryMaps')).toBe(lookups > 0);
   });
+
+  it.each([
+    ['movement', true, null, true],
+    ['grassroots', true, null, true],
+    ['enterprise', false, null, true],
+    ['free', false, new Date('2026-08-01T00:00:00Z'), true],
+    ['movement', false, null, false],
+    ['grassroots', false, null, false],
+    ['free', true, null, false],
+  ])(
+    'on %s with the add-on %s, demo since %s: looks up every address is %s',
+    (plan, campaignAddon, demoModeAt, all) => {
+      expect(looksUpEveryAddress({ plan, demoModeAt, campaignAddon })).toBe(all);
+    },
+  );
 
   it('opens every feature in demo mode except the API, which stays with the plan that is paid', () => {
     const demo = new Date('2026-08-01T00:00:00Z');

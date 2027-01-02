@@ -1,13 +1,16 @@
 import { Location } from '@angular/common';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
-import { vi, describe, beforeEach, it, expect } from 'vitest';
+import { vi, describe, beforeEach, afterEach, it, expect } from 'vitest';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ConfirmDialogService } from '@uxcommon/components/confirm-dialog.service';
 import { GOOGLE_MAPS_LOADER } from '@uxcommon/components/map/google-maps-loader';
 import { HouseholdsService } from '../services/households-service';
 import { HouseholdView } from './household-view';
+import { signal } from '@angular/core';
+import { CAN_WRITE } from '@uxcommon/write-access';
+import { AuthService } from '../../../auth/auth-service';
 import { UserService } from '../../../services/user.service';
 import { PersonsService } from '@experiences/persons/services/persons-service';
 import { ActivityService } from '@experiences/activity/services/activity.service';
@@ -46,9 +49,13 @@ let mockPersonsSvc: any;
 let mockActivitySvc: any;
 let mockCampaignContext: any;
 let mockDeliveriesSvc: any;
+const user = signal<any>({ tenant_plan: 'movement' });
+const canWrite = signal(true);
 
 describe('HouseholdView', () => {
   beforeEach(async () => {
+    user.set({ tenant_plan: 'movement' });
+    canWrite.set(true);
     mockUserService = {
       getUsers: vi.fn().mockResolvedValue([{ id: 'u1', first_name: 'Admin' }]),
     };
@@ -57,6 +64,7 @@ describe('HouseholdView', () => {
       getById: vi.fn().mockResolvedValue(mockHouseholdData),
       getPeopleCount: vi.fn().mockResolvedValue(3),
       getLastCanvass: vi.fn().mockResolvedValue(null),
+      lookUpOpened: vi.fn(),
     };
 
     mockPersonsSvc = {
@@ -134,6 +142,8 @@ describe('HouseholdView', () => {
         { provide: ActivatedRoute, useValue: mockActivatedRoute },
         { provide: GOOGLE_MAPS_LOADER, useValue: mockLoader },
         { provide: UserService, useValue: mockUserService },
+        { provide: AuthService, useValue: { getUserSignal: () => user } },
+        { provide: CAN_WRITE, useValue: canWrite },
         { provide: PersonsService, useValue: mockPersonsSvc },
         { provide: ActivityService, useValue: mockActivitySvc },
         { provide: CampaignContextService, useValue: mockCampaignContext },
@@ -145,6 +155,84 @@ describe('HouseholdView', () => {
     component = fixture.componentInstance;
     fixture.componentRef.setInput('id', '123');
     fixture.detectChanges();
+  });
+
+  describe('address lookup when the page is opened', () => {
+    const notLookedUp = { ...mockHouseholdData, lat: null, lng: null, geocoding_status: 'skipped' };
+    const located = { ...mockHouseholdData, geocoding_status: 'success' };
+
+    afterEach(() => vi.useRealTimers());
+
+    async function open(record: unknown): Promise<void> {
+      vi.useFakeTimers();
+      mockHouseholdsSvc.getById.mockReset().mockResolvedValueOnce(record).mockResolvedValue(located);
+      await component['loadAllData']('123');
+      await vi.advanceTimersByTimeAsync(0);
+    }
+
+    it('looks the address up and shows the pin without a reload', async () => {
+      mockHouseholdsSvc.lookUpOpened.mockResolvedValue({ geocoding_status: 'pending', geocoding_over_limit: false });
+      await open(notLookedUp);
+
+      expect(mockHouseholdsSvc.lookUpOpened).toHaveBeenCalledExactlyOnceWith('123');
+      expect(component['household']()?.geocoding_status).toBe('pending');
+      expect(component['hasMap']()).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(component['hasMap']()).toBe(true);
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(mockHouseholdsSvc.getById).toHaveBeenCalledTimes(2);
+    });
+
+    it('shows the pin of an official address file also when the lookups are used up', async () => {
+      mockHouseholdsSvc.lookUpOpened.mockResolvedValue({ geocoding_status: 'pending', geocoding_over_limit: true });
+      await open(notLookedUp);
+      expect(component['waitingForDailyLimit']()).toBe(true);
+
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(component['hasMap']()).toBe(true);
+      expect(component['waitingForDailyLimit']()).toBe(false);
+    });
+
+    it('stops asking when the address really waits for a later day', async () => {
+      mockHouseholdsSvc.lookUpOpened.mockResolvedValue({ geocoding_status: 'pending', geocoding_over_limit: true });
+      vi.useFakeTimers();
+      const waiting = { ...notLookedUp, geocoding_status: 'pending', geocoding_over_limit: true };
+      mockHouseholdsSvc.getById.mockReset().mockResolvedValue(waiting);
+      await component['loadAllData']('123');
+      await vi.advanceTimersByTimeAsync(600_000);
+      const calls = mockHouseholdsSvc.getById.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(600_000);
+
+      expect(component['waitingForDailyLimit']()).toBe(true);
+      expect(mockHouseholdsSvc.getById).toHaveBeenCalledTimes(calls);
+    });
+
+    it('says when the pin is not at the exact door, and asks for a better one', async () => {
+      mockHouseholdsSvc.lookUpOpened.mockResolvedValue({ geocoding_status: 'success', geocoding_over_limit: false });
+      const electoral_areas = [{ set_label: 'Ridings', name: 'Ottawa Centre', unconfirmed: true }];
+      await open({ ...located, type: 'approximate', electoral_areas });
+      fixture.detectChanges();
+      expect(mockHouseholdsSvc.lookUpOpened).toHaveBeenCalledOnce();
+      expect(fixture.nativeElement.textContent).toContain('Ottawa Centre (not confirmed)');
+      expect(fixture.nativeElement.textContent).toContain('close to a border');
+      expect(fixture.nativeElement.textContent).toContain('Approximate location');
+      expect(fixture.nativeElement.textContent).toContain('near this address, not at the exact door');
+    });
+
+    it.each([
+      ['with the Campaign add-on', { tenant_plan: 'movement', tenant_campaign_addon: true }, true, notLookedUp],
+      ['on Grassroots', { tenant_plan: 'grassroots' }, true, notLookedUp],
+      ['for a Viewer', { tenant_plan: 'movement' }, false, notLookedUp],
+      ['for a located household', { tenant_plan: 'movement' }, true, located],
+      ['for a failed address', { tenant_plan: 'movement' }, true, { ...notLookedUp, geocoding_status: 'failed' }],
+    ])('asks for nothing %s', async (_case, who, mayWrite, record) => {
+      user.set(who);
+      canWrite.set(mayWrite);
+      await open(record);
+
+      expect(mockHouseholdsSvc.lookUpOpened).not.toHaveBeenCalled();
+    });
   });
 
   it('should initialize and load household details, people count, and last canvass', async () => {

@@ -158,6 +158,8 @@ export interface Models {
   household_districts: HouseholdDistricts;
   campaign_areas: CampaignAreas;
   geocode_cache: GeocodeCache;
+  address_sources: AddressSources;
+  address_points: AddressPoints;
   dashboard_stats_snapshots: DashboardStatsSnapshots;
 }
 
@@ -573,6 +575,8 @@ export interface HouseholdDistricts {
   set_id: string;
   name: string;
   code: string | null;
+  /** The position is approximate and close to a border of this area. */
+  unconfirmed: Generated<boolean>;
   matched_at: Generated<Timestamp>;
 }
 
@@ -621,6 +625,33 @@ export interface GeocodeCache {
   formatted_address: string | null;
   type: string | null;
   looked_up_at: Generated<Timestamp>;
+}
+
+/** Global (non-tenant): one official address file, see lib/gis/address-data. */
+export interface AddressSources {
+  slug: string;
+  country: string;
+  region: string;
+  /** Names that stand for the whole area of this file, in the spelling of `placeKey`. */
+  places: string[];
+  /** The positions may be well away from the door. */
+  approximate: boolean;
+  point_count: number;
+  loaded_at: Generated<Timestamp>;
+}
+
+/** Global (non-tenant): where the official files put each address. Public data, nothing a workspace entered. */
+export interface AddressPoints {
+  id: Generated<string>;
+  source: string;
+  /** With its letter and without spaces: "120A". */
+  street_number: string;
+  /** In the spelling of `streetKey`. */
+  street: string;
+  places: string[];
+  postal_code: string | null;
+  lat: number;
+  lng: number;
 }
 
 interface MapCampaignsUsers extends Omit<JunctionRecordType, 'createdby_id' | 'updatedby_id'> {

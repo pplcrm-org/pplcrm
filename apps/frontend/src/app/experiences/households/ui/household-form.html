@@ -160,7 +160,11 @@
                     [status]="h.geocoding_status"
                     (queued)="onLookupQueued($event)"
                   ></pc-geocode-retry>
-                  <pc-geocode-chip [status]="h.geocoding_status" [overLimit]="waitingForDailyLimit()"></pc-geocode-chip>
+                  <pc-geocode-chip
+                    [status]="h.geocoding_status"
+                    [overLimit]="waitingForDailyLimit()"
+                    [approximate]="approximate()"
+                  ></pc-geocode-chip>
                 </span>
               </dd>
             </div>
@@ -181,7 +185,7 @@
               @for (area of electoralAreas(); track area.setLabel + '/' + area.name) {
               <div class="flex items-start justify-between gap-4">
                 <dt class="text-muted">{{ area.setLabel || 'Boundary' }}</dt>
-                <dd class="text-right font-medium">{{ area.name }}</dd>
+                <dd class="text-right font-medium">{{ area.name }}{{ area.unconfirmed ? ' (not confirmed)' : '' }}</dd>
               </div>
               }
             </dl>

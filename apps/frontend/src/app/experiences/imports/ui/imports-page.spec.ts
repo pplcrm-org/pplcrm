@@ -448,6 +448,16 @@ describe('ImportsPage', () => {
       expect(text).toContain('We place imported addresses on the map');
     });
 
+    it('says on Movement without the add-on that addresses are placed when a household is opened', async () => {
+      await renderImportsTabWith([recentQualifyingItem], 'movement');
+      userSignal.set({ tenant_plan: 'movement' });
+      fixture.detectChanges();
+
+      const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+      expect(text).toContain('The rest are placed when someone opens the household');
+      expect(text).not.toContain('within your address lookups');
+    });
+
     it('shows the note for a households import too', async () => {
       await renderImportsTabWith([{ ...recentQualifyingItem, source: 'households' }], 'movement');
 
@@ -458,7 +468,7 @@ describe('ImportsPage', () => {
       const text = await renderImportsTabWith([recentQualifyingItem], 'free');
 
       expect(component['showGeocodePacingNote']()).toBe(false);
-      expect(text).not.toContain('We place imported addresses on the map');
+      expect(text).not.toContain('within your address lookups');
     });
 
     it('stays silent when the import created no households (no addresses involved)', async () => {

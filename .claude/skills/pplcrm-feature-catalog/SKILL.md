@@ -96,11 +96,14 @@ or delivery outing), `/r/:token` the retired delivery-route links (shows "this l
   (riding/constituency/circonscription/ward/polling division — registry in
   `libs/common/src/lib/jurisdictions/`); smart-list rules filter on electoral areas; CSV
   export includes them.
-- **Geocoding**: Google, background job in the write's transaction, per-tenant cache incl.
+- **Geocoding**: official address files of 23 Ontario cities and counties first (free, on our servers), then
+  Google, then Statistics Canada's approximate position; background job in the write's transaction, per-tenant cache incl.
   negative results, two daily limits (per workspace and for all workspaces together; rows over a
   limit wait and show "Waiting: daily limit", never fail); boundary matching is
   point-in-polygon on our servers, uses no lookups, and needs the same Movement or add-on; statuses Located / Locating… / Address problem /
-  Not geocoded (= plan-gated, not broken).
+  Not geocoded (= plan-gated, not broken). With the Campaign add-on every address is looked up;
+  Movement alone looks one up when its household is opened, so a filter by riding covers only opened or
+  imported households.
 
 ## Plan gating (`libs/common/src/lib/billing/plans.ts`: GATED_FEATURES, CAMPAIGN_ADDON; `apps/backend/src/app/lib/plan-gate.ts`)
 

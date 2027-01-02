@@ -107,7 +107,20 @@ describe('enqueueGeocodeJobs (plan gate)', () => {
     expect((await statuses(tenantId)).every((s) => s === 'skipped')).toBe(true);
   });
 
-  it('with a real key, geocodes Movement tenants', async () => {
+  it.each([false, true])('on Movement without the add-on, every address gets a job (opened = %s)', async (opened) => {
+    vi.spyOn(geocodeAddress, 'isMockOrTestGeocode').mockReturnValue(false);
+    await db.updateTable('tenants').set({ subscription_plan: 'movement' }).where('id', '=', tenantId).execute();
+    ids = await seedHouseholds(2);
+
+    await enqueueGeocodeJobs(db, tenantId, ids, { opened });
+
+    // Without `opened` it reads only the free address files: see geocode-jobs.spec.ts.
+    const jobs = await geocodeJobs(tenantId);
+    expect(jobs).toHaveLength(2);
+    expect(await statuses(tenantId)).toEqual(['pending', 'pending']);
+  });
+
+  it('with a real key, geocodes Movement tenants with the Campaign add-on', async () => {
     vi.spyOn(geocodeAddress, 'isMockOrTestGeocode').mockReturnValue(false);
     await db
       .updateTable('tenants')

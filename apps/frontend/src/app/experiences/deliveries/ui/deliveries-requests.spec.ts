@@ -24,6 +24,7 @@ function request(id: string, geocoding_status: string, geocoding_over_limit = fa
     address: `${id} Main St`,
     geocoding_status,
     geocoding_over_limit,
+    geocoding_approximate: false,
     turf_id: null,
     turf_name: null,
   };

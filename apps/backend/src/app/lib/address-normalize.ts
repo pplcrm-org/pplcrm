@@ -247,3 +247,22 @@ export function isIncompleteAddress(input: {
 
   return !street1 || (!city && !zip);
 }
+
+/** First letters of the postal codes of Ontario, the one province with address files of its own. */
+const ONTARIO_POSTAL_CODE = /^[klmnp]\d[a-z]\d[a-z]\d$/;
+
+/**
+ * The country and province of an address as codes, such as CA and ON, or null when it does not say.
+ * An Ontario postal code names the province of an address without one.
+ */
+export function addressRegion(input: {
+  state?: string | null;
+  zip?: string | null;
+  country?: string | null;
+}): { country: string; region: string } | null {
+  const country = countryKey(input);
+  const region = regionKey(country, input.state);
+  if (country && region) return { country, region: region.toUpperCase() };
+  if (country === 'CA' && ONTARIO_POSTAL_CODE.test(compact(input.zip))) return { country, region: 'ON' };
+  return null;
+}

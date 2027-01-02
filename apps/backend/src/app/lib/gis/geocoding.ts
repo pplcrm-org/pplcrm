@@ -1,3 +1,4 @@
+import { APPROXIMATE_ADDRESS } from '@common';
 import type { Kysely, Selectable } from 'kysely';
 
 import type { Models } from '../../../../../../libs/common/src/lib/kysely.models';
@@ -8,7 +9,10 @@ import {
   isBlankAddress,
   isIncompleteAddress,
 } from '../address-normalize';
+import { findOfficialAddress } from './address-data/find-address';
 import { applyHouseholdMatches, matchHouseholdBoundaries } from './boundary-match';
+import { isMockOrTestGeocode } from './geocode-address';
+import type { GeocodeResult } from './geocode-address';
 import { geocodeAddressCached } from './geocode-cache';
 import { hasWaitingGeocodeJob } from './geocode-queue';
 
@@ -17,9 +21,9 @@ import { hasWaitingGeocodeJob } from './geocode-queue';
  *
  * Two steps with opposite economics, and keeping them straight is the point of this file:
  *
- *  - Geocoding costs money. It is billed per Google request, so it is plan-gated
- *    (`addressLookupsPerMonth`), limited per day (`geocode-limits.ts`) and memoised by address
- *    (`geocode-cache.ts`). A cached address makes no request.
+ *  - Geocoding costs money, unless an official address file has the answer (`locate`). Google bills each
+ *    request, so it is plan-gated (`addressLookupsPerMonth`), limited per day (`geocode-limits.ts`) and
+ *    memoised by address (`geocode-cache.ts`). A cached address makes no request.
  *  - Boundary matching costs nothing. It is a point-in-polygon test in this process. It runs inline
  *    the moment coordinates exist, and it re-runs whenever a map changes.
  */
@@ -48,26 +52,72 @@ export async function geocodeAndMapHousehold(householdId: string, tenantId: stri
     return;
   }
 
-  // 2. Resolve coordinates. Every paid Google request in the product goes through
-  //    `geocodeAddressCached`, which answers from `geocode_cache` when this tenant has looked the
-  //    same address up before — including when the previous answer was "no such address", so a bad
-  //    row in a repeatedly re-imported file is paid for once and never again. ZERO_RESULTS ⇒ null ⇒
-  //    mark failed. The errors of geocode-errors.ts (a daily limit, an outage) pass through to
-  //    `handleGeocodeHousehold`, which decides when the job runs again.
-  //    The cache key is built from exactly the fields in the request, so the units of one building
-  //    (which differ only in `apt`, never sent) share one entry and one paid request.
-  const addressStr = geocodeRequestString(hh);
-  const addressFp = fingerprintGeocodeRequest(hh);
-
-  const geocoded = await geocodeAddressCached(db, tenantId, addressFp, addressStr);
-
+  // 2. Resolve coordinates, the free answers first.
+  const geocoded = await locate(db, tenantId, hh);
   if (!geocoded) {
-    logger.info(`Geocoding job: Household ${householdId} has an address Google does not know. Marking as failed.`);
+    logger.info(`Geocoding job: Household ${householdId} has an address that nobody knows. Marking as failed.`);
     await markGeocodingFailed(db, hh);
     return;
   }
+  await storePosition(db, hh, geocoded);
+}
 
-  // 3. Store the coordinates.
+/**
+ * Where an address is, or null when nobody knows it:
+ *
+ *  1. The official files of cities and counties (`address-data/`): free, and no outside service sees the
+ *     address. Mock and test mode skip them, so their positions stay the made-up ones.
+ *  2. Google, for what is not in them. Every paid request in the product goes through
+ *     `geocodeAddressCached`, which answers from `geocode_cache` when this tenant has looked the same
+ *     address up before, including when the answer was "no such address", so a bad row in a repeatedly
+ *     re-imported file is paid for once. The errors of geocode-errors.ts (a limit, an outage) pass through
+ *     to `handleGeocodeHousehold`, which decides when the job runs again. The cache key is built from
+ *     exactly the fields in the request, so the units of one building (which differ only in `apt`, never
+ *     sent) share one entry and one paid request.
+ *  3. The approximate position of Statistics Canada, when Google has no such address.
+ */
+async function locate(db: Kysely<Models>, tenantId: string, hh: Household): Promise<GeocodeResult | null> {
+  if (!isMockOrTestGeocode()) {
+    const official = await findOfficialAddress(db, hh, 'exact');
+    if (official) return official;
+  }
+  const google = await geocodeAddressCached(db, tenantId, fingerprintGeocodeRequest(hh), geocodeRequestString(hh));
+  return google ?? (await findOfficialAddress(db, hh, 'approximate'));
+}
+
+/**
+ * Put a household on the map at the approximate position of Statistics Canada while it waits for a
+ * lookup that a limit holds up. The waiting job replaces it with the exact one later.
+ */
+export async function placeApproximately(db: Kysely<Models>, tenantId: string, householdId: string): Promise<void> {
+  const hh = await waitingHousehold(db, tenantId, householdId);
+  const approximate = hh && (await findOfficialAddress(db, hh, 'approximate'));
+  if (approximate) await storePosition(db, hh, approximate);
+}
+
+/**
+ * Put a household on the map from the free address files alone, never with a paid lookup. Returns false
+ * when they do not have it, and then nothing has changed.
+ */
+export async function placeFromFreeFiles(db: Kysely<Models>, tenantId: string, householdId: string): Promise<boolean> {
+  const hh = await waitingHousehold(db, tenantId, householdId);
+  if (!hh) return true;
+  const found = (await findOfficialAddress(db, hh, 'exact')) ?? (await findOfficialAddress(db, hh, 'approximate'));
+  if (found) await storePosition(db, hh, found);
+  return found !== null;
+}
+
+function waitingHousehold(db: Kysely<Models>, tenantId: string, householdId: string): Promise<Household | undefined> {
+  return db
+    .selectFrom('households')
+    .selectAll()
+    .where('id', '=', householdId)
+    .where('tenant_id', '=', tenantId)
+    .where('geocoding_status', '=', 'pending')
+    .executeTakeFirst();
+}
+
+async function storePosition(db: Kysely<Models>, hh: Household, geocoded: GeocodeResult): Promise<void> {
   const stored = await updateIfAddressUnchanged(db, hh, {
     lat: geocoded.lat,
     lng: geocoded.lng,
@@ -79,14 +129,15 @@ export async function geocodeAndMapHousehold(householdId: string, tenantId: stri
   });
   if (!stored) return;
 
-  // 4. Match the coordinates against every boundary layer this workspace requires, and write one
-  //    `household_districts` row per layer. A United States household legitimately holds a
-  //    congressional district AND both legislative districts AND a precinct at the same time; the
-  //    three text columns this replaced could hold three answers, so each pass overwrote the last.
-  //    This step makes no external call and is free to repeat.
-  await matchHouseholdBoundaries(db, tenantId, householdId, geocoded.lat, geocoded.lng);
+  // Match the coordinates against every boundary layer this workspace requires, and write one
+  // `household_districts` row per layer. A United States household legitimately holds a congressional
+  // district AND both legislative districts AND a precinct at the same time; the three text columns this
+  // replaced could hold three answers, so each pass overwrote the last. This step makes no external call
+  // and is free to repeat.
+  const approximate = geocoded.type === APPROXIMATE_ADDRESS;
+  await matchHouseholdBoundaries(db, hh.tenant_id, hh.id, geocoded.lat, geocoded.lng, approximate);
 
-  logger.info(`Geocoding & GIS mapping completed successfully for household ${householdId}. Status set to success.`);
+  logger.info(`Geocoding & GIS mapping completed successfully for household ${hh.id}. Status set to success.`);
 }
 
 /**
@@ -147,13 +198,7 @@ async function markGeocodingFailed(db: Kysely<Models>, hh: Household): Promise<v
  * have been located or changed since.
  */
 export async function markGeocodingGivenUp(db: Kysely<Models>, tenantId: string, householdId: string): Promise<void> {
-  const waiting = await db
-    .selectFrom('households')
-    .selectAll()
-    .where('id', '=', householdId)
-    .where('tenant_id', '=', tenantId)
-    .where('geocoding_status', '=', 'pending')
-    .executeTakeFirst();
+  const waiting = await waitingHousehold(db, tenantId, householdId);
   if (!waiting || (await hasWaitingGeocodeJob(db, tenantId, householdId))) return;
   await markGeocodingFailed(db, waiting);
 }

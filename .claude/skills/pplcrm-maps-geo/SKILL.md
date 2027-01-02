@@ -109,14 +109,14 @@ Surface it with `<pc-geocode-chip [status]="...">`
 (`@uxcommon/components/geocode-chip/geocode-chip`) or the pure `geocodeChipSpec()`
 helper — **never invent your own labels**, and never hide the row:
 
-| DB status        | Chip label          | Tone (semantic)      |
-| ---------------- | ------------------- | -------------------- |
-| `success`        | **Located**         | success (done)       |
-| `pending` / null | **Locating…**       | info (in progress)   |
-| `failed`         | **Address problem** | warning (attention)  |
-| `skipped`        | **Not geocoded**    | neutral (plan-gated) |
+| DB status        | Chip label          | Tone (semantic)     |
+| ---------------- | ------------------- | ------------------- |
+| `success`        | **Located**         | success (done)      |
+| `pending` / null | **Locating…**       | info (in progress)  |
+| `failed`         | **Address problem** | warning (attention) |
+| `skipped`        | **Not geocoded**    | neutral (not sent)  |
 
-A `pending` / null address reads **Waiting: daily limit** (still info) when the chip's second
+A `pending` / null address reads **Waiting: lookup limit** (still info) when the chip's second
 argument `overLimit` is true: today's paid lookups are used up and the address is looked up on a
 later day. The backend answers that with `isWaitingForGeocodeLimit` (`lib/gis/geocode-queue.ts`).
 
@@ -130,6 +130,15 @@ helper `apps/backend/src/app/lib/gis/geocode-queue.ts` (`enqueueGeocodeJobs`) �
 `HouseholdRepo.addMany` and the single-address update path call it. The plan check is
 `workspaceAllowsGeocoding` (`@common`). After a billing change `queueSkippedHouseholds`
 also starts what waited for the next month.
+
+**Movement without the add-on makes paid lookups only for opened households** (`looksUpEveryAddress` in
+`@common` is false, `geocodeStanding` answers `when_opened`; owner decision 2027-01-02). Imports, edits,
+merges and plan changes queue a job that reads only the free address files (`placeFromFreeFiles`); what they
+do not have becomes `skipped`. The household page, for a `skipped` or approximate household, calls `households.lookUpOpened`, which queues one
+job with `opened: true` and a normal claim priority, and then checks for the pin for about a minute. "Try
+again" on a failed address counts as opened too. A job without that flag never makes a request, so jobs left
+from a removed add-on drain without one. Viewers start no lookup. Beside every
+filter by area the app says that it finds only opened or imported households (`areaFilterNote`).
 
 **Three limits on paid requests**, counted when a request is about to be made, not when a
 job is queued (`lib/gis/geocode-limits.ts`, `takeGeocodeRequest`). Two are per UTC day: one per
@@ -151,7 +160,9 @@ handler `handleGeocodeHousehold` (`jobs/handlers/maintenance.handlers.ts`) calls
 (`apps/backend/src/app/lib/gis/geocoding.ts`), which:
 
 1. Skips + marks `failed` if the address is blank/incomplete.
-2. Resolves coordinates through `geocodeAddressCached` (`lib/gis/geocode-cache.ts`),
+2. Looks in the **official address files** first (`findOfficialAddress`, see below). Only an address that
+   is not there goes on. When Google has no such address, the approximate files are asked.
+3. Resolves coordinates through `geocodeAddressCached` (`lib/gis/geocode-cache.ts`),
    which answers from `geocode_cache` when this tenant looked the same address
    fingerprint up before and otherwise calls `geocodeAddress`
    (`lib/gis/geocode-address.ts`) — **unless** `isMockOrTestGeocode()`
@@ -164,13 +175,56 @@ handler `handleGeocodeHousehold` (`jobs/handlers/maintenance.handlers.ts`) calls
    the state is one `ops_heartbeats` row, `lib/gis/geocode-provider-state.ts`, and the
    handler moves every waiting lookup past the pause) and `GeocodeTemporaryError`
    (no answer this time; the handler rethrows it as `OutsideServiceError`).
-3. Sets lat/lng, `formatted_address`, `type` and `geocoding_status = 'success'`.
-4. Calls `matchHouseholdBoundaries` (`lib/gis/boundary-match.ts`) to write one
+4. Sets lat/lng, `formatted_address`, `type` and `geocoding_status = 'success'`.
+5. Calls `matchHouseholdBoundaries` (`lib/gis/boundary-match.ts`) to write one
    `household_districts` row per required boundary layer — point-in-polygon in
    this process, no external service.
 
 Marking a household `failed` also clears its `household_districts` rows, because
 they were derived from coordinates now known to be wrong or unobtainable.
+
+### Official address files (`lib/gis/address-data/`)
+
+Two global tables, `address_sources` (one row per file) and `address_points`, hold the address files of 23
+Ontario cities and counties and, as `approximate`, Statistics Canada's National Address Register. Nothing a
+workspace enters is stored there. The tables are empty until somebody loads them; then everything goes to Google.
+
+| File              | What it does                                                                                      |
+| ----------------- | ------------------------------------------------------------------------------------------------- |
+| `address-keys.ts` | One spelling for streets, numbers, places and postal codes. After a change, load everything again |
+| `find-address.ts` | The lookup. Unsure means null, because Google comes next                                          |
+| `sources.ts`      | Where each file is and how to read it                                                             |
+| `load-source.ts`  | Replaces one source in one transaction; a file that is too small changes nothing                  |
+| `read-source.ts`  | Downloads (ArcGIS, CKAN) or reads a folder. Only `address-data-cli.ts` uses it                    |
+
+- **Add a file:** read its licence, add the credit to `ADDRESS_DATA_CREDITS` (`libs/common/src/lib/geo/`; the
+  Help Center article prints it), add the entry to `sources.ts`, load it, and try some real addresses.
+- **Load:** `npx tsx apps/backend/src/app/address-data-cli.ts cities`, or the "Address data" workflow for
+  production. Ottawa's server needs about ten minutes, the others seconds.
+- **Statistics Canada** lets only people download its file. Unpack it and run
+  `... address-data-cli.ts statcan-on --folder=<path>`. For production, make it small, upload it to the private
+  storage container `uploads` as `catalog/addresses/Address_35_ontario.csv.gz`, and run the workflow with the
+  source `statcan-on`. In DuckDB, in the unpacked folder:
+
+  ```sql
+  COPY (SELECT DISTINCT CIVIC_NO, CIVIC_NO_SUFFIX, OFFICIAL_STREET_NAME, OFFICIAL_STREET_TYPE,
+    OFFICIAL_STREET_DIR, CSD_ENG_NAME, MAIL_MUN_NAME, MAIL_POSTAL_CODE, BG_LATITUDE, BG_LONGITUDE,
+    BF_REPPOINT_LATITUDE, BF_REPPOINT_LONGITUDE
+    FROM read_csv('Address_35_part_*.csv', all_varchar = true))
+  TO 'Address_35_ontario.csv.gz' (HEADER, COMPRESSION gzip);
+  ```
+
+- **What an approximate position is for** (owner decision 2027-01-02): ridings and wards, never walking or
+  delivery routes. Every query that leads somebody to a door uses `isAtTheDoor` / `doorPosition`
+  (`lib/gis/door-position.ts`). Near a border, `matchPointsToSets` sets `household_districts.unconfirmed`, and
+  the household and person pages write "(not confirmed)".
+- **The register as translator:** a county's file says "Greater Napanee" where people write "Napanee". The
+  register knows both the village and the postal code, so `findOfficialAddress` takes the door from the
+  county's file within 2 km of where the register puts the address.
+- Measured 2027-01-02: 99% of 1,500 Toronto addresses found, none wrong; all of 100 in rural Ottawa. About
+  0.6 ms a lookup. The city files take 430 MB, and 4.3 million register rows about 800 MB more.
+- A limit that is used up does not stop these files. Jobs run anyway; one that needs Google is marked
+  `needs_google` (`waitForGoogle`), and only marked jobs are moved to later days.
 
 ### The cost split — memorise this before touching either half
 

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import * as officialAddresses from './address-data/find-address';
 import * as boundaryMatch from './boundary-match';
 import * as geocodeCache from './geocode-cache';
 import { geocodeAndMapHousehold, isPointInMultiPolygon, isPointInPolygon } from './geocoding';
@@ -67,6 +68,8 @@ describe('geocodeAndMapHousehold', () => {
       updateTable: vi.fn().mockReturnValue(updateMock),
     };
 
+    // So do the official address files.
+    vi.spyOn(officialAddresses, 'findOfficialAddress').mockResolvedValue(null);
     // Boundary matching has its own specs and its own database tables; these tests are about the
     // geocoding flow, so the two matcher entry points are stubbed rather than mocked in SQL.
     vi.spyOn(boundaryMatch, 'applyHouseholdMatches').mockResolvedValue(undefined);
@@ -124,6 +127,7 @@ describe('geocodeAndMapHousehold', () => {
       '100',
       expect.any(Number),
       expect.any(Number),
+      false,
     );
   });
 

@@ -30,7 +30,12 @@ export interface HouseholdArea {
   setLabel: string;
   /** The area itself, e.g. "Ward 4" or "Ottawa Centre". */
   name: string;
+  /** The address is only roughly on the map and close to a border, so this may be the next area. */
+  unconfirmed: boolean;
 }
+
+/** Written behind an area that may be wrong. */
+const UNCONFIRMED_SUFFIX = ' (not confirmed)';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -71,10 +76,12 @@ export function readPrimaryElectoralArea(record: unknown): string | null {
  * the caller shows the address alone rather than an empty separator.
  */
 export function electoralAreaSuffix(record: unknown, seatLabel: string | null): string | null {
-  const area = readPrimaryElectoralArea(record);
-  if (!area) return null;
+  const name = readPrimaryElectoralArea(record);
+  if (!name) return null;
+  const unconfirmed = readHouseholdAreas(record).find((listed) => listed.name === name)?.unconfirmed;
+  const area = unconfirmed ? name + UNCONFIRMED_SUFFIX : name;
   if (!seatLabel) return area;
-  return area.toLowerCase().includes(seatLabel.toLowerCase()) ? area : `${seatLabel} ${area}`;
+  return name.toLowerCase().includes(seatLabel.toLowerCase()) ? area : `${seatLabel} ${area}`;
 }
 
 /** Every boundary the household falls inside, in the order the backend supplied them. */
@@ -88,7 +95,7 @@ export function readHouseholdAreas(record: unknown): HouseholdArea[] {
       if (!isRecord(entry)) continue;
       const name = readString(entry['name']);
       if (name.length === 0) continue;
-      areas.push({ setLabel: readString(entry['set_label']), name });
+      areas.push({ setLabel: readString(entry['set_label']), name, unconfirmed: entry['unconfirmed'] === true });
     }
     return areas;
   }
@@ -99,7 +106,7 @@ export function readHouseholdAreas(record: unknown): HouseholdArea[] {
     .split(ELECTORAL_AREA_SEPARATOR)
     .map((name) => name.trim())
     .filter((name) => name.length > 0)
-    .map((name) => ({ setLabel: '', name }));
+    .map((name) => ({ setLabel: '', name, unconfirmed: false }));
 }
 
 /**

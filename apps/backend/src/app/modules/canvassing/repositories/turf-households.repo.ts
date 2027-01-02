@@ -7,6 +7,7 @@ import { knockStands, lastUndoPerDoor } from '../../../lib/standing-knock';
 import { turfInCallersCampaign } from '../../../lib/turf-pin';
 import type { MapViewportType } from '../../../../../../../libs/common/src';
 import type { Models, OperationDataType } from '../../../../../../../libs/common/src/lib/kysely.models';
+import { doorPosition, isAtTheDoor } from '../../../lib/gis/door-position';
 
 export interface DoorRow {
   household_id: string;
@@ -222,6 +223,7 @@ export class TurfHouseholdsRepo extends BaseRepository<'turf_households'> {
         'households.zip',
         'households.lat',
         'households.lng',
+        'households.type',
         'turf_households.walk_order',
         'households.do_not_contact',
       ])
@@ -236,8 +238,7 @@ export class TurfHouseholdsRepo extends BaseRepository<'turf_households'> {
       city: r.city ?? null,
       state: r.state ?? null,
       zip: r.zip ?? null,
-      lat: r.lat ?? null,
-      lng: r.lng ?? null,
+      ...doorPosition(r),
       walk_order: r.walk_order == null ? null : Number(r.walk_order),
       do_not_contact: r.do_not_contact,
     }));
@@ -290,6 +291,7 @@ export class TurfHouseholdsRepo extends BaseRepository<'turf_households'> {
       .where(turfInCallersCampaign(input.tenant_id, 'turf_households.turf_id'))
       .where('h.lat', 'is not', null)
       .where('h.lng', 'is not', null)
+      .where(isAtTheDoor('h'))
       // The null check is repeated inside the callback because `$if` does not carry the outer one
       // into it; the branch that returns the builder unchanged never runs.
       .$if(view !== null, (qb) =>
@@ -362,6 +364,7 @@ export class TurfHouseholdsRepo extends BaseRepository<'turf_households'> {
       .where(turfInCallersCampaign(input.tenant_id, 'turf_households.turf_id'))
       .where('h.lat', 'is not', null)
       .where('h.lng', 'is not', null)
+      .where(isAtTheDoor('h'))
       .groupBy(['t.id', 't.name', 't.boundary_name'])
       .select([
         't.id as turf_id',
@@ -408,6 +411,7 @@ export class TurfHouseholdsRepo extends BaseRepository<'turf_households'> {
       .where(turfInCallersCampaign(input.tenant_id, 'turf_households.turf_id'))
       .where('h.lat', 'is not', null)
       .where('h.lng', 'is not', null)
+      .where(isAtTheDoor('h'))
       .select(['turf_households.turf_id as turf_id', 'h.lat as lat', 'h.lng as lng'])
       .execute();
     return rows.map((r) => ({ turf_id: String(r.turf_id), lat: Number(r.lat), lng: Number(r.lng) }));
@@ -429,6 +433,7 @@ export class TurfHouseholdsRepo extends BaseRepository<'turf_households'> {
       .where(turfInCallersCampaign(input.tenant_id, 'turf_households.turf_id'))
       .where('h.lat', 'is not', null)
       .where('h.lng', 'is not', null)
+      .where(isAtTheDoor('h'))
       // Same repeated null check as getCoverageRows: `$if` does not narrow the outer variable.
       .$if(view !== null, (qb) =>
         view === null

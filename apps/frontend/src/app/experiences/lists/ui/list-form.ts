@@ -20,6 +20,8 @@ import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 import { Notice } from '@uxcommon/components/notice/notice';
 import { Textarea } from '@uxcommon/components/textarea/textarea';
+import { AuthService } from '../../../auth/auth-service';
+import { areaFilterNote } from '../../../auth/workspace-access';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { DataGrid } from '@frontend/shared/components/datagrid/datagrid';
 import { createLoadingGate } from '@uxcommon/loading-gate';
@@ -199,6 +201,7 @@ export class PeopleFilterGrid {
 })
 export class ListForm implements OnInit {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly user = inject(AuthService).getUserSignal();
   private readonly alertSvc = inject(AlertService);
   private readonly householdsSvc = inject(HouseholdsService);
   private readonly listsSvc = inject(ListsService);
@@ -279,12 +282,14 @@ export class ListForm implements OnInit {
    */
   protected readonly electoralFieldNote = computed<string>(() => {
     const seat = this.seatLabel();
+    const coverage = areaFilterNote(this.user());
     return (
       `A household sits inside several boundaries at once, so electoral geography is two fields. ` +
       `"${seat}" is the household's area on this campaign's own map, one value per household, so it ` +
       `compares exactly. "Any electoral boundary" searches every map this workspace holds at every ` +
       `level, joined into one line, so use "contains" to reach everyone in a precinct or a district ` +
-      `that is not this campaign's own map.`
+      `that is not this campaign's own map.` +
+      (coverage ? ` Both fields: ${coverage.charAt(0).toLowerCase()}${coverage.slice(1)}` : '')
     );
   });
 

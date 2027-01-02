@@ -512,8 +512,10 @@
         </ul>
         @if (showGeocodePacingNote()) {
         <p class="text-xs text-muted">
-          We place imported addresses on the map in the background, within your address lookups for each day and month.
-          If they run out, the rest wait for the next day or month.
+          @if (looksUpWhenOpened()) { We place imported addresses on the map in the background when our free address
+          files have them. The rest are placed when someone opens the household. Importing uses none of your address
+          lookups. } @else { We place imported addresses on the map in the background, within your address lookups for
+          each day and month. If they run out, the rest wait for the next day or month. }
         </p>
         }
         <div class="flex flex-wrap gap-2 mt-2">

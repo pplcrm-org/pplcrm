@@ -567,6 +567,8 @@ export interface HouseholdAreaListing {
   set_label: string;
   /** `household_districts.name` — the area itself, e.g. "Ward 4". */
   name: string;
+  /** The position is approximate and close to a border, so the household may be in the next area. */
+  unconfirmed: boolean;
 }
 
 /**
@@ -604,7 +606,12 @@ export async function listHouseholdAreas(
     .innerJoin('boundary_sets as bs', (join) =>
       join.onRef('bs.id', '=', 'hd.set_id').onRef('bs.tenant_id', '=', 'hd.tenant_id'),
     )
-    .select(['hd.household_id as household_id', 'bs.label as set_label', 'hd.name as name'])
+    .select([
+      'hd.household_id as household_id',
+      'bs.label as set_label',
+      'hd.name as name',
+      'hd.unconfirmed as unconfirmed',
+    ])
     .where('hd.tenant_id', '=', tenantId)
     .where('hd.household_id', 'in', [...householdIds])
     .where('hd.name', '!=', '')
@@ -616,7 +623,7 @@ export async function listHouseholdAreas(
   for (const row of rows) {
     const householdId = String(row.household_id);
     const areas = byHousehold.get(householdId) ?? [];
-    areas.push({ set_label: row.set_label, name: row.name });
+    areas.push({ set_label: row.set_label, name: row.name, unconfirmed: row.unconfirmed });
     byHousehold.set(householdId, areas);
   }
   return byHousehold;
@@ -861,6 +868,7 @@ export async function upsertHouseholdAreas(
       oc.columns(['household_id', 'set_id']).doUpdateSet({
         name: (eb) => eb.ref('excluded.name'),
         code: (eb) => eb.ref('excluded.code'),
+        unconfirmed: false,
         matched_at: sql<Date>`now()`,
       }),
     )

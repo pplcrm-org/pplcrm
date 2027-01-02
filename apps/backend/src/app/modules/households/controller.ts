@@ -11,7 +11,12 @@ import { MAX_SELECT_ALL_IDS } from '../../../../../../libs/common/src';
 import type { QueryParams } from '../../lib/base.repo';
 import { fingerprintGeocodeRequest, isBlankAddress, isIncompleteAddress } from '../../lib/address-normalize';
 import { forgetFailedGeocode } from '../../lib/gis/geocode-cache';
-import { enqueueGeocodeJobs, hasWaitingGeocodeJob, isWaitingForGeocodeLimit } from '../../lib/gis/geocode-queue';
+import {
+  enqueueGeocodeJobs,
+  enqueueOpenedHousehold,
+  hasWaitingGeocodeJob,
+  isWaitingForGeocodeLimit,
+} from '../../lib/gis/geocode-queue';
 import { FULL_SCAN_BATCH_SIZE } from '../../lib/paging';
 import { StorageService } from '../../lib/storage.service';
 import { HouseholdRelatedRecordsRepo } from './repositories/household-related-records.repo';
@@ -210,9 +215,38 @@ export class HouseholdsController extends BaseController<'households', Household
           }
           const addressFp = fingerprintGeocodeRequest(household);
           if (addressFp) await forgetFailedGeocode(trx, tenant_id, addressFp);
-          if (!(await hasWaitingGeocodeJob(trx, tenant_id, id))) await enqueueGeocodeJobs(trx, tenant_id, [id]);
+          if (!(await hasWaitingGeocodeJob(trx, tenant_id, id))) {
+            await enqueueGeocodeJobs(trx, tenant_id, [id], { opened: true });
+          }
         }
 
+        const current = await this.getRepo().findGeocodingStatus(trx, tenant_id, id);
+        if (!current) throw new NotFoundError('We couldn’t find that household. It may have been deleted or merged.');
+        return current.geocoding_status;
+      });
+
+    return {
+      geocoding_status: status,
+      geocoding_over_limit: status === 'pending' && (await isWaitingForGeocodeLimit(this.getRepo().db, tenant_id)),
+    };
+  }
+
+  /**
+   * Somebody opened this household's page. On Movement without the Campaign add-on that is what starts
+   * the lookup of its address; everywhere else nothing changes. Returns the status it has now.
+   */
+  public async lookUpOpened(
+    id: string,
+    auth: IAuthKeyPayload,
+  ): Promise<{ geocoding_status: string | null; geocoding_over_limit: boolean }> {
+    const tenant_id = auth.tenant_id;
+    const placeholders = await this.getRepo().getPlaceholderIds(tenant_id, [id]);
+
+    const status = await this.getRepo()
+      .transaction()
+      .execute(async (trx) => {
+        await this.getRepo().assertWithinPin({ tenant_id, ids: [id] }, trx);
+        if (!placeholders.has(id)) await enqueueOpenedHousehold(trx, tenant_id, id);
         const current = await this.getRepo().findGeocodingStatus(trx, tenant_id, id);
         if (!current) throw new NotFoundError('We couldn’t find that household. It may have been deleted or merged.');
         return current.geocoding_status;

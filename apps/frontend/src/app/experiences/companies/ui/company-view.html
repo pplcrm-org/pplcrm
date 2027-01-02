@@ -47,6 +47,7 @@
           <pc-status-badge type="neutral">Not enriched</pc-status-badge>
           }
         </span>
+        @if (canLookUp()) {
         <p class="text-xs text-base-content/70">
           Runs as a background job. A Places text search finds the business, then place details fill website, phone,
           industry and description <em>where they are blank</em>. Fields you typed are never overwritten.
@@ -63,6 +64,11 @@
           <pc-icon name="arrow-path" [size]="4" [class.animate-spin]="enriching()"></pc-icon>
           {{ enrichLabel() }}
         </button>
+        } @else {
+        <pc-plan-notice heading="Company lookup is part of the Movement plan.">
+          <p>It fills in a company’s blank website, phone, industry and description from Google.</p>
+        </pc-plan-notice>
+        }
       </pc-section>
 
       <!-- Internal notes card -->
@@ -113,6 +119,8 @@
       <pc-tab-panel id="about" [activeTab]="tabs.tab()">
         @if (c.description) {
         <p class="whitespace-pre-line text-xs text-base-content">{{ c.description }}</p>
+        } @else if (!canLookUp()) {
+        <p class="text-xs text-base-content/70">No description yet.</p>
         } @else {
         <p *pcReadOnly class="text-xs text-base-content/70">No description yet.</p>
         <button

@@ -86,6 +86,10 @@ module.exports = [
           //                     claims/settles by globally-unique row id.
           //   ops_heartbeats  - platform dead-man's-switch state; the table has no tenant_id
           //                     column at all.
+          //
+          // Added 2027-01-02: `address_sources`, `address_points` — the published address files of cities
+          // and counties. Public data, the same for every workspace, with no tenant_id column. Only
+          // address-data-cli.ts writes to them; nothing a workspace enters is ever stored there.
           ignoreTables: [
             'authusers',
             'sessions',
@@ -94,6 +98,8 @@ module.exports = [
             'background_jobs',
             'webhook_events',
             'ops_heartbeats',
+            'address_sources',
+            'address_points',
           ],
         },
       ],

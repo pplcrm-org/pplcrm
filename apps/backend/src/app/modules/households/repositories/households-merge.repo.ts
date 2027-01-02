@@ -341,8 +341,8 @@ async function copyBoundaryDistricts(trx: Transaction<Models>, { input }: Househ
   // below silently drops them — including rows against an `import`-sourced boundary set,
   // whose area names arrived in a spreadsheet and cannot be recomputed from any polygon.
   await sql`
-    INSERT INTO household_districts (tenant_id, household_id, set_id, name, code, matched_at)
-    SELECT tenant_id, ${input.target_id}, set_id, name, code, matched_at
+    INSERT INTO household_districts (tenant_id, household_id, set_id, name, code, unconfirmed, matched_at)
+    SELECT tenant_id, ${input.target_id}, set_id, name, code, unconfirmed, matched_at
     FROM household_districts
     WHERE tenant_id = ${input.tenant_id} AND household_id = ${input.source_id}
     ON CONFLICT (household_id, set_id) DO NOTHING

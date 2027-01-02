@@ -1,7 +1,7 @@
 import { Location } from '@angular/common';
 import { Component, DestroyRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterModule } from '@angular/router';
-import type { IAuthUser, InteractionType } from '@common';
+import { APPROXIMATE_ADDRESS, type IAuthUser, type InteractionType } from '@common';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
 import { PcMap } from '@uxcommon/components/map/map';
@@ -13,11 +13,14 @@ import { RecordActivities } from '@experiences/activity/ui/record-activities/rec
 import { LogInteraction } from '@experiences/activity/ui/log-interaction/log-interaction';
 import { LogInteractionWindow } from '@experiences/activity/ui/log-interaction/log-interaction-window';
 import { PeopleInHousehold } from '../../persons/ui/people-in-household';
+import { AuthService } from '../../../auth/auth-service';
+import { addressLookupTiming } from '../../../auth/workspace-access';
 import { UserService } from '../../../services/user.service';
 import type { Selectable } from 'kysely';
 import { HouseholdsService } from '../services/households-service';
 import {
   electoralAreaSuffix,
+  readHouseholdAreas,
   readPrimaryElectoralArea,
   seatStatusLabelFor,
   isWaitingForDailyLimit,
@@ -37,7 +40,7 @@ import { createRequestGuard } from '@uxcommon/request-guard';
 import { injectRecordNavigation } from '@frontend/services/record-navigation.service';
 import { getServerErrorCode, getUserErrorMessage, loadFailureReason } from '@frontend/services/api/user-message';
 import { deleteTitle } from '@frontend/shared/delete-title';
-import { CanWriteDirective, ReadOnlyDirective } from '@uxcommon/write-access';
+import { CAN_WRITE, CanWriteDirective, ReadOnlyDirective } from '@uxcommon/write-access';
 import { injectTabInAddress } from '../../../shared/tab-in-address';
 import { PcDatePipe } from '../../../shared/pipes/pc-date.pipe';
 import { DateFormatService } from '../../../shared/services/date-format.service';
@@ -48,6 +51,9 @@ import { StatusBadge } from '@uxcommon/components/status-badge/status-badge';
 import { DetailItem } from '@uxcommon/components/detail-item/detail-item';
 
 type LastCanvass = { knocked_at: Date; canvasser_name: string | null; outcome: string } | null;
+
+/** How long to wait before each look whether the address of this household was found. Normally it takes seconds. */
+const LOOKUP_CHECKS_MS = [2_000, 3_000, 5_000, 10_000, 20_000, 40_000];
 
 const NO_ADDRESS = 'No Address Assigned';
 
@@ -97,6 +103,8 @@ export class HouseholdView {
   private readonly recordLists = inject(RecordListsService);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
+  private readonly user = inject(AuthService).getUserSignal();
+  private readonly canWrite = inject(CAN_WRITE);
   private readonly dialogSvc = inject(ConfirmDialogService);
   protected readonly campaignContext = inject(CampaignContextService);
   protected readonly _loading = createLoadingGate();
@@ -110,6 +118,10 @@ export class HouseholdView {
   });
 
   protected readonly waitingForDailyLimit = computed(() => isWaitingForDailyLimit(this.household()));
+  protected readonly approximate = computed(() => this.household()?.type === APPROXIMATE_ADDRESS);
+  protected readonly hasUnconfirmedArea = computed(() =>
+    readHouseholdAreas(this.household()).some((a) => a.unconfirmed),
+  );
 
   /** Show the new location status; nothing else on the page changes, so unsaved edits stay. */
   protected onLookupQueued(result: GeocodeRetryResult): void {
@@ -316,6 +328,7 @@ export class HouseholdView {
       if (this.recordId() !== id) this.clearHeaderFacts();
       this.household.set(householdData);
       void this.loadSeatStatus(id, isCurrent);
+      void this.lookUpOpened(id, isCurrent);
       // Spec §1: the address bar shows the record slug, never the internal id.
       // Cosmetic swap only — route param, record-nav pager and breadcrumbs keep the numeric id.
       if (typeof householdData?.slug === 'string' && householdData.slug.length > 0) {
@@ -343,6 +356,46 @@ export class HouseholdView {
         // With nothing on screen the page itself says it, with a way to try again.
         this._loading.fail(loadFailureReason(err));
       }
+    }
+  }
+
+  /**
+   * On Movement without the Campaign add-on, opening a household is what looks its address up. The pin
+   * then appears on this page without a reload. Quiet on failure: the next visit asks again.
+   */
+  private async lookUpOpened(id: string, isCurrent: () => boolean): Promise<void> {
+    const record = this.household();
+    const status = record?.geocoding_status;
+    const improvable = status === 'success' && this.approximate();
+    if (!record || record.is_placeholder || (status !== 'skipped' && status !== 'pending' && !improvable)) return;
+    if (!this.canWrite() || addressLookupTiming(this.user()) !== 'when_opened') return;
+    try {
+      const result = await this.householdsSvc.lookUpOpened(id);
+      if (!isCurrent()) return;
+      this.onLookupQueued(result);
+      // Also over the limit: an official address file may have it, which needs no lookup.
+      if (result.geocoding_status === 'pending') await this.awaitPin(id, isCurrent);
+    } catch (err) {
+      console.error('Failed to look up the address of the open household', err);
+    }
+  }
+
+  private async awaitPin(id: string, isCurrent: () => boolean): Promise<void> {
+    for (const wait of LOOKUP_CHECKS_MS) {
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      if (!isCurrent()) return;
+      const fresh = (await this.householdsSvc.getById(id, QUIET)) as Selectable<Households>;
+      if (!isCurrent()) return;
+      if (fresh.geocoding_status === 'pending') {
+        this.onLookupQueued({
+          geocoding_status: fresh.geocoding_status,
+          geocoding_over_limit: isWaitingForDailyLimit(fresh),
+        });
+        continue;
+      }
+      this.household.set(fresh);
+      void this.loadSeatStatus(id, isCurrent);
+      return;
     }
   }
 

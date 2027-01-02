@@ -17,17 +17,23 @@ interface GeocodeChipSpec {
  *
  * DB status → chip:
  *  - `success`            → **Located** (success — done)
+ *                           With `approximate`: **Approximate location** (info) — the pin is near the
+ *                           address, not at the door.
  *  - `pending` / `null`   → **Locating…** (info — in progress)
  *                           With `overLimit`: **Waiting: lookup limit** — the paid lookups of
  *                           today or this month are used up, so this address is looked up on a later day.
  *  - `failed`             → **Address problem** (warning — needs attention)
- *  - `skipped`            → **Not geocoded** (neutral — lookups need Movement or the Campaign add-on; the
- *                           address is fine, it just wasn't sent to the geocoder on this plan)
+ *  - `skipped`            → **Not geocoded** (neutral — the address is fine, it just wasn't sent for a lookup: the
+ *                           plan has none, or only looks up households that somebody opens)
  */
-export function geocodeChipSpec(status: PcGeocodeStatus | string, overLimit = false): GeocodeChipSpec {
+export function geocodeChipSpec(
+  status: PcGeocodeStatus | string,
+  overLimit = false,
+  approximate = false,
+): GeocodeChipSpec {
   switch (status) {
     case 'success':
-      return { label: 'Located', type: 'success' };
+      return approximate ? { label: 'Approximate location', type: 'info' } : { label: 'Located', type: 'success' };
     case 'failed':
       return { label: 'Address problem', type: 'warning' };
     case 'skipped':
@@ -46,7 +52,9 @@ export class GeocodeChip {
   public readonly status = input<PcGeocodeStatus | string>(null);
   /** Whether a limit on address lookups is used up. Only matters while the address waits. */
   public readonly overLimit = input(false);
+  /** Whether the position is only near the address. Only matters once it is located. */
+  public readonly approximate = input(false);
   public readonly size = input<'sm' | 'md' | 'lg'>('sm');
 
-  protected readonly spec = computed(() => geocodeChipSpec(this.status(), this.overLimit()));
+  protected readonly spec = computed(() => geocodeChipSpec(this.status(), this.overLimit(), this.approximate()));
 }

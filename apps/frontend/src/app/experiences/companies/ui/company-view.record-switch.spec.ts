@@ -1,4 +1,4 @@
-import { Component, ErrorHandler } from '@angular/core';
+import { Component, ErrorHandler, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, RouterOutlet, provideRouter, withComponentInputBinding } from '@angular/router';
 import { ActivityService } from '@experiences/activity/services/activity.service';
@@ -7,6 +7,7 @@ import { ConfirmDialogHost } from '@uxcommon/components/confirm-dialog-host';
 import { TRPCClientError } from '@trpc/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { RecordNavigationService } from '../../../services/record-navigation.service';
+import { AuthService } from '../../../auth/auth-service';
 import { UserService } from '../../../services/user.service';
 import { PersonsService } from '../../persons/services/persons-service';
 import { CompaniesService } from '../services/companies-service';
@@ -67,6 +68,10 @@ describe('CompanyView when the record changes', () => {
           withComponentInputBinding(),
         ),
         { provide: ErrorHandler, useValue: { handleError: (e: unknown) => uncaught.push(String(e)) } },
+        {
+          provide: AuthService,
+          useValue: { getUserSignal: () => signal({ role: 'owner', tenant_plan: 'movement' }) },
+        },
         { provide: CompaniesService, useValue: companies },
         { provide: PersonsService, useValue: { countByCompanyId: vi.fn().mockResolvedValue(3) } },
         { provide: AlertService, useValue: alerts },
