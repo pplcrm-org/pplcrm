@@ -232,6 +232,9 @@ async function lookUpSite(request: Request, url: URL, env: Env): Promise<SiteSum
   }
 }
 
+/** The name a private preview link carries its word under: SITE_PREVIEW_PARAM in libs/common/src/lib/sites.ts. */
+const SITE_PREVIEW_PARAM = 'preview';
+
 /**
  * What search engines ask of an organization's address (site-page.ts): its front page with the
  * website's own head, `robots.txt` and the sitemap. Null for everything else, which is served from the
@@ -247,6 +250,9 @@ async function searchPage(request: Request, url: URL, env: Env): Promise<Respons
     return new Response(xml, { headers: { 'content-type': 'application/xml; charset=utf-8' } });
   }
   if (url.pathname !== '/') return null;
+  // A private preview link (`?preview=`) is served as the plain page, which tells search engines to
+  // stay away: the page behind it may not be public.
+  if (url.searchParams.has(SITE_PREVIEW_PARAM)) return null;
 
   const site = await lookUpSite(request, url, env);
   if (!site) return null;

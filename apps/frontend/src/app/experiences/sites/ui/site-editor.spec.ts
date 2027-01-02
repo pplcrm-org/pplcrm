@@ -39,6 +39,7 @@ function editorData(site: SiteDetail | null): SiteEditorData {
       { id: FORM_ID, name: 'Plan a visit', slug: 'visit', status: 'draft', isDonation: false },
       { id: GIVE_ID, name: 'Building fund', slug: 'give', status: 'published', isDonation: true },
     ],
+    previewToken: null,
   };
 }
 
@@ -47,7 +48,14 @@ describe('the website editor', () => {
   let root: HTMLElement;
   const originalFetch = globalThis.fetch;
 
-  const sites = { editor: vi.fn(), save: vi.fn(), publish: vi.fn(), unpublish: vi.fn() };
+  const sites = {
+    editor: vi.fn(),
+    save: vi.fn(),
+    publish: vi.fn(),
+    unpublish: vi.fn(),
+    sharePreview: vi.fn(),
+    stopPreview: vi.fn(),
+  };
   const alerts = { showSuccess: vi.fn(), showError: vi.fn(), showInfo: vi.fn() };
   const dialogs = { confirm: vi.fn() };
   const images = { upload: vi.fn() };
@@ -79,8 +87,8 @@ describe('the website editor', () => {
     fixture.detectChanges();
   }
 
-  async function open(site: SiteDetail | null): Promise<void> {
-    sites.editor.mockResolvedValue(editorData(site));
+  async function open(site: SiteDetail | null, previewToken: string | null = null): Promise<void> {
+    sites.editor.mockResolvedValue({ ...editorData(site), previewToken });
     fixture = TestBed.createComponent(SiteEditor);
     root = fixture.nativeElement;
     await settle();
@@ -358,6 +366,56 @@ describe('the website editor', () => {
     await choose(SITE_TEMPLATE_INFO.event.title);
     expect(labels().some((label) => label.startsWith('Quotation'))).toBe(false);
     expect(labels().some((label) => label.startsWith('Getting there'))).toBe(true);
+  });
+
+  describe('the private preview link', () => {
+    const copied = vi.fn();
+    const panel = (): HTMLElement | null => root.querySelector('[data-testid="private-link"]');
+    const button = (label: string): HTMLButtonElement | undefined =>
+      Array.from(panel()?.querySelectorAll<HTMLButtonElement>('button') ?? []).find((each) =>
+        each.textContent?.includes(label),
+      );
+
+    beforeEach(() => {
+      copied.mockReset().mockResolvedValue(undefined);
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copied } });
+    });
+
+    it('asks for a saved draft first', async () => {
+      await open(null);
+      expect(panel()?.textContent).toContain('Save a draft to get a private link');
+      expect(button('Copy private preview link')).toBeUndefined();
+    });
+
+    it('makes the link on the first copy, and copies the same one after that', async () => {
+      sites.sharePreview.mockResolvedValue({ previewToken: 'a-secret-word' });
+      await open(stored());
+      expect(button('Turn link off')).toBeUndefined();
+
+      button('Copy private preview link')?.click();
+      await settle();
+      expect(copied).toHaveBeenCalledWith(expect.stringMatching(/\/\?preview=a-secret-word$/));
+      expect(button('Turn link off')).toBeDefined();
+
+      button('Copy private preview link')?.click();
+      await settle();
+      expect(sites.sharePreview).toHaveBeenCalledTimes(1);
+      expect(copied).toHaveBeenCalledTimes(2);
+    });
+
+    it('turns a link off only after asking', async () => {
+      sites.stopPreview.mockResolvedValue({ previewToken: null });
+      await open(stored(), 'a-secret-word');
+      dialogs.confirm.mockResolvedValueOnce(false);
+      button('Turn link off')?.click();
+      await settle();
+      expect(sites.stopPreview).not.toHaveBeenCalled();
+
+      button('Turn link off')?.click();
+      await settle();
+      expect(sites.stopPreview).toHaveBeenCalledTimes(1);
+      expect(button('Turn link off')).toBeUndefined();
+    });
   });
 
   it('shows the whole page as a visitor will see it, without saving or publishing', async () => {

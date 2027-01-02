@@ -11,7 +11,7 @@ import {
   signal,
 } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { FormField, safeRedirectUrl } from '@common';
+import { FormField, PREVIEW_LINK_PARAM, safeRedirectUrl } from '@common';
 
 import { PublicField } from '../../../shared/components/public-page/public-field';
 import { PublicMessage } from '../../../shared/components/public-page/public-message';
@@ -55,6 +55,12 @@ type PageState = 'loading' | 'open' | 'closed' | 'notfound' | 'error' | 'thanks'
           }
         }
         @case ('open') {
+          @if (previewOnly()) {
+            <p class="mb-3 rounded-field bg-base-200 px-3 py-2 text-sm" data-testid="preview-bar">
+              <strong>Private preview.</strong> Only people with this link can see this form. It is not published yet,
+              so it sends nothing.
+            </p>
+          }
           <div [class]="embedded() ? '' : 'pc-panel p-6'">
             @if (!embedded()) {
               <h1 class="text-xl font-bold">{{ form()!.name }}</h1>
@@ -83,7 +89,7 @@ type PageState = 'loading' | 'open' | 'closed' | 'notfound' | 'error' | 'thanks'
                 <p class="text-sm text-error" role="alert">{{ submitError() }}</p>
               }
 
-              <button class="btn btn-primary min-h-11 w-full" [disabled]="submitting() || inert()" type="submit">
+              <button class="btn btn-primary min-h-11 w-full" [disabled]="submitting() || sendsNothing()" type="submit">
                 @if (submitting()) {
                   <span class="loading loading-spinner loading-sm"></span>
                 }
@@ -140,15 +146,19 @@ export class PublicFormComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
 
   /** The address part of the form, to show it inside another page. Left out on /f/:slug, which reads the address. */
-  public readonly embeddedSlug = input<string | null>(null);
+  public readonly embeddedSlug = input<string | null | undefined>(null);
   /** With `embeddedSlug`: the organization's subdomain, where the page's address does not say it (a preview in the CRM). */
   public readonly tenant = input<string | null>(null);
   /** The form itself, for a preview of one that does not exist yet. Nothing is fetched then. */
   public readonly definition = input<PublicForm | null>(null);
   /** Shows the form but sends nothing: for a preview. */
   public readonly inert = input(false);
+  /** The server answered a private preview link: the form is a draft, shown to whoever holds the link. */
+  protected readonly previewOnly = signal(false);
+  protected readonly sendsNothing = computed(() => this.inert() || this.previewOnly());
 
-  protected readonly embedded = computed(() => this.embeddedSlug() !== null);
+  // The router sets every input it has no value for to undefined on /f/:slug, so both mean "not embedded".
+  protected readonly embedded = computed(() => this.embeddedSlug() != null);
 
   protected readonly state = signal<PageState>('loading');
   private readonly pageMeta = inject(PublicPageMeta);
@@ -178,7 +188,7 @@ export class PublicFormComponent implements OnInit {
       return;
     }
     try {
-      const res = await fetch(`${publicApiBase()}/api/forms/f/${encodeURIComponent(slug)}${this.tenantQuery()}`);
+      const res = await fetch(`${publicApiBase()}/api/forms/f/${encodeURIComponent(slug)}${this.loadQuery()}`);
       if (res.status === 404) {
         this.showNotFound();
         return;
@@ -192,6 +202,7 @@ export class PublicFormComponent implements OnInit {
       if (data?.orgName) this.orgName.set(String(data.orgName));
       if (data?.status === 'open' && data.form) {
         this.form.set(data.form as PublicForm);
+        this.previewOnly.set(data.preview === true);
         this.state.set('open');
       } else if (data?.status === 'closed') {
         this.state.set('closed');
@@ -202,6 +213,7 @@ export class PublicFormComponent implements OnInit {
       // Tab title and share card, now that the org and form names are known. Inside another page they are that page's.
       if (!this.embedded()) {
         this.pageMeta.set(this.form()?.name ?? '', this.orgName(), this.form()?.description ?? undefined);
+        if (this.previewOnly()) this.pageMeta.markPrivate();
       }
     } catch {
       this.state.set('error');
@@ -210,6 +222,15 @@ export class PublicFormComponent implements OnInit {
 
   private slug(): string | null {
     return this.embeddedSlug() ?? this.route.snapshot.paramMap.get('slug');
+  }
+
+  /** The query of the request for the form: the organization, and the word of a private preview link if the address has one. */
+  private loadQuery(): string {
+    const params = new URLSearchParams(this.tenantQuery());
+    const word = this.embedded() ? null : new URLSearchParams(window.location.search).get(PREVIEW_LINK_PARAM);
+    if (word) params.set(PREVIEW_LINK_PARAM, word);
+    const query = params.toString();
+    return query ? `?${query}` : '';
   }
 
   private tenantQuery(): string {
@@ -243,7 +264,7 @@ export class PublicFormComponent implements OnInit {
 
   protected async submit(): Promise<void> {
     const form = this.form();
-    if (!form || this.submitting() || this.inert()) return;
+    if (!form || this.submitting() || this.sendsNothing()) return;
 
     const errors = answerErrors(form.fields, this.values);
     this.errors.set(errors);

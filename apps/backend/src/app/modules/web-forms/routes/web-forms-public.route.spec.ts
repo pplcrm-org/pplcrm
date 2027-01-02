@@ -324,6 +324,93 @@ describe('web-forms public route (/api/forms)', () => {
       expect(body.form).toBeUndefined();
     });
 
+    describe('with the word of a private preview link', () => {
+      const forms = new WebFormsController();
+      const auth = () => ({ tenant_id: seed.tenantId, user_id: seed.userId }) as never;
+      const draftId = async (): Promise<string> => {
+        const row = await db
+          .selectFrom('web_forms')
+          .select('id')
+          .where('tenant_id', '=', seed.tenantId)
+          .where('slug', '=', seed.draftSlug)
+          .executeTakeFirstOrThrow();
+        return String(row.id);
+      };
+      const preview = (slug: string, word: string, tenantSlug = seed.tenantSlug) =>
+        app.inject({
+          method: 'GET',
+          url: `/api/forms/f/${slug}?t=${tenantSlug}&preview=${word}`,
+          remoteAddress: nextIp(),
+        });
+
+      it('shows the draft, marked as a preview and never cached, and keeps the word out of the answer', async () => {
+        const shared = (await forms.sharePreview(await draftId(), auth())) as { preview_token: string };
+        expect(shared.preview_token.length).toBeGreaterThanOrEqual(32);
+
+        const res = await preview(seed.draftSlug, shared.preview_token);
+        expect(res.statusCode).toBe(200);
+        expect(res.headers['cache-control']).toBe('no-store');
+        const body = res.json();
+        expect(body).toMatchObject({ status: 'open', preview: true, form: { name: 'Draft form' } });
+        expect(res.body).not.toContain(shared.preview_token);
+      });
+
+      it('stays closed for a wrong word, no word, and a word that was turned off', async () => {
+        const id = await draftId();
+        const shared = (await forms.sharePreview(id, auth())) as { preview_token: string };
+        // Asking again keeps the link that was already sent.
+        expect(await forms.sharePreview(id, auth())).toMatchObject({ preview_token: shared.preview_token });
+
+        expect((await preview(seed.draftSlug, `${shared.preview_token}x`)).json().status).toBe('closed');
+        expect((await getForm(seed.draftSlug, seed.tenantSlug)).json().status).toBe('closed');
+
+        expect(await forms.stopPreview(id, auth())).toMatchObject({ preview_token: null });
+        expect((await preview(seed.draftSlug, shared.preview_token)).json().status).toBe('closed');
+      });
+
+      it('still accepts no response, and does not open the form of another workspace', async () => {
+        const shared = (await forms.sharePreview(await draftId(), auth())) as { preview_token: string };
+        const sent = await postJson(seed.draftSlug, seed.tenantSlug, {
+          full_name: 'Early Bird',
+          email: 'early@example.com',
+        });
+        expect(sent.statusCode).toBe(404);
+        expect(await submissions()).toHaveLength(0);
+
+        expect((await preview(seed.draftSlug, shared.preview_token, seed.otherTenantSlug)).statusCode).toBe(404);
+      });
+
+      it('is the ordinary open form once published, and closed once archived or on Free', async () => {
+        const id = await draftId();
+        const shared = (await forms.sharePreview(id, auth())) as { preview_token: string };
+        await forms.publishForm(id, auth());
+        const live = (await preview(seed.draftSlug, shared.preview_token)).json();
+        expect(live.status).toBe('open');
+        expect(live.preview).toBeUndefined();
+
+        await forms.archiveForm(id, auth());
+        expect((await preview(seed.draftSlug, shared.preview_token)).json().status).toBe('closed');
+
+        await forms.restoreForm(id, auth());
+        expect((await preview(seed.draftSlug, shared.preview_token)).json().status).toBe('open');
+        await db.updateTable('tenants').set({ subscription_plan: 'free' }).where('id', '=', seed.tenantId).execute();
+        expect((await preview(seed.draftSlug, shared.preview_token)).json().status).toBe('closed');
+      });
+
+      it('is not made for a donation page, or for a form of another workspace', async () => {
+        const donation = await db
+          .selectFrom('web_forms')
+          .select('id')
+          .where('tenant_id', '=', seed.tenantId)
+          .where('slug', '=', seed.donationSlug)
+          .executeTakeFirstOrThrow();
+        await expect(forms.sharePreview(String(donation.id), auth())).rejects.toThrow(/no private preview link/);
+        const elsewhere = { tenant_id: seed.otherTenantId, user_id: seed.userId } as never;
+        await expect(forms.sharePreview(await draftId(), elsewhere)).rejects.toThrow(/couldn’t find that form/);
+        await expect(forms.stopPreview(await draftId(), elsewhere)).rejects.toThrow(/couldn’t find that form/);
+      });
+    });
+
     it('404s for an unknown slug and for an unknown tenant', async () => {
       const missingSlug = await getForm('no-such-form', seed.tenantSlug);
       expect(missingSlug.statusCode).toBe(404);
