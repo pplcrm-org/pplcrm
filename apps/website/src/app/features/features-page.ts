@@ -1,6 +1,5 @@
 import { Component } from '@angular/core';
 
-import { AudienceBar } from '../story/audience-bar';
 import { ChatBand } from '../story/chat-band';
 import { ClosingBand } from '../story/closing-band';
 import { FeatureIndex } from '../story/feature-index';
@@ -15,21 +14,10 @@ import { FEATURE_TILES } from './feature-tiles-content';
 /** All features: the main ones drawn large, then a link to the page of each. */
 @Component({
   selector: 'pc-features-page',
-  imports: [
-    SiteHeader,
-    SiteFooter,
-    FeatureIndex,
-    AudienceBar,
-    NetworkHero,
-    FeatureTiles,
-    ChatBand,
-    FieldBand,
-    ClosingBand,
-  ],
+  imports: [SiteHeader, SiteFooter, FeatureIndex, NetworkHero, FeatureTiles, ChatBand, FieldBand, ClosingBand],
   template: `
     <pc-site-header variant="solid" />
     <main>
-      <pc-audience-bar />
       <pc-network-hero
         heading="What you can do with pplCRM"
         summary="Keep people, donations, volunteers, newsletters, casework and canvassing in one place."

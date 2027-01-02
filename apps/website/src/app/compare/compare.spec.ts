@@ -2,7 +2,7 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { isCampaignAddonFeature } from '@common';
+import { ORG_MODES, isCampaignAddonFeature } from '@common';
 import { HELP_ARTICLES } from '@common/help';
 
 import { appRoutes } from '../app.routes';
@@ -176,10 +176,10 @@ describe('the page with every product', () => {
     for (const tool of COMPARE_TOOLS) expect(table?.querySelector(`a[href="${tool.href}#prices"]`)).not.toBeNull();
   });
 
-  it.each(Object.entries(COMPARE_VIEWS))('starts with the products and features for %s', (audience, view) => {
-    host().querySelector<HTMLButtonElement>(`.audience-bar [data-audience=${audience}]`)?.click();
+  it.each(ORG_MODES)('starts with the products and features for %s when the homepage set it', (audience) => {
+    const view = COMPARE_VIEWS[audience];
+    TestBed.inject(PriceChoices).setAudience(audience);
     fixture.detectChanges();
-    expect(TestBed.inject(PriceChoices).audience()).toBe(audience);
     expect(products()).toEqual([
       'pplCRM',
       ...COMPARE_TOOLS.filter((tool) => view.tools.includes(tool.slug)).map((tool) => tool.name),

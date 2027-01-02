@@ -9,7 +9,6 @@ import {
   PLANS_BY_KEY,
 } from '@common';
 
-import { AudienceBar } from '../story/audience-bar';
 import { ClosingBand } from '../story/closing-band';
 import { ConnectedBand } from '../story/connected-band';
 import { NetworkHero } from '../story/network-hero';
@@ -35,7 +34,6 @@ import { SavingsComparison } from './savings-comparison';
     SiteHeader,
     SiteFooter,
     CurrencySwitcher,
-    AudienceBar,
     NetworkHero,
     ClosingBand,
     PeopleInput,

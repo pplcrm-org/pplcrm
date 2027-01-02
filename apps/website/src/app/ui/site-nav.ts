@@ -35,7 +35,7 @@ const AUDIENCE_BY_ID: Record<OrgMode, NavLink> = {
   church: { label: 'Churches', path: '/for/churches' },
 };
 
-/** The links in the bar below the header (story/audience-bar.ts). */
+/** The links in the bar below the header of the homepage and the audience pages (story/audience-bar.ts). */
 export const AUDIENCE_NAV: readonly AudienceNavLink[] = ORG_MODES.map((id) => ({ id, ...AUDIENCE_BY_ID[id] }));
 
 export function audiencePath(id: OrgMode): string {
@@ -51,7 +51,7 @@ export const FEATURE_NAV: readonly NavGroup[] = FEATURE_GROUPS.map((group) => ({
 /** Comes after the groups in the menus, and stands for all of them in the footer. */
 export const ALL_FEATURES: NavLink = { label: 'All features', path: '/features' };
 
-/** The plain links beside the "Features" menu. The audience links are in the bar below the header. */
+/** The plain links beside the "Features" menu. The audience links are in the bar on the homepage. */
 export const PRIMARY_NAV: readonly NavLink[] = [
   { label: 'Compare', path: '/compare' },
   { label: 'Pricing', path: '/pricing' },
