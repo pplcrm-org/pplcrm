@@ -48,6 +48,7 @@ function formDetail(fields: FormField[]): FormDetail {
     target_tags: [],
     target_lists: [],
     fields,
+    preview_token: null,
     submission_count: 0,
     updated_at: new Date('2026-07-01T00:00:00Z'),
     created_at: new Date('2026-07-01T00:00:00Z'),
@@ -255,6 +256,69 @@ describe('FormsPageComponent — field reorder', () => {
 
     expect((component as any).selected().fields.map((f: FormField) => f.key)).toEqual(['full_name', 'email', 'mobile']);
     expect(Object.keys((component as any).pendingPatch)).toHaveLength(0);
+  });
+
+  describe('the private preview link of a draft', () => {
+    const confirm = () => TestBed.inject(ConfirmDialogService).confirm as ReturnType<typeof vi.fn>;
+    const copied = vi.fn();
+    const shared = (): FormDetail => ({
+      ...formDetail([field('email', { required: true })]),
+      preview_token: 'a-secret-word',
+    });
+    const panel = (): HTMLElement | null =>
+      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="private-link"]');
+
+    beforeEach(() => {
+      copied.mockReset().mockResolvedValue(undefined);
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copied } });
+      mockFormsSvc.sharePreview = vi.fn().mockResolvedValue(shared());
+      mockFormsSvc.stopPreview = vi.fn().mockResolvedValue(formDetail([field('email', { required: true })]));
+      seed([field('email', { required: true })]);
+    });
+
+    it('is made on the first copy, and is the form’s own address with the word', async () => {
+      await (component as any).copyPreviewLink();
+      expect(mockFormsSvc.sharePreview.mock.calls).toEqual([['form-1']]);
+      expect(copied).toHaveBeenCalledWith(
+        expect.stringMatching(/^https:\/\/acme\.[a-z.]+\/f\/june-signup\?preview=a-secret-word$/),
+      );
+
+      await (component as any).copyPreviewLink();
+      expect(mockFormsSvc.sharePreview).toHaveBeenCalledTimes(1);
+      expect(copied).toHaveBeenCalledTimes(2);
+    });
+
+    it('is turned off only after a yes', async () => {
+      (component as any).forms.set([shared()]);
+      confirm().mockResolvedValueOnce(false).mockResolvedValue(true);
+      await (component as any).stopPreviewLink();
+      expect(mockFormsSvc.stopPreview).not.toHaveBeenCalled();
+
+      await (component as any).stopPreviewLink();
+      expect(mockFormsSvc.stopPreview.mock.calls).toEqual([['form-1']]);
+      expect((component as any).selected().preview_token).toBeNull();
+    });
+
+    it('is offered for a draft only', async () => {
+      const show = async (form: FormDetail): Promise<void> => {
+        (component as any).forms.set([form]);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        fixture.detectChanges();
+      };
+      mockFormsSvc.listForms.mockResolvedValue([formDetail([field('email', { required: true })])]);
+      fixture.detectChanges();
+      await vi.waitFor(() => expect((component as any).loaded()).toBe(true));
+      await show(formDetail([field('email', { required: true })]));
+      expect(panel()?.textContent).toContain('Copy private preview link');
+      expect(panel()?.textContent).not.toContain('Turn link off');
+
+      await show(shared());
+      expect(panel()?.textContent).toContain('Turn link off');
+
+      await show({ ...shared(), status: 'published' });
+      expect(panel()).toBeNull();
+    });
   });
 
   describe('deleting a draft', () => {

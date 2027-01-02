@@ -80,6 +80,8 @@ apps/
           2027-01-04-site-templates.ts
           2027-01-05-notification-volunteer.ts
           2027-01-06-pending-mailbox-connections.ts
+          2027-01-07-site-preview-link.ts
+          2027-01-08-form-preview-link.ts
           schema.sql
         config/
           email-folders.config.ts
@@ -287,6 +289,7 @@ apps/
           person-activity-label.ts
           person-public-id.ts
           plan-gate.ts
+          preview-link.ts
           profile-preferences.ts
           public-event-answers.ts
           public-page-shell.ts

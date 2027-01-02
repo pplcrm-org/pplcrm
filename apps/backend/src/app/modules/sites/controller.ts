@@ -22,6 +22,7 @@ import type { Models } from '../../../../../../libs/common/src/lib/kysely.models
 import { env } from '../../../env';
 import { BadRequestError, NotFoundError } from '../../errors/app-errors';
 import { readCustomDomain } from '../../lib/custom-domain';
+import { newPreviewToken, samePreviewToken } from '../../lib/preview-link';
 import { hasPlanFeature } from '../../lib/plan-gate';
 import { publicOrgName } from '../../lib/public-tenant';
 import { pinnedCampaignId } from '../../lib/tenant-context';
@@ -29,7 +30,6 @@ import { UserActivityRepo } from '../../lib/user-activity.repo';
 import { SitesRepo, type SiteRow } from './repositories/sites.repo';
 
 const NO_SITE_MESSAGE = 'Save your website first.';
-
 function toDetail(row: SiteRow): SiteDetail {
   return {
     template: row.template,
@@ -60,12 +60,12 @@ export class SitesController {
 
   /** The site with what its editor offers beside it: the organization's name and the forms to choose from. */
   public async getEditor(auth: IAuthKeyPayload): Promise<SiteEditorData> {
-    const [site, orgName, forms] = await Promise.all([
-      this.get(auth),
+    const [row, orgName, forms] = await Promise.all([
+      this.repo.findSite(auth.tenant_id),
       publicOrgName(auth.tenant_id),
       this.repo.listFormChoices(auth.tenant_id),
     ]);
-    return { site, orgName, forms };
+    return { site: row ? toDetail(row) : null, orgName, forms, previewToken: row?.preview_token ?? null };
   }
 
   /**
@@ -101,6 +101,26 @@ export class SitesController {
   }
 
   /**
+   * Turns the private preview link on and answers with its word. A link that is already on keeps its
+   * word, so a link someone was sent keeps working.
+   */
+  public async sharePreview(auth: IAuthKeyPayload): Promise<{ previewToken: string }> {
+    const current = await this.repo.findSite(auth.tenant_id);
+    if (!current) throw new NotFoundError(NO_SITE_MESSAGE);
+    if (current.preview_token) return { previewToken: current.preview_token };
+    const previewToken = newPreviewToken();
+    await this.repo.setPreviewToken(auth.tenant_id, auth.user_id, previewToken);
+    return { previewToken };
+  }
+
+  /** Turns the private preview link off. The old link stops working at once. */
+  public async stopPreview(auth: IAuthKeyPayload): Promise<{ previewToken: null }> {
+    const row = await this.repo.setPreviewToken(auth.tenant_id, auth.user_id, null);
+    if (!row) throw new NotFoundError(NO_SITE_MESSAGE);
+    return { previewToken: null };
+  }
+
+  /**
    * What a visitor's browser gets. Null when there is nothing to show: no site, a site that is not
    * public, or a plan without forms, where the pages a site is built from are closed as well.
    * A form that is not open is left out instead of shown closed.
@@ -108,6 +128,20 @@ export class SitesController {
   public async getPublic(tenant: { id: string; slug: string }): Promise<PublicSite | null> {
     const row = await this.repo.findSite(tenant.id);
     if (!row || row.status !== 'published') return null;
+    return this.toPublic(row, tenant);
+  }
+
+  /**
+   * The saved site for someone who holds its private preview link, published or not. Null for a
+   * wrong or switched-off link, with nothing to tell the two apart.
+   */
+  public async getPreview(tenant: { id: string; slug: string }, token: string): Promise<PublicSite | null> {
+    const row = await this.repo.findSite(tenant.id);
+    if (!row?.preview_token || !samePreviewToken(token, row.preview_token)) return null;
+    return this.toPublic(row, tenant);
+  }
+
+  private async toPublic(row: SiteRow, tenant: { id: string; slug: string }): Promise<PublicSite | null> {
     if (!(await hasPlanFeature(this.repo.db, tenant.id, 'forms'))) return null;
 
     const ids = [row.main_form_id, row.updates_form_id, row.donation_form_id].filter((id): id is string => id != null);

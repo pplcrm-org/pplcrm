@@ -305,6 +305,8 @@ interface Sites extends Omit<RecordType, 'createdby_id' | 'updatedby_id'> {
   show_shifts: Generated<boolean>;
   /** When it was last made public. NULL for a site that never was. */
   published_at: Timestamp | null;
+  /** The random word of the private preview link. NULL while the link is off. */
+  preview_token: string | null;
   createdby_id: string | null;
   updatedby_id: string | null;
 }
@@ -1753,6 +1755,8 @@ interface WebForms extends RecordType {
   confirm_body: string | null;
   notify_team_on: Generated<boolean>;
   archived_at: Timestamp | null;
+  /** The word of the private preview link of a draft. NULL = the link is off. */
+  preview_token: string | null;
 }
 
 interface FormSubmissions {

@@ -64,6 +64,31 @@ describe('the front page of an organization’s public address', () => {
     expect(document.title).toContain('Riverside');
   });
 
+  describe('opened from a private preview link', () => {
+    beforeEach(() => window.history.replaceState(null, '', '/?preview=a-secret-word'));
+    afterEach(() => window.history.replaceState(null, '', '/'));
+
+    it('asks for the site with the word of the link, and says it is a preview', async () => {
+      const fetchMock = await open(answer(200, SITE));
+      expect(String(fetchMock.mock.calls[0]?.[0])).toMatch(/\/api\/site\?(t=[^&]+&)?preview=a-secret-word$/);
+      expect(root.querySelector('[data-testid="preview-bar"]')?.textContent).toContain('Private preview.');
+      expect(root.querySelector('.pc-site')?.getAttribute('data-site')).toBe('office');
+      // A page that may not be public is not for search engines.
+      expect(document.head.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('noindex, nofollow');
+    });
+
+    it('says “Page not found” for a link that was turned off', async () => {
+      await open(answer(404, { error: 'There is no website at this address.' }));
+      expect(root.textContent).toContain('Page not found');
+      expect(root.querySelector('[data-testid="preview-bar"]')).toBeNull();
+    });
+  });
+
+  it('shows no preview bar on an ordinary visit', async () => {
+    await open(answer(200, SITE));
+    expect(root.querySelector('[data-testid="preview-bar"]')).toBeNull();
+  });
+
   const robots = (): string | null | undefined =>
     document.head.querySelector('meta[name="robots"]')?.getAttribute('content');
 

@@ -107,6 +107,13 @@ texts, not a page builder: there are no blocks to drag. Added 2027-01-01.
 - **Editor sections** are `<pc-disclosure [section]="true">`, closed except **Top of the page** (and
   **Template** on a new site). A new one needs a `[status]`
   (`statuses` in `site-editor.ts`) and a line that says how to add what it shows.
+- **Private preview link.** `sites.preview_token` (random, NULL = off) lets someone who is not signed
+  in see the saved site, published or not, at `https://<address>/?preview=<word>`
+  (`SITE_PREVIEW_PARAM`). `sites.sharePreview` makes it (an existing word is kept),
+  `sites.stopPreview` clears it. `GET /api/site?preview=` answers through
+  `SitesController.getPreview` with `no-store` and `noindex`; a wrong or cleared word is the same
+  404 as no site. `PublicSiteComponent` shows it `inert` under a bar and marks the page private, and
+  the pplforms Worker serves `/?preview=` as the plain (noindex) shell.
 - **Two previews.** `[preview]="true"` is the editor's panel: drawn at `zoom: 0.6`, empty places say
   what goes there, forms send nothing. `[inert]="true"` is the full-page preview (the **Preview**
   button, an overlay in `site-editor.html`): the page exactly as a visitor gets it, at full size,
@@ -187,6 +194,12 @@ found:
 
 ## Not built
 
-- A redirect from the pplforms address to the custom domain, and Apple Pay on a custom domain.
+- A redirect from the pplforms address to the custom domain.
+- Nothing is needed for Apple Pay or Google Pay on a custom domain: a donation page (`/d/:slug`, on
+  either address) only collects the amount and contact, then sends the donor to Stripe's hosted
+  Checkout, which shows the wallets itself. Registering a domain with Stripe
+  (`payment_method_domains`) is for Elements and embedded Checkout, which pplCRM does not use. If a
+  payment form is ever drawn on our own pages, each custom domain must then be registered on the
+  workspace's connected account.
 
 - More than one page, a blog, or free-form blocks.

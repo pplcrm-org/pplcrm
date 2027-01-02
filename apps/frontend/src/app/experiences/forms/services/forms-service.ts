@@ -36,6 +36,8 @@ export interface FormDetail {
   target_tags: string[];
   target_lists: string[];
   fields: FormField[];
+  /** The word of the draft's private preview link, or null when the link is off. */
+  preview_token: string | null;
   submission_count: number;
   updated_at: Date | string;
   created_at: Date | string;
@@ -164,6 +166,15 @@ export class FormsService extends AbstractAPIService<'web_forms', AddWebFormType
 
   public unpublish(id: string): Promise<FormDetail> {
     return this.api.webForms.unpublish.mutate(id, CALLER_SHOWS_FAILURE) as Promise<FormDetail>;
+  }
+
+  /** Makes the private preview link of a draft, or returns the one it has. */
+  public sharePreview(id: string): Promise<FormDetail> {
+    return this.api.webForms.sharePreview.mutate(id, CALLER_SHOWS_FAILURE) as Promise<FormDetail>;
+  }
+
+  public stopPreview(id: string): Promise<FormDetail> {
+    return this.api.webForms.stopPreview.mutate(id, CALLER_SHOWS_FAILURE) as Promise<FormDetail>;
   }
 
   public archive(id: string): Promise<FormDetail> {

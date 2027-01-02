@@ -14,4 +14,6 @@ export const SitesRouter = router({
   save: editProcedure.input(SaveSiteObj).mutation(({ input, ctx }) => sites.saveFromEditor(input, ctx.auth)),
   publish: editProcedure.mutation(({ ctx }) => sites.publish(ctx.auth)),
   unpublish: editProcedure.mutation(({ ctx }) => sites.unpublish(ctx.auth)),
+  sharePreview: editProcedure.mutation(({ ctx }) => sites.sharePreview(ctx.auth)),
+  stopPreview: editProcedure.mutation(({ ctx }) => sites.stopPreview(ctx.auth)),
 });

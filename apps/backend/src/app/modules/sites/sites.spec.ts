@@ -313,6 +313,76 @@ describe('the one-page website', () => {
     });
   });
 
+  describe('the private preview link', () => {
+    const preview = (token: string, workspace: FormWorkspace = w) =>
+      sites.getPreview({ id: workspace.tenantId, slug: workspace.slug }, token);
+
+    it('cannot be made before the site is saved', async () => {
+      await expect(sites.sharePreview(auth)).rejects.toThrow(/Save your website first/);
+      await expect(sites.stopPreview(auth)).rejects.toThrow(/Save your website first/);
+    });
+
+    it('shows a draft to whoever holds it, and to nobody without it', async () => {
+      await sites.save(draft(), auth);
+      expect((await sites.getEditor(auth)).previewToken).toBeNull();
+      const { previewToken } = await sites.sharePreview(auth);
+      expect(previewToken.length).toBeGreaterThanOrEqual(32);
+      expect((await sites.getEditor(auth)).previewToken).toBe(previewToken);
+
+      // The site is a draft: the address itself shows nothing.
+      expect(await visit()).toBeNull();
+      expect(await preview(previewToken)).toMatchObject({ template: 'church', tenantSlug: w.slug });
+      expect(await preview(`${previewToken}x`)).toBeNull();
+      expect(await preview('')).toBeNull();
+    });
+
+    it('keeps its word when asked for again, and stops working once turned off', async () => {
+      await sites.save(draft(), auth);
+      const first = await sites.sharePreview(auth);
+      expect(await sites.sharePreview(auth)).toEqual(first);
+
+      expect(await sites.stopPreview(auth)).toEqual({ previewToken: null });
+      expect(await preview(first.previewToken)).toBeNull();
+      // A new link has a new word; the old one stays dead.
+      const second = await sites.sharePreview(auth);
+      expect(second.previewToken).not.toBe(first.previewToken);
+      expect(await preview(first.previewToken)).toBeNull();
+      expect(await preview(second.previewToken)).not.toBeNull();
+    });
+
+    it('shows what was last saved, and survives a save and a publish', async () => {
+      await sites.save(draft(), auth);
+      const { previewToken } = await sites.sharePreview(auth);
+      await sites.save(draft({ content: { ...defaultSiteContent('church'), headline: 'A new headline' } }), auth);
+      expect((await preview(previewToken))?.content.headline).toBe('A new headline');
+      await sites.publish(auth);
+      expect(await preview(previewToken)).not.toBeNull();
+    });
+
+    it('never opens the site of another workspace, and is closed on Free', async () => {
+      await sites.save(draft(), auth);
+      const { previewToken } = await sites.sharePreview(auth);
+      expect(await preview(previewToken, other)).toBeNull();
+      await setPlan('free');
+      expect(await preview(previewToken)).toBeNull();
+    });
+
+    it('is answered by the public route only with the right word, and never stored or listed', async () => {
+      await sites.save(draft(), auth);
+      const { previewToken } = await sites.sharePreview(auth);
+      const open = await app.inject({ method: 'GET', url: `/api/site?t=${w.slug}&preview=${previewToken}` });
+      expect(open.statusCode).toBe(200);
+      expect(open.json()).toMatchObject({ template: 'church' });
+      expect(open.headers['cache-control']).toBe('no-store');
+      expect(open.headers['x-robots-tag']).toBe('noindex');
+
+      expect((await request(`?t=${w.slug}&preview=wrong-word`)).status).toBe(404);
+      expect((await request(`?t=${w.slug}&preview=${'x'.repeat(200)}`)).status).toBe(404);
+      // Without the word the draft stays closed.
+      expect((await request(`?t=${w.slug}`)).status).toBe(404);
+    });
+  });
+
   describe('what the editor is given', () => {
     it('offers the workspace’s own forms and donation pages that are not archived, by name', async () => {
       await addForm(w, 'visit', { name: 'Plan a visit' });

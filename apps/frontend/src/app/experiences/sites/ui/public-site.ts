@@ -1,5 +1,5 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
-import { isSiteTemplate, normSiteContent, siteAccent, type PublicSite } from '@common';
+import { SITE_PREVIEW_PARAM, isSiteTemplate, normSiteContent, siteAccent, type PublicSite } from '@common';
 
 import { PublicMessage } from '../../../shared/components/public-page/public-message';
 import { PublicPage } from '../../../shared/components/public-page/public-page';
@@ -43,7 +43,14 @@ export function readPublicSite(data: unknown): PublicSite | null {
     @let currentState = state();
     @switch (currentState) {
       @case ('open') {
-        <pc-site-view [site]="site()!" />
+        @if (previewing()) {
+          <!-- Opened from the private preview link: the saved page, which may not be public. -->
+          <p class="bg-neutral px-4 py-2 text-center text-sm text-neutral-content" data-testid="preview-bar">
+            <span class="font-semibold">Private preview.</span>
+            Only people with this link can see this page. Forms here send nothing.
+          </p>
+        }
+        <pc-site-view [site]="site()!" [inert]="previewing()" />
       }
       @case ('loading') {
         <pc-public-page [loading]="true" />
@@ -69,6 +76,9 @@ export class PublicSiteComponent implements OnInit {
 
   protected readonly state = signal<PageState>('loading');
   protected readonly site = signal<PublicSite | null>(null);
+  /** The word of a private preview link in the address, or null for an ordinary visit. */
+  private readonly previewToken = new URLSearchParams(window.location.search).get(SITE_PREVIEW_PARAM) || null;
+  protected readonly previewing = signal(this.previewToken !== null);
 
   public ngOnInit(): void {
     void this.load();
@@ -77,7 +87,7 @@ export class PublicSiteComponent implements OnInit {
   protected async load(): Promise<void> {
     this.state.set('loading');
     try {
-      const res = await fetch(`${apiBase()}/api/site${tenantQuery()}`);
+      const res = await fetch(`${apiBase()}/api/site${this.query()}`);
       if (res.status === 404) {
         this.showNotFound();
         return;
@@ -102,10 +112,20 @@ export class PublicSiteComponent implements OnInit {
       );
       // A published website is the one public page meant to be found. The pplforms Worker serves it
       // with the same head (infra/pplforms-edge/src/site-page.ts); this keeps the two in step.
-      this.pageMeta.allowSearch(site.canonicalUrl);
+      // A private preview is never listed.
+      if (this.previewing()) this.pageMeta.markPrivate();
+      else this.pageMeta.allowSearch(site.canonicalUrl);
     } catch {
       this.state.set('error');
     }
+  }
+
+  /** The organization, and the word of the preview link when the address carries one. */
+  private query(): string {
+    const tenant = tenantQuery();
+    if (this.previewToken === null) return tenant;
+    const word = `${SITE_PREVIEW_PARAM}=${encodeURIComponent(this.previewToken)}`;
+    return tenant ? `${tenant}&${word}` : `?${word}`;
   }
 
   private showNotFound(): void {

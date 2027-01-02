@@ -229,6 +229,21 @@ draft starts with in `draftFields`, and the preview follows.
   Delete draft are in its ⋯ menu. That header clears the breadcrumb trail when it goes away, so the page
   publishes its own trail after each render.
 
+## The private preview link of a draft (2027-01-08)
+
+`web_forms.preview_token` (random, NULL = off; helpers in `lib/preview-link.ts`, shared with the
+website). `webForms.sharePreview` makes it (an existing word is kept; refused for donation pages),
+`webForms.stopPreview` clears it. `GET /api/forms/f/:slug?preview=<word>` (`PREVIEW_LINK_PARAM`)
+answers a **draft** as `{ status: 'open', preview: true, form }` with `no-store`; a wrong or cleared
+word, an archived form or a Free plan is the ordinary `closed`. A published form ignores the word.
+`public-form.ts` then shows a bar, disables the button and marks the page private; submitting to a
+draft is refused by the server whatever the page does. The word must never be in a public answer:
+`getPublicFormBySlug` picks its fields by name, so keep it that way.
+
+**Trap:** `/f/:slug` is a routed page and the router sets every input it has no value for to
+`undefined` (`withComponentInputBinding`). Compare such inputs with `== null`, never `=== null`:
+`embedded` once read `undefined` as "inside another page" and the form lost its frame.
+
 ## The Forms URL contract
 
 `apps/frontend/src/app/experiences/forms/forms-url-matcher.ts` maps four URLs onto **one** route

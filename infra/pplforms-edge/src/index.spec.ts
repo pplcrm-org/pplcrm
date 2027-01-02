@@ -181,6 +181,13 @@ describe('the front page, for search engines', () => {
     },
   );
 
+  it('serves a private preview link as the plain page, which is not for search engines', async () => {
+    backend.mockImplementation(site);
+    const html = await (await visit(`${ORG}/?preview=a-secret-word`)).text();
+    expect(html).toBe(SHELL);
+    expect(backend).not.toHaveBeenCalled();
+  });
+
   it('leaves the front page of an address that names no organization as it is', async () => {
     backend.mockImplementation(site);
     expect(await (await visit('https://pplforms.com/')).text()).toBe(SHELL);

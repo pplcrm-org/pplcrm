@@ -12,6 +12,7 @@ import {
   resolveTenantFromRequest,
   type PublicTenant,
 } from '../../../lib/public-tenant';
+import { previewTokenOf } from '../../../lib/preview-link';
 import { renderPublicMessage } from '../../../lib/public-page-shell';
 import { sendsContactMail } from '../../../lib/mail/transactional-send-guard';
 import { readPaidAmount } from '../paid-amount-link';
@@ -222,7 +223,10 @@ const webFormsPublicRoute: FastifyPluginCallback = (fastify, _, done) => {
       if (!tenant) {
         return reply.status(404).send({ error: 'We couldn’t find that form. It may have been deleted.' });
       }
-      const result = await webFormsController.getPublicFormBySlug(String(slug), tenant.id);
+      // A private preview link (`?preview=`) opens a draft: never stored by a cache, never listed.
+      const previewToken = previewTokenOf(req.query);
+      if (previewToken !== null) void reply.header('Cache-Control', 'no-store').header('X-Robots-Tag', 'noindex');
+      const result = await webFormsController.getPublicFormBySlug(String(slug), tenant.id, previewToken);
       return reply.status(200).send(result);
     } catch (err) {
       const statusCode = httpStatusOf(err) ?? 404;

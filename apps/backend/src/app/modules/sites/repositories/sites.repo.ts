@@ -67,6 +67,16 @@ export class SitesRepo extends BaseRepository<'sites'> {
     return row ?? null;
   }
 
+  /** Turns the private preview link on with `token`, or off with null. Null when the workspace has no site yet. */
+  public async setPreviewToken(tenantId: string, userId: string, token: string | null): Promise<SiteRow | null> {
+    const row = await this.getUpdate()
+      .set({ preview_token: token, updatedby_id: userId })
+      .where('tenant_id', '=', tenantId)
+      .returningAll()
+      .executeTakeFirst();
+    return row ?? null;
+  }
+
   /** The named forms that belong to the workspace. An id of another workspace is simply not returned. */
   public async findForms(tenantId: string, ids: readonly string[]): Promise<SiteFormRow[]> {
     if (ids.length === 0) return [];

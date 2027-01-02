@@ -29,4 +29,13 @@ export class SitesService extends TRPCService {
   public unpublish(): Promise<SiteDetail> {
     return this.api.sites.unpublish.mutate(undefined, QUIET);
   }
+
+  /** Turns the private preview link on. A link that is already on keeps its word. */
+  public sharePreview(): Promise<{ previewToken: string }> {
+    return this.api.sites.sharePreview.mutate(undefined, QUIET);
+  }
+
+  public stopPreview(): Promise<{ previewToken: null }> {
+    return this.api.sites.stopPreview.mutate(undefined, QUIET);
+  }
 }

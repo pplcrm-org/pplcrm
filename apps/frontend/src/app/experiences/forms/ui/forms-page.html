@@ -46,7 +46,19 @@
     [unavailable]="linkUnavailable()"
     [embed]="embedCodes()"
   />
-  @if (form.status === 'archived') {
+  @if (form.status === 'draft' && form.form_type === 'standard') {
+  <div *pcCanWrite class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 pt-3 text-sm" data-testid="private-link">
+    <button type="button" class="btn btn-outline btn-sm" [disabled]="mutating()" (click)="copyPreviewLink()">
+      <pc-icon name="document-duplicate" [size]="4" /> Copy private preview link
+    </button>
+    @if (form.preview_token) {
+    <span class="text-muted">Anyone with the link can see this draft.</span>
+    <button type="button" class="btn btn-ghost btn-sm" [disabled]="mutating()" (click)="stopPreviewLink()">
+      Turn link off
+    </button>
+    }
+  </div>
+  } @if (form.status === 'archived') {
   <pc-notice class="mt-3 shrink-0" tone="info">
     This form is archived. The public page says that it is closed. Restore it to edit or publish it again.
   </pc-notice>
