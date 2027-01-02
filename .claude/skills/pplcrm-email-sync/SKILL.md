@@ -332,6 +332,15 @@ in their own workspace. Callbacks redirect to `env.appUrl` (not the API host) an
 error codes, never the provider's `error_description`. These cookies are on the website's cookie
 list (`pplcrm-website-claims`).
 
+**A sign-in is not a connection yet.** Everyone who can open the campaign's inbox reads a connected
+mailbox, so the callback puts the encrypted tokens in `pending_mailbox_connections`
+(`modules/emails/services/pending-mailbox.ts`), which no sync or send reads. The settings page shows
+the address (`getConnectionStatus().pending`, only for the person who signed in), and
+`confirmConnection` moves the tokens to the provider's token table and queues the first sync.
+`cancelConnection` drops them and, for Google, withdraws the grant. A sign-in can be confirmed for
+one hour; `prune_retention` deletes the rest. Only a new sign-in to the address the campaign already
+has (a reconnect) connects at once.
+
 ## Body storage split
 
 `email_bodies` holds three relevant columns:

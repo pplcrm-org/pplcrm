@@ -11,7 +11,7 @@ import { handlePruneRetention } from './maintenance.handlers';
  * age. background_jobs, data_exports, data_imports and emails are covered by other specs; this
  * file covers the ones that were not: sessions, webhook_events, donor_portal_links,
  * dashboard_stats_snapshots, workflow_runs, notifications, companion_ops, rate_limits
- * and the four volunteer access tables.
+ * pending_mailbox_connections and the four volunteer access tables.
  *
  * For each table: a row past its window is deleted, a row just inside the window is kept, and a
  * row of ANOTHER tenant that is inside the window is kept. A few tables also have a second
@@ -370,7 +370,49 @@ const rateLimitRow = (ageDays: number) => async (): Promise<Exists> => {
   return async () => !!(await db.selectFrom('rate_limits').select('key').where('key', '=', key).executeTakeFirst());
 };
 
+const pendingMailboxRow =
+  (minutesLeft: number) =>
+  async (c: TenantCtx): Promise<Exists> => {
+    const campaign_id = rand();
+    const by = { tenant_id: c.tenantId, createdby_id: c.userId, updatedby_id: c.userId };
+    await db
+      .insertInto('campaigns')
+      .values({ ...by, id: campaign_id, admin_id: c.userId, name: `Pending ${campaign_id}` })
+      .execute();
+    const { id } = await db
+      .insertInto('pending_mailbox_connections')
+      .values({
+        tenant_id: c.tenantId,
+        campaign_id,
+        provider: 'ms',
+        user_id: c.userId,
+        access_token: 'a',
+        refresh_token: 'r',
+        token_expires_at: new Date(),
+        expires_at: new Date(Date.now() + minutesLeft * 60_000),
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    return async () =>
+      !!(await db.selectFrom('pending_mailbox_connections').select('id').where('id', '=', id).executeTakeFirst());
+  };
+
 const CASES: Case[] = [
+  // pending_mailbox_connections: as soon as the sign-in can no longer be confirmed
+  {
+    table: 'pending_mailbox_connections',
+    label: 'expired a minute ago: deleted',
+    tenant: 'A',
+    expectKept: false,
+    insert: pendingMailboxRow(-1),
+  },
+  {
+    table: 'pending_mailbox_connections',
+    label: 'can still be confirmed: kept',
+    tenant: 'A',
+    expectKept: true,
+    insert: pendingMailboxRow(30),
+  },
   // rate_limits: the longest window is a day, kept for 2 days. The limiter's own sweep removes rows
   // older than 25 hours, so the row that must stay is half a day old.
   {

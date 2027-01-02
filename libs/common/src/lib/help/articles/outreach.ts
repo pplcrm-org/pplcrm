@@ -501,6 +501,21 @@ export const OUTREACH_ARTICLES: HelpArticle[] = [
         kind: 'p',
         text: 'The email is shown in a separate frame on a white background, in the dark theme too. It cannot run scripts or change the rest of the page. Links open in a new tab. While the keyboard focus is inside the email, the inbox shortcuts do not work; click outside the email to use them again.',
       },
+      { kind: 'h2', id: 'connect-mailbox', text: 'Choose which mailbox to connect' },
+      {
+        kind: 'p',
+        text: 'An Admin or Owner connects the mailbox under **Workspace → Email sync**. Connect your team’s shared address, such as casework@. **Everyone with access to this inbox can read its mail**, including Viewers, so don’t connect your personal email unless it’s shared by the whole team. Your colleagues use their own pplCRM logins and don’t need the password of the mailbox.',
+      },
+      {
+        kind: 'p',
+        text: 'Sign in at Google or Microsoft **as the shared address**, not as yourself. pplCRM then shows the address you signed in to, and warns you if it is also your own pplCRM login. No mail is synced until you select **Connect this mailbox**. **Cancel** connects nothing. You have one hour to answer; after that, connect again. When you reconnect the mailbox the campaign already has, pplCRM doesn’t ask.',
+      },
+      {
+        kind: 'callout',
+        tone: 'info',
+        title: 'Microsoft 365 shared mailboxes',
+        text: 'A shared mailbox in Microsoft 365 normally has no sign-in of its own, so you can’t choose it on the Microsoft sign-in page. Ask your Microsoft 365 administrator to let the address sign in, which may need a licence. Then connect it here as that address.',
+      },
       { kind: 'h2', id: 'what-syncs', text: 'What syncs, and what doesn’t' },
       {
         kind: 'p',

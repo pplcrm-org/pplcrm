@@ -14,6 +14,50 @@
     [busy]="statusLoad.active()"
     (retry)="loadStatus()"
   />
+  } @else if (status()?.pending; as pending) {
+  <!-- Signed in, but nothing is synced until the person has seen which address it is -->
+  <pc-notice
+    [tone]="pending.isOwnLogin ? 'warning' : 'info'"
+    [heading]="pending.isOwnLogin ? 'Is this your personal email?' : 'Is this your team’s shared mailbox?'"
+  >
+    <p>
+      You’re connecting
+      <span class="font-semibold break-all"
+        >{{ pending.email ?? 'a mailbox whose address ' + provider() + ' did not give us' }}</span
+      >. Everyone with access to this inbox will be able to read its mail, starting with the last 48 hours.
+    </p>
+    @if (pending.isOwnLogin) {
+    <p class="mt-1">
+      This is the address you sign in to pplCRM with. Continue only if the whole team shares this mailbox.
+    </p>
+    } @if (status()?.connected) {
+    <p class="mt-1">It replaces <span class="break-all">{{ status()?.email ?? 'the mailbox connected now' }}</span>.</p>
+    }
+  </pc-notice>
+
+  <div class="flex flex-wrap gap-3">
+    <button
+      [id]="prefix() + '-confirm-btn'"
+      type="button"
+      class="btn btn-primary"
+      [disabled]="isAnswering()"
+      (click)="confirmPending(pending)"
+    >
+      @if (isAnswering()) {
+      <span class="loading loading-spinner loading-xs mr-2"></span>
+      } Connect this mailbox
+    </button>
+
+    <button
+      [id]="prefix() + '-cancel-btn'"
+      type="button"
+      class="btn btn-outline"
+      [disabled]="isAnswering()"
+      (click)="cancelPending(pending)"
+    >
+      Cancel
+    </button>
+  </div>
   } @else if (status()?.connected && status()?.needsReconnect) {
   <!-- The provider refuses the stored permission: syncing is stopped until the user connects again -->
   <pc-notice tone="warning" heading="Reconnect this mailbox">
@@ -118,6 +162,12 @@
       Connect your {{ provider() }} account to automatically sync incoming{{ provider() === 'Google' ? ' and outgoing' :
       '' }} emails into your pplCRM inbox.
     </p>
+    <pc-notice class="mt-3" heading="Use your team’s shared address, such as casework@">
+      <p>
+        Everyone with access to this inbox will be able to read its mail. Don’t connect your personal email unless it’s
+        shared by the whole team.
+      </p>
+    </pc-notice>
     <p class="text-xs text-muted mt-2">
       Syncing starts with the last 48 hours, so your inbox here stays a working queue rather than a copy of your mail
       archive. Everything after that arrives as it lands. Attachments download when you open them.

@@ -57,7 +57,7 @@ describe('google OAuth callback route', () => {
     );
     handleCallback = vi
       .spyOn(GoogleOAuthService.prototype, 'handleCallback')
-      .mockResolvedValue(undefined) as unknown as ReturnType<typeof vi.spyOn>;
+      .mockResolvedValue('connected') as unknown as ReturnType<typeof vi.spyOn>;
   });
 
   afterEach(async () => {
@@ -159,6 +159,14 @@ describe('google OAuth callback route', () => {
 
     expect(location).toBe(`${FRONTEND}/settings?google_connected=1`);
     expect(handleCallback).toHaveBeenCalledWith('auth-code', '10000001', '20000002', '30000003');
+  });
+
+  it('does not announce a connection while the mailbox waits to be confirmed', async () => {
+    handleCallback.mockResolvedValue('pending');
+
+    const { location } = await get({ code: 'auth-code', state: VALID_STATE() });
+
+    expect(location).toBe(`${FRONTEND}/settings`);
   });
 
   it('does not reflect internal error text when the token exchange fails', async () => {

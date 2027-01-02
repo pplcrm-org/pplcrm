@@ -118,6 +118,7 @@ export const TENANT_SCOPED_TABLES = [
   'newsletter_templates',
   'newsletters',
   'notifications',
+  'pending_mailbox_connections',
   'person_connections',
   'person_newsletter_engagements',
   'persons',

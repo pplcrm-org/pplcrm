@@ -112,6 +112,19 @@ function stubGoogleFetch(options: {
   return calls;
 }
 
+/** Sign in and confirm the mailbox, as a person does who connects one for the first time. */
+async function connect(
+  service: GoogleOAuthService,
+  userId: string,
+  tenantId: string,
+  campaignId: string,
+  code = 'auth-code',
+): Promise<void> {
+  expect(await service.handleCallback(code, userId, tenantId, campaignId)).toBe('pending');
+  const pending = await service.getPending(tenantId, campaignId, userId);
+  await service.confirmPending(tenantId, campaignId, userId, pending?.id ?? '0');
+}
+
 describe('GoogleOAuthService (integration)', () => {
   const ctx = useTestTransaction();
 
@@ -222,7 +235,7 @@ describe('GoogleOAuthService (integration)', () => {
       const { db, transactionCount } = dbOnTransaction(ctx.trx);
       const service = new GoogleOAuthService(db, CONFIG);
 
-      await service.handleCallback('auth-code', userId, tenantId, campaignId);
+      await connect(service, userId, tenantId, campaignId);
 
       const row = await readTokenRow(tenantId, campaignId);
       expect(row).toBeDefined();
@@ -247,8 +260,8 @@ describe('GoogleOAuthService (integration)', () => {
       });
       expect(jobs[0].status).toBe('pending');
 
-      // Both writes went through a single transaction (transactional outbox).
-      expect(transactionCount()).toBe(1);
+      // One transaction holds the sign-in, one connects it: the row and its job are written together.
+      expect(transactionCount()).toBe(2);
     });
 
     it('keeps the previously stored refresh token when Google omits one on re-consent', async () => {
@@ -344,6 +357,16 @@ describe('GoogleOAuthService (integration)', () => {
     });
 
     it('rolls the token upsert back when the sync-job enqueue fails', async () => {
+      // A reconnect: the address the campaign already has is stored without asking.
+      await seedTokenRow({
+        accessToken: 'old-access',
+        campaignId,
+        expiresAt: new Date(Date.now() + 3600_000),
+        googleEmail: 'mailbox@example.com',
+        refreshToken: 'old-refresh',
+        tenantId,
+        userId,
+      });
       stubGoogleFetch({
         profileEmail: 'mailbox@example.com',
         tokenResponse: { access_token: 'access-4', expires_in: 3600, refresh_token: 'refresh-4' },
@@ -364,7 +387,7 @@ describe('GoogleOAuthService (integration)', () => {
         /job insert failed/,
       );
 
-      expect(await readTokenRow(tenantId, campaignId)).toBeUndefined();
+      expect((await readTokenRow(tenantId, campaignId))?.access_token).toBe(ENC('old-access'));
     });
 
     it('does not write anything when Google rejects the code exchange', async () => {
@@ -656,8 +679,11 @@ describe('GoogleOAuthService (integration)', () => {
       await service.recordSyncError(tenantId, campaignId, 'Sync failed — support code: ABC');
       expect((await service.getConnectionStatus(tenantId, campaignId)).needsReconnect).toBe(true);
 
-      stubGoogleFetch({ profileEmail: 'x@example.com', tokenResponse: { access_token: 'a', refresh_token: 'r' } });
-      await service.handleCallback('code', userId, tenantId, campaignId);
+      stubGoogleFetch({
+        profileEmail: 'existing@example.com',
+        tokenResponse: { access_token: 'a', refresh_token: 'r' },
+      });
+      expect(await service.handleCallback('code', userId, tenantId, campaignId)).toBe('connected');
       expect((await service.getConnectionStatus(tenantId, campaignId)).needsReconnect).toBe(false);
     });
 

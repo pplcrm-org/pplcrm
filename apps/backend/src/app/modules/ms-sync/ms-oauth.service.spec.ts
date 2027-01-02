@@ -98,6 +98,19 @@ function stubTokenCache(refreshTokenSecret: string | null, homeAccountId: string
   } as unknown as ReturnType<ConfidentialClientApplication['getTokenCache']>);
 }
 
+/** Sign in and confirm the mailbox, as a person does who connects one for the first time. */
+async function connect(
+  service: MsOAuthService,
+  userId: string,
+  tenantId: string,
+  campaignId: string,
+  code = 'auth-code',
+): Promise<void> {
+  expect(await service.handleCallback(code, userId, tenantId, campaignId)).toBe('pending');
+  const pending = await service.getPending(tenantId, campaignId, userId);
+  await service.confirmPending(tenantId, campaignId, userId, pending?.id ?? '0');
+}
+
 describe('MsOAuthService (integration)', () => {
   const ctx = useTestTransaction();
 
@@ -147,6 +160,7 @@ describe('MsOAuthService (integration)', () => {
     accessToken: string;
     campaignId: string;
     expiresAt: Date;
+    msEmail?: string;
     refreshToken: string;
     tenantId: string;
     userId: string;
@@ -158,7 +172,7 @@ describe('MsOAuthService (integration)', () => {
         campaign_id: args.campaignId,
         delta_link: NEEDS_FULL_SYNC,
         expires_at: args.expiresAt,
-        ms_email: 'existing@example.com',
+        ms_email: args.msEmail ?? 'existing@example.com',
         refresh_token: ENC(args.refreshToken),
         tenant_id: args.tenantId,
         user_id: args.userId,
@@ -204,7 +218,7 @@ describe('MsOAuthService (integration)', () => {
       const { db, transactionCount } = dbOnTransaction(ctx.trx);
       const service = new MsOAuthService(db, CONFIG);
 
-      await service.handleCallback('auth-code', userId, tenantId, campaignId);
+      await connect(service, userId, tenantId, campaignId);
 
       const row = await readTokenRow(tenantId, campaignId);
       expect(row).toBeDefined();
@@ -223,7 +237,7 @@ describe('MsOAuthService (integration)', () => {
       expect(payload).toMatchObject({ campaignId, requestedBy: userId, tenantId, type: 'ms_sync' });
       expect(jobs[0].status).toBe('pending');
 
-      expect(transactionCount()).toBe(1);
+      expect(transactionCount()).toBe(2);
     });
 
     it('refuses a reconnection and leaves the stored row unchanged when the MSAL cache has no refresh token', async () => {
@@ -295,6 +309,16 @@ describe('MsOAuthService (integration)', () => {
     });
 
     it('rolls the token upsert back when the sync-job enqueue fails', async () => {
+      // A reconnect: the address the campaign already has is stored without asking.
+      await seedTokenRow({
+        accessToken: 'old-access',
+        campaignId,
+        expiresAt: new Date(Date.now() + 3600_000),
+        msEmail: 'mailbox@example.com',
+        refreshToken: 'old-refresh',
+        tenantId,
+        userId,
+      });
       vi.spyOn(ConfidentialClientApplication.prototype, 'acquireTokenByCode').mockResolvedValue({
         accessToken: 'ms-access-3',
         account: MAILBOX,
@@ -316,7 +340,7 @@ describe('MsOAuthService (integration)', () => {
       await expect(service.handleCallback('auth-code', userId, tenantId, campaignId)).rejects.toThrow(
         /job insert failed/,
       );
-      expect(await readTokenRow(tenantId, campaignId)).toBeUndefined();
+      expect((await readTokenRow(tenantId, campaignId))?.access_token).toBe(ENC('old-access'));
     });
   });
 

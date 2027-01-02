@@ -72,7 +72,7 @@ describe('microsoft OAuth callback route', () => {
     );
     handleCallback = vi
       .spyOn(MsOAuthService.prototype, 'handleCallback')
-      .mockResolvedValue(undefined) as unknown as ReturnType<typeof vi.spyOn>;
+      .mockResolvedValue('connected') as unknown as ReturnType<typeof vi.spyOn>;
   });
 
   afterEach(async () => {
@@ -174,6 +174,14 @@ describe('microsoft OAuth callback route', () => {
 
     expect(location).toBe(`${FRONTEND}/settings?ms_connected=1`);
     expect(handleCallback).toHaveBeenCalledWith('auth-code', '10000001', '20000002', '30000003');
+  });
+
+  it('does not announce a connection while the mailbox waits to be confirmed', async () => {
+    handleCallback.mockResolvedValue('pending');
+
+    const { location } = await get({ code: 'auth-code', state: VALID_STATE() });
+
+    expect(location).toBe(`${FRONTEND}/settings`);
   });
 
   it('does not reflect internal error text when the token exchange fails', async () => {
