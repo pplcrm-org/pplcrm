@@ -125,6 +125,85 @@ describe('an organization on its own domain', () => {
   );
 });
 
+describe('the front page, for search engines', () => {
+  const SHELL =
+    '<html><head><title>People CRM</title><meta name="robots" content="noindex, follow" /></head><body></body></html>';
+  const SITE = { orgName: 'Maple', canonicalUrl: 'https://maple.pplforms.com/', content: { name: 'Maple Chapel' } };
+  const shell = (): Promise<Response> =>
+    Promise.resolve(new Response(SHELL, { headers: { 'content-type': 'text/html; charset=utf-8' } }));
+  const site = (): Promise<Response> => Promise.resolve(Response.json(SITE));
+  const none = (): Promise<Response> => Promise.resolve(Response.json({ error: 'none' }, { status: 404 }));
+
+  beforeEach(() => {
+    assets.mockImplementation(shell);
+  });
+
+  it('may be listed when the organization has published a website', async () => {
+    backend.mockImplementation(site);
+    const html = await (await visit(`${ORG}/?t=attacker`)).text();
+    expect(html).toContain('<meta name="robots" content="index, follow" />');
+    expect(html).toContain('<title>Maple Chapel</title>');
+    expect(html).toContain('<link rel="canonical" href="https://maple.pplforms.com/" />');
+    // The site asked for is the one of the organization in the hostname.
+    const { url } = call();
+    expect(url.pathname).toBe('/api/site');
+    expect(url.searchParams.getAll('t')).toEqual(['maple']);
+  });
+
+  it('asks for the site of the domain, on an organization’s own domain', async () => {
+    backend.mockImplementation(site);
+    await visit('https://www.maplechapel.example/');
+    const { url } = call();
+    expect(url.searchParams.get('h')).toBe('www.maplechapel.example');
+    expect(url.searchParams.has('t')).toBe(false);
+  });
+
+  it.each([
+    ['the organization has no published website', none],
+    ['the backend is down', (): Promise<Response> => Promise.reject(new TypeError('fetch failed'))],
+    [
+      'the backend answers with something that is not a site',
+      (): Promise<Response> => Promise.resolve(Response.json({})),
+    ],
+  ])('stays hidden, and still opens, when %s', async (_case, answer) => {
+    backend.mockImplementation(answer);
+    const res = await visit(`${ORG}/`);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe(SHELL);
+  });
+
+  it.each(['/f/join', '/e/rally', '/v/door-knocking', '/website'])(
+    'leaves %s hidden and asks the backend nothing',
+    async (path) => {
+      backend.mockImplementation(site);
+      expect(await (await visit(`${ORG}${path}`)).text()).toBe(SHELL);
+      expect(backend).not.toHaveBeenCalled();
+    },
+  );
+
+  it('leaves the front page of an address that names no organization as it is', async () => {
+    backend.mockImplementation(site);
+    expect(await (await visit('https://pplforms.com/')).text()).toBe(SHELL);
+    expect(backend).not.toHaveBeenCalled();
+  });
+
+  it('answers robots.txt with the sitemap’s address and asks the backend nothing', async () => {
+    const res = await visit(`${ORG}/robots.txt`);
+    expect(res.headers.get('content-type')).toContain('text/plain');
+    expect(await res.text()).toContain('Sitemap: https://maple.pplforms.com/sitemap.xml');
+    expect(backend).not.toHaveBeenCalled();
+  });
+
+  it('lists the front page in the sitemap only when there is a website', async () => {
+    backend.mockImplementation(site);
+    const listed = await visit(`${ORG}/sitemap.xml`);
+    expect(listed.headers.get('content-type')).toContain('application/xml');
+    expect(await listed.text()).toContain('<loc>https://maple.pplforms.com/</loc>');
+    backend.mockImplementation(none);
+    expect(await (await visit(`${ORG}/sitemap.xml`)).text()).not.toContain('<loc>');
+  });
+});
+
 describe('where a request goes', () => {
   it('sends a donation page to the backend address that renders it', async () => {
     const res = await visit(`${ORG}/d/spring`);
@@ -133,7 +212,8 @@ describe('where a request goes', () => {
     expect(assets).not.toHaveBeenCalled();
   });
 
-  it.each(['/f/join', '/e/rally', '/v/shift', '/', '/donate', '/apifoo'])(
+  // The front page asks the backend for the website: see 'the front page, for search engines'.
+  it.each(['/f/join', '/e/rally', '/v/shift', '/donate', '/apifoo'])(
     'serves %s from the page files, without the backend',
     async (path) => {
       const res = await visit(`${ORG}${path}`);

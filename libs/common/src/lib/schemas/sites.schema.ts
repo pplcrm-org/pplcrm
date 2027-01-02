@@ -51,6 +51,9 @@ export const SiteContentObj = z.object({
   hours: text('The opening hours', max.contact),
   phone: text('The phone number', max.contact),
   email: text('The email address', max.contact),
+  quote: text('The quotation', max.quote),
+  quote_by: text('The name under the quotation', max.quoteBy),
+  directions: text('The directions', max.paragraph),
   footer_note: text('The small print', max.footerNote),
   photo_url: text('The picture', max.photoUrl),
 }) satisfies z.ZodType<SiteContent>;

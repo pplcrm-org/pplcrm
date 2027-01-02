@@ -289,6 +289,35 @@
       </div>
     </div>
 
+    <!-- Bought and set up in Organization settings, where the web address is. Here it is only named. -->
+    <div
+      class="pc-panel flex flex-wrap items-center justify-between gap-x-6 gap-y-4 p-6"
+      data-testid="domain-addon"
+      [class.border-primary]="domainAddon()?.addon"
+    >
+      <div class="min-w-0 flex-1 space-y-2">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <h4 class="text-lg font-extrabold text-base-content">{{ domainAddonDef.name }}</h4>
+          @if (domainAddon()?.addon; as current) { @if (current.paymentFailed) {
+          <pc-status-badge type="warning">Payment failed</pc-status-badge>
+          } @else if (current.cancelled) {
+          <pc-status-badge type="warning">Ends {{ current.endsAt | pcDate: 'compact' }}</pc-status-badge>
+          } @else {
+          <pc-status-badge type="success"> <pc-icon name="check-circle" /> On </pc-status-badge>
+          } }
+        </div>
+        <p class="text-xs text-muted">
+          @if (domainAddon()?.domain; as domain) { Your website, forms and sign-up pages also open at
+          <span class="font-semibold text-base-content">{{ domain.host }}</span>{{ domain.status === 'active' ? '.' : '
+          once its DNS record is in place.' }} } @else { Your website, forms and sign-up pages at a domain of your own,
+          such as www.yourname.org. {{ domainAddonPrice() }} on Grassroots or Movement. }
+        </p>
+      </div>
+      <button type="button" class="btn btn-outline w-full sm:w-64" (click)="openDomainSettings()">
+        {{ domainAddon()?.addon ? 'Manage in Organization settings' : 'Set up in Organization settings' }}
+      </button>
+    </div>
+
     <!-- Enterprise footnote -->
     <p class="text-xs text-muted text-center">
       Running a federation, party or multi-office operation?

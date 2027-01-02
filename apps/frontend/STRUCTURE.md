@@ -506,9 +506,15 @@ apps/
               site-campaign.ts
               site-church.html
               site-church.ts
+              site-community.html
+              site-community.ts
               site-editor.html
               site-editor.ts
+              site-event.html
+              site-event.ts
               site-form.ts
+              site-issue.html
+              site-issue.ts
               site-office.html
               site-office.ts
               site-template.ts

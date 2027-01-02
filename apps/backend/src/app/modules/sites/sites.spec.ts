@@ -2,6 +2,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  SITE_TEMPLATES,
   SITE_TEMPLATE_INFO,
   defaultSiteContent,
   newsletterImageUrl,
@@ -110,6 +111,23 @@ describe('the one-page website', () => {
       expect(saved).toMatchObject({ template: 'church', status: 'draft' });
       expect(saved.content.name).toBe('Grace Chapel');
       expect(await sites.get(auth)).toEqual(saved);
+    });
+
+    it.each(SITE_TEMPLATES)('stores a site of the %s template with the texts of its own', async (template) => {
+      const content = {
+        ...defaultSiteContent(template),
+        quote: 'I learned to read there.',
+        quote_by: 'Farah N.',
+        directions: 'Bus 4 stops outside.',
+      };
+      const accent = SITE_TEMPLATE_INFO[template].accents[0] ?? '';
+      const saved = await sites.save(draft({ template, accent, content }), auth);
+      expect(saved).toMatchObject({ template, accent });
+      expect((await sites.get(auth))?.content).toMatchObject({
+        quote: 'I learned to read there.',
+        quote_by: 'Farah N.',
+        directions: 'Bus 4 stops outside.',
+      });
     });
 
     it('keeps one site per workspace, and a save does not take a published site down', async () => {
@@ -290,6 +308,38 @@ describe('the one-page website', () => {
     });
   });
 
+  describe('the one address search engines list a site under', () => {
+    const connect = (status: 'pending' | 'active') =>
+      db
+        .updateTable('tenants')
+        .set({
+          custom_domain: `www.${w.slug}.example.org`,
+          custom_domain_status: status,
+          custom_domain_added_at: new Date(),
+        })
+        .where('id', '=', w.tenantId)
+        .execute();
+
+    beforeEach(async () => {
+      await sites.save(draft(), auth);
+      await sites.publish(auth);
+    });
+
+    it('is the pplforms address of a workspace without a domain of its own', async () => {
+      expect((await visit())?.canonicalUrl).toBe(`https://${w.slug}.${env.publicBaseDomain.toLowerCase()}/`);
+    });
+
+    it('stays the pplforms address while the workspace’s own domain is not live', async () => {
+      await connect('pending');
+      expect((await visit())?.canonicalUrl).toBe(`https://${w.slug}.${env.publicBaseDomain.toLowerCase()}/`);
+    });
+
+    it('is the workspace’s own domain once that is live', async () => {
+      await connect('active');
+      expect((await visit())?.canonicalUrl).toBe(`https://www.${w.slug}.example.org/`);
+    });
+  });
+
   describe('GET /api/site', () => {
     it('answers 404 without an organization, for an unknown one, and for a site that is not public', async () => {
       const missing = { status: 404, body: { error: 'There is no website at this address.' } };
@@ -309,6 +359,7 @@ describe('the one-page website', () => {
       expect(Object.keys(body).sort()).toEqual(
         [
           'accent',
+          'canonicalUrl',
           'content',
           'donationSlug',
           'mainFormSlug',

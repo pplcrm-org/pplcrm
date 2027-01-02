@@ -38,6 +38,9 @@ export const SITE_TEXT_KEYS: readonly SiteTextKey[] = [
   'hours',
   'phone',
   'email',
+  'quote',
+  'quote_by',
+  'directions',
   'footer_note',
   'photo_url',
 ];
@@ -82,8 +85,9 @@ export function templateForMode(mode: OrgMode): SiteTemplate {
     case 'office':
       return 'office';
     case 'church':
-    case 'nonprofit':
       return 'church';
+    case 'nonprofit':
+      return 'community';
     default: {
       const unknown: never = mode;
       return unknown;
@@ -207,21 +211,7 @@ export function previewSite(
     donationSlug: slugOf(input.donation_form_id, true),
     showEvents: input.show_events,
     showShifts: input.show_shifts,
+    // The preview is not a page of its own.
+    canonicalUrl: '',
   };
 }
-
-/** What each colour is called, for the people who cannot see it. */
-export const SITE_ACCENT_NAMES: Readonly<Record<string, string>> = {
-  '#2F5D4A': 'Green',
-  '#3B4F8C': 'Blue',
-  '#7A3B2E': 'Terracotta',
-  '#5B4A86': 'Purple',
-  '#1D3FBF': 'Blue',
-  '#B3261E': 'Red',
-  '#0F6B4F': 'Green',
-  '#5B2A86': 'Purple',
-  '#0B5560': 'Teal',
-  '#23427A': 'Navy',
-  '#7A2E3A': 'Burgundy',
-  '#4B3F72': 'Plum',
-};

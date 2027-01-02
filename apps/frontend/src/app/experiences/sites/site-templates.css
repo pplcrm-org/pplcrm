@@ -1,5 +1,11 @@
 /*
- * The three templates of an organization's one-page website (experiences/sites). Imported by
+ * The templates of an organization's one-page website (experiences/sites).
+ *
+ * Colours: a site has a colour scheme (SITE_TEMPLATE_INFO[template].schemes in libs/common), which
+ * the page sets as --site-accent, --site-ink, --site-ground and the rest on `.pc-site`. The colours
+ * written in a template's block below are those of its first scheme, for a page drawn without one.
+ * Write a colour that differs between schemes as a var(), never as a value, or a scheme recolours
+ * half the page. Imported by
  * styles.css: a component style sheet may not be this long, and a visitor's browser fetches a
  * typeface only when a template that uses it is on screen.
  *
@@ -11,6 +17,9 @@
 @import '@fontsource-variable/figtree';
 @import '@fontsource-variable/archivo/wdth.css';
 @import '@fontsource-variable/public-sans';
+@import '@fontsource-variable/bricolage-grotesque';
+@import '@fontsource-variable/fraunces';
+@import '@fontsource-variable/syne';
 
 .pc-site {
   /* --site-accent comes from the element: the colour the organization chose. */
@@ -149,9 +158,20 @@
   background: var(--site-alt);
   color: var(--site-alt-ink);
 }
+/* On the dark band the button must not be the band's own colour: a scheme whose second colour is
+   dark names another for it. */
+.pc-site .site-band .site-btn-alt {
+  background: var(--site-band-btn, var(--site-alt));
+  color: var(--site-band-btn-ink, var(--site-alt-ink));
+}
 .pc-site .site-btn-dark {
   background: var(--site-ink);
   color: #ffffff;
+}
+.pc-site .site-btn-line {
+  border: 2px solid var(--site-ink);
+  background: transparent;
+  color: var(--site-ink);
 }
 .pc-site .site-btn-light {
   background: #ffffff;
@@ -219,6 +239,21 @@
 .site-split-center {
   align-items: center;
 }
+/* A headline keeps its words whole: on a wide page the side that holds it is never narrower than its
+   longest word, and the other side moves below instead. A narrow page still breaks a word that
+   cannot fit at all. */
+.pc-site h1 {
+  overflow-wrap: break-word;
+}
+@container (min-width: 641px) {
+  .site-split > :has(h1) {
+    min-width: min-content;
+  }
+}
+/* The side of a split that holds the running text takes the larger share. */
+.site-split > .site-wide {
+  flex: 1.5 1 420px;
+}
 .site-actions {
   display: flex;
   flex-wrap: wrap;
@@ -255,6 +290,10 @@
 .site-card {
   background: #ffffff;
   color: var(--site-ink);
+  /* A card is white whatever band it sits in, so its text and links go back to the page's own. */
+  --site-band-soft: var(--site-soft);
+  --site-link: initial;
+  --site-focus: initial;
   border: 1px solid var(--site-line);
   border-radius: var(--site-card-radius);
   padding: 28px;
@@ -298,7 +337,7 @@
   background: var(--site-band);
   color: var(--site-band-text);
 }
-.site-band .site-text {
+.site-band :is(.site-text, .site-lead) {
   color: var(--site-band-soft);
 }
 .site-band-accent {
@@ -436,13 +475,16 @@
   --site-btn-weight: 800;
   --site-card-radius: 10px;
   --site-field-radius: 6px;
-  --site-field-line: #10183a;
+  --site-field-line: var(--site-ink);
   --site-field-border: 2px;
-  --site-form-btn: #ffc93c;
-  --site-form-btn-ink: #10183a;
-  --site-rows-rule: 3px solid #10183a;
+  /* What marks the thing to do: the button of the form, and the rule over each priority. A scheme
+     whose second colour is too faint on white names its own. */
+  --site-form-btn: var(--site-alt);
+  --site-form-btn-ink: var(--site-alt-ink);
+  --site-rule: var(--site-alt);
+  --site-rows-rule: 3px solid var(--site-ink);
   --site-row-when: 130px;
-  --site-focus: #10183a;
+  --site-focus: var(--site-ink);
   font-family: 'Archivo Variable', system-ui, sans-serif;
   line-height: 1.5;
 }
@@ -470,10 +512,10 @@
   margin-top: 32px;
   max-width: 620px;
   padding: 24px;
-  --site-focus: #10183a;
+  --site-focus: var(--site-ink);
 }
 .site-plank {
-  border-top: 8px solid var(--site-alt);
+  border-top: 8px solid var(--site-rule);
   padding-top: 20px;
 }
 .site-plank .site-h3 {
@@ -551,7 +593,7 @@
   color: var(--site-accent);
 }
 .site-band-grey {
-  --site-band: #f1f4f5;
+  --site-band: var(--site-grey, #f1f4f5);
   --site-band-text: var(--site-ink);
   --site-band-soft: var(--site-soft);
 }
@@ -559,6 +601,308 @@
   margin-bottom: 8px;
   font-size: 20px;
   font-weight: 700;
+}
+
+/* Community organization ------------------------------------------------------------------------- */
+.pc-site[data-site='community'] {
+  --site-ink: #221a2c;
+  --site-soft: #4a4155;
+  --site-line: #ddd6e0;
+  --site-band: #221a2c;
+  --site-alt: #1f4d3f;
+  --site-alt-ink: #ffffff;
+  --site-grey: #fcefe6;
+  --site-display: 'Bricolage Grotesque Variable', system-ui, sans-serif;
+  --site-display-size: clamp(44px, 7.6cqw, 104px);
+  --site-display-leading: 0.96;
+  --site-brand-size: 24px;
+  --site-h2-size: clamp(34px, 4.4cqw, 48px);
+  --site-h2-leading: 1.02;
+  --site-btn-radius: 999px;
+  --site-card-radius: 22px;
+  --site-field-radius: 12px;
+  --site-field-line: #8c8296;
+  --site-photo-radius: 22px;
+  --site-photo-ground: var(--site-grey);
+  --site-rows-rule: 3px solid var(--site-ink);
+  font-family: 'Figtree Variable', system-ui, sans-serif;
+  font-size: 18px;
+  line-height: 1.5;
+}
+.pc-site[data-site='community'] .site-display {
+  letter-spacing: -0.035em;
+}
+.pc-site[data-site='community'] .site-h2 {
+  letter-spacing: -0.025em;
+}
+.pc-site[data-site='community'] .site-card {
+  border: 0;
+}
+.site-opening {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 24px 48px;
+  padding-block: 28px 36px;
+}
+.site-opening > .site-display {
+  flex: 1.6 1 520px;
+  min-width: 0;
+}
+.site-opening > .site-lead {
+  flex: 1 1 300px;
+  margin: 0 0 10px;
+}
+/* What a visitor came to do, as doors: each leads to its place further down the page. */
+.site-doors {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 16px;
+}
+.pc-site .site-door {
+  display: flex;
+  align-items: flex-end;
+  min-height: 150px;
+  padding: 26px 28px;
+  border-radius: var(--site-card-radius);
+  background: var(--site-accent);
+  color: #ffffff;
+  font-family: var(--site-display);
+  font-weight: 700;
+  font-size: 34px;
+  line-height: 1.02;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+.pc-site .site-door-alt {
+  background: var(--site-alt);
+  color: var(--site-alt-ink);
+}
+.pc-site .site-door-soft {
+  background: var(--site-grey);
+  color: var(--site-ink);
+}
+.pc-site .site-door:hover {
+  text-decoration: none;
+  filter: brightness(0.94);
+}
+.site-programme {
+  align-items: flex-start;
+}
+.site-programme .site-row-when {
+  flex-basis: 250px;
+  font-family: var(--site-display);
+  font-size: 24px;
+}
+.site-programme .site-row-body {
+  flex-basis: 240px;
+}
+/* The picture stands beside the list and leaves it most of the width. */
+.pc-site[data-site='community'] .site-split > .site-photo-holder {
+  flex: 0 1 340px;
+}
+
+/* Single-issue campaign -------------------------------------------------------------------------- */
+.pc-site[data-site='issue'] {
+  --site-ink: #14201a;
+  --site-soft: #3b4a42;
+  --site-line: #c9d3cd;
+  --site-band: #14201a;
+  --site-alt: #ffe45c;
+  --site-alt-ink: #14201a;
+  --site-grey: #eef3f0;
+  --site-wrap: 1160px;
+  --site-display: 'Fraunces Variable', Georgia, serif;
+  --site-display-weight: 900;
+  --site-display-size: clamp(52px, 9.6cqw, 136px);
+  --site-display-leading: 0.88;
+  --site-brand-weight: 700;
+  --site-brand-size: 20px;
+  --site-h2-size: clamp(38px, 6cqw, 64px);
+  --site-h2-leading: 0.95;
+  --site-btn-radius: 4px;
+  --site-card-radius: 4px;
+  --site-field-radius: 4px;
+  --site-field-line: var(--site-ink);
+  --site-field-border: 2px;
+  /* The form sits on the second colour, so its button is the dark one. */
+  --site-form-btn: var(--site-ink);
+  --site-form-btn-ink: #ffffff;
+  --site-rows-rule: 6px solid var(--site-ink);
+  --site-row-when: 120px;
+  --site-focus: var(--site-ink);
+  font-family: 'Public Sans Variable', system-ui, sans-serif;
+  font-size: 18px;
+  line-height: 1.5;
+}
+.pc-site[data-site='issue'] .site-display,
+.pc-site[data-site='issue'] .site-h2 {
+  letter-spacing: -0.03em;
+}
+.pc-site[data-site='issue'] .site-brand {
+  font-family: inherit;
+}
+.pc-site[data-site='issue'] .site-card {
+  border: 2px solid var(--site-ink);
+}
+.pc-site[data-site='issue'] .site-row {
+  border-bottom: 2px solid var(--site-ink);
+}
+.site-hero-accent .site-petition-top,
+.site-hero-accent .site-event-top {
+  align-items: flex-start;
+  padding-block: 24px 72px;
+}
+.pc-site[data-site='issue'] .site-petition {
+  flex: 1 1 360px;
+  max-width: 460px;
+  gap: 16px;
+  padding: 32px;
+  border: 0;
+  background: var(--site-alt);
+  color: var(--site-alt-ink);
+  /* The mark of a required field and a field's error are read against the second colour. */
+  --color-error: var(--site-alt-ink);
+}
+.site-petition-title {
+  margin: 0;
+  font-family: var(--site-display);
+  font-weight: 800;
+  font-size: 34px;
+  line-height: 1.02;
+}
+.site-reason {
+  border-left: 10px solid var(--site-accent);
+  padding: 4px 0 4px 24px;
+}
+.site-reason-title {
+  margin: 0 0 10px;
+  font-family: var(--site-display);
+  font-weight: 800;
+  font-size: 30px;
+  line-height: 1.08;
+}
+.site-voice {
+  padding-block: 72px;
+}
+.site-split > .site-voice-photo {
+  flex: 0 1 360px;
+  width: 100%;
+  max-width: 360px;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: var(--site-card-radius);
+  background: var(--site-line);
+}
+.site-quote {
+  margin: 0;
+  font-family: var(--site-display);
+  font-weight: 600;
+  font-size: clamp(24px, 3.2cqw, 36px);
+  line-height: 1.18;
+  letter-spacing: -0.01em;
+}
+.site-quote::before {
+  content: open-quote;
+}
+.site-quote::after {
+  content: close-quote;
+}
+.site-quote-by {
+  margin-top: 16px;
+  font-weight: 600;
+}
+.site-day-month {
+  margin-top: 4px;
+  font-weight: 700;
+}
+
+/* Event ------------------------------------------------------------------------------------------ */
+.pc-site[data-site='event'] {
+  --site-ink: #1a1b3a;
+  --site-soft: #45466a;
+  --site-line: #d5d6e6;
+  --site-band: #1a1b3a;
+  --site-alt: #ffb627;
+  --site-alt-ink: #1a1b3a;
+  --site-grey: #f3f3fa;
+  --site-display: 'Syne Variable', system-ui, sans-serif;
+  --site-display-weight: 800;
+  --site-display-size: clamp(36px, 5.6cqw, 76px);
+  --site-display-leading: 0.98;
+  --site-brand-size: 19px;
+  --site-h2-size: clamp(28px, 3.8cqw, 46px);
+  --site-h2-leading: 1.02;
+  --site-btn-radius: 12px;
+  --site-card-radius: 20px;
+  --site-field-radius: 12px;
+  --site-field-line: #7c7d9c;
+  --site-photo-radius: 20px;
+  --site-photo-ground: var(--site-grey);
+  /* The second colour marks the date and the thing to do. */
+  --site-form-btn: var(--site-alt);
+  --site-form-btn-ink: var(--site-alt-ink);
+  --site-rows-rule: 3px solid var(--site-ink);
+  font-family: 'Figtree Variable', system-ui, sans-serif;
+  font-size: 18px;
+  line-height: 1.5;
+}
+.pc-site[data-site='event'] .site-display,
+.pc-site[data-site='event'] .site-h2 {
+  letter-spacing: -0.03em;
+}
+.pc-site[data-site='event'] .site-card {
+  border: 0;
+}
+.site-date {
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 28px;
+  color: var(--site-alt);
+  font-family: var(--site-display);
+  font-weight: 800;
+}
+.site-date-number {
+  margin-left: -0.04em;
+  font-size: clamp(120px, 20cqw, 260px);
+  line-height: 0.78;
+  letter-spacing: -0.06em;
+}
+.site-date-line {
+  margin-top: 20px;
+  font-size: clamp(22px, 2.8cqw, 36px);
+  line-height: 1.1;
+}
+.site-date-empty {
+  margin-bottom: 28px;
+  border-color: rgb(255 255 255 / 0.5);
+  color: #ffffff;
+}
+.site-event-link {
+  margin: 18px 0 0;
+}
+.site-hero-facts {
+  border-top: 1px solid rgb(255 255 255 / 0.28);
+  padding-block: 26px 30px;
+}
+.site-hero-facts .site-fact-label {
+  color: color-mix(in oklab, #ffffff 82%, var(--site-accent));
+}
+.site-slot {
+  align-items: baseline;
+}
+.site-slot .site-row-when {
+  flex-basis: 140px;
+}
+.site-slot .site-row-body {
+  flex-basis: 220px;
+  margin: 0;
+}
+.site-slot-time {
+  font-family: var(--site-display);
+  font-weight: 800;
+  font-size: 21px;
+  color: var(--site-accent);
 }
 
 @container (max-width: 640px) {
@@ -572,8 +916,14 @@
   .site-form {
     padding: 22px;
   }
-  .site-row-when {
+  .site-row-when,
+  .site-programme .site-row-when,
+  .site-slot .site-row-when {
     flex-basis: 100%;
+  }
+  .site-hero-accent .site-petition-top,
+  .site-hero-accent .site-event-top {
+    padding-bottom: 48px;
   }
   .site-hero-copy {
     padding-bottom: 32px;

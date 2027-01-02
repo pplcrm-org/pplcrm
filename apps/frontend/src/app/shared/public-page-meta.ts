@@ -1,4 +1,4 @@
-import { inject, Service } from '@angular/core';
+import { DOCUMENT, inject, Service } from '@angular/core';
 import { Meta, Title } from '@angular/platform-browser';
 
 /**
@@ -17,6 +17,7 @@ import { Meta, Title } from '@angular/platform-browser';
  */
 @Service()
 export class PublicPageMeta {
+  private readonly doc = inject(DOCUMENT);
   private readonly meta = inject(Meta);
   private readonly title = inject(Title);
 
@@ -51,6 +52,23 @@ export class PublicPageMeta {
     if (typeof window !== 'undefined') {
       this.meta.updateTag({ property: 'og:url', content: window.location.href }, "property='og:url'");
     }
+  }
+
+  /**
+   * A page that search engines may list, under `canonicalUrl` when it is an https address. Only a
+   * published one-page website is one: the shell says `noindex` for every other page.
+   */
+  public allowSearch(canonicalUrl: string): void {
+    this.meta.updateTag({ name: 'robots', content: 'index, follow' }, "name='robots'");
+    if (!canonicalUrl.startsWith('https://')) return;
+    this.meta.updateTag({ property: 'og:url', content: canonicalUrl }, "property='og:url'");
+    let link = this.doc.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!link) {
+      link = this.doc.createElement('link');
+      link.rel = 'canonical';
+      this.doc.head.appendChild(link);
+    }
+    link.href = canonicalUrl;
   }
 
   /**

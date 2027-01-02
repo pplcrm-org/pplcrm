@@ -151,6 +151,50 @@ describe('BillingSettingsComponent', () => {
     expect(component['usage']()?.subscribers).toBe(120);
   });
 
+  describe('the Custom domain add-on', () => {
+    const panel = (): HTMLElement => fixture.nativeElement.querySelector('[data-testid="domain-addon"]');
+    const withDomain = async (detail: unknown): Promise<void> => {
+      mockApi.settings = { getCustomDomain: { query: vi.fn().mockResolvedValue(detail) } };
+      await render({ details: { plan: 'grassroots', status: 'active' } });
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    const ON = { endsAt: '2027-02-01T00:00:00.000Z', cancelled: false, paymentFailed: false };
+    const record = { type: 'CNAME', name: 'www', target: 'riverside.pplforms.com' };
+
+    it('names the price and where to set it up, for a workspace without it', async () => {
+      await withDomain({ canBuy: true, price: '$100 a year', addon: null, domain: null });
+      expect(panel().textContent).toContain('Custom domain');
+      expect(panel().textContent).toContain('$100 a year on Grassroots or Movement.');
+      expect(panel().textContent).not.toContain('On');
+      panel().querySelector('button')?.click();
+      expect(mockRouter.navigate).toHaveBeenCalledWith(['/workspace/organization']);
+    });
+
+    it('says it is on and names the live domain', async () => {
+      const domain = { host: 'www.riverside.example', status: 'active', record, problem: null };
+      await withDomain({ canBuy: true, price: '$10 a month', addon: ON, domain });
+      expect(panel().textContent).toContain('On');
+      expect(panel().textContent).toContain('also open at www.riverside.example.');
+      expect(panel().querySelector('button')?.textContent).toContain('Manage in Organization settings');
+    });
+
+    it('says a connected domain is not live yet', async () => {
+      const domain = { host: 'www.riverside.example', status: 'pending', record, problem: null };
+      await withDomain({ canBuy: true, price: '$10 a month', addon: ON, domain });
+      expect(panel().textContent).toContain('www.riverside.example once its DNS record is in place.');
+    });
+
+    it('still names the price when its state cannot be read', async () => {
+      mockApi.settings = { getCustomDomain: { query: vi.fn().mockRejectedValue(new TypeError('offline')) } };
+      await render({ details: { plan: 'grassroots', status: 'active' } });
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(panel().textContent).toMatch(/\$10 a month|\$100 a year/);
+      expect(mockAlerts.showError).not.toHaveBeenCalled();
+    });
+  });
+
   describe('the Campaign add-on', () => {
     const renewsOn = new Date('2027-01-30T00:00:00Z');
     const addon = { endsAt: renewsOn, cancelled: false, paymentFailed: false };

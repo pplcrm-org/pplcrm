@@ -28,6 +28,7 @@ export function readPublicSite(data: unknown): PublicSite | null {
     donationSlug: slugOrNull(raw['donationSlug']),
     showEvents: raw['showEvents'] === true,
     showShifts: raw['showShifts'] === true,
+    canonicalUrl: typeof raw['canonicalUrl'] === 'string' ? raw['canonicalUrl'] : '',
   };
 }
 
@@ -94,7 +95,14 @@ export class PublicSiteComponent implements OnInit {
       this.site.set(site);
       this.state.set('open');
       const name = site.content.name || site.orgName;
-      this.pageMeta.set(name, site.orgName, site.content.intro || site.content.headline || undefined);
+      this.pageMeta.set(
+        name,
+        site.orgName,
+        site.content.intro || site.content.headline || site.content.tagline || undefined,
+      );
+      // A published website is the one public page meant to be found. The pplforms Worker serves it
+      // with the same head (infra/pplforms-edge/src/site-page.ts); this keeps the two in step.
+      this.pageMeta.allowSearch(site.canonicalUrl);
     } catch {
       this.state.set('error');
     }

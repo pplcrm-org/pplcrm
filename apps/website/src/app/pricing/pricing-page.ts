@@ -1,6 +1,13 @@
 import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { ANNUAL_MONTHS_FREE, CAMPAIGN_ADDON, EXTRA_SEAT_MONTHLY_PRICE, PLANS_BY_KEY } from '@common';
+import {
+  ANNUAL_MONTHS_FREE,
+  CAMPAIGN_ADDON,
+  CUSTOM_DOMAIN_ADDON,
+  customDomainPriceLabel,
+  EXTRA_SEAT_MONTHLY_PRICE,
+  PLANS_BY_KEY,
+} from '@common';
 
 import { ClosingBand } from '../story/closing-band';
 import { ConnectedBand } from '../story/connected-band';
@@ -87,6 +94,10 @@ export class PricingPage {
     {
       q: 'Can we add more staff accounts?',
       a: `Movement includes ${PLANS_BY_KEY.movement.seats}, then costs US$${EXTRA_SEAT_MONTHLY_PRICE} a month for each one more. Grassroots includes ${PLANS_BY_KEY.grassroots.seats} and doesn’t sell more. The Campaign add-on brings ${CAMPAIGN_ADDON.seats} to either plan while you have it. Volunteers who use the app don’t need a staff account.`,
+    },
+    {
+      q: 'Can our website and forms use our own domain?',
+      a: `Yes, with the Custom domain add-on on Grassroots or Movement. It costs US$${CUSTOM_DOMAIN_ADDON.monthlyPrice} a month, or ${customDomainPriceLabel('year').replace('$', 'US$')} with an annual plan, for ${CUSTOM_DOMAIN_ADDON.domains} domain. You add one DNS record where you bought the domain. Without the add-on, your pages open at your own pplforms.com address at no extra cost.`,
     },
     {
       q: 'What if I remove the Campaign add-on?',
