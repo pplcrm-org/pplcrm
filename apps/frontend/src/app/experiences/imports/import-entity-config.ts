@@ -318,7 +318,7 @@ export const IMPORT_ENTITY_CONFIGS: Record<ImportEntityType, ImportEntityConfig>
     supportsTags: true,
     supportsList: false,
     reviewNote:
-      'Rows matching an address you already have (or repeated in the file) are skipped automatically, and new addresses are queued for geocoding. Any district, ward or precinct columns you map are recorded as they are, with no lookup and no cost.',
+      'Rows matching an address you already have (or repeated in the file) are skipped automatically. Any district, ward or precinct columns you map are recorded as they are, with no lookup and no cost.',
     viewRoute: '/households',
   },
   tasks: {

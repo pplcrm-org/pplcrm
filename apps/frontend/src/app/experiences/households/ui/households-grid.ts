@@ -12,6 +12,8 @@ import { keepSetup } from '../../../layout/setup-return-bar';
 import { HOUSEHOLD_FILTER_FIELDS, UpdateHouseholdsObj } from '../../../../../../../libs/common/src';
 
 import { provideDataGridConfig } from '@frontend/shared/components/datagrid/datagrid.tokens';
+import { AuthService } from '../../../auth/auth-service';
+import { areaFilterNote } from '../../../auth/workspace-access';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { createLoadingGate } from '@uxcommon/loading-gate';
 import { createRequestGuard } from '@uxcommon/request-guard';
@@ -26,6 +28,9 @@ import { PersonsService } from '../../persons/services/persons-service';
 import { seatStatusShortLabelFor } from '../services/household-areas';
 import { HouseholdsService } from '../services/households-service';
 import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
+
+/** The fixed columns filled by matching a household's position with the maps. */
+const AREA_FIELDS = ['electoral_area', 'any_electoral_area', 'seat_status'];
 
 @Component({
   selector: 'pc-households-grid',
@@ -113,6 +118,7 @@ export class HouseholdsGrid implements OnInit {
   public readonly _loading = createLoadingGate();
   private readonly householdsService = inject(HouseholdsService);
   private readonly campaignCtx = inject(CampaignContextService);
+  private readonly auth = inject(AuthService);
   private readonly areaColumnsSvc = inject(AreaColumnsService);
 
   private readonly grid = viewChild<DataGrid<'households', never>>('grid');
@@ -336,6 +342,11 @@ export class HouseholdsGrid implements OnInit {
    * already shows. Any of them can be switched on from the column chooser.
    */
   private applyAreaColumns(areaColumns: readonly BoundaryAreaColumnType[]): void {
+    const filterNote = areaFilterNote(this.auth.getUserSignal()()) ?? undefined;
+    for (const c of this.col) {
+      if (c.field && AREA_FIELDS.includes(c.field)) c.filterNote = filterNote;
+    }
+
     // Nothing to fill the District column from until the workspace has a map, so it stays hidden.
     const anyCol = this.col.find((c) => c.field === 'any_electoral_area');
     if (anyCol) anyCol.hide = areaColumns.length === 0;
@@ -358,6 +369,7 @@ export class HouseholdsGrid implements OnInit {
         hide: true,
         minWidth: 140,
         cellClass: SECONDARY_CELL_CLASS,
+        filterNote,
       }));
     if (extras.length === 0) return;
 

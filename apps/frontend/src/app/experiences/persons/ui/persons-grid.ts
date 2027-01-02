@@ -25,6 +25,8 @@ import {
   deleteSuccessMessageFor,
   provideDataGridConfig,
 } from '@frontend/shared/components/datagrid/datagrid.tokens';
+import { AuthService } from '../../../auth/auth-service';
+import { areaFilterNote } from '../../../auth/workspace-access';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { ModalShell } from '@uxcommon/components/modal-shell/modal-shell';
 import { avatarStatusOf } from '@uxcommon/components/user-avatar/user-avatar';
@@ -45,6 +47,9 @@ import { LoadingBlock } from '@uxcommon/components/loading-block/loading-block';
 import { DateFormatService } from '../../../shared/services/date-format.service';
 import { customFieldDisplay } from '../services/custom-field-display';
 import { supportDotClass } from './support-level-tone';
+
+/** The fixed columns filled by matching a household's position with the maps. */
+const AREA_FIELDS = ['electoral_area', 'any_electoral_area', 'seat_status'];
 
 @Component({
   selector: 'pc-persons-grid',
@@ -74,6 +79,7 @@ export class PersonsGrid implements OnInit {
   private readonly config = inject(DATA_GRID_CONFIG, { optional: true }) ?? DEFAULT_DATA_GRID_CONFIG;
   private readonly personsService = inject(PersonsService);
   private readonly campaignCtx = inject(CampaignContextService);
+  private readonly auth = inject(AuthService);
   private readonly areaColumnsSvc = inject(AreaColumnsService);
   private readonly dates = inject(DateFormatService);
 
@@ -407,6 +413,11 @@ export class PersonsGrid implements OnInit {
    * shows. Any of them can be switched on from the column chooser.
    */
   private applyAreaColumns(areaColumns: readonly BoundaryAreaColumnType[]): void {
+    const filterNote = areaFilterNote(this.auth.getUserSignal()()) ?? undefined;
+    for (const c of this.col) {
+      if (c.field && AREA_FIELDS.includes(c.field)) c.filterNote = filterNote;
+    }
+
     // Nothing to fill the District column from until the workspace has a map, so it stays hidden.
     const anyCol = this.col.find((c) => c.field === 'any_electoral_area');
     if (anyCol) anyCol.hide = areaColumns.length === 0;
@@ -430,6 +441,7 @@ export class PersonsGrid implements OnInit {
         hide: true,
         minWidth: 140,
         cellClass: SECONDARY_CELL_CLASS,
+        filterNote,
       }));
     if (extras.length === 0) return;
 

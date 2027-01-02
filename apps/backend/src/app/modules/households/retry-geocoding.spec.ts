@@ -23,12 +23,12 @@ const db = BaseRepository.dbInstance;
 const rand = (): string => String(Math.floor(Math.random() * 100000000) + 10000000);
 const ADDRESS = { street_num: '12', street1: 'Main St', city: 'Ottawa' };
 
-describe('households.retryGeocoding', () => {
+describe('households.retryGeocoding and lookUpOpened', () => {
   const controller = new HouseholdsController();
   const saved = { key: env.googleMapsApiKey, workspace: env.geocodeDailyBudget };
   let tenants: string[];
 
-  async function addTenant(plan = 'movement'): Promise<IAuthKeyPayload> {
+  async function addTenant(plan = 'movement', addon = plan === 'movement'): Promise<IAuthKeyPayload> {
     const id = rand();
     await db
       .insertInto('tenants')
@@ -36,7 +36,7 @@ describe('households.retryGeocoding', () => {
         id,
         name: 'Retry Lookup',
         subscription_plan: plan,
-        campaign_addon_status: plan === 'movement' ? 'active' : null,
+        campaign_addon_status: addon ? 'active' : null,
       })
       .execute();
     await db
@@ -237,11 +237,87 @@ describe('households.retryGeocoding', () => {
 
     await setRole('viewer');
     await expect(caller.retryGeocoding(id)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(caller.lookUpOpened(id)).rejects.toMatchObject({ code: 'FORBIDDEN' });
     expect(await jobsOf(auth)).toHaveLength(0);
 
     await setRole('user');
     await expect(caller.retryGeocoding(id)).resolves.toMatchObject({ geocoding_status: 'pending' });
     expect(await jobsOf(auth)).toHaveLength(1);
+  });
+
+  it('looks an opened household up once on Movement without the add-on, also when two people open it', async () => {
+    const auth = await addTenant('movement', false);
+    const id = await addHousehold(auth, { geocoding_status: 'skipped' });
+
+    const answers = await Promise.all([controller.lookUpOpened(id, auth), controller.lookUpOpened(id, auth)]);
+
+    expect(answers).toEqual(Array(2).fill({ geocoding_status: 'pending', geocoding_over_limit: false }));
+    const jobs = await jobsOf(auth);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.payload).toMatchObject({ type: 'geocode_household', household_id: id, opened: true });
+  });
+
+  it('takes over a lookup that was queued before the add-on ended', async () => {
+    const auth = await addTenant('movement', false);
+    const id = await addHousehold(auth, { geocoding_status: 'pending' });
+    await db
+      .insertInto('background_jobs')
+      .values({
+        tenant_id: auth.tenant_id,
+        payload: JSON.stringify({ type: 'geocode_household', household_id: id, tenant_id: auth.tenant_id }),
+        run_at: new Date(Date.now() + 86_400_000),
+      })
+      .execute();
+
+    await controller.lookUpOpened(id, auth);
+
+    const jobs = await jobsOf(auth);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.payload).toMatchObject({ opened: true });
+    expect(new Date(jobs[0]?.run_at ?? 0).getTime()).toBeLessThanOrEqual(Date.now());
+  });
+
+  it('says so when the lookups are used up', async () => {
+    const auth = await addTenant('movement', false);
+    const id = await addHousehold(auth, { geocoding_status: 'skipped' });
+    await useUpDailyLimit(auth);
+
+    expect(await controller.lookUpOpened(id, auth)).toEqual({
+      geocoding_status: 'pending',
+      geocoding_over_limit: true,
+    });
+  });
+
+  it.each([
+    ['grassroots', false, 'skipped'],
+    ['movement', true, 'skipped'],
+    ['movement', false, 'success'],
+    ['movement', false, 'failed'],
+  ])('opening a household on %s (add-on %s) with status %s queues nothing', async (plan, addon, status) => {
+    const auth = await addTenant(plan, addon);
+    const id = await addHousehold(auth, { geocoding_status: status });
+
+    expect(await controller.lookUpOpened(id, auth)).toEqual({ geocoding_status: status, geocoding_over_limit: false });
+    expect(await jobsOf(auth)).toHaveLength(0);
+  });
+
+  it('looks up a failed address again on Movement without the add-on', async () => {
+    const auth = await addTenant('movement', false);
+    const id = await addHousehold(auth);
+
+    await controller.retryGeocoding(id, auth);
+
+    expect((await jobsOf(auth))[0]?.payload).toMatchObject({ household_id: id, opened: true });
+  });
+
+  it('does not look up an opened household of another workspace', async () => {
+    const owner = await addTenant('movement', false);
+    const id = await addHousehold(owner, { geocoding_status: 'skipped' });
+    const other = await addTenant('movement', false);
+
+    await expect(controller.lookUpOpened(id, other)).rejects.toThrow('We couldn’t find that household.');
+    expect(await statusOf(owner, id)).toBe('skipped');
+    expect(await jobsOf(owner)).toHaveLength(0);
   });
 
   it('tells the deliveries list which addresses wait for the daily limit', async () => {

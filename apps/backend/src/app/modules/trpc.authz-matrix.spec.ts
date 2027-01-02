@@ -347,6 +347,7 @@ const SIGNED_IN_MUTATIONS: readonly string[] = [
   'households.detachTagFromMany',
   'households.exportCsv',
   'households.import',
+  'households.lookUpOpened',
   'households.mergeHouseholds',
   'households.retryGeocoding',
   'households.update',

@@ -31,6 +31,11 @@ export class HouseholdsService extends AbstractAPIService<'households', never> {
     return this.api.households.retryGeocoding.mutate(id);
   }
 
+  /** Somebody opened this household: look its address up if that has not happened yet. The caller ignores a failure. */
+  public lookUpOpened(id: string): Promise<RouterOutputs['households']['lookUpOpened']> {
+    return this.api.households.lookUpOpened.mutate(id, { context: { skipErrorHandler: true } });
+  }
+
   /** Remove the household's own do-not-contact mark. The people who live there keep theirs. The caller shows a failure. */
   public clearDoNotContact(id: string): Promise<RouterOutputs['households']['clearDoNotContact']> {
     return this.api.households.clearDoNotContact.mutate(id, { context: { skipErrorHandler: true } });

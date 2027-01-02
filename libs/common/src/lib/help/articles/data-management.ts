@@ -32,7 +32,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
           'Use a CSV with a header row. Column names like “First name”, “Email”, “Phone”, “Company”, or “Tags” are preselected automatically on the mapping step.',
           'For people: a **Company** column links each person to a company, creating the company if no existing one matches its name. Addresses do the same for households. A row that names a town or postal code but no street gives a new person a household of their own. A **Tags** column applies its comma-separated tags to just that person.',
           'Each file must be **50 MB** or smaller. Check the upload screen for your plan’s row limit. Split larger files into batches. If you exceed the row limit, no records are saved. Small files are rejected during upload. For large files, check import history for the failed import, row count and limit.',
-          'For companies and tasks the wizard needs a mapped **name** column. Rows without one are skipped. For households, rows matching an address you already have (or repeated in the file) are skipped, unless the address has no street, and new addresses are queued for geocoding — see [Geocoding, boundary matching, and what each costs](/help/geocoding-and-costs) for when that finishes.',
+          'For companies and tasks the wizard needs a mapped **name** column. Rows without one are skipped. For households, rows matching an address you already have (or repeated in the file) are skipped, unless the address has no street, and with the Campaign add-on new addresses are queued for geocoding — see [Geocoding, boundary matching, and what each costs](/help/geocoding-and-costs) for when that finishes, and for how it works on Movement.',
           'In a households file every row needs an address. A row with only a phone number or notes is skipped.',
           'A households file that already names each row’s district, ward or precinct can bring those in too, with no lookup and no cost. See [Import district, ward and precinct columns](/help/importing-districts).',
           'A CSV saved from Excel works as it is, both as “CSV UTF-8” and as plain “CSV”.',
@@ -363,6 +363,20 @@ export const DATA_ARTICLES: HelpArticle[] = [
         kind: 'p',
         text: '**Geocoding** converts a street address into coordinates. The provider charges per address, so pplCRM tracks each lookup. **Boundary matching** uses coordinates already in your workspace to identify the areas that contain the address. It doesn’t count toward your usage. Both come with the **Movement** plan or the **Campaign add-on**.',
       },
+      { kind: 'h2', id: 'when', text: 'When an address is looked up' },
+      {
+        kind: 'list',
+        items: [
+          '**With the Campaign add-on**, every new or changed address is looked up in the background, because canvassing and deliveries need the whole list on the map.',
+          '**On Movement without the add-on**, an address is looked up the first time someone who can edit records opens the household’s page. The pin and the areas then appear there, normally within a minute, and are saved for everyone. Importing or editing uses no lookups, so your monthly lookups go to the households you work with.',
+        ],
+      },
+      {
+        kind: 'callout',
+        tone: 'info',
+        title: 'Filtering by riding or ward on Movement',
+        text: 'Without the add-on, a filter or a list by area finds only the households already on the map, or whose import file named the area. Opening a household puts it on the map. To cover everyone, [import the area names](/help/importing-districts) with your file.',
+      },
       { kind: 'h2', id: 'free', text: 'Boundary changes and imports that use no lookups' },
       {
         kind: 'list',
@@ -386,8 +400,8 @@ export const DATA_ARTICLES: HelpArticle[] = [
       {
         kind: 'list',
         items: [
-          '**You add or edit one household in the app** — looked up right away, normally within a minute. One address, one lookup.',
-          '**When you import a file**, the addresses are saved first and marked as waiting. The lookups start as soon as the import finishes. Addresses over the limit stay in the queue.',
+          '**You add or edit one household in the app** — one address, one lookup. With the Campaign add-on it starts right away. On Movement alone it starts when someone opens the household.',
+          '**When you import a file** with the Campaign add-on, the addresses are saved first and marked as waiting. The lookups start as soon as the import finishes. Addresses over the limit stay in the queue.',
           '**An address this workspace has looked up before** — free. The answer is remembered, including the answer “there is no such address”, so re-importing the same file, or importing one that overlaps something you loaded last month, costs nothing. It stays remembered even if you delete the household and add it back.',
         ],
       },
@@ -403,7 +417,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
           '**Locating…** — waiting for a lookup. The household record itself is complete and saved; the only things missing are its pin and the boundary areas that depend on it. A single edit usually clears within a minute or two. Imported rows start clearing as soon as the import lands, and a very large import is spread across several days on purpose — a file of tens of thousands of addresses may not all be located on the first day.',
           '**Waiting: lookup limit** — the lookups for today or for this month are used up, so this address is looked up automatically on a later day. The household page and the delivery requests list both show this.',
           '**Address problem** — the address is incomplete, could not be found, or could not be looked up after several tries over a number of hours. If the address is wrong, open **Edit**, correct it and save; that queues a fresh lookup. If it is already right, press **Try again** beside the status, on the household page or in the delivery requests list. The address then shows as waiting. Each try counts towards the limits, and Viewers do not see the button. An address that could not be found is remembered, so leaving it alone does not keep costing you anything.',
-          '**Not geocoded** — address lookups are part of **Movement** and the **Campaign add-on**, and this workspace has neither. The address is saved and perfectly usable; it was simply never sent for a lookup. Addresses still waiting when your lookups end also change to this. When the workspace gets Movement or the add-on, these addresses are looked up automatically, within the limits. See [Settings and configuration](/help/settings) for what each plan includes.',
+          '**Not geocoded** — the address is saved and perfectly usable; it was simply never sent for a lookup. On **Movement** without the add-on, open the household to look it up. On a plan without address lookups it stays this way. When the workspace gets the **Campaign add-on**, these addresses are looked up automatically, within the limits. When you remove the add-on, addresses that are still waiting change back to this. See [Settings and configuration](/help/settings) for what each plan includes.',
         ],
       },
       {
@@ -416,7 +430,7 @@ export const DATA_ARTICLES: HelpArticle[] = [
         kind: 'callout',
         tone: 'tip',
         title: 'Import area names from a file',
-        text: 'Boundary areas normally arrive from matching, which needs coordinates first. But if your file already names each row’s ward or precinct, those names are written at import with no lookup involved — so filtering, counting, lists and exports by area work straight away, even while the map pins are still catching up. Turf cutting is the exception: it builds walk lists from located doors, so it still waits for coordinates.',
+        text: 'Boundary areas normally come from matching, which needs coordinates first. But if your file already names each row’s ward or precinct, those names are written at import with no lookup involved — so filtering, counting, lists and exports by area work straight away, even while the map pins are still catching up. Turf cutting is the exception: it builds walk lists from located doors, so it still waits for coordinates.',
       },
     ],
   },

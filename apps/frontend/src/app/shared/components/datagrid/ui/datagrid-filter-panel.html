@@ -83,6 +83,9 @@
           />
           } }
         </div>
+        @if (noteFor()(field); as note) {
+        <p class="mt-1 text-xs text-muted">{{ note }}</p>
+        }
       </div>
       }
     </div>

@@ -36,6 +36,9 @@ export const RECURRING_JOB_PRIORITY = 5;
  */
 export const GEOCODE_PRIORITY = -10;
 
+/** Claim priority for the lookup of a household that somebody has open: that person waits for the map. */
+export const OPENED_GEOCODE_PRIORITY = 0;
+
 /** The waiting jobs of one workspace with one priority. `tenant_id` null: jobs of no workspace. */
 interface JobGroup {
   tenant_id: string | null;
