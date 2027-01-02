@@ -97,6 +97,11 @@ texts, not a page builder: there are no blocks to drag. Added 2027-01-01.
   event (when events are switched on); it fills the big date and, without a headline, the `h1`.
   `laterEvents` is the rest. There is no stored date and no map (nothing loads from third parties).
 - `templateForMode`: a non-profit workspace starts on `community`.
+- **Two previews.** `[preview]="true"` is the editor's panel: drawn at `zoom: 0.6`, empty places say
+  what goes there, forms send nothing. `[inert]="true"` is the full-page preview (the **Preview**
+  button, an overlay in `site-editor.html`): the page exactly as a visitor gets it, at full size,
+  with forms that send nothing. Both draw the editor's current fields, saved or not. The phone
+  size is a 390px holder; it works because the site sizes itself by container units.
 
 ## The live form inside the page
 

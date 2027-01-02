@@ -168,10 +168,32 @@ export class SiteEditor implements OnInit {
     previewSite(this.payload(), this.forms(), this.orgName(), this.tenantSlug()),
   );
 
+  /** The whole page at full size over the editor, as a visitor will see it. */
+  protected readonly fullPreview = signal(false);
+  protected readonly previewWidth = signal<'desktop' | 'phone'>('desktop');
+  protected readonly fullPreviewNote = computed(() => {
+    if (this.status() !== 'published') return 'This is how visitors will see your page. It is not published yet.';
+    return this.hasChanges()
+      ? 'This is how visitors will see your page once you save your changes.'
+      : 'This is how visitors see your page.';
+  });
+
   protected readonly publicUrl = computed(() => publicPageUrl(this.tenantSlug(), ''));
   protected readonly linkUnavailable = computed(() =>
     this.status() === 'published' ? '' : 'Publish your website to make this address work.',
   );
+
+  protected openFullPreview(): void {
+    this.previewWidth.set('desktop');
+    this.fullPreview.set(true);
+    // Keys go to the preview, so that Escape closes it.
+    setTimeout(() => this.host.nativeElement.querySelector<HTMLElement>('[data-testid="close-preview"]')?.focus());
+  }
+
+  protected closeFullPreview(): void {
+    this.fullPreview.set(false);
+    this.host.nativeElement.querySelector<HTMLElement>('[data-testid="open-preview"]')?.focus();
+  }
 
   public ngOnInit(): void {
     void this.refresh();

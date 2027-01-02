@@ -56,7 +56,12 @@
         }
       </div>
       <div class="site-card site-form">
-        <pc-site-form [slug]="site().mainFormSlug" [tenant]="site().tenantSlug" [preview]="preview()" />
+        <pc-site-form
+          [slug]="site().mainFormSlug"
+          [tenant]="site().tenantSlug"
+          [preview]="preview()"
+          [inert]="formsInert()"
+        />
       </div>
     </div>
   </section>
@@ -116,7 +121,12 @@
         <p class="site-text site-pre">{{ content.updates_intro }}</p>
         }
         <div class="site-card site-form mt-2">
-          <pc-site-form [slug]="site().updatesFormSlug" [tenant]="site().tenantSlug" [preview]="preview()" />
+          <pc-site-form
+            [slug]="site().updatesFormSlug"
+            [tenant]="site().tenantSlug"
+            [preview]="preview()"
+            [inert]="formsInert()"
+          />
         </div>
       </div>
       } @if (showsGiving()) {

@@ -64,6 +64,7 @@ function isListing(value: unknown): value is SiteListing {
             [shifts]="shifts()"
             [donationUrl]="donationUrl()"
             [preview]="preview()"
+            [inert]="inert()"
           />
         }
         @case ('campaign') {
@@ -73,6 +74,7 @@ function isListing(value: unknown): value is SiteListing {
             [shifts]="shifts()"
             [donationUrl]="donationUrl()"
             [preview]="preview()"
+            [inert]="inert()"
           />
         }
         @case ('office') {
@@ -82,6 +84,7 @@ function isListing(value: unknown): value is SiteListing {
             [shifts]="shifts()"
             [donationUrl]="donationUrl()"
             [preview]="preview()"
+            [inert]="inert()"
           />
         }
         @case ('community') {
@@ -91,6 +94,7 @@ function isListing(value: unknown): value is SiteListing {
             [shifts]="shifts()"
             [donationUrl]="donationUrl()"
             [preview]="preview()"
+            [inert]="inert()"
           />
         }
         @case ('issue') {
@@ -100,6 +104,7 @@ function isListing(value: unknown): value is SiteListing {
             [shifts]="shifts()"
             [donationUrl]="donationUrl()"
             [preview]="preview()"
+            [inert]="inert()"
           />
         }
         @case ('event') {
@@ -109,6 +114,7 @@ function isListing(value: unknown): value is SiteListing {
             [shifts]="shifts()"
             [donationUrl]="donationUrl()"
             [preview]="preview()"
+            [inert]="inert()"
           />
         }
         @default never;
@@ -121,6 +127,8 @@ export class SiteView {
   public readonly site = input.required<PublicSite>();
   /** Inside the editor. */
   public readonly preview = input(false);
+  /** The full-page preview: the page as a visitor sees it, at full size, with forms that send nothing. */
+  public readonly inert = input(false);
 
   protected readonly events = signal<readonly SiteListingRow[]>([]);
   protected readonly shifts = signal<readonly SiteListingRow[]>([]);

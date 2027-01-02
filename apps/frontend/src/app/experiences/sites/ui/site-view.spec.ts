@@ -238,6 +238,24 @@ describe('an organization’s website', () => {
     expect(asked.some((url) => url.includes('/api/forms/f/'))).toBe(false);
   });
 
+  it('in the full preview, is the page a visitor sees, but sends nothing', async () => {
+    @Component({ imports: [SiteView], template: `<pc-site-view [site]="shown" [inert]="true" />` })
+    class Full {
+      public readonly shown = site('church', { updatesFormSlug: null });
+    }
+    const full = TestBed.createComponent(Full);
+    for (let pass = 0; pass < 3; pass += 1) {
+      full.detectChanges();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    full.detectChanges();
+    const page: HTMLElement = full.nativeElement;
+    expect(page.querySelector('.site-in-preview')).toBeNull();
+    expect(page.textContent).not.toContain('Your picture shows here.');
+    expect(page.querySelector<HTMLButtonElement>('form button[type="submit"]')?.disabled).toBe(true);
+    expect(page.textContent).toContain('This is a preview. Nothing is sent from here.');
+  });
+
   it('in the editor, sends nothing from the form and says where an empty part goes', async () => {
     await show(site('church', { mainFormSlug: null, updatesFormSlug: null }), true);
     expect(root.querySelector('.site-in-preview')).not.toBeNull();

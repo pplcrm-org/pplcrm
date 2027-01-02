@@ -1,6 +1,10 @@
 <div class="pc-page flex flex-col gap-5">
   <pc-grid-header title="Website" helpArticle="website">
-    @if (loaded() && !failed()) { @if (status() === 'published') {
+    @if (loaded() && !failed()) {
+    <button type="button" class="btn btn-ghost btn-sm" data-testid="open-preview" (click)="openFullPreview()">
+      <pc-icon name="eye" [size]="4" /> Preview
+    </button>
+    @if (status() === 'published') {
     <pc-status-badge type="success" size="sm">Live</pc-status-badge>
     <button type="button" class="btn btn-ghost btn-sm" [disabled]="saving()" (click)="unpublish()">Take down</button>
     <button type="button" class="btn btn-primary btn-sm" [disabled]="saving() || !hasChanges()" (click)="save()">
@@ -302,5 +306,56 @@
       </div>
     </div>
   </div>
-  }
+
+  @if (fullPreview()) {
+  <!-- The whole page as a visitor will see it, with what is in the fields now. Nothing is saved or published. -->
+  <div
+    class="fixed inset-0 z-50 flex flex-col bg-base-200"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Preview of your website"
+    data-testid="full-preview"
+    (keydown.escape)="closeFullPreview()"
+  >
+    <div class="flex flex-wrap items-center gap-3 border-b border-line bg-base-100 px-4 py-2">
+      <p class="min-w-0 flex-1 text-sm text-base-content">
+        <span class="font-semibold">Preview.</span>
+        {{ fullPreviewNote() }}
+      </p>
+      <div class="join" role="group" aria-label="Screen size">
+        <button
+          type="button"
+          class="btn join-item btn-sm"
+          [class.btn-active]="previewWidth() === 'desktop'"
+          [attr.aria-pressed]="previewWidth() === 'desktop'"
+          (click)="previewWidth.set('desktop')"
+        >
+          Desktop
+        </button>
+        <button
+          type="button"
+          class="btn join-item btn-sm"
+          [class.btn-active]="previewWidth() === 'phone'"
+          [attr.aria-pressed]="previewWidth() === 'phone'"
+          (click)="previewWidth.set('phone')"
+        >
+          Phone
+        </button>
+      </div>
+      <button type="button" class="btn btn-primary btn-sm" data-testid="close-preview" (click)="closeFullPreview()">
+        Back to editing
+      </button>
+    </div>
+    <div class="min-h-0 flex-1 overflow-y-auto">
+      <div
+        class="mx-auto min-h-full bg-base-100"
+        [style.max-width]="previewWidth() === 'phone' ? '390px' : null"
+        [class.shadow-lg]="previewWidth() === 'phone'"
+        data-testid="full-preview-page"
+      >
+        <pc-site-view [site]="preview()" [inert]="true" />
+      </div>
+    </div>
+  </div>
+  } }
 </div>

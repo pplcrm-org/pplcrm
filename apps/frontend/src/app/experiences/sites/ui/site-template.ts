@@ -36,6 +36,8 @@ export abstract class SiteTemplateView {
   public readonly donationUrl = input<string | null>(null);
   /** Inside the editor: forms send nothing, and places that are still empty say what goes there. */
   public readonly preview = input(false);
+  /** Shown to staff as a visitor would see it: nothing is added, but forms send nothing. */
+  public readonly inert = input(false);
 
   protected readonly text = computed(() => this.site().content);
   protected readonly name = computed(() => this.text().name || this.site().orgName);
@@ -53,7 +55,9 @@ export abstract class SiteTemplateView {
   protected readonly showsUpdatesForm = computed(() => this.site().updatesFormSlug !== null || this.preview());
   protected readonly showsGiving = computed(() => this.donationUrl() !== null);
   /** A link out of the editor opens beside it, so that the editor is not lost. */
-  protected readonly linkTarget = computed(() => (this.preview() ? '_blank' : null));
+  protected readonly linkTarget = computed(() => (this.preview() || this.inert() ? '_blank' : null));
+  /** Forms send nothing in the editor and in the full-page preview. */
+  protected readonly formsInert = computed(() => this.preview() || this.inert());
   protected readonly phoneHref = computed(() => `tel:${this.text().phone.replace(/[^\d+]/g, '')}`);
   protected readonly emailHref = computed(() => `mailto:${this.text().email}`);
 }

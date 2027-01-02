@@ -12,7 +12,7 @@ import { PublicFormComponent } from '@experiences/forms/ui/public-form';
   template: `
     <!-- One form per address part: choosing another form in the editor loads that one. -->
     @for (address of addresses(); track address) {
-      <pc-public-form [embeddedSlug]="address" [tenant]="tenant()" [inert]="preview()" />
+      <pc-public-form [embeddedSlug]="address" [tenant]="tenant()" [inert]="preview() || inert()" />
     } @empty {
       @if (preview()) {
         <p class="site-placeholder">{{ placeholder() }}</p>
@@ -25,6 +25,8 @@ export class SiteForm {
   public readonly slug = input.required<string | null>();
   public readonly tenant = input.required<string>();
   public readonly preview = input(false);
+  /** Sends nothing, without the editor's hints. */
+  public readonly inert = input(false);
   public readonly placeholder = input('The form you choose shows here once it is published.');
 
   protected readonly addresses = computed(() => {
