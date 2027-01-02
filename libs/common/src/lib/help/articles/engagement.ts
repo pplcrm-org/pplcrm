@@ -880,7 +880,7 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
           {
             title: 'Choose a template and its colours',
             detail:
-              'Open [Website](/website). pplCRM starts with the template for your kind of organization. The page on the right is the real page: it changes as you type. To see it at full size before anyone else can, click **Preview** at the top: it shows the whole page as a visitor will see it, with what is in the fields now, and **Phone** shows it at the width of a phone. Nothing is saved or published by looking, and forms in the preview send nothing. Under **Colours**, click a swatch to see the page in that scheme; its name shows underneath.',
+              'Open [Website](/website). pplCRM starts with the template for your kind of organization. The page on the right is the real page: it changes as you type. To see it at full size before anyone else can, click **Preview** at the top: it shows the whole page as a visitor will see it, with what is in the fields now, and **Phone** shows it at the width of a phone. Nothing is saved or published by looking, and forms in the preview send nothing. Under **Colours**, click a swatch to see the page in that scheme; its name shows underneath. The fields are in sections: click a section’s title to open or close it. Beside the title you can read what the section has on the page now.',
           },
           {
             title: 'Write the top of the page',
@@ -888,14 +888,19 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
               'Fill in the headline and the introduction. Leave **Name** blank to show your organization’s name. Every template except Constituency office takes one picture: click **Upload picture**. On the Single-issue campaign template, **In someone’s words** adds a short quotation beside it. On the Event template, the date at the top comes from your next published event in [Events](/events), and **Getting there** is for how to arrive.',
           },
           {
-            title: 'Choose the main form',
+            title: 'Keep or change the contact form',
             detail:
-              'Under **Main form**, choose a form you made in [Forms](/forms), such as a visit card, a supporter sign-up or a request for help. The whole form appears on the page, and responses arrive in pplCRM as they do from the form’s own link. A form shows only once it is published.',
+              'A new website starts with a contact form in its main place. Under **Main form** you can choose a form of your own from [Forms](/forms) instead, such as a visit card, a supporter sign-up or a request for help, or click **Remove from the page**. The whole form appears on the page, and responses arrive in pplCRM as they do from the form’s own link. A form of your own shows only once it is published.',
+          },
+          {
+            title: 'Keep or change the newsletter sign-up',
+            detail:
+              'A new website also has a short newsletter sign-up near the end. Under **Email sign-up** you can choose another form, or click **Remove from the page**.',
           },
           {
             title: 'Choose what else appears',
             detail:
-              '**Events** and **Volunteer shifts** list what you have published, soonest first, each with a link to its own page. **Giving** shows a button that opens your donation page. **Email sign-up** places a second, short form near the end. A section with nothing to show is left out.',
+              '**Events** and **Volunteer shifts** list what you have published, soonest first, each with a link to its own page. **Giving** shows a button that opens your donation page. Each section has a link to create what it shows, if you have none yet. A section with nothing to show is left out.',
           },
           {
             title: 'Add your contact details',
@@ -907,6 +912,20 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
             detail:
               'Click **Publish**. The page is then live at the address shown above the preview. **Copy** it for your emails, posters and social profiles.',
           },
+        ],
+      },
+      { kind: 'h2', id: 'ready-made-forms', text: 'The two forms a new website comes with' },
+      {
+        kind: 'p',
+        text: 'The contact form asks for a name, an email address, a phone number and a message; only the name and email are required. The newsletter sign-up asks for an email address and, if the visitor likes, a name. The first time you save the website, pplCRM adds them to [Forms](/forms) as **Website contact form** and **Website newsletter sign-up**, already published. Change their questions, messages and lists there, as with any form.',
+      },
+      {
+        kind: 'list',
+        items: [
+          '**Messages are emailed to your workspace’s administrator** as they arrive, and are kept under **Responses** of the form. Newsletter sign-ups send no such email. You can switch either on or off in the form’s settings.',
+          '**As with every form, whoever sends one is also subscribed to your email**, including from the contact form, unless they unsubscribed before. If you require people to confirm their subscription, they are asked to confirm first.',
+          '**A form you remove from the page** stays in Forms and keeps its responses. Choose it again at any time to put it back. To close it completely, unpublish or archive it in Forms.',
+          '**A website you saved before these forms existed** is not changed. To add one, choose it in the list under **Main form** or **Email sign-up**.',
         ],
       },
       { kind: 'h2', id: 'search', text: 'Being found on Google and other search engines' },

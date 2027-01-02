@@ -94,6 +94,9 @@ describe('SaveSiteObj', () => {
     expect(SaveSiteObj.safeParse(site({ template: 'campaign', accent: '#1D3FBF' })).success).toBe(true);
     expect(SaveSiteObj.safeParse(site({ template: 'school' })).success).toBe(false);
     expect(SaveSiteObj.safeParse(site({ main_form_id: '12' })).success).toBe(false);
+    // Only the two places for a form have a ready-made one; a donation page needs a payment account.
+    expect(SaveSiteObj.safeParse(site({ main_form_id: 'ready', updates_form_id: 'ready' })).success).toBe(true);
+    expect(SaveSiteObj.safeParse(site({ donation_form_id: 'ready' })).success).toBe(false);
     expect(SaveSiteObj.safeParse(site({ donation_form_id: undefined })).success).toBe(false);
   });
 

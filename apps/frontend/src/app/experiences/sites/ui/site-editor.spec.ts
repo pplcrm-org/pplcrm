@@ -91,7 +91,7 @@ describe('the website editor', () => {
     user.set({ tenant_plan: 'grassroots', tenant_slug: 'riverside' });
     mode.set('church');
     dialogs.confirm.mockResolvedValue(true);
-    sites.save.mockImplementation((input: Partial<SiteDetail>) => Promise.resolve(stored({ ...input })));
+    sites.save.mockImplementation((input: Partial<SiteDetail>) => Promise.resolve(editorData(stored({ ...input }))));
     // The preview reads the organization's lists; it has none here.
     globalThis.fetch = vi.fn(() =>
       Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ events: [] }) }),
@@ -237,12 +237,102 @@ describe('the website editor', () => {
     await open(stored());
     const options = (label: string): string[] =>
       [...field<HTMLSelectElement>(label).options].map((option) => option.textContent?.trim() ?? '');
-    expect(options('Form')).toEqual(['No form', 'Plan a visit (draft)']);
+    expect(options('Form')).toEqual(['No form', 'Contact form (ready-made)', 'Plan a visit (draft)']);
     expect(options('Donation page')).toEqual(['No donation page', 'Building fund']);
 
     typedInto(field<HTMLSelectElement>('Form'), FORM_ID);
     await settle();
     expect(text()).toContain('This form is a draft. It shows on the website once you publish it in Forms.');
+  });
+
+  it('starts a new website with a contact form and a newsletter sign-up, each of which can be removed', async () => {
+    await open(null);
+    const forms = (): (string | null)[] =>
+      [...root.querySelectorAll('.pc-site form')].map((each) => each.getAttribute('aria-label'));
+    expect(forms()).toEqual(['Website contact form', 'Website newsletter sign-up']);
+    expect(root.querySelector('.pc-site')?.textContent).toContain('Message');
+
+    button('Remove from the page')?.click();
+    await settle();
+    expect(forms()).toEqual(['Website newsletter sign-up']);
+    button('Remove from the page')?.click();
+    await settle();
+    expect(forms()).toEqual([]);
+
+    button('Save draft')?.click();
+    await settle();
+    expect(sites.save.mock.calls[0]?.[0]).toMatchObject({ main_form_id: null, updates_form_id: null });
+  });
+
+  it('shows the ready-made form as one of the workspace’s own once the save has made it', async () => {
+    await open(null);
+    const made = {
+      id: '33333333-3333-4333-8333-333333333333',
+      name: 'Website contact form',
+      slug: 'website-contact-form',
+      status: 'published' as const,
+      isDonation: false,
+    };
+    const after = editorData(stored({ main_form_id: made.id }));
+    sites.save.mockResolvedValue({ ...after, forms: [made, ...after.forms] });
+    button('Save draft')?.click();
+    await settle();
+
+    expect(sites.save.mock.calls[0]?.[0]).toMatchObject({ main_form_id: 'ready', updates_form_id: 'ready' });
+    const list = field<HTMLSelectElement>('Form');
+    expect(list.value).toBe(made.id);
+    expect([...list.options].map((option) => option.textContent?.trim())).toEqual([
+      'No form',
+      'Website contact form',
+      'Plan a visit (draft)',
+    ]);
+  });
+
+  it('keeps the later sections closed, each saying what it holds and how to add to it', async () => {
+    await open(stored({ show_shifts: false, donation_form_id: GIVE_ID }));
+    const section = (title: string): HTMLDetailsElement => {
+      const found = [...root.querySelectorAll('details')].find(
+        (each) => each.querySelector('h2')?.textContent === title,
+      );
+      if (!found) throw new Error(`No section is called ${title}`);
+      return found;
+    };
+    const summary = (title: string): string => section(title).querySelector('summary')?.textContent ?? '';
+
+    // The template was chosen already; on a new website its list starts open.
+    expect(section('Template').open).toBe(false);
+    expect(section('Top of the page').open).toBe(true);
+    for (const title of ['Main form', 'Events', 'Volunteer shifts', 'Giving', 'Email sign-up', 'Contact and footer']) {
+      expect(section(title).open).toBe(false);
+    }
+    expect(summary('Main form')).toContain('Not on the page');
+    expect(summary('Events')).toContain('On the page');
+    expect(summary('Volunteer shifts')).toContain('Not on the page');
+    expect(summary('Giving')).toContain('Building fund');
+
+    const addressOf = (title: string): string | null | undefined =>
+      section(title).querySelector('p a')?.getAttribute('href');
+    expect(['Main form', 'Events', 'Volunteer shifts', 'Giving'].map(addressOf)).toEqual([
+      '/forms/new',
+      '/events/pages/add',
+      '/shifts/add',
+      '/donation-pages/add',
+    ]);
+
+    await open(null);
+    expect(section('Template').open).toBe(true);
+  });
+
+  it('opens a closed section whose text stops the save', async () => {
+    await open(stored());
+    const phone = field<HTMLInputElement>('Phone');
+    expect(phone.closest('details')?.open).toBe(false);
+    typedInto(phone, '5'.repeat(SITE_TEXT_LIMITS.phone + 1));
+    await settle();
+    button('Save draft')?.click();
+    await settle();
+    expect(sites.save).not.toHaveBeenCalled();
+    expect(phone.closest('details')?.open).toBe(true);
   });
 
   it('asks for a quotation only on the single-issue template, and for directions only on the event one', async () => {

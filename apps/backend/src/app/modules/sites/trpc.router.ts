@@ -11,7 +11,7 @@ const editProcedure = adminOrOwnerProcedure.use(planFeatureGate('forms'));
 
 export const SitesRouter = router({
   editor: adminOrOwnerProcedure.query(({ ctx }) => sites.getEditor(ctx.auth)),
-  save: editProcedure.input(SaveSiteObj).mutation(({ input, ctx }) => sites.save(input, ctx.auth)),
+  save: editProcedure.input(SaveSiteObj).mutation(({ input, ctx }) => sites.saveFromEditor(input, ctx.auth)),
   publish: editProcedure.mutation(({ ctx }) => sites.publish(ctx.auth)),
   unpublish: editProcedure.mutation(({ ctx }) => sites.unpublish(ctx.auth)),
 });

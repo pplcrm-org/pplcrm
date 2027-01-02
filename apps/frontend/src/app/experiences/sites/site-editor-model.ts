@@ -1,6 +1,9 @@
 import {
   SITE_FACTS_MAX,
   SITE_POINTS_MAX,
+  SITE_READY_FORM,
+  SITE_READY_FORMS,
+  SITE_READY_PLACES,
   SITE_TEMPLATE_INFO,
   defaultSiteContent,
   siteAccent,
@@ -11,6 +14,7 @@ import {
   type SiteFact,
   type SiteFormChoice,
   type SitePoint,
+  type SiteReadyPlace,
   type SiteTemplate,
 } from '@common';
 
@@ -111,8 +115,21 @@ function contentSlots(content: SiteContent): Pick<SiteEditorPayload, 'facts' | '
   };
 }
 
-/** The form for a saved site, or for a new one of `template`. */
-export function toEditorPayload(site: SiteDetail | null, template: SiteTemplate): SiteEditorPayload {
+/** The ready-made form of a place that the workspace already has, from an earlier save. */
+export function madeReadyForm(place: SiteReadyPlace, forms: readonly SiteFormChoice[]): SiteFormChoice | undefined {
+  return forms.find(({ name, isDonation }) => !isDonation && name === SITE_READY_FORMS[place].name);
+}
+
+/**
+ * The form for a saved site, or for a new one of `template`. A new site starts with both ready-made
+ * forms on it; a saved one keeps what was chosen, so a form that was taken off stays off.
+ */
+export function toEditorPayload(
+  site: SiteDetail | null,
+  template: SiteTemplate,
+  forms: readonly SiteFormChoice[] = [],
+): SiteEditorPayload {
+  const startWith = (place: SiteReadyPlace): string => madeReadyForm(place, forms)?.id ?? SITE_READY_FORM;
   const content = site?.content ?? defaultSiteContent(template);
   const shown = site?.template ?? template;
   return {
@@ -120,8 +137,8 @@ export function toEditorPayload(site: SiteDetail | null, template: SiteTemplate)
     ...contentSlots(content),
     template: shown,
     accent: siteAccent(shown, site?.accent),
-    main_form_id: site?.main_form_id ?? '',
-    updates_form_id: site?.updates_form_id ?? '',
+    main_form_id: site ? (site.main_form_id ?? '') : startWith('main'),
+    updates_form_id: site ? (site.updates_form_id ?? '') : startWith('updates'),
     donation_form_id: site?.donation_form_id ?? '',
     show_events: site?.show_events ?? true,
     show_shifts: site?.show_shifts ?? true,
@@ -187,6 +204,17 @@ export function withTemplate(payload: SiteEditorPayload, next: SiteTemplate): Si
   };
 }
 
+/** No form's address part can start like this, so it names a ready-made form that is not made yet. */
+const READY_ADDRESS = ':ready-';
+
+/** Which ready-made form an address part stands for, or null for a real form. */
+export function readyPlaceOf(slug: string): SiteReadyPlace | null {
+  return SITE_READY_PLACES.find((place) => slug === `${READY_ADDRESS}${place}`) ?? null;
+}
+
+/** In the preview, a chosen form that is still a draft: visitors do not see it, and the editor says so in its place. */
+export const DRAFT_ADDRESS = ':draft';
+
 /** The site as visitors would get it, built from the form: what the preview shows. */
 export function previewSite(
   payload: SiteEditorPayload,
@@ -200,14 +228,19 @@ export function previewSite(
     const form = forms.find((choice) => choice.id === id);
     return form && form.status === 'published' && form.isDonation === donation ? form.slug : null;
   };
+  // A ready-made form is published when the site is saved, so it shows before that too.
+  const shownIn = (place: SiteReadyPlace, id: string | null): string | null =>
+    id === SITE_READY_FORM
+      ? `${READY_ADDRESS}${place}`
+      : (slugOf(id, false) ?? (forms.some((form) => form.id === id && form.status === 'draft') ? DRAFT_ADDRESS : null));
   return {
     orgName,
     tenantSlug,
     template: input.template,
     accent: siteAccent(input.template, input.accent),
     content: input.content,
-    mainFormSlug: slugOf(input.main_form_id, false),
-    updatesFormSlug: slugOf(input.updates_form_id, false),
+    mainFormSlug: shownIn('main', input.main_form_id),
+    updatesFormSlug: shownIn('updates', input.updates_form_id),
     donationSlug: slugOf(input.donation_form_id, true),
     showEvents: input.show_events,
     showShifts: input.show_shifts,

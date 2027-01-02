@@ -2,6 +2,8 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  SITE_READY_FORM,
+  SITE_READY_FORMS,
   SITE_TEMPLATES,
   SITE_TEMPLATE_INFO,
   defaultSiteContent,
@@ -17,6 +19,7 @@ import {
   randomId,
   removeFormWorkspace,
   seedFormWorkspace,
+  submitForm,
   type FormWorkspace,
 } from '../web-forms/test-utils/public-form-workspace';
 import { SitesController } from './controller';
@@ -194,6 +197,86 @@ describe('the one-page website', () => {
       await sites.save(draft({ main_form_id: form }), auth);
       await db.deleteFrom('web_forms').where('id', '=', form).where('tenant_id', '=', w.tenantId).execute();
       expect(await sites.get(auth)).toMatchObject({ main_form_id: null, template: 'church' });
+    });
+  });
+
+  describe('the ready-made contact form and newsletter sign-up', () => {
+    const ready = (change: Partial<SaveSiteType> = {}) =>
+      draft({ main_form_id: SITE_READY_FORM, updates_form_id: SITE_READY_FORM, ...change });
+    const formsOf = (workspace: FormWorkspace = w) =>
+      db.selectFrom('web_forms').selectAll().where('tenant_id', '=', workspace.tenantId).orderBy('name').execute();
+
+    it('are made by the save, and a visitor can send both once the site is published', async () => {
+      const saved = await sites.save(ready(), auth);
+      await sites.publish(auth);
+      const [contact, newsletter] = await formsOf();
+      expect(saved).toMatchObject({ main_form_id: contact.id, updates_form_id: newsletter.id });
+      // Somebody has to read a message. A sign-up needs no answer.
+      expect(contact).toMatchObject({ status: 'published', campaign_id: w.officeId, send_alert: true });
+      expect(newsletter).toMatchObject({ status: 'published', campaign_id: w.officeId, send_alert: false });
+
+      const page = await visit();
+      expect(page).toMatchObject({ mainFormSlug: contact.slug, updatesFormSlug: newsletter.slug });
+      await submitForm(w, contact.slug, {
+        full_name: 'Ana Ruiz',
+        email: 'ana@example.com',
+        notes: 'Is there parking?',
+      });
+      await submitForm(w, newsletter.slug, { email: 'bo@example.com' });
+      const answers = await db
+        .selectFrom('form_submissions')
+        .select(['form_id', 'answers'])
+        .where('tenant_id', '=', w.tenantId)
+        .execute();
+      expect(answers).toHaveLength(2);
+      expect(answers.find((row: { form_id: string }) => row.form_id === contact.id).answers).toMatchObject({
+        notes: 'Is there parking?',
+      });
+    });
+
+    it('stay off once taken off, and come back as the same form', async () => {
+      const first = await sites.save(ready(), auth);
+      const without = await sites.save(draft(), auth);
+      expect(without).toMatchObject({ main_form_id: null, updates_form_id: null });
+      expect(await sites.save(ready(), auth)).toMatchObject({
+        main_form_id: first.main_form_id,
+        updates_form_id: first.updates_form_id,
+      });
+      expect(await formsOf()).toHaveLength(2);
+    });
+
+    it('are made anew when the old one is archived, and never taken from another workspace', async () => {
+      await addForm(other, 'theirs', { name: SITE_READY_FORMS.main.name });
+      await addForm(w, 'old', { name: SITE_READY_FORMS.main.name, status: 'archived' });
+      const saved = await sites.save(ready({ updates_form_id: null }), auth);
+      const mine = await formsOf();
+      expect(mine).toHaveLength(2);
+      const made = mine.find((form: { status: string }) => form.status === 'published');
+      expect(saved.main_form_id).toBe(made.id);
+    });
+
+    it('collect consent for the campaign the person works in, and not for one of another workspace', async () => {
+      await expect(sites.save(ready({ campaign_id: other.electionId }), auth)).rejects.toThrow();
+      expect(await formsOf()).toHaveLength(0);
+      await sites.save(ready({ campaign_id: w.electionId }), auth);
+      expect((await formsOf()).map((form: { campaign_id: string }) => form.campaign_id)).toEqual([
+        w.electionId,
+        w.electionId,
+      ]);
+    });
+
+    it('leave no form behind when the save is refused', async () => {
+      const giving = await addForm(w, 'give', { form_type: 'donation' });
+      await expect(sites.save(ready({ updates_form_id: giving }), auth)).rejects.toThrow(/has its own address/);
+      // Refused by the database, after the forms were added.
+      await expect(sites.save(ready({ accent: 'red' }), auth)).rejects.toThrow();
+      expect(await formsOf()).toHaveLength(1);
+      expect(await sites.get(auth)).toBeNull();
+    });
+
+    it('are among the forms the editor gets back from the save', async () => {
+      const { site, forms } = await sites.saveFromEditor(ready(), auth);
+      expect(forms.map(({ id }) => id).sort()).toEqual([site?.main_form_id, site?.updates_form_id].sort());
     });
   });
 
