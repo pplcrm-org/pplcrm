@@ -182,8 +182,9 @@ async function bringForwardFromNextMonth(db: Db, tenantId: string): Promise<void
  *    and no job is enqueued.
  *  - **Movement without the add-on**: the same, unless `opened` says that a person asked for this household.
  *    `enqueueOpenedHousehold` looks the address up when its page is opened.
- *  - **Allowed tenants**: the jobs may run now, or from the next day or month when a limit is already
- *    used up. The limits themselves are enforced when a request is made (`geocode-limits.ts`).
+ *  - **Allowed tenants**: the jobs may run now, also when a limit is used up, because the official address
+ *    files answer without a lookup. The limits are enforced when a request is made (`geocode-limits.ts`),
+ *    and an address that needs one waits from then on (`waitForGoogle`).
  */
 export async function enqueueGeocodeJobs(
   db: Db,
@@ -194,34 +195,17 @@ export async function enqueueGeocodeJobs(
   const ids = householdIds.map(String).filter(Boolean);
   if (ids.length === 0) return;
 
-  const now = new Date();
-  let startAt = (_index: number): Date => now;
-
   if (!isMockOrTestGeocode()) {
     const standing = await geocodeStanding(db, tenantId);
     if (standing === 'plan' || (standing === 'when_opened' && !opened)) {
       await markGeocodingSkipped(db, tenantId, ids);
       return;
     }
-    const resumesAt = await geocodeLimitEnds(db, tenantId, undefined, now);
-    if (resumesAt !== null) {
-      const waiting = await db
-        .selectFrom('background_jobs')
-        .select((eb) => eb.fn.countAll().as('cnt'))
-        .where('tenant_id', '=', tenantId)
-        .where('status', '=', 'pending')
-        .where(IS_GEOCODE_JOB)
-        .executeTakeFirst();
-      // Behind the workspace's own waiting jobs, so a workspace with few of them comes up early.
-      const ahead = Number(waiting?.cnt ?? 0);
-      startAt = (index) =>
-        new Date(resumesAt.getTime() + Math.min((ahead + index) * SPACING_SECONDS, LATEST_START_SECONDS) * 1000);
-    }
   }
 
   await db
     .insertInto('background_jobs')
-    .values(ids.map((id, index) => geocodeJobRow(tenantId, id, startAt(index), opened)))
+    .values(ids.map((id) => geocodeJobRow(tenantId, id, new Date(), opened)))
     .execute();
 }
 
@@ -271,6 +255,24 @@ export async function enqueueOpenedHousehold(
   if (!jobs.some((job) => job.opened)) await enqueueGeocodeJobs(trx, tenantId, [householdId], { opened: true });
 }
 
+/**
+ * The free address files do not have this address and a limit is used up. Its job is marked, so that
+ * {@link moveGeocodeJobsToLaterDays} may move it. Returns whether it was marked before, which means that
+ * it has waited for a limit already and the others that wait should move with it.
+ */
+export async function waitForGoogle(db: Db, tenantId: string, householdId: string): Promise<boolean> {
+  const marked = await db
+    .updateTable('background_jobs')
+    .set({ payload: sql`payload || '{"needs_google": true}'::jsonb` })
+    .where('tenant_id', '=', tenantId)
+    .where('status', '=', 'processing')
+    .where(IS_GEOCODE_JOB)
+    .where(sql<boolean>`payload->>'household_id' = ${householdId}`)
+    .where(sql<boolean>`NOT payload ? 'needs_google'`)
+    .executeTakeFirst();
+  return marked.numUpdatedRows === 0n;
+}
+
 /** Run `work` unless another worker is rearranging jobs right now, in which case it covers this call. */
 async function rearrange(db: Db, work: (trx: Transaction<Models>) => Promise<bigint | undefined>): Promise<void> {
   // The job that asks for this belongs to one workspace, and the new order covers the jobs of all.
@@ -287,6 +289,7 @@ async function rearrange(db: Db, work: (trx: Transaction<Models>) => Promise<big
 
 /**
  * A limit is used up: move the lookups that would still run before `nextDay` to it and the days after.
+ * Only those that need Google: the others may have a free answer and keep their time.
  *
  * Without this each of them would be claimed, refused and put back one by one. The waiting jobs are
  * put in turn order: the oldest job of every workspace, then the second oldest of every workspace,
@@ -310,6 +313,7 @@ export async function moveGeocodeJobsToLaterDays(
       .select('id')
       .where('status', '=', 'pending')
       .where(IS_GEOCODE_JOB)
+      .where(sql<boolean>`payload ? 'needs_google'`)
       .where('run_at', '<', nextDay);
     const oneWorkspace = scope !== 'all_workspaces';
     if (oneWorkspace) due = due.where('tenant_id', '=', tenantId);
@@ -324,7 +328,7 @@ export async function moveGeocodeJobsToLaterDays(
         SELECT j.id, j.run_at, row_number() OVER (PARTITION BY j.tenant_id ORDER BY j.id) AS tenant_turn
         FROM background_jobs j
         JOIN tenants t ON t.id = j.tenant_id
-        WHERE j.status = 'pending' AND j.payload->>'type' = 'geocode_household'
+        WHERE j.status = 'pending' AND j.payload->>'type' = 'geocode_household' AND j.payload ? 'needs_google'
           AND t.suspended_at IS NULL AND t.paused_at IS NULL AND t.deletion_scheduled_at IS NULL
           AND ${movable}
       ), in_turn AS (

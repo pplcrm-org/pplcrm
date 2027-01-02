@@ -1,0 +1,120 @@
+name: Address data
+
+# Loads the official address files of cities and counties into the production database, so that addresses
+# there are found without a paid lookup (.claude/skills/pplcrm-maps-geo). Started by hand, for example
+# twice a year. It needs the tables, so release the back end first. A file that cannot be read keeps its
+# old addresses and makes the run fail at the end.
+on:
+  workflow_dispatch:
+    inputs:
+      sources:
+        description: 'cities for all of them, or names such as: toronto york'
+        required: true
+        default: cities
+
+permissions:
+  contents: read
+
+# Its firewall rule has a name of its own, so a release at the same time is no problem.
+concurrency:
+  group: address-data-production
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '26'
+
+jobs:
+  load:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+      # One rule, for this runner's single address. Runs of this workflow go one at a time, so any other
+      # `address-data-` rule was left by a run that could not clean up, and is removed here.
+      - name: Allow this runner through the database firewall
+        timeout-minutes: 12
+        env:
+          DB_HOST: ${{ secrets.PROD_DB_HOST }}
+          DB_NAME: ${{ secrets.PROD_DB_NAME }}
+          DB_USER: ${{ secrets.PROD_DB_MIGRATION_USER }}
+          PGPASSWORD: ${{ secrets.PROD_DB_MIGRATION_PASSWORD }}
+          PGSSLMODE: require
+          PGCONNECT_TIMEOUT: '10'
+          RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          RULE: address-data-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set +e
+          server="${DB_HOST%%.*}"
+          for old in $(az postgres flexible-server firewall-rule list -g "$RESOURCE_GROUP" -s "$server" \
+            --query "[?starts_with(name, 'address-data-')].name" -o tsv); do
+            echo "Removing the leftover rule $old"
+            az postgres flexible-server firewall-rule delete -g "$RESOURCE_GROUP" -s "$server" -n "$old" --yes -o none
+          done
+
+          ip=""
+          for url in https://api.ipify.org https://checkip.amazonaws.com; do
+            ip="$(curl -4 -fsS --max-time 10 "$url" | tr -d '[:space:]')"
+            [[ "$ip" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] && break
+            ip=""
+          done
+          if [ -z "$ip" ]; then
+            echo "::warning::Could not find this runner's address, so no database firewall rule was added."
+          elif ! az postgres flexible-server firewall-rule create -g "$RESOURCE_GROUP" -s "$server" -n "$RULE" \
+            --start-ip-address "$ip" --end-ip-address "$ip" -o none; then
+            echo "::warning::Could not add the database firewall rule for this runner."
+          fi
+
+          # A new rule can take a few minutes to apply.
+          for _ in $(seq 1 20); do
+            if psql -h "$DB_HOST" -U "$DB_USER" -d "$DB_NAME" -Atqc 'select 1' >/dev/null 2>&1; then
+              echo "The database accepts connections from this runner."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::warning::The database did not accept a connection from this runner. The next step will show the error."
+          exit 0
+      - name: Load the address files
+        env:
+          SOURCES: ${{ inputs.sources }}
+          DB_HOST: ${{ secrets.PROD_DB_HOST }}
+          DB_NAME: ${{ secrets.PROD_DB_NAME }}
+          DB_USER: ${{ secrets.PROD_DB_MIGRATION_USER }}
+          DB_PASSWORD: ${{ secrets.PROD_DB_MIGRATION_PASSWORD }}
+          DB_SSL: 'true'
+        run: |
+          read -ra names <<< "$SOURCES"
+          npx tsx apps/backend/src/app/address-data-cli.ts "${names[@]}"
+      # Also runs after a failure or a cancel. The next run removes a
+      # rule that stays behind.
+      - name: Remove this runner from the database firewall
+        if: always()
+        timeout-minutes: 8
+        continue-on-error: true
+        env:
+          DB_HOST: ${{ secrets.PROD_DB_HOST }}
+          RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          RULE: address-data-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set +e
+          server="${DB_HOST%%.*}"
+          for _ in 1 2 3; do
+            az postgres flexible-server firewall-rule delete -g "$RESOURCE_GROUP" -s "$server" -n "$RULE" --yes -o none
+            if left="$(az postgres flexible-server firewall-rule list -g "$RESOURCE_GROUP" -s "$server" \
+              --query "[?name=='$RULE'].name" -o tsv)" && [ -z "$left" ]; then
+              echo "The rule is gone."
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::The database firewall rule $RULE could not be removed. Remove it by hand, or the next run will."

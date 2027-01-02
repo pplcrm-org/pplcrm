@@ -1,7 +1,7 @@
 import { Location } from '@angular/common';
 import { Component, DestroyRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterModule } from '@angular/router';
-import type { IAuthUser, InteractionType } from '@common';
+import { APPROXIMATE_ADDRESS, type IAuthUser, type InteractionType } from '@common';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
 import { PcMap } from '@uxcommon/components/map/map';
@@ -117,6 +117,7 @@ export class HouseholdView {
   });
 
   protected readonly waitingForDailyLimit = computed(() => isWaitingForDailyLimit(this.household()));
+  protected readonly approximate = computed(() => this.household()?.type === APPROXIMATE_ADDRESS);
 
   /** Show the new location status; nothing else on the page changes, so unsaved edits stay. */
   protected onLookupQueued(result: GeocodeRetryResult): void {
@@ -367,7 +368,8 @@ export class HouseholdView {
       const result = await this.householdsSvc.lookUpOpened(id);
       if (!isCurrent()) return;
       this.onLookupQueued(result);
-      if (result.geocoding_status === 'pending' && !result.geocoding_over_limit) await this.awaitPin(id, isCurrent);
+      // Also over the limit: an official address file may have it, which needs no lookup.
+      if (result.geocoding_status === 'pending') await this.awaitPin(id, isCurrent);
     } catch (err) {
       console.error('Failed to look up the address of the open household', err);
     }
@@ -379,7 +381,13 @@ export class HouseholdView {
       if (!isCurrent()) return;
       const fresh = (await this.householdsSvc.getById(id, QUIET)) as Selectable<Households>;
       if (!isCurrent()) return;
-      if (fresh.geocoding_status === 'pending' && !isWaitingForDailyLimit(fresh)) continue;
+      if (fresh.geocoding_status === 'pending') {
+        this.onLookupQueued({
+          geocoding_status: fresh.geocoding_status,
+          geocoding_over_limit: isWaitingForDailyLimit(fresh),
+        });
+        continue;
+      }
       this.household.set(fresh);
       void this.loadSeatStatus(id, isCurrent);
       return;

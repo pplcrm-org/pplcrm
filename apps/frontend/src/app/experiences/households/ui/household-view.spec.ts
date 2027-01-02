@@ -184,13 +184,35 @@ describe('HouseholdView', () => {
       expect(mockHouseholdsSvc.getById).toHaveBeenCalledTimes(2);
     });
 
-    it('does not keep asking when the lookups are used up', async () => {
+    it('shows the pin of an official address file also when the lookups are used up', async () => {
       mockHouseholdsSvc.lookUpOpened.mockResolvedValue({ geocoding_status: 'pending', geocoding_over_limit: true });
       await open(notLookedUp);
-      await vi.advanceTimersByTimeAsync(120_000);
+      expect(component['waitingForDailyLimit']()).toBe(true);
+
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(component['hasMap']()).toBe(true);
+      expect(component['waitingForDailyLimit']()).toBe(false);
+    });
+
+    it('stops asking when the address really waits for a later day', async () => {
+      mockHouseholdsSvc.lookUpOpened.mockResolvedValue({ geocoding_status: 'pending', geocoding_over_limit: true });
+      vi.useFakeTimers();
+      const waiting = { ...notLookedUp, geocoding_status: 'pending', geocoding_over_limit: true };
+      mockHouseholdsSvc.getById.mockReset().mockResolvedValue(waiting);
+      await component['loadAllData']('123');
+      await vi.advanceTimersByTimeAsync(600_000);
+      const calls = mockHouseholdsSvc.getById.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(600_000);
 
       expect(component['waitingForDailyLimit']()).toBe(true);
-      expect(mockHouseholdsSvc.getById).toHaveBeenCalledTimes(1);
+      expect(mockHouseholdsSvc.getById).toHaveBeenCalledTimes(calls);
+    });
+
+    it('says when the pin is not at the exact door', async () => {
+      await open({ ...located, type: 'approximate' });
+      fixture.detectChanges();
+      expect(fixture.nativeElement.textContent).toContain('Approximate location');
+      expect(fixture.nativeElement.textContent).toContain('near this address, not at the exact door');
     });
 
     it.each([

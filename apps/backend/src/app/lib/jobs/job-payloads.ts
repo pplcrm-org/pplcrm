@@ -227,6 +227,8 @@ export const jobPayloadSchema = z.discriminatedUnion('type', [
     tenant_id: idSchema,
     /** Somebody opened this household. Movement without the Campaign add-on makes no other lookups. */
     opened: z.boolean().optional(),
+    /** The free address files do not have it and a limit was used up, so it waits for a lookup at Google. */
+    needs_google: z.boolean().optional(),
   }),
   /**
    * Re-match households against boundary polygons. Pure processor work: it re-reads coordinates

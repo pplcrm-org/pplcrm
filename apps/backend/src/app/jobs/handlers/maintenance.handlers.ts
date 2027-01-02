@@ -10,8 +10,9 @@ import {
   moveGeocodeJobsPast,
   moveGeocodeJobsToLaterDays,
   postponeWorkspaceGeocodeJobs,
+  waitForGoogle,
 } from '../../lib/gis/geocode-queue';
-import { geocodeAndMapHousehold, markGeocodingGivenUp } from '../../lib/gis/geocoding';
+import { geocodeAndMapHousehold, markGeocodingGivenUp, placeApproximately } from '../../lib/gis/geocoding';
 import { logger } from '../../logger';
 import { ActivityController } from '../../modules/activity/controller';
 import { ListsController } from '../../modules/lists/controller';
@@ -829,7 +830,9 @@ export async function handleGeocodeHousehold(
     await geocodeAndMapHousehold(householdId, tenantId, db);
   } catch (err) {
     if (err instanceof GeocodeLimitReachedError) {
-      await moveGeocodeJobsToLaterDays(db, tenantId, err.scope, err.nextDay);
+      await placeApproximately(db, tenantId, householdId);
+      const waitedBefore = await waitForGoogle(db, tenantId, householdId);
+      if (waitedBefore) await moveGeocodeJobsToLaterDays(db, tenantId, err.scope, err.nextDay);
       throw new JobPostponedError(err.message, err.nextDay);
     }
     if (err instanceof GeocodePausedError) {

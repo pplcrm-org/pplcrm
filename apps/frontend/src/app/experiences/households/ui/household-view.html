@@ -98,7 +98,11 @@
         <div class="pc-prop mt-2">
           <span class="pc-prop-label">On the map</span>
           <span class="flex flex-wrap items-center gap-2">
-            <pc-geocode-chip [status]="h.geocoding_status" [overLimit]="waitingForDailyLimit()"></pc-geocode-chip>
+            <pc-geocode-chip
+              [status]="h.geocoding_status"
+              [overLimit]="waitingForDailyLimit()"
+              [approximate]="approximate()"
+            ></pc-geocode-chip>
             <pc-geocode-retry
               [householdId]="h.id"
               [status]="h.geocoding_status"
@@ -106,7 +110,9 @@
             ></pc-geocode-retry>
           </span>
         </div>
-        @if (waitingForDailyLimit()) {
+        @if (h.geocoding_status === 'success' && approximate()) {
+        <p class="mt-2 text-xs text-muted">The pin is near this address, not at the exact door.</p>
+        } @if (waitingForDailyLimit()) {
         <p class="mt-2 text-xs text-muted">
           Your address lookups are used up for now. This address is looked up automatically on a later day.
         </p>

@@ -1,7 +1,7 @@
 import type { Selectable, Transaction } from 'kysely';
 import { sql } from 'kysely';
 
-import type { SetDeliveryRequestStatusType } from '../../../../../../../libs/common/src';
+import { APPROXIMATE_ADDRESS, type SetDeliveryRequestStatusType } from '../../../../../../../libs/common/src';
 
 import type { JoinedQueryParams, QueryParams } from '../../../lib/base.repo';
 import { fullNameSql } from '../../../lib/full-name';
@@ -77,6 +77,8 @@ export type DeliveryRequestGridRow = {
   geocoding_status: string | null;
   /** The address waits because today's lookups are used up (the same meaning as on the household page). */
   geocoding_over_limit: boolean;
+  /** The position is near the address, not at the door. */
+  geocoding_approximate: boolean;
   /** The delivery turf carrying this request (stored pointer). On a delivered row it is
    *  provenance — which outing delivered it — rather than live state. */
   turf_id: string | null;
@@ -144,6 +146,7 @@ export class DeliveryRequestsRepo extends BaseRepository<'delivery_requests'> {
         'dr.household_id as household_id',
         'h.do_not_contact as household_do_not_contact',
         'h.geocoding_status as geocoding_status',
+        'h.type as position_type',
         'tf.id as turf_id',
         'tf.name as turf_name',
         COMPOSED_ADDRESS_SQL.as('address'),
@@ -173,6 +176,7 @@ export class DeliveryRequestsRepo extends BaseRepository<'delivery_requests'> {
         address: r.address ?? '',
         geocoding_status: r.geocoding_status ?? null,
         geocoding_over_limit: overLimit && r.geocoding_status === 'pending',
+        geocoding_approximate: r.position_type === APPROXIMATE_ADDRESS,
         turf_id: r.turf_id != null ? String(r.turf_id) : null,
         turf_name: r.turf_name != null ? String(r.turf_name) : null,
       })),

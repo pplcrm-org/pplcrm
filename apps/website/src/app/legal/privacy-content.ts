@@ -11,7 +11,7 @@ export const PRIVACY_DOC: LegalDoc = {
   title: 'Privacy policy',
   intro:
     'What we collect, why, where it lives, and the things we will never do with it. Written to be read, not skimmed past.',
-  updated: 'December 30, 2026',
+  updated: 'January 2, 2027',
   blocks: [
     {
       kind: 'h2',
@@ -73,7 +73,7 @@ export const PRIVACY_DOC: LegalDoc = {
     {
       kind: 'list',
       items: [
-        '**Addresses and maps.** Household addresses can be geocoded so they appear on maps and turfs. Geocoding sends the street address to the Google Maps Geocoding API and stores the resulting coordinates. When someone types into an address box that suggests addresses, the text typed there is sent to Google to get the suggestions.',
+        '**Addresses and maps.** Household addresses can be geocoded so they appear on maps and turfs. We first look the address up in public address files on our own servers. If it is not there, we send the street address to the Google Maps Geocoding API. Either way, we store the resulting coordinates. When someone types into an address box that suggests addresses, the text typed there is sent to Google to get the suggestions.',
         '**Company lookups.** On the Movement plan, and in demo workspaces, we send a company’s name to the Google Places API to fill in its blank website, phone number, description and industry. This happens while someone adds a company, when they ask for a lookup or open a company page that has not been looked up yet, and once a day for companies that have not been looked up yet. Only the company’s name is sent, never the people linked to it. The answer is stored with the company.',
         '**Volunteer locations during canvassing.** While a volunteer walks a turf with the Canvass Companion, the app reports their position to their organization about once a minute, behind a banner on their phone that says so for the whole shift. Positions are visible only to the organization’s admins — never to other volunteers — and are deleted at midnight; only the day’s totals survive (when the shift ran, doors knocked, distance walked). An organization can restrict this to turf-level presence with no coordinates at all, and a volunteer who declines the browser’s location permission can still canvass.',
         '**Synced mailboxes.** If a workspace admin connects Gmail or Microsoft 365, we sync email content into the workspace so conversations sit next to the people they belong to. We take as little as does the job: syncing starts from **the last 48 hours** — we do not import your mail archive — and attachments are not copied to our servers unless someone opens them, apart from small inline images. Attachments on messages your provider marked as spam are never copied at all. The OAuth tokens for these connections are encrypted at rest with AES-256-GCM, and you can disconnect at any time. Our use of data received from Google APIs adheres to the Google API Services User Data Policy, including its Limited Use requirements.',
@@ -148,7 +148,7 @@ export const PRIVACY_DOC: LegalDoc = {
         '**Twilio.** Sends SMS one-time codes for volunteer verification and sending verification, and outage alerts to our own on-call staff.',
         '**Anthropic.** Powers the newsletter deliverability check’s AI content review. It receives only the draft being checked (subject, body text and link list) when a check runs — never your contact lists — and under our agreement the content is not used to train models.',
         '**Sentry.** Collects error reports from our backend servers when something breaks, so we can fix it. Reports contain the technical failure details (the error, where in our code it happened, which background job or request type failed) with sign-in cookies, credentials and request bodies stripped before sending — never your contact lists or workspace records. Sentry stores these reports in the United States. Nothing from Sentry runs in your browser.',
-        '**Google Maps and Google Places.** Geocodes household addresses, suggests addresses as they are typed, renders maps and looks up companies by name. Google receives the household address, the text typed into an address box, or the company name.',
+        '**Google Maps and Google Places.** Geocodes household addresses that are not in the address files on our servers, suggests addresses as they are typed, renders maps and looks up companies by name. Google receives the household address, the text typed into an address box, or the company name.',
         '**Google and Microsoft.** Mailbox sync, only for workspaces that connect them.',
         '**Zapier.** Only if your organization creates an integration; data flows are defined by the workflows you build.',
       ],

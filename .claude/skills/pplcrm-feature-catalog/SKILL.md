@@ -96,7 +96,8 @@ or delivery outing), `/r/:token` the retired delivery-route links (shows "this l
   (riding/constituency/circonscription/ward/polling division — registry in
   `libs/common/src/lib/jurisdictions/`); smart-list rules filter on electoral areas; CSV
   export includes them.
-- **Geocoding**: Google, background job in the write's transaction, per-tenant cache incl.
+- **Geocoding**: official address files of 23 Ontario cities and counties first (free, on our servers), then
+  Google, then Statistics Canada's approximate position; background job in the write's transaction, per-tenant cache incl.
   negative results, two daily limits (per workspace and for all workspaces together; rows over a
   limit wait and show "Waiting: daily limit", never fail); boundary matching is
   point-in-polygon on our servers, uses no lookups, and needs the same Movement or add-on; statuses Located / Locating… / Address problem /

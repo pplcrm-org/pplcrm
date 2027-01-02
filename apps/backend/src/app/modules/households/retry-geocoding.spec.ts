@@ -166,7 +166,7 @@ describe('households.retryGeocoding and lookUpOpened', () => {
     expect(await statusOf(auth, id)).toBe('pending');
   });
 
-  it('waits for the next day when the daily limit is used up', async () => {
+  it('says that the daily limit is used up, and still tries the free address files at once', async () => {
     const auth = await addTenant();
     const id = await addHousehold(auth);
     await useUpDailyLimit(auth);
@@ -175,7 +175,7 @@ describe('households.retryGeocoding and lookUpOpened', () => {
 
     expect(result).toEqual({ geocoding_status: 'pending', geocoding_over_limit: true });
     const [job] = await jobsOf(auth);
-    expect(new Date(job?.run_at ?? 0).getTime()).toBeGreaterThanOrEqual(nextGeocodeDayStart(new Date()).getTime());
+    expect(new Date(job?.run_at ?? 0).getTime()).toBeLessThanOrEqual(Date.now());
   });
 
   it('queues nothing on a plan without address lookups', async () => {

@@ -116,7 +116,7 @@ helper — **never invent your own labels**, and never hide the row:
 | `failed`         | **Address problem** | warning (attention) |
 | `skipped`        | **Not geocoded**    | neutral (not sent)  |
 
-A `pending` / null address reads **Waiting: daily limit** (still info) when the chip's second
+A `pending` / null address reads **Waiting: lookup limit** (still info) when the chip's second
 argument `overLimit` is true: today's paid lookups are used up and the address is looked up on a
 later day. The backend answers that with `isWaitingForGeocodeLimit` (`lib/gis/geocode-queue.ts`).
 
@@ -159,7 +159,9 @@ handler `handleGeocodeHousehold` (`jobs/handlers/maintenance.handlers.ts`) calls
 (`apps/backend/src/app/lib/gis/geocoding.ts`), which:
 
 1. Skips + marks `failed` if the address is blank/incomplete.
-2. Resolves coordinates through `geocodeAddressCached` (`lib/gis/geocode-cache.ts`),
+2. Looks in the **official address files** first (`findOfficialAddress`, see below). Only an address that
+   is not there goes on. When Google has no such address, the approximate files are asked.
+3. Resolves coordinates through `geocodeAddressCached` (`lib/gis/geocode-cache.ts`),
    which answers from `geocode_cache` when this tenant looked the same address
    fingerprint up before and otherwise calls `geocodeAddress`
    (`lib/gis/geocode-address.ts`) — **unless** `isMockOrTestGeocode()`
@@ -172,13 +174,38 @@ handler `handleGeocodeHousehold` (`jobs/handlers/maintenance.handlers.ts`) calls
    the state is one `ops_heartbeats` row, `lib/gis/geocode-provider-state.ts`, and the
    handler moves every waiting lookup past the pause) and `GeocodeTemporaryError`
    (no answer this time; the handler rethrows it as `OutsideServiceError`).
-3. Sets lat/lng, `formatted_address`, `type` and `geocoding_status = 'success'`.
-4. Calls `matchHouseholdBoundaries` (`lib/gis/boundary-match.ts`) to write one
+4. Sets lat/lng, `formatted_address`, `type` and `geocoding_status = 'success'`.
+5. Calls `matchHouseholdBoundaries` (`lib/gis/boundary-match.ts`) to write one
    `household_districts` row per required boundary layer — point-in-polygon in
    this process, no external service.
 
 Marking a household `failed` also clears its `household_districts` rows, because
 they were derived from coordinates now known to be wrong or unobtainable.
+
+### Official address files (`lib/gis/address-data/`)
+
+Two global tables, `address_sources` (one row per file) and `address_points`, hold the address files of 23
+Ontario cities and counties and, as `approximate`, Statistics Canada's National Address Register. Nothing a
+workspace enters is stored there. The tables are empty until somebody loads them; then everything goes to Google.
+
+| File              | What it does                                                                                      |
+| ----------------- | ------------------------------------------------------------------------------------------------- |
+| `address-keys.ts` | One spelling for streets, numbers, places and postal codes. After a change, load everything again |
+| `find-address.ts` | The lookup. Unsure means null, because Google comes next                                          |
+| `sources.ts`      | Where each file is and how to read it                                                             |
+| `load-source.ts`  | Replaces one source in one transaction; a file that is too small changes nothing                  |
+| `read-source.ts`  | Downloads (ArcGIS, CKAN) or reads a folder. Only `address-data-cli.ts` uses it                    |
+
+- **Add a file:** read its licence, add the credit to `ADDRESS_DATA_CREDITS` (`libs/common/src/lib/geo/`; the
+  Help Center article prints it), add the entry to `sources.ts`, load it, and try some real addresses.
+- **Load:** `npx tsx apps/backend/src/app/address-data-cli.ts cities`, or the "Address data" workflow for
+  production. Ottawa's server needs about ten minutes, the others seconds.
+- **Statistics Canada** lets only people download its file. Unpack it and run
+  `... address-data-cli.ts statcan-on --folder=<path>`.
+- Measured 2027-01-02: 99% of 1,500 Toronto addresses found, none wrong; all of 100 in rural Ottawa. About
+  0.6 ms a lookup. The city files take 430 MB, and 4.3 million register rows about 800 MB more.
+- A limit that is used up does not stop these files. Jobs run anyway; one that needs Google is marked
+  `needs_google` (`waitForGoogle`), and only marked jobs are moved to later days.
 
 ### The cost split — memorise this before touching either half
 

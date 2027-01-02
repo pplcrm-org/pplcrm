@@ -80,7 +80,10 @@ describe('address lookup jobs', () => {
     return id;
   }
 
-  /** Households with different addresses, each with one waiting job. Returns their ids, oldest job first. */
+  /**
+   * Households with different addresses, each with one waiting job. Returns their ids, oldest job first.
+   * No address file has them, and the jobs are marked with that, as after a first try.
+   */
   async function addWaiting(tenantId: string, count: number, opened = false): Promise<string[]> {
     const ids: string[] = [];
     for (let i = 0; i < count; i++) {
@@ -103,7 +106,13 @@ describe('address lookup jobs', () => {
         .values({
           tenant_id: tenantId,
           status: 'pending',
-          payload: JSON.stringify({ type: 'geocode_household', household_id: id, tenant_id: tenantId, opened }),
+          payload: JSON.stringify({
+            type: 'geocode_household',
+            household_id: id,
+            tenant_id: tenantId,
+            opened,
+            needs_google: true,
+          }),
           run_at: new Date(),
           priority: SPEC_CLAIM_PRIORITY,
           max_attempts: 3,
@@ -317,17 +326,151 @@ describe('address lookup jobs', () => {
     expect(new Date((await jobsOf(other))[0].run_at).getTime()).toBeLessThanOrEqual(now);
   });
 
-  it('queues new addresses for the next day once the limit is used up', async () => {
-    env.geocodeDailyBudget = 1;
-    const tenantId = await addTenant();
-    const [located, added] = await addWaiting(tenantId, 2);
-    await run(tenantId, located ?? '');
-    await db.deleteFrom('background_jobs').where('tenant_id', '=', tenantId).execute();
+  describe('with official address files', () => {
+    const SOURCES = ['spec-exact', 'spec-approximate'];
+    const removeSources = (): Promise<unknown> =>
+      db.deleteFrom('address_sources').where('slug', 'in', SOURCES).execute();
 
-    await enqueueGeocodeJobs(db, tenantId, [added ?? '']);
+    beforeEach(async () => {
+      await removeSources();
+      for (const slug of SOURCES) {
+        await db
+          .insertInto('address_sources')
+          .values({ slug, country: 'CA', region: 'ON', places: [], approximate: slug !== 'spec-exact', point_count: 1 })
+          .execute();
+      }
+    });
+    afterEach(removeSources);
 
-    const [job] = await jobsOf(tenantId);
-    expect(new Date(job.run_at)).toEqual(nextGeocodeDayStart(new Date()));
+    async function addPoint(source: string, number: string, lat: number): Promise<void> {
+      await db
+        .insertInto('address_points')
+        .values({
+          source,
+          street_number: number,
+          street: 'SPECFILE RD',
+          places: ['OTTAWA'],
+          postal_code: null,
+          lat,
+          lng: -75,
+        })
+        .execute();
+    }
+
+    /** New households at 100, 101, … Specfile Road, queued the way an import does it. */
+    async function addNew(tenantId: string, count: number): Promise<string[]> {
+      const ids = await addWaiting(tenantId, count);
+      await db.deleteFrom('background_jobs').where('tenant_id', '=', tenantId).execute();
+      await db
+        .updateTable('households')
+        .set({ street1: 'Specfile Road', state: 'Ontario' })
+        .where('tenant_id', '=', tenantId)
+        .execute();
+      await enqueueGeocodeJobs(db, tenantId, ids);
+      await db
+        .updateTable('background_jobs')
+        .set({ priority: SPEC_CLAIM_PRIORITY })
+        .where('tenant_id', '=', tenantId)
+        .execute();
+      return ids;
+    }
+
+    const positionsOf = (tenantId: string): Promise<any[]> =>
+      db
+        .selectFrom('households')
+        .select(['street_num', 'geocoding_status', 'lat', 'type', 'formatted_address'])
+        .where('tenant_id', '=', tenantId)
+        .orderBy('street_num')
+        .execute();
+
+    const useUpLimit = (): Promise<unknown> =>
+      db
+        .insertInto('rate_limits')
+        .values({
+          key: 'geocode:day:all',
+          window_start: geocodeDayStart(new Date()),
+          count: env.geocodeDailyBudgetAllWorkspaces,
+        })
+        .execute();
+
+    it('asks Google only for what is not in them, and counts only that', async () => {
+      const tenantId = await addTenant();
+      await addPoint('spec-exact', '100', 45.1);
+      await addNew(tenantId, 2);
+      for (let i = 0; i < 2; i++) expect(await worker.processNextJob()).toBe(true);
+
+      expect(google).toHaveBeenCalledTimes(1);
+      const [fromFile, fromGoogle] = await positionsOf(tenantId);
+      expect(fromFile).toMatchObject({
+        geocoding_status: 'success',
+        lat: 45.1,
+        type: 'official_address',
+        formatted_address: '100 Specfile Road, Ottawa, Ontario, Canada',
+      });
+      expect(fromGoogle).toMatchObject({ geocoding_status: 'success', lat: 45.4, type: 'ROOFTOP' });
+      const tenant = await db
+        .selectFrom('tenants')
+        .select('address_lookup_count')
+        .where('id', '=', tenantId)
+        .executeTakeFirstOrThrow();
+      expect(Number(tenant.address_lookup_count)).toBe(1);
+    });
+
+    it('still locates those addresses today when the limit is used up, and only the others wait', async () => {
+      const tenantId = await addTenant();
+      await useUpLimit();
+      await addPoint('spec-exact', '101', 45.1);
+      await addPoint('spec-exact', '103', 45.1);
+      await addNew(tenantId, 4);
+      for (let i = 0; i < 4; i++) expect(await worker.processNextJob()).toBe(true);
+
+      expect(google).not.toHaveBeenCalled();
+      expect((await positionsOf(tenantId)).map((row) => row.geocoding_status)).toEqual([
+        'pending',
+        'success',
+        'pending',
+        'success',
+      ]);
+      const waiting = (await jobsOf(tenantId)).filter((job) => job.status === 'pending');
+      expect(waiting.map((job) => job.payload.needs_google)).toEqual([true, true]);
+      const nextDay = nextGeocodeDayStart(new Date()).getTime();
+      expect(waiting.every((job) => new Date(job.run_at).getTime() >= nextDay)).toBe(true);
+    });
+
+    it('shows an approximate position while the address waits, and replaces it with the exact one', async () => {
+      const tenantId = await addTenant();
+      await useUpLimit();
+      await addPoint('spec-approximate', '100', 45.2);
+      const [id] = await addNew(tenantId, 1);
+      expect(await worker.processNextJob()).toBe(true);
+
+      expect((await positionsOf(tenantId))[0]).toMatchObject({
+        geocoding_status: 'success',
+        lat: 45.2,
+        type: 'approximate',
+      });
+      expect((await jobsOf(tenantId)).map((job) => job.status)).toEqual(['pending']);
+
+      await forgetGoogleState();
+      await run(tenantId, id ?? '');
+      expect((await positionsOf(tenantId))[0]).toMatchObject({
+        geocoding_status: 'success',
+        lat: 45.4,
+        type: 'ROOFTOP',
+      });
+    });
+
+    it('uses the approximate position when Google does not know the address', async () => {
+      const tenantId = await addTenant();
+      google.mockImplementation(() => reply({ status: 'ZERO_RESULTS', results: [] }));
+      await addPoint('spec-approximate', '100', 45.2);
+      await addNew(tenantId, 2);
+      for (let i = 0; i < 2; i++) expect(await worker.processNextJob()).toBe(true);
+
+      const [approximate, unknown] = await positionsOf(tenantId);
+      expect(approximate).toMatchObject({ geocoding_status: 'success', lat: 45.2, type: 'approximate' });
+      expect(unknown.geocoding_status).toBe('failed');
+    });
   });
 
   it('skips the lookup when the workspace has moved to a plan without geocoding', async () => {

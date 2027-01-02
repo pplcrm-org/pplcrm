@@ -1153,6 +1153,8 @@ export type {
 // The text of the Help Center lives in `@common/help`, so that apps importing this file do not download it.
 export { helpUrl } from './lib/help/help-url';
 
+export { ADDRESS_DATA_CREDITS, type AddressDataCredit, type AddressDataSlug } from './lib/geo/address-data-credits';
+export { APPROXIMATE_ADDRESS, OFFICIAL_ADDRESS } from './lib/geo/position-type';
 export { haversineKm, type LatLng } from './lib/geo/haversine';
 export {
   DISTANCE_MAX_ACCURACY_M,

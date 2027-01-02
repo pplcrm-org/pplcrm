@@ -160,7 +160,11 @@
                     [status]="h.geocoding_status"
                     (queued)="onLookupQueued($event)"
                   ></pc-geocode-retry>
-                  <pc-geocode-chip [status]="h.geocoding_status" [overLimit]="waitingForDailyLimit()"></pc-geocode-chip>
+                  <pc-geocode-chip
+                    [status]="h.geocoding_status"
+                    [overLimit]="waitingForDailyLimit()"
+                    [approximate]="approximate()"
+                  ></pc-geocode-chip>
                 </span>
               </dd>
             </div>

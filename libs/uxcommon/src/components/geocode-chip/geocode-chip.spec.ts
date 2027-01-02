@@ -8,6 +8,10 @@ describe('geocodeChipSpec (binding §6 contract)', () => {
   it('maps success → Located', () => {
     expect(geocodeChipSpec('success')).toEqual({ label: 'Located', type: 'success' });
   });
+  it('says so when the pin is only near the address, and leaves the other states alone', () => {
+    expect(geocodeChipSpec('success', false, true)).toEqual({ label: 'Approximate location', type: 'info' });
+    expect(geocodeChipSpec('pending', false, true).label).toBe('Locating…');
+  });
   it('maps failed → Address problem', () => {
     expect(geocodeChipSpec('failed')).toEqual({ label: 'Address problem', type: 'warning' });
   });

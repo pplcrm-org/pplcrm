@@ -44,6 +44,7 @@ export type HelpArticleId =
   | 'duplicates'
   | 'importing-districts'
   | 'geocoding-and-costs'
+  | 'address-sources'
   | 'profile'
   | 'users-roles'
   | 'settings'
@@ -722,6 +723,25 @@ export const HELP_INDEX: readonly (HelpIndexEntry & { id: HelpArticleId })[] = [
       'map pin',
       'daily budget',
       'waiting',
+    ],
+    category: 'Import, export & data quality',
+  },
+  {
+    id: 'address-sources',
+    title: 'Where address locations come from',
+    summary:
+      'The address files we check before Google, what “Approximate location” means, and who publishes the files.',
+    keywords: [
+      'geocoding',
+      'coordinates',
+      'approximate',
+      'pin',
+      'open data',
+      'licence',
+      'attribution',
+      'Statistics Canada',
+      'Google',
+      'Ontario',
     ],
     category: 'Import, export & data quality',
   },

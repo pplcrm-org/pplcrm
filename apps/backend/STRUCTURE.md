@@ -80,6 +80,7 @@ apps/
           2027-01-04-site-templates.ts
           2027-01-05-notification-volunteer.ts
           2027-01-06-pending-mailbox-connections.ts
+          2027-01-07-address-points.ts
           schema.sql
         config/
           email-folders.config.ts
@@ -123,6 +124,12 @@ apps/
           csv-import/
             csv-stream.ts
           gis/
+            address-data/
+              address-keys.ts
+              find-address.ts
+              load-source.ts
+              read-source.ts
+              sources.ts
             boundary-data/
               README.md
             boundary-areas.ts
@@ -847,6 +854,7 @@ apps/
           security-headers.ts
         types/
           fastify-jsend.ts
+        address-data-cli.ts
         after-restore-cli.ts
         health-routes.ts
         kyselyinit.ts

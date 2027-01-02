@@ -149,7 +149,11 @@
       </td>
       <td>
         <div class="flex items-center gap-2">
-          <pc-geocode-chip [status]="row.geocoding_status" [overLimit]="row.geocoding_over_limit"></pc-geocode-chip>
+          <pc-geocode-chip
+            [status]="row.geocoding_status"
+            [overLimit]="row.geocoding_over_limit"
+            [approximate]="row.geocoding_approximate"
+          ></pc-geocode-chip>
           @if (row.geocoding_status === 'failed') {
           <pc-geocode-retry
             [householdId]="row.household_id"

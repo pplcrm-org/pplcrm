@@ -1,3 +1,4 @@
+import { ADDRESS_DATA_CREDITS } from '../../geo/address-data-credits';
 import type { HelpArticle } from '../help-types';
 
 export const DATA_ARTICLES: HelpArticle[] = [
@@ -395,25 +396,27 @@ export const DATA_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'costs', text: 'How geocoding usage is counted' },
       {
         kind: 'p',
-        text: 'One thing costs money: finding the coordinates for an address this workspace has not looked up before.',
+        text: 'One thing uses a lookup: finding the coordinates of an address that is not in our address files and that this workspace has not looked up before.',
       },
       {
         kind: 'list',
         items: [
-          '**You add or edit one household in the app** — one address, one lookup. With the Campaign add-on it starts right away. On Movement alone it starts when someone opens the household.',
+          '**An address in our official address files** uses no lookup. We keep these files for many cities and counties in Ontario. See [Where address locations come from](/help/address-sources).',
+          '**You add or edit one household in the app** — one address, at most one lookup. With the Campaign add-on it starts right away. On Movement alone it starts when someone opens the household.',
           '**When you import a file** with the Campaign add-on, the addresses are saved first and marked as waiting. The lookups start as soon as the import finishes. Addresses over the limit stay in the queue.',
           '**An address this workspace has looked up before** — free. The answer is remembered, including the answer “there is no such address”, so re-importing the same file, or importing one that overlaps something you loaded last month, costs nothing. It stays remembered even if you delete the household and add it back.',
         ],
       },
       {
         kind: 'p',
-        text: '**Movement** includes **500 lookups in a calendar month**, and the **Campaign add-on** adds **10,000**. There are also two daily limits: one for each workspace, and one for all workspaces on pplCRM together. All three count lookups, not imports, so splitting a large file into several small ones makes no difference. Days and months start at midnight UTC. When a limit is used up, the remaining addresses wait and are looked up automatically once it starts again: the next day, or on the first of the next month. If you get the Campaign add-on before then, lookups that wait for the next month start right away. Every workspace with waiting addresses gets its turn, so one very large import does not hold up everyone else. Nothing is dropped and no import is rejected.',
+        text: '**Movement** includes **500 lookups in a calendar month**, and the **Campaign add-on** adds **10,000**. There are also two daily limits: one for each workspace, and one for all workspaces on pplCRM together. All three count lookups, not imports, so splitting a large file into several small ones makes no difference. Days and months start at midnight UTC. When a limit is used up, addresses in our official files are still located. The others wait and are looked up automatically once it starts again: the next day, or on the first of the next month. If you get the Campaign add-on before then, lookups that wait for the next month start right away. Every workspace with waiting addresses gets its turn, so one very large import does not hold up everyone else. Nothing is dropped and no import is rejected.',
       },
       { kind: 'h2', id: 'chips', text: 'Household location status' },
       {
         kind: 'list',
         items: [
           '**Located** — coordinates are on file. The map pin is set, boundary areas are matched, and the household can be cut into a turf or routed for a delivery.',
+          '**Approximate location** — the pin is near the address, not at the exact door. You can cut turfs and plan routes with it, but check the address on the way. Close to a border, the riding or ward could be the neighbouring one. See [Where address locations come from](/help/address-sources).',
           '**Locating…** — waiting for a lookup. The household record itself is complete and saved; the only things missing are its pin and the boundary areas that depend on it. A single edit usually clears within a minute or two. Imported rows start clearing as soon as the import lands, and a very large import is spread across several days on purpose — a file of tens of thousands of addresses may not all be located on the first day.',
           '**Waiting: lookup limit** — the lookups for today or for this month are used up, so this address is looked up automatically on a later day. The household page and the delivery requests list both show this.',
           '**Address problem** — the address is incomplete, could not be found, or could not be looked up after several tries over a number of hours. If the address is wrong, open **Edit**, correct it and save; that queues a fresh lookup. If it is already right, press **Try again** beside the status, on the household page or in the delivery requests list. The address then shows as waiting. Each try counts towards the limits, and Viewers do not see the button. An address that could not be found is remembered, so leaving it alone does not keep costing you anything.',
@@ -431,6 +434,67 @@ export const DATA_ARTICLES: HelpArticle[] = [
         tone: 'tip',
         title: 'Import area names from a file',
         text: 'Boundary areas normally come from matching, which needs coordinates first. But if your file already names each row’s ward or precinct, those names are written at import with no lookup involved — so filtering, counting, lists and exports by area work straight away, even while the map pins are still catching up. Turf cutting is the exception: it builds walk lists from located doors, so it still waits for coordinates.',
+      },
+    ],
+  },
+  {
+    id: 'address-sources',
+    category: 'data',
+    title: 'Where address locations come from',
+    summary:
+      'The address files we check before Google, what “Approximate location” means, and who publishes the files.',
+    keywords: [
+      'geocoding',
+      'coordinates',
+      'approximate',
+      'pin',
+      'open data',
+      'licence',
+      'attribution',
+      'Statistics Canada',
+      'Google',
+      'Ontario',
+    ],
+    blocks: [
+      {
+        kind: 'p',
+        text: 'To put a household on the map, pplCRM needs the coordinates of its address. It looks in three places, in this order.',
+      },
+      {
+        kind: 'steps',
+        items: [
+          {
+            title: 'Official city and county address files',
+            detail:
+              'We keep copies on our own servers. An address found here uses none of your address lookups and is not sent to Google. The number, street and town or postal code must all match. If an address could be in more than one place, we go on to the next step.',
+          },
+          {
+            title: 'Google',
+            detail: 'For every other address, including all addresses outside Ontario. This uses one address lookup.',
+          },
+          {
+            title: 'Statistics Canada’s address register',
+            detail:
+              'Only when Google does not know an Ontario address, or while it waits because your lookups are used up. These positions can be some way from the door, especially in the country, so the household shows **Approximate location**. If the address was waiting, the exact position replaces this one later.',
+          },
+        ],
+      },
+      {
+        kind: 'callout',
+        tone: 'info',
+        title: 'Which plans look up addresses',
+        text: 'Movement and the Campaign add-on. [Geocoding, boundary matching, and what each costs](/help/geocoding-and-costs) explains when a lookup starts and what the limits are.',
+      },
+      { kind: 'h2', id: 'publishers', text: 'Who publishes the files' },
+      {
+        kind: 'p',
+        text: 'Some of these files may not be in use yet. We changed them to fit our search. The publishers do not endorse pplCRM and do not guarantee that their files are correct.',
+      },
+      {
+        kind: 'list',
+        items: ADDRESS_DATA_CREDITS.map(
+          ({ name, attribution, licenceUrl }) => `**${name}**: ${attribution}. Licence: \`${licenceUrl}\``,
+        ),
       },
     ],
   },

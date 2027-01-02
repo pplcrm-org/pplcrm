@@ -3,7 +3,7 @@ import { LoadFailed } from '@uxcommon/components/load-failed/load-failed';
 import { Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { form, validateStandardSchema } from '@angular/forms/signals';
 import { Router } from '@angular/router';
-import { UpdateHouseholdsType, UpdateHouseholdsObj } from '../../../../../../../libs/common/src';
+import { APPROXIMATE_ADDRESS, UpdateHouseholdsType, UpdateHouseholdsObj } from '../../../../../../../libs/common/src';
 import { AlertService } from '@uxcommon/components/alerts/alert-service';
 import { Icon } from '@icons/icon';
 import { AddressAutocomplete } from '@uxcommon/components/address-autocomplete/address-autocomplete';
@@ -108,6 +108,7 @@ export class HouseholdForm {
   /** The server's reason, when it refused. */
   protected readonly loadFailedReason = signal<string | null>(null);
   protected readonly waitingForDailyLimit = computed(() => isWaitingForDailyLimit(this.household()));
+  protected readonly approximate = computed(() => this.household()?.type === APPROXIMATE_ADDRESS);
 
   /** Show the new location status; nothing else on the page changes, so unsaved edits stay. */
   protected onLookupQueued(result: GeocodeRetryResult): void {
