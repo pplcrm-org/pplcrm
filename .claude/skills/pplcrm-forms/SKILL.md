@@ -127,6 +127,11 @@ draft starts with in `draftFields`, and the preview follows.
 
 ## Non-obvious traps
 
+- **Sending a form is consent to email, unless the form asks.** A form that has `FORM_NEWS_FIELD` (`email_updates`, today
+  only the website's ready-made contact form) subscribes only people who tick it, and nobody while it is switched off
+  (`consentsToEmail` in `public-submission.stages.ts`). Do not add it to `FORM_STANDARD_CATALOG`: `normForm` would put
+  it, switched off, on every form, and none would subscribe anyone.
+
 - **The public submit body is validated and then filtered to the form's own fields.**
   `POST /api/forms/submit/:slug` is unauthenticated, so `submitFormPublic` now (a) parses the body
   with `FormSubmissionPayloadObj` (`libs/common/src/lib/schemas/web-forms.schema.ts`: at most

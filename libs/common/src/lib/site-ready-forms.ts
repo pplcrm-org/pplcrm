@@ -1,4 +1,4 @@
-import { FORM_EMAIL_FIELD, normForm, type FormField, type FormType } from './schemas/web-forms.schema';
+import { FORM_EMAIL_FIELD, FORM_NEWS_FIELD, normForm, type FormField, type FormType } from './schemas/web-forms.schema';
 
 /**
  * The two forms a website comes with, so that a visitor can write to the organization and sign up for
@@ -50,6 +50,8 @@ export const SITE_READY_FORMS: Readonly<Record<SiteReadyPlace, SiteReadyForm>> =
       { key: 'mobile', label: 'Phone', type: 'text', on: true, required: false },
       // Optional, because the same form stands under "Add your name" and "Save my seat".
       { key: 'notes', label: 'Message', type: 'area', on: true, required: false },
+      // Somebody with a question has not asked for a newsletter.
+      FORM_NEWS_FIELD,
     ]),
   },
   updates: {

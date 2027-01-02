@@ -574,6 +574,11 @@
             checked box lands in Deliveries as a new sign request. Without it the answer is only stored with the
             response. }
           </p>
+          } @if (field.key === newsFieldKey) {
+          <p class="ml-14 text-xs text-faint">
+            @if (field.on) { Only people who tick this box are subscribed to your email. } @else { While this box is
+            off, nobody who sends this form is subscribed to your email. }
+          </p>
           } }
         </div>
         <p class="mt-1 text-xs text-faint">

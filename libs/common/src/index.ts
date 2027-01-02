@@ -258,6 +258,7 @@ export {
   FORM_TEMPLATES,
   FORM_STANDARD_CATALOG,
   FORM_EMAIL_FIELD,
+  FORM_NEWS_FIELD,
   normForm,
   fieldsForTemplate,
   WorkflowObj,

@@ -917,13 +917,13 @@ export const ENGAGEMENT_ARTICLES: HelpArticle[] = [
       { kind: 'h2', id: 'ready-made-forms', text: 'The two forms a new website comes with' },
       {
         kind: 'p',
-        text: 'The contact form asks for a name, an email address, a phone number and a message; only the name and email are required. The newsletter sign-up asks for an email address and, if the visitor likes, a name. The first time you save the website, pplCRM adds them to [Forms](/forms) as **Website contact form** and **Website newsletter sign-up**, already published. Change their questions, messages and lists there, as with any form.',
+        text: 'The contact form asks for a name, an email address, a phone number and a message, and has a box **Also send me news by email**; only the name and email are required. The newsletter sign-up asks for an email address and, if the visitor likes, a name. The first time you save the website, pplCRM adds them to [Forms](/forms) as **Website contact form** and **Website newsletter sign-up**, already published. Change their questions, messages and lists there, as with any form.',
       },
       {
         kind: 'list',
         items: [
           '**Messages are emailed to your workspace’s administrator** as they arrive, and are kept under **Responses** of the form. Newsletter sign-ups send no such email. You can switch either on or off in the form’s settings.',
-          '**As with every form, whoever sends one is also subscribed to your email**, including from the contact form, unless they unsubscribed before. If you require people to confirm their subscription, they are asked to confirm first.',
+          '**Sending the contact form does not subscribe anyone by itself.** Only people who tick **Also send me news by email** are subscribed. If you switch that box off in the form, nobody who sends it is subscribed. Everyone who sends the newsletter sign-up is subscribed, as with your other forms. People who unsubscribed before, or everyone if you require confirmation, are first asked to confirm by email.',
           '**A form you remove from the page** stays in Forms and keeps its responses. Choose it again at any time to put it back. To close it completely, unpublish or archive it in Forms.',
           '**A website you saved before these forms existed** is not changed. To add one, choose it in the list under **Main form** or **Email sign-up**.',
         ],

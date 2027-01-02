@@ -251,6 +251,7 @@ describe('the website editor', () => {
       [...root.querySelectorAll('.pc-site form')].map((each) => each.getAttribute('aria-label'));
     expect(forms()).toEqual(['Website contact form', 'Website newsletter sign-up']);
     expect(root.querySelector('.pc-site')?.textContent).toContain('Message');
+    expect(root.querySelector('.pc-site')?.textContent).toContain('Also send me news by email');
 
     button('Remove from the page')?.click();
     await settle();

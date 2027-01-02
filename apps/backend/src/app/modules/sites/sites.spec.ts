@@ -234,6 +234,39 @@ describe('the one-page website', () => {
       });
     });
 
+    it('subscribe whoever signs up, and a person with a question only when they tick the box', async () => {
+      await sites.save(ready(), auth);
+      const [contact, newsletter] = await formsOf();
+      const subscribed = async (): Promise<string[]> => {
+        const rows = await db
+          .selectFrom('campaign_subscriptions')
+          .select('email')
+          .where('tenant_id', '=', w.tenantId)
+          .orderBy('email')
+          .execute();
+        return rows.map((row: { email: string }) => row.email);
+      };
+      await submitForm(w, contact.slug, { full_name: 'Ana Ruiz', email: 'ana@example.com' });
+      expect(await subscribed()).toEqual([]);
+      await submitForm(w, contact.slug, { full_name: 'Bo Li', email: 'bo@example.com', email_updates: 'yes' });
+      await submitForm(w, newsletter.slug, { email: 'cy@example.com' });
+      expect(await subscribed()).toEqual(['bo@example.com', 'cy@example.com']);
+
+      // Switched off in Forms: the question is gone, and so is the consent, also from an old copy of the form.
+      const fields = contact.fields.map((each: { key: string }) =>
+        each.key === 'email_updates' ? { ...each, on: false } : each,
+      );
+      await db
+        .updateTable('web_forms')
+        .set({ fields: JSON.stringify(fields) })
+        .where('id', '=', contact.id)
+        .where('tenant_id', '=', w.tenantId)
+        .execute();
+      await submitForm(w, contact.slug, { full_name: 'Di Oh', email: 'di@example.com' });
+      await submitForm(w, contact.slug, { full_name: 'Ed Um', email: 'ed@example.com', email_updates: 'yes' });
+      expect(await subscribed()).toEqual(['bo@example.com', 'cy@example.com']);
+    });
+
     it('stay off once taken off, and come back as the same form', async () => {
       const first = await sites.save(ready(), auth);
       const without = await sites.save(draft(), auth);
